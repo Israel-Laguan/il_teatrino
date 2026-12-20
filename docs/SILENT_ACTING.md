@@ -1,5 +1,7 @@
 # Silent acting • 0.6.0
 
+> Development record: the demo project, assets, isolated environment and evidence paths below are not included in this repository. See the [README](../README.md#install-and-load-in-jackdaw) for current installation instructions.
+
 Open scenes/rocketbox/lab/acting0mid.bsn in the demo project and apply acting0mid. Select Actor0. The Performance buttons key the current frame. Clear tracks removes the actor's score. Use the Inspector performance field or MCP for precise edits. The two Full scenes are acting0full and acting1full. The hold_baton and hold_phone scenes use actor-relative grip points. The acting_wave, acting_walk and acting_cmu scenes combine hand and mouth animation with body clips.
 
 ## Authoring

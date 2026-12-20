@@ -1,3 +1,5 @@
+> Development record: the demo project, external assets and Ragatta workspace described below are not included in this repository. See the [README](../README.md#install-and-load-in-jackdaw) for installation instructions.
+
 See [the 0.5.0 cinematic pipeline](ROCKETBOX_PIPELINE.md) for the four-tier assets, child rigs, animation controls and live evidence. The notes below describe the original pilot.
 
 # Rocketbox adult pilot

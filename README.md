@@ -1,26 +1,69 @@
 # Il Teatrino
 
-A [jackdaw](https://github.com/jbuehler23/jackdaw) editor extension.
+**A small stage for directing characters and shots in [Jackdaw](https://github.com/jbuehler23/jackdaw).** Il Teatrino is an experimental Jackdaw extension for composing cuts, posing humanoids and exploring character performance. It grew out of the [Ragatta](https://github.com/Israel-Laguan/ragatta) scene compositor.
 
-- Open this folder in jackdaw and use Rebuild Project to load or update it.
-- The extension surface (operators, panels, menus, keybindings) lives
-  behind `jackdaw_extension`; see the `examples/extension/` directory in the
-  jackdaw repository for working samples of each.
-- An extension that returns a Bevy plugin from `app_plugin` gets it added
-  when the editor starts, so installing or enabling it needs a restart.
-- `cargo check` works standalone for IDE support; the editor performs
-  the real builds into `.jackdaw/` (gitignored).
+![A Rocketbox character with a facial expression, captured during an Il Teatrino test](docs/images/rocketbox-expression.png)
 
-## Matrix spike · v0.3.1
+*Facial-expression test captured in Jackdaw. The character is from Microsoft Rocketbox; see [image credits](docs/images/README.md).*
 
-See the [audit](../matrix-lab/AUDIT.md), [run instructions](../matrix-lab/README.md) and [side-by-side comparison](../../../renders/compare/il-teatrino/reference.png). The isolated Jackdaw install loads the signed bundle on startup. The v0.2.0 source snapshot remains in [matrix-lab](../matrix-lab/lib-0.2.0.rs).
+## What it does
 
-Open `scenes/matrix_complete.bsn` in demo-project. Use `il_teatrino.cut.apply` with a cut name and a zero-based frame. A 48-frame shot ends on 47. The stage initializes on the first apply. Named pose edits use `entity` for the unique character root and `bone` for its raw glTF joint. Selecting one pose root works as well. The original raw-name presets cancel on incompatible rigs. Use the batch driver for verified captures because `il_teatrino.cut.capture` queues an asynchronous readback.
+- Create cuts from a camera, record start and end keys, and preview frames.
+- Pose characters, work with canonical humanoid controls and compatible garments, and direct animation and expressions.
+- Explore facial channels, visemes, gaze, hand gestures and prop grips using the panel, Inspector or operators.
+- Apply post-processing presets and capture a shot with provenance. Operators can also be called through Jackdaw's MCP interface.
 
-## Cinematic Rocketbox pipeline · 0.5.0
+This is a work in progress. Features depend on the rig and scene setup; sample assets and scenes used during development are **not included** in this repository. The [silent acting guide](docs/SILENT_ACTING.md#limitations) describes important limitations.
 
-Start with [the conversion, editing and verification guide](docs/ROCKETBOX_PIPELINE.md). Open `scenes/rocketbox/lab/portrait.bsn` and apply the cut named `portrait`. The [live editor evidence](../demo-project/renders/rocketbox/evidence/) includes comparison sheets and videos. The original Rocketbox and CMU preview scenes remain available.
+## Install and load in Jackdaw
 
-## Silent acting · 0.6.0
+The extension was developed with **Jackdaw 0.20.2 and Bevy 0.20**. Install the matching Jackdaw editor and `jd` CLI using the [Jackdaw installation guide](https://jbuehler23.github.io/jackdaw/getting-started/installation.html). You also need Rust and the platform's C/C++ build tools; `jd doctor` can help diagnose setup issues. Extension bundles must match the editor's SDK ABI and target platform.
 
-See [authoring, scenes and verification](docs/SILENT_ACTING.md).
+Clone the repository and build a signed extension bundle:
+
+```bash
+git clone https://github.com/Israel-Laguan/il_teatrino.git
+cd il_teatrino
+
+# Once per publisher: keep this key private and reuse it for updates.
+jd extension keygen
+jd build
+jd extension pack
+```
+
+`pack` prints the path to the generated `.jdext` file. For Linux x86-64, verify and install it as follows; on another platform, substitute the filename printed by `pack`:
+
+```bash
+jd extension verify ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
+jd extension install ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
+jd extension list
+```
+
+Follow the publisher trust prompt when installing. Restart Jackdaw after installation: Il Teatrino registers a Bevy plugin at editor startup. Then open your Jackdaw project and select the **Il Teatrino** window from the editor's window controls. The panel offers cuts, poses, character direction, performance and post-processing controls. Some controls require a compatible actor or a cut in the scene.
+
+If you already have a compatible signed bundle, start at `jd extension verify` and `jd extension install`. No prebuilt bundle is required for the source-build path above. For the full workflow, troubleshooting and ABI details, see Jackdaw's [extension guide](https://jbuehler23.github.io/jackdaw/developer-guide/extending-the-editor.html).
+
+### Developing the extension
+
+Open the cloned extension project in Jackdaw with `jd open .`. Jackdaw builds it against its SDK; **Rebuild Project** or `jd build` rebuilds it after changes. Il Teatrino's startup plugin requires a restart for plugin changes. `cargo check` provides standalone IDE support; the editor's extension build goes into the ignored `.jackdaw/` directory. See Jackdaw's [runtime extension documentation](https://jbuehler23.github.io/jackdaw/developer-guide/extending-the-editor.html#runtime-extensions).
+
+## Using the tools
+
+Open a scene in your Jackdaw project, frame the viewport, and use **Create Cut from Camera** in the **Il Teatrino** panel to initialize a shot from the current viewport camera. Use the cut controls to record and preview it. Character controls require suitably configured characters; select an actor before using actor-specific actions. The Inspector exposes component fields for precise edits, and Jackdaw's [remote-control documentation](https://jbuehler23.github.io/jackdaw/developer-guide/remote-control.html) explains how to discover and call operators via MCP.
+
+A cut's frames are zero-based: a 48-frame cut ends at frame 47. Capture is asynchronous; wait for the output before changing the shot. The extension's test scenes, converted Rocketbox assets and helper environment were kept in a separate local development workspace, so the named demo scenes and commands in the guides below require that workspace or equivalent assets.
+
+## Test images
+
+![Rocketbox pose comparison showing five poses for two characters](docs/images/rocketbox-poses.png)
+
+*Pose comparison generated during the Rocketbox pilot. These images show test results, not bundled demo assets. [Image credits and license](docs/images/README.md).*
+
+## Documentation
+
+- [Silent acting](docs/SILENT_ACTING.md) — performance tracks, face, gaze, hands and verification limits.
+- [Rocketbox cinematic pipeline](docs/ROCKETBOX_PIPELINE.md) and [adult pilot](docs/ROCKETBOX.md) — asset conversion and development experiments.
+- [Canonical skeleton and glTF contract](docs/CANONICAL_SKELETON_V1.md) — rig metadata, garments and sockets.
+- [CMU motion pilot](docs/CMU.md) and [mesh anatomy findings](docs/MESH_ANATOMY_FINDINGS.md) — research notes.
+
+The guides describe specific development versions and local test paths; they are not a self-contained sample project. Respect the licenses of any models or motion data you add.

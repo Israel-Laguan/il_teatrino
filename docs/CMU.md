@@ -1,5 +1,7 @@
 # CMU FBX pilot for il_teatrino
 
+> Development record: the demo project, CMU data and Rocketbox assets described below are not included in this repository. See the [README](../README.md#install-and-load-in-jackdaw) for installation instructions.
+
 Open scenes/rocketbox/02_01_walk.bsn or scenes/rocketbox/10_01_soccer_kick.bsn in demo-project. Use il_teatrino.cut.apply with the filename stem as name and t from 0 to 1. Both scenes use the existing Rocketbox Adult 01 mid avatars with the bind animation. The soccer capture contains only the performer. The approach starts roughly four seconds in.
 
 The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.

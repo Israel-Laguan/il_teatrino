@@ -1,5 +1,7 @@
 # Rocketbox cinematic pipeline • 0.5.0
 
+> Development record: the demo project, assets, isolated environment and evidence paths below are not included in this repository. See the [README](../README.md#install-and-load-in-jackdaw) for current installation instructions.
+
 Open the demo project and choose **scenes/rocketbox/lab/portrait.bsn**. Apply the cut named **portrait**. Select Actor0 in the hierarchy or use Next actor in Il Teatrino. Try Smile, Blink, Travel, Wave, Arm layer and Close-up. The panel reports the current clip, resolved level, pixel height, frame time and graph count. Use the Inspector or the typed MCP operators for numeric edits.
 
 ## Rebuild and run
