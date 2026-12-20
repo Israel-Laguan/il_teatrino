@@ -1,0 +1,86 @@
+# Directing Il Teatrino through MCP
+
+Il Teatrino adds filmmaking operators to Jackdaw so a person or an AI agent can direct shots and characters, inspect the result, and capture a frame through the same editor. Jackdaw already provides scene editing, selection, undo, screenshots and an MCP transport. Il Teatrino adds the shot-specific operations needed to apply a cut at a particular frame, control a character's performance, and capture from the cut's camera.
+
+The extension does **not** run its own MCP server or register each operation as a separate MCP tool. Its `il_teatrino.*` operators are called through Jackdaw's `call_operator` MCP tool. The panel uses many of the same operators. This guide describes the 0.6.0 extension; use the running editor's operator list and source as the reference for your installed version.
+
+## Connect and discover
+
+1. [Install Il Teatrino](../README.md#install-and-load-in-jackdaw), restart Jackdaw, and open a Jackdaw project and scene. Use a scene with compatible actors and cuts for character and cut examples; the development scenes are not included here.
+2. Configure your MCP client to start Jackdaw's server, substituting your project root:
+
+   ```json
+   {
+     "mcpServers": {
+       "jackdaw": {
+         "command": "jd",
+         "args": ["mcp", "--project", "/absolute/path/to/project"]
+       }
+     }
+   }
+   ```
+
+3. Ask the client to call `status`, then `list_operators` with `{"prefix":"il_teatrino."}`. Use `describe_operator` for an individual ID. Call the desired operation with `call_operator`.
+
+`jd mcp` connects to the running editor for that project. See [Jackdaw's MCP setup and tool reference](https://jbuehler23.github.io/jackdaw/developer-guide/remote-control.html) for client setup, selection, batching, and troubleshooting. Some Il Teatrino operators accept parameters that are not declared in their operator metadata, so discovery may not list every argument; the examples below and the linked source files document those parameters.
+
+## Operator families and why they exist
+
+| Need | Operators | Purpose |
+| --- | --- | --- |
+| Frame a shot | `il_teatrino.cut.create_from_camera`, `cut.record_key`, `cut.record_start`, `cut.record_end`, `cut.apply`, `cut.goto_start`, `cut.goto_mid`, `cut.goto_end` | Create a cut from the viewport, record camera positions, and apply a named cut at a specific time or frame. This makes shot selection and repeatable seeking explicit. |
+| Capture and audit a shot | `il_teatrino.cut.capture`, `cut.write_provenance` | Render an offscreen PNG using the active cut's camera and write a separate provenance sidecar. Jackdaw's ordinary viewport screenshot does not provide the same cut camera and output dimensions. |
+| Pose a named character | `il_teatrino.pose.set_bone`, `pose.apply_preset`, `pose.preset_seated`, `pose.preset_wave`, `pose.reset` | Apply joint overrides or raw-name presets to a particular pose root instead of editing an arbitrary bone across the scene. Raw presets require matching joint names. |
+| Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. |
+| Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. |
+| Configure a canonical actor | `il_teatrino.canonical.apply_pose`, `canonical.set_base_mesh`, `canonical.set_slot`, `canonical.set_prop`, `canonical.set_proportions`, `canonical.set_quality`, `canonical.set_lod`, and appearance setters | Work with the extension's canonical actor, wardrobe, sockets and appearance. Matching skeletons, metadata and asset packages are required; see the [canonical contract](CANONICAL_SKELETON_V1.md). |
+| Tune presentation and measure | `il_teatrino.post.set_preset`, `post.set_params`, `lod.set`, `lod.cinematic`, `performance.sample` | Select post-processing, adjust character detail and collect frame timing data for a shot or population. |
+
+In the table, names after the first fully qualified ID in a cell also start with `il_teatrino.`. There are additional convenience operators for the panel's individual presets and appearance choices. Discover them with the prefix search; the registered list is in [src/lib.rs](../src/lib.rs).
+
+## Example: apply and capture a cut
+
+The blocks below are **MCP tool calls**, expressed as a tool name and JSON arguments. Send them through an MCP client; they are not shell commands. Replace `CUT-01` with a cut in your open scene and use an output path appropriate to the editor's environment.
+
+1. Apply frame 10:
+
+   ```text
+   call_operator
+   {"id":"il_teatrino.cut.apply","history":false,"params":{"name":"CUT-01","frame":10.0}}
+   ```
+
+2. Request the capture:
+
+   ```text
+   call_operator
+   {"id":"il_teatrino.cut.capture","history":false,"params":{"path":"/tmp/il-teatrino-shot.png","width":960,"height":402}}
+   ```
+
+3. Wait for the PNG to be fully written before changing the active cut or frame. The operator returns when the capture is **queued**, not when the PNG is ready. Only one capture can be pending, and a sample change or readiness timeout cancels it. Check the output and editor log; a successful operator call alone is not proof of a complete image. For a provenance sidecar, call `il_teatrino.cut.write_provenance` separately with `{"cut":"CUT-01","path":"/tmp/il-teatrino-shot.png"}` in `params` while the intended cut is active.
+
+Frames are zero-based: a 48-frame cut has frames 0–47. `cut.apply` also accepts `t` in the range 0–1 or `which` as `start`, `mid`, or `end`. Capture dimensions default to 960 × 402, are limited to 1–4096 pixels per side, and the path must end in `.png`. See [src/lib.rs](../src/lib.rs) and [src/capture.rs](../src/capture.rs).
+
+## Example: key an actor's performance
+
+With an active cut and a compatible, uniquely named `IlTeatrinoCharacter` actor `Actor0`, key a facial channel at an absolute frame:
+
+```text
+call_operator
+{"id":"il_teatrino.performance.set_keyframe","history":true,"params":{"entity":"Actor0","channel":"BrowOuterUpLeft","frame":48.0,"weight":0.8}}
+```
+
+For a gesture at the current cut frame:
+
+```text
+call_operator
+{"id":"il_teatrino.hand.gesture","history":true,"params":{"entity":"Actor0","side":"right","gesture":"point","weight":0.9}}
+```
+
+Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write available rig names and current performance data; inspect the destination before copying a performance. Unsupported channel names have no effect. Performance keys use absolute zero-based frames at 30 Hz; viseme intervals use seconds. The [silent acting guide](SILENT_ACTING.md) explains the JSON format, gaze, grips, and known limits. See [src/performance.rs](../src/performance.rs) for parameter validation.
+
+## Practical limits
+
+- Actor-specific operations need a matching character or pose root and appropriate rig, joints, morph targets, or canonical assets. If a target is missing or ambiguous, an operation can cancel. Selection is supported by several operators, but a unique `entity` makes automated calls clearer.
+- The original Matrix, Rocketbox and CMU test scenes and models are external to this repository. The examples above assume you have prepared an equivalent scene; they do not download or create those assets.
+- Preview and capture depend on scene and asset readiness. Save/reopen parity and correctness across arbitrary scenes and hardware have not been established. Verify rendered output and avoid saving unintended preview state.
+- `history: true` requests an undo entry for edits supported by Jackdaw's history. Inspection, seeking and capture examples use `history: false`; writing files and asynchronous capture are not undone by editor history.

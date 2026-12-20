@@ -49,6 +49,8 @@ Open the cloned extension project in Jackdaw with `jd open .`. Jackdaw builds it
 
 ## Using the tools
 
+Il Teatrino extends Jackdaw's MCP workflow with operators for directing cuts, characters, performances and capture. Start with the **[MCP tools guide](docs/MCP_TOOLS.md)** for setup, operator families, why they were added and example calls.
+
 Open a scene in your Jackdaw project, frame the viewport, and use **Create Cut from Camera** in the **Il Teatrino** panel to initialize a shot from the current viewport camera. Use the cut controls to record and preview it. Character controls require suitably configured characters; select an actor before using actor-specific actions. The Inspector exposes component fields for precise edits, and Jackdaw's [remote-control documentation](https://jbuehler23.github.io/jackdaw/developer-guide/remote-control.html) explains how to discover and call operators via MCP.
 
 A cut's frames are zero-based: a 48-frame cut ends at frame 47. Capture is asynchronous; wait for the output before changing the shot. The extension's test scenes, converted Rocketbox assets and helper environment were kept in a separate local development workspace, so the named demo scenes and commands in the guides below require that workspace or equivalent assets.
@@ -61,6 +63,7 @@ A cut's frames are zero-based: a 48-frame cut ends at frame 47. Capture is async
 
 ## Documentation
 
+- [MCP tools](docs/MCP_TOOLS.md) — connect an agent to Jackdaw and call Il Teatrino's filmmaking operators.
 - [Silent acting](docs/SILENT_ACTING.md) — performance tracks, face, gaze, hands and verification limits.
 - [Rocketbox cinematic pipeline](docs/ROCKETBOX_PIPELINE.md) and [adult pilot](docs/ROCKETBOX.md) — asset conversion and development experiments.
 - [Canonical skeleton and glTF contract](docs/CANONICAL_SKELETON_V1.md) — rig metadata, garments and sockets.
