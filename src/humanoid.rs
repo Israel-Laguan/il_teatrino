@@ -1,0 +1,378 @@
+//! Authored character settings. Handles, evaluated poses and transport are runtime-only.
+use super::*;
+use std::collections::HashMap;
+
+#[derive(Component, Reflect, Clone)]
+#[reflect(Component, Default)]
+pub struct IlTeatrinoCharacter {
+    pub avatar: String,
+    pub family: String,
+    pub lod: String,
+    pub near: f32,
+    pub medium: f32,
+    pub far: f32,
+    pub hysteresis: f32,
+    pub clip: String,
+    pub previous: String,
+    pub transition: f32,
+    pub fade: f32,
+    pub speed: f32,
+    pub once: bool,
+    pub in_place: bool,
+    pub layer: String,
+    pub mask: String,
+    pub weight: f32,
+    pub face: String,
+    pub performance: String,
+    pub blink: bool,
+    pub gaze_x: f32,
+    pub gaze_y: f32,
+    pub tint: String,
+    pub contacts: String,
+    pub seed: u32,
+}
+impl Default for IlTeatrinoCharacter {
+    fn default() -> Self {
+        Self {
+            avatar: String::new(),
+            family: String::new(),
+            lod: "auto".into(),
+            near: 700.,
+            medium: 300.,
+            far: 100.,
+            hysteresis: 0.15,
+            clip: String::new(),
+            previous: String::new(),
+            transition: 0.,
+            fade: 0.3,
+            speed: 1.,
+            once: false,
+            in_place: false,
+            layer: String::new(),
+            mask: String::new(),
+            weight: 1.,
+            face: String::new(),
+            performance: String::new(),
+            blink: false,
+            gaze_x: 0.,
+            gaze_y: 0.,
+            tint: String::new(),
+            contacts: String::new(),
+            seed: 0,
+        }
+    }
+}
+impl IlTeatrinoCharacter {
+    pub fn path(&self, clip: &str) -> String {
+        if clip.contains('/') || self.family.is_empty() {
+            return clip.to_owned();
+        }
+        rocketbox::clip_path(&self.family, clip, self.in_place)
+    }
+    pub fn phase(&self) -> f32 {
+        if self.seed == 0 {
+            return 0.;
+        }
+        let mut x = self.seed;
+        x ^= x >> 16;
+        x = x.wrapping_mul(0x7feb352d);
+        x ^= x >> 15;
+        x = x.wrapping_mul(0x846ca68b);
+        x ^= x >> 16;
+        (x >> 8) as f32 / 16777216.
+    }
+}
+#[derive(Component, Default)]
+pub struct RigBindings {
+    pub bones: HashMap<String, Entity>,
+    pub targets: Vec<(String, bevy::animation::AnimationTargetId)>,
+    pub primitives: Vec<Entity>,
+    pub players: Vec<Entity>,
+    pub faces: Vec<Entity>,
+    pub rest: HashMap<Entity,Quat>,
+}
+pub fn index_rigs(
+    mut commands: Commands,
+    roots: Query<(Entity, Option<&RigBindings>, &IlTeatrinoCharacter)>,
+    children: Query<&Children>,
+    names: Query<&Name>,
+    transforms: Query<&Transform>,
+    targets: Query<&bevy::animation::AnimationTargetId>,
+    skins: Query<(), With<bevy::mesh::skinning::SkinnedMesh>>,
+    players: Query<(), With<AnimationPlayer>>,
+    faces: Query<(), With<bevy::mesh::morph::MorphWeights>>,
+    others: Query<(), Or<(With<canonical::PropSocketRoot>, With<canonical::GarmentSlotRoot>, With<IlTeatrinoCharacter>)>>,
+) {
+    for (root, old, c) in &roots {
+        if old.is_some_and(|o| o.players.iter().all(|e| players.contains(*e)) && o.primitives.iter().all(|e| skins.contains(*e))) {
+            continue;
+        }
+        let mut rig = RigBindings::default();
+        let mut stack = vec![root];
+        while let Some(e) = stack.pop() {
+            if e != root && others.contains(e) {
+                continue;
+            }
+            if let Ok(c) = children.get(e) {
+                stack.extend(c.iter())
+            }
+            if players.contains(e) {
+                rig.players.push(e);
+            }
+            if skins.contains(e) {
+                rig.primitives.push(e);
+            }
+            if faces.contains(e) {
+                rig.faces.push(e);
+            }
+            if let Ok(name) = names.get(e) {
+                rig.bones.insert(name.to_string(), e);
+                if let Ok(t)=transforms.get(e){rig.rest.insert(e,t.rotation);}
+                if let Ok(id) = targets.get(e) {
+                    rig.targets.push((name.to_string(), *id));
+                }
+            }
+        }
+        // Jackdaw can publish the skin a tick before the named nodes.
+        if !rig.players.is_empty()
+            && !rig.primitives.is_empty()
+            && (c.avatar.is_empty() || (rig.bones.contains_key("pelvis") && rig.bones.contains_key("head") && !rig.targets.is_empty()))
+        {
+            commands.entity(root).insert(rig);
+        } else if old.is_some() {
+            commands.entity(root).remove::<RigBindings>();
+        }
+    }
+}
+
+#[derive(Resource, Default)]
+pub struct Transport(pub bool);
+pub fn advance(time: Res<Time>, transport: Res<Transport>, mut state: ResMut<ActiveCutState>, cuts: Query<&IlTeatrinoCut>, still: Query<&capture::Still>) {
+    if transport.0
+        && still.is_empty()
+        && let Some(cut) = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref())
+    {
+        state.t = (state.t + time.delta_secs() * 30. / cut.duration_frames.saturating_sub(1).max(1) as f32).min(1.);
+    }
+}
+
+pub(crate) fn edit(world: &mut World, args: &OperatorParameters, change: impl FnOnce(&mut IlTeatrinoCharacter) -> bool) -> OperatorResult {
+    let Some(root) = character(world, args) else { return OperatorResult::Cancelled };
+    let Some(mut c) = world.get::<IlTeatrinoCharacter>(root).cloned() else { return OperatorResult::Cancelled };
+    if !change(&mut c) {
+        return OperatorResult::Cancelled;
+    }
+    let data = json!({"avatar":c.avatar,"family":c.family,"lod":c.lod,"near":c.near,"medium":c.medium,"far":c.far,"hysteresis":c.hysteresis,
+    "clip":c.clip,"previous":c.previous,"transition":c.transition,"fade":c.fade,"speed":c.speed,"once":c.once,"in_place":c.in_place,
+    "layer":c.layer,"mask":c.mask,"weight":c.weight,"performance":c.performance,"face":c.face,"blink":c.blink,"gaze_x":c.gaze_x,"gaze_y":c.gaze_y,
+    "tint":c.tint,"contacts":c.contacts,"seed":c.seed});
+    world
+        .operator("component.set")
+        .param("entity", root)
+        .param("type_path", std::any::type_name::<IlTeatrinoCharacter>().to_string())
+        .param("field", String::new())
+        .param("value", data.to_string())
+        .call()
+        .unwrap_or(OperatorResult::Cancelled)
+}
+
+#[operator(
+    id = "il_teatrino.lod.set",
+    params(entity(String), mode(String), near(f64), medium(f64), far(f64), hysteresis(f64)),
+    label = "Auto LOD",
+    description = "Set mode (auto/cinematic/full/high/mid/low), near, medium, far in pixels and hysteresis."
+)]
+pub fn set_lod(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        c.lod = a.as_str("mode").unwrap_or("auto").into();
+        c.near = param_f32(&a, "near", c.near);
+        c.medium = param_f32(&a, "medium", c.medium);
+        c.far = param_f32(&a, "far", c.far);
+        c.hysteresis = param_f32(&a, "hysteresis", c.hysteresis);
+        matches!(c.lod.as_str(), "auto" | "cinematic" | "full" | "high" | "mid" | "low")
+            && c.near.is_finite()
+            && c.near > c.medium
+            && c.medium > c.far
+            && c.far > 0.
+            && (0.0..0.5).contains(&c.hysteresis)
+    })
+}
+#[operator(id = "il_teatrino.lod.cinematic", label = "Close-up", description = "Use full facial geometry and high textures.")]
+pub fn close_up(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        c.lod = "cinematic".into();
+        true
+    })
+}
+#[operator(
+    id = "il_teatrino.animation.set",
+    params(entity(String), clip(String), previous(String), transition(f64), fade(f64), speed(f64), once(bool), in_place(bool)),
+    label = "Animation",
+    description = "Set clip, speed, once, in_place, previous clip, transition and fade in seconds."
+)]
+pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        c.speed = param_f32(&a, "speed", c.speed);
+        c.fade = param_f32(&a, "fade", c.fade);
+        c.transition = param_f32(&a, "transition", c.transition);
+        c.once = param_bool(&a, "once", c.once);
+        c.in_place = param_bool(&a, "in_place", c.in_place);
+        if let Some(clip) = a.as_str("clip")
+            && clip != c.clip
+        {
+            c.previous = c.clip.clone();
+            c.clip = clip.into();
+        }
+        if let Some(prev) = a.as_str("previous") {
+            c.previous = prev.into();
+        }
+        c.speed.is_finite() && c.fade.is_finite() && c.fade >= 0. && c.transition.is_finite() && c.transition >= 0.
+    })
+}
+#[operator(
+    id = "il_teatrino.animation.layer",
+    params(entity(String), clip(String), mask(String), weight(f64)),
+    label = "Body layer",
+    description = "Set layer clip, comma-separated mask of exact bone names, and weight 0..1. Empty clip clears."
+)]
+pub fn layer(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        c.layer = a.as_str("clip").unwrap_or("").into();
+        c.mask = a.as_str("mask").unwrap_or("").into();
+        c.weight = param_f32(&a, "weight", 1.);
+        (0.0..=1.).contains(&c.weight)
+    })
+}
+#[operator(
+    id = "il_teatrino.face.set",
+    params(entity(String), weights(String), gaze_x(f64), gaze_y(f64), blink(bool), tint(String)),
+    label = "Expression",
+    description = "Set weights as name=value;name=value, blink, gaze_x, gaze_y (-1..1), or tint (#RRGGBB)."
+)]
+pub fn face(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        if let Some(s) = a.as_str("weights") {
+            if !s
+                .split(';')
+                .filter(|v| !v.is_empty())
+                .all(|pair| pair.split_once('=').is_some_and(|(k, v)| !k.is_empty() && v.parse::<f32>().is_ok_and(|v| (0.0..=1.).contains(&v))))
+            {
+                return false;
+            }
+            c.face = s.into();
+        }
+        if let Some(s) = a.as_str("tint") {
+            if !s.is_empty() && Srgba::hex(s).is_err() {
+                return false;
+            }
+            c.tint = s.into();
+        }
+        c.blink = param_bool(&a, "blink", c.blink);
+        c.gaze_x = param_f32(&a, "gaze_x", c.gaze_x);
+        c.gaze_y = param_f32(&a, "gaze_y", c.gaze_y);
+        [c.gaze_x, c.gaze_y].iter().all(|v| (-1.0..=1.).contains(v))
+    })
+}
+#[operator(
+    id = "il_teatrino.contact.set",
+    params(entity(String), targets(String)),
+    label = "Contacts",
+    description = "Set targets as foot.L=x,y,z;hand.R=x,y,z in actor-local metres. Empty releases."
+)]
+pub fn contact(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        c.contacts = a.as_str("targets").unwrap_or("").into();
+        let parsed = parse_bone_overrides(&c.contacts);
+        parsed.len() == c.contacts.split(';').filter(|s| !s.is_empty()).count()
+            && parsed.iter().all(|(name, p)| constraints::window(name).is_some() && p.iter().all(|v| v.is_finite()))
+    })
+}
+#[operator(id = "il_teatrino.animation.play", label = "Play", description = "Play active cut at 30 authored frames per second.")]
+pub fn play(_: In<OperatorParameters>, mut t: ResMut<Transport>, mut state: ResMut<ActiveCutState>) -> OperatorResult {
+    if state.t >= 1. {
+        state.t = 0.
+    }
+    t.0 = true;
+    OperatorResult::Finished
+}
+#[operator(id = "il_teatrino.animation.pause", label = "Pause", description = "Hold the active cut at its current sample.")]
+pub fn pause(_: In<OperatorParameters>, mut t: ResMut<Transport>) -> OperatorResult {
+    t.0 = false;
+    OperatorResult::Finished
+}
+
+#[operator(id = "il_teatrino.face.blink", label = "Blink", description = "Toggle deterministic blinking on the selected actor.")]
+pub fn blink(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        c.blink = !c.blink;
+        true
+    })
+}
+#[operator(id = "il_teatrino.animation.travel", label = "Travel", description = "Toggle root motion for locomotion clips.")]
+pub fn travel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        c.in_place = !c.in_place;
+        true
+    })
+}
+
+#[operator(
+    id = "il_teatrino.character.select",
+    label = "Next actor",
+    params(entity(String)),
+    description = "Select a named actor, or cycle through the active cast."
+)]
+pub fn select(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    let cut = w.resource::<ActiveCutState>().cut_name.clone();
+    let mut q = w.query_filtered::<(Entity, &Name, Has<Selected>, Option<&IlTeatrinoTrack>), With<IlTeatrinoPose>>();
+    let mut cast: Vec<_> = q.iter(w).filter(|(_, _, _, t)| t.is_none_or(|t| Some(&t.cut) == cut.as_ref())).map(|(e, n, s, _)| (e, n.to_string(), s)).collect();
+    if cast.is_empty() {
+        return OperatorResult::Cancelled;
+    }
+    cast.sort_by(|a, b| a.1.cmp(&b.1));
+    let index = if let Some(name) = a.as_str("entity") {
+        let mut found = cast.iter().enumerate().filter(|(_, v)| v.1 == name);
+        let Some((i, _)) = found.next() else { return OperatorResult::Cancelled };
+        if found.next().is_some() {
+            return OperatorResult::Cancelled;
+        }
+        i
+    } else {
+        cast.iter().position(|v| v.2).map_or(0, |i| (i + 1) % cast.len())
+    };
+    w.operator("selection.select").param("entity", cast[index].0).call().unwrap_or(OperatorResult::Cancelled)
+}
+
+#[operator(id = "il_teatrino.animation.wave", label = "Wave", description = "Crossfade from the current motion to wave at the cut cursor.")]
+pub fn wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    let Some(root) = character(w, &a) else { return OperatorResult::Cancelled };
+    let Some(track) = w.get::<IlTeatrinoTrack>(root) else { return OperatorResult::Cancelled };
+    let start = track.seconds(w.resource::<ActiveCutState>().t);
+    edit(w, &a, |c| {
+        c.previous = c.clip.clone();
+        c.clip = "wave".into();
+        c.transition = start;
+        c.once = true;
+        true
+    })
+}
+#[operator(id = "il_teatrino.face.smile", label = "Smile", description = "Toggle a bilateral smile.")]
+pub fn smile(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        c.face = if c.face.is_empty() { "MouthSmileLeft=0.9;MouthSmileRight=0.9".into() } else { String::new() };
+        true
+    })
+}
+#[operator(id = "il_teatrino.animation.upper_wave", label = "Arm layer", description = "Toggle a wave on the right arm.")]
+pub fn upper_wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    edit(w, &a, |c| {
+        if c.layer.is_empty() {
+            c.layer = "wave".into();
+            c.mask = "upper_arm.R,forearm.R,hand.R".into();
+            c.weight = 1.;
+        } else {
+            c.layer.clear();
+        }
+        true
+    })
+}

@@ -1,0 +1,24 @@
+[package]
+name = "il-teatrino"
+version = "0.6.0"
+edition = "2024"
+authors = ["Israel Antonio Rosale Laguan <israellaguan@gmail.com>"]
+# `jd extension pack` reads publisher, license and homepage from here.
+license = "MIT OR Apache-2.0"
+
+# An editor extension is a Bevy library built on jackdaw_extension.
+# jackdaw builds it in .jackdaw/ against the editor's SDK; `cargo check`
+# works standalone.
+
+# Keeps this project out of any cargo workspace it was created inside.
+# Delete to join the surrounding workspace instead.
+[workspace]
+
+[package.metadata.jackdaw]
+# Display name in the editor's extension list. Defaults to the package name.
+label = "Il Teatrino"
+
+[dependencies]
+bevy = { version = "0.20", default-features = false, features = ["bevy_post_process"] }
+jackdaw_extension = { version = "0.20" }
+serde_json = "1"
