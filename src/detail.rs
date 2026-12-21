@@ -1,5 +1,6 @@
 //! Swap render resources on a stable, already animated hierarchy.
 use super::*;
+use bevy::ecs::change_detection::Tick;
 use bevy::mesh::morph::MorphWeights;
 use humanoid::{IlTeatrinoCharacter as Character, RigBindings};
 use std::collections::HashMap;
@@ -13,6 +14,8 @@ pub struct Detail {
     pub pixels: f32,
     pub error: String,
     tint: String,
+    needs_full: bool,
+    checked: Option<(Tick, Option<Tick>)>,
     tick: u32,
     pending: Vec<(Entity, Handle<Mesh>, Handle<StandardMaterial>)>,
     prefetch: Option<Handle<bevy::gltf::Gltf>>,
@@ -46,7 +49,16 @@ pub fn update(
     server: Res<AssetServer>,
     meshes: Res<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut actors: Query<(Entity, Ref<Character>, Ref<RigBindings>, &GlobalTransform, Option<&mut Detail>, Option<&IlTeatrinoTrack>, Has<Selected>)>,
+    mut actors: Query<(
+        Entity,
+        Ref<Character>,
+        Ref<RigBindings>,
+        &GlobalTransform,
+        Option<&mut Detail>,
+        Option<&IlTeatrinoTrack>,
+        Has<Selected>,
+        Option<Ref<RigProfile>>,
+    )>,
     views: Query<(&Transform, &Projection, &Camera), With<jackdaw_extension::viewport::MainViewportCamera>>,
     still: Query<(&Transform, &Projection, &capture::Still)>,
     mut primitives: Query<(&mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &ViewVisibility, &ChildOf)>,
@@ -62,7 +74,7 @@ pub fn update(
         return;
     };
     tints.retain(|_, v| materials.contains(*v));
-    for (root, c, rig, tf, old, track, selected) in &mut actors {
+    for (root, c, rig, tf, old, track, selected, profile) in &mut actors {
         if c.avatar.is_empty() || track.is_some_and(|t| Some(&t.cut) != state.cut_name.as_ref()) {
             continue;
         }
@@ -84,7 +96,10 @@ pub fn update(
         let mut d = old.unwrap();
         let pos = track.map_or(tf.translation(), |t| t.sample(state.t));
         let scale = tf.to_scale_rotation_translation().0.y.abs();
-        let body = if c.family.ends_with("_child") { 1.4 } else { 1.75 } * scale;
+        // An actor can be edited while its cut is inactive.
+        let revision = (c.last_changed(), profile.as_ref().map(|p| p.last_changed()));
+        let profile = RigProfile::or_empty(profile.as_deref());
+        let body = profile.height_m.filter(|h| h.is_finite() && *h > 0.).unwrap_or(1.75) * scale;
         let delta = pos + Vec3::Y * body * 0.5 - camera.translation;
         let depth = delta.dot(*camera.forward()).max(0.01);
         d.pixels = match projection {
@@ -93,9 +108,11 @@ pub fn update(
             _ => height * body / delta.length().max(0.01),
         };
         let mut wanted = select(&c, d.pixels, &d.current, capture.is_some());
-        if ["AU_", "HB_", "SR_"].iter().any(|prefix| c.performance.contains(prefix))
-            || c.face.split(';').any(|s| rocketbox::requires_full(s.split('=').next().unwrap_or("")))
-        {
+        if d.checked != Some(revision) {
+            d.checked = Some(revision);
+            d.needs_full = profile.needs_full(&c.face, &c.performance);
+        }
+        if d.needs_full {
             wanted = if wanted == "high" || wanted == "cinematic" { "cinematic" } else { "full" }.into();
         }
         d.tick = d.tick.wrapping_add(1);
@@ -115,7 +132,7 @@ pub fn update(
             d.error.clear();
             d.wanted = wanted.clone();
             d.tint = c.tint.clone();
-            let (geo, tex) = rocketbox::tier_paths(&rig.asset_dir, &c.avatar, &wanted);
+            let (geo, tex) = asset_paths::tier_paths(&rig.asset_dir, &c.avatar, &wanted);
             d.pending = d.labels.iter().map(|(e, m, a)| (*e, server.load(format!("{geo}#{m}")), server.load(format!("{tex}#{a}")))).collect();
             d.prefetch = None;
         }
@@ -125,7 +142,7 @@ pub fn update(
                     .into_iter()
                     .find(|(p, _, _)| (d.pixels / p - 1.).abs() < c.hysteresis + 0.05)
                     .map(|(_, lo, hi)| if d.current == lo { hi } else { lo });
-                d.prefetch = next.map(|tier| server.load(rocketbox::tier_paths(&rig.asset_dir, &c.avatar, tier).0));
+                d.prefetch = next.map(|tier| server.load(asset_paths::tier_paths(&rig.asset_dir, &c.avatar, tier).0));
             }
             continue;
         }
@@ -174,19 +191,20 @@ pub fn update(
 }
 
 pub fn expressions(
-    actors: Query<(&Character, &RigBindings, Option<&IlTeatrinoTrack>)>,
+    actors: Query<(&Character, &RigBindings, Option<&IlTeatrinoTrack>, Option<&RigProfile>)>,
     state: Res<ActiveCutState>,
     mut faces: Query<&mut MorphWeights>,
     meshes: Res<Assets<Mesh>>,
 ) {
-    for (c, rig, track) in &actors {
+    for (c, rig, track, profile) in &actors {
+        let profile = RigProfile::or_empty(profile);
         let t = track.map_or(0., |tr| tr.seconds(state.t)) + c.phase() * 4.;
         let blink = if c.blink { (1. - ((t + 0.1).rem_euclid(3.7) - 0.2).abs() / 0.1).max(0.) } else { 0. };
         for &e in &rig.faces {
             let Ok(mut face) = faces.get_mut(e) else { continue };
             let Some(names) = face.first_mesh().and_then(|h| meshes.get(h)).and_then(|m| m.try_morph_target_names().ok().flatten()) else { continue };
             for (i, name) in names.iter().enumerate() {
-                let alias = rocketbox::expression_name(name);
+                let alias = profile.channel(name);
                 let mut value = match alias {
                     "EyeBlinkLeft" | "EyeBlinkRight" => blink,
                     "EyeLookUpLeft" | "EyeLookUpRight" => c.gaze_y,

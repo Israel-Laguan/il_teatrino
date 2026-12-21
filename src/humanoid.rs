@@ -63,11 +63,14 @@ impl Default for IlTeatrinoCharacter {
     }
 }
 impl IlTeatrinoCharacter {
-    pub fn path(&self, directory: &str, clip: &str) -> String {
+    pub fn path(&self, directory: &str, profile: &RigProfile, clip: &str) -> String {
         if clip.contains(['/', '#']) || clip.ends_with(".glb") || clip.ends_with(".gltf") || self.family.is_empty() {
             return clip.to_owned();
         }
-        rocketbox::clip_path(directory, &self.family, clip, self.in_place)
+        let base = clip.strip_suffix("_in_place").unwrap_or(clip);
+        let variant = (self.in_place || base != clip) && profile.in_place_clips.iter().any(|name| name == base);
+        let name = if variant { base } else { clip };
+        format!("{directory}{}/{name}.glb#Animation{}", self.family, u8::from(variant))
     }
     pub fn phase(&self) -> f32 {
         if self.seed == 0 {
@@ -171,9 +174,17 @@ pub fn advance(time: Res<Time>, transport: Res<Transport>, mut state: ResMut<Act
 }
 
 pub(crate) fn edit(world: &mut World, args: &OperatorParameters, change: impl FnOnce(&mut IlTeatrinoCharacter) -> bool) -> OperatorResult {
+    edit_with_profile(world, args, |c, _| change(c))
+}
+
+pub(crate) fn edit_with_profile(
+    world: &mut World,
+    args: &OperatorParameters,
+    change: impl FnOnce(&mut IlTeatrinoCharacter, &RigProfile) -> bool,
+) -> OperatorResult {
     let Some(root) = character(world, args) else { return OperatorResult::Cancelled };
     let Some(mut c) = world.get::<IlTeatrinoCharacter>(root).cloned() else { return OperatorResult::Cancelled };
-    if !change(&mut c) {
+    if !change(&mut c, RigProfile::or_empty(world.get(root))) {
         return OperatorResult::Cancelled;
     }
     let data = json!({"avatar":c.avatar,"family":c.family,"lod":c.lod,"near":c.near,"medium":c.medium,"far":c.far,"hysteresis":c.hysteresis,

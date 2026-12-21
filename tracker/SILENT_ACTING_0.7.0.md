@@ -45,7 +45,8 @@ Inspect the current implementation, especially:
 - src/constraints.rs
 - src/humanoid.rs
 - src/canonical.rs
-- src/rocketbox.rs
+- src/rig.rs
+- tools/canonicalize/rocketbox_profile.rs
 - src/stage.rs
 - src/detail.rs
 - src/lib.rs

@@ -71,6 +71,7 @@ pub fn stage_tracks(
         Option<Ref<humanoid::IlTeatrinoCharacter>>,
         Option<&humanoid::RigBindings>,
         Option<&detail::Detail>,
+        Option<Ref<RigProfile>>,
     )>,
     children: Query<&Children>,
     mut players: Query<&mut AnimationPlayer>,
@@ -86,7 +87,7 @@ pub fn stage_tracks(
     let Some(cut) = state.cut_name.as_deref() else { return };
     cache.0.retain(|_, (id, _)| graphs.contains(*id));
     let capturing = !still.is_empty();
-    for (root, track, mut tf, mut vis, mut bound, character, rig, detail) in &mut roots {
+    for (root, track, mut tf, mut vis, mut bound, character, rig, detail, profile) in &mut roots {
         if track.cut != cut {
             if *vis != Visibility::Hidden
                 && let Some(b) = bound.as_ref()
@@ -109,6 +110,7 @@ pub fn stage_tracks(
         // Reveal, reload and undo can replace glTF descendants under the same document root.
         if let Some(b) = bound.as_mut()
             && !track.is_changed()
+            && !profile.as_ref().is_some_and(|p| p.is_changed())
             && !character.as_ref().is_some_and(|c| c.is_changed())
             && b.players.iter().all(|&e| players.get(e).is_ok_and(|p| p.playing_animations().next().is_some()))
             && b.slots.iter().all(|&e| {
@@ -139,8 +141,9 @@ pub fn stage_tracks(
             commands.entity(root).remove::<BoundTrack>();
         }
         let controls = character.as_deref();
+        let profile = RigProfile::or_empty(profile.as_deref());
         let asset_dir = rig.map_or("", |r| r.asset_dir.as_str());
-        let key = controls.filter(|c| !c.clip.is_empty()).map(|c| c.path(asset_dir, &c.clip)).unwrap_or_else(|| track.clip.clone());
+        let key = controls.filter(|c| !c.clip.is_empty()).map(|c| c.path(asset_dir, profile, &c.clip)).unwrap_or_else(|| track.clip.clone());
         let mut status = BoundTrack { players: vec![], slots: vec![], seconds: 0., clip: key.clone(), graph: None, samples: vec![] };
         if !key.is_empty() {
             if character.is_some() && rig.is_none() {
@@ -151,10 +154,10 @@ pub fn stage_tracks(
             let layer = controls.is_some_and(|c| !c.layer.is_empty());
             if let Some(c) = controls {
                 if previous {
-                    paths.push(c.path(asset_dir, &c.previous));
+                    paths.push(c.path(asset_dir, profile, &c.previous));
                 }
                 if layer {
-                    paths.push(c.path(asset_dir, &c.layer));
+                    paths.push(c.path(asset_dir, profile, &c.layer));
                 }
             }
             let mut masked = vec![];

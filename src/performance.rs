@@ -1,6 +1,7 @@
 use super::*;
 use bevy::mesh::morph::MorphWeights;
 use humanoid::{IlTeatrinoCharacter as Character, RigBindings};
+use rig::Bone;
 use serde_json::Value;
 use std::collections::BTreeMap;
 const V: [&str; 15] = ["Sil", "PP", "FF", "TH", "DD", "KK", "CH", "SS", "nn", "RR", "aa", "E", "I", "O", "U"];
@@ -25,15 +26,6 @@ const EXPRESSIONS: &[(&str, &str)] = &[
     ("smirking", "MouthSmileRight=.77 MouthDimpleRight=.47 BrowOuterUpRight=.34"),
     ("determined", "BrowDown=.55 MouthPress=.62 JawForward=.22"),
     ("in_pain", "EyeBlink=.73 NoseSneer=.66 BrowDown=.58 MouthStretch=.5 JawOpen=.37"),
-];
-// These controls operate on the same region but have different displacement scales.
-const GROUPS: &[&[&str]] = &[
-    &["JawOpen", "AU_26_JawDrop", "SR_21_Jaw_Open"],
-    &["TongueOut", "HB_08_TongueOut", "SR_42_Tongue_LongStep1"],
-    &["MouthSmileLeft", "AU_12_L_LipCornerPuller", "SR_34_Mouth_Smile_Left"],
-    &["MouthSmileRight", "AU_12_R_LipCornerPuller", "SR_35_Mouth_Smile_Right"],
-    &["EyeBlinkLeft", "AU_43_L_EyeClosed", "SR_05_Eye_Left_Blink"],
-    &["EyeBlinkRight", "AU_43_R_EyeClosed", "SR_14_Eye_Right_Blink"],
 ];
 fn presets() -> &'static BTreeMap<String, Vec<(usize, f32)>> {
     static MAP: std::sync::OnceLock<BTreeMap<String, Vec<(usize, f32)>>> = std::sync::OnceLock::new();
@@ -61,7 +53,7 @@ pub struct Score {
     lead: f32,
     volume: f32,
     names: Vec<(Entity, Vec<String>)>,
-    bones: Vec<(Entity, Quat, String)>,
+    bones: Vec<(Entity, Quat, String, Bone)>,
     level: String,
 }
 fn num(v: &Value) -> Option<f32> {
@@ -73,7 +65,7 @@ fn unit(v: &Value) -> Option<f32> {
 }
 // Migrate in memory for playback. Only an authored edit, copy or export
 // writes the upgraded score. Ungripped v1 scores keep their original version.
-fn read_score(raw: &str) -> Option<(Value, Score)> {
+fn read_score(raw: &str, profile: &RigProfile) -> Option<(Value, Score)> {
     let mut v: Value = serde_json::from_str(raw).ok()?;
     if (v.get("version").is_none() || v["version"] == 1) && v.get("grip").is_some() {
         let path = v["grip"]["path"].as_str()?;
@@ -86,11 +78,11 @@ fn read_score(raw: &str) -> Option<(Value, Score)> {
         v["grip"]["path"] = Value::String(path);
         v["version"] = json!(2);
     }
-    let score = compile(&v)?;
+    let score = compile(&v, profile)?;
     Some((v, score))
 }
 
-fn compile(v: &Value) -> Option<Score> {
+fn compile(v: &Value, profile: &RigProfile) -> Option<Score> {
     let mut s = Score::default();
     v.as_object()?;
     if let Some(target) = v.get("gaze") {
@@ -125,7 +117,7 @@ fn compile(v: &Value) -> Option<Score> {
     }
     if let Some(a) = v.get("tracks") {
         for (k, keys) in a.as_object()? {
-            let name = rocketbox::expression_name(k);
+            let name = profile.channel(k);
             if name.is_empty() || s.curves.contains_key(name) {
                 return None;
             }
@@ -133,7 +125,7 @@ fn compile(v: &Value) -> Option<Score> {
             for pair in keys.as_array()? {
                 let f = num(&pair[0])?;
                 let x = num(&pair[1])?;
-                if (x < 0. && !k.starts_with("gaze") && !k.starts_with("hand.") && !k.contains(" Finger"))
+                if (x < 0. && !k.starts_with("gaze") && !matches!(profile.bone(k), Some(Bone::Hand | Bone::Finger { .. })))
                     || f < 0.
                     || x.abs() > 1.
                     || curve.last().is_some_and(|p| p.0 >= f)
@@ -187,12 +179,12 @@ impl Score {
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn bind(
     mut cmds: Commands,
-    actors: Query<(Entity, Ref<Character>, Ref<RigBindings>, Option<&Score>, Option<&detail::Detail>)>,
+    actors: Query<(Entity, Ref<Character>, Ref<RigBindings>, Option<&Score>, Option<&detail::Detail>, Option<Ref<RigProfile>>)>,
     holders: Query<&MorphWeights>,
     meshes: Res<Assets<Mesh>>,
     bones: Query<(&Transform, Option<&Before>)>,
 ) {
-    for (e, c, r, old, d) in &actors {
+    for (e, c, r, old, d, profile) in &actors {
         if c.performance.is_empty() {
             if old.is_some() {
                 cmds.entity(e).remove::<Score>();
@@ -200,10 +192,11 @@ pub fn bind(
             continue;
         }
         let level = d.map_or("", |d| d.current.as_str());
-        if !c.is_changed() && !r.is_changed() && old.is_some_and(|s| s.level == level) {
+        if !c.is_changed() && !r.is_changed() && !profile.as_ref().is_some_and(|p| p.is_changed()) && old.is_some_and(|s| s.level == level) {
             continue;
         }
-        let Some((_, mut s)) = read_score(&c.performance) else {
+        let profile = RigProfile::or_empty(profile.as_deref());
+        let Some((_, mut s)) = read_score(&c.performance, profile) else {
             cmds.entity(e).remove::<Score>();
             continue;
         };
@@ -212,21 +205,22 @@ pub fn bind(
             if let Some(ns) =
                 holders.get(h).ok().and_then(|m| m.first_mesh()).and_then(|m| meshes.get(m)).and_then(|m| m.try_morph_target_names().ok().flatten())
             {
-                s.names.push((h, ns.iter().map(|n| rocketbox::expression_name(n).to_owned()).collect()))
+                s.names.push((h, ns.iter().map(|n| profile.channel(n).to_owned()).collect()))
             }
         }
-        if s.names.is_empty() {
+        // Retry while facial meshes load. Finger-only rigs need no morph targets.
+        if !r.faces.is_empty() && s.names.is_empty() {
             if old.is_some() {
                 cmds.entity(e).remove::<Score>();
             }
             continue;
         }
         for (n, &id) in &r.bones {
-            if (n.starts_with("Bip01 ") || n.starts_with("hand."))
+            if let Some(role) = profile.bone(n)
                 && let Ok((tf, prev)) = bones.get(id)
             {
                 let rest = old.and_then(|o| o.bones.iter().find(|x| x.0 == id)).map_or_else(|| prev.map_or(tf.rotation, |b| b.0), |b| b.1);
-                s.bones.push((id, r.rest.get(&id).copied().unwrap_or(rest), n.clone()))
+                s.bones.push((id, r.rest.get(&id).copied().unwrap_or(rest), n.clone(), role))
             }
         }
         cmds.entity(e).insert(s);
@@ -243,7 +237,7 @@ pub fn restore(mut cmds: Commands, mut bones: Query<(Entity, &Before, &mut Trans
 #[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn apply(
     mut cmds: Commands,
-    actors: Query<(&Score, &Character, &IlTeatrinoTrack, &RigBindings)>,
+    actors: Query<(&Score, &Character, &IlTeatrinoTrack, &RigBindings, Option<&RigProfile>)>,
     targets: Query<(Entity, &Name, Option<&RigBindings>)>,
     parents: Query<&ChildOf>,
     cuts: Query<&IlTeatrinoCut>,
@@ -253,7 +247,8 @@ pub fn apply(
 ) {
     let Some(cut) = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref()) else { return };
     let f = state.t * cut.duration_frames.saturating_sub(1) as f32;
-    for (s, c, tr, rig) in &actors {
+    for (s, c, tr, rig, profile) in &actors {
+        let profile = RigProfile::or_empty(profile);
         if tr.cut != cut.name {
             continue;
         }
@@ -297,7 +292,8 @@ pub fn apply(
                 let depth = delta.z.max(0.35);
                 Some(Vec2::new(delta.x.atan2(depth) / 0.55, delta.y.atan2(depth) / 0.4).clamp(Vec2::splat(-0.85), Vec2::splat(0.85)))
             };
-            Some([eye("Bip01 LEye")?, eye("Bip01 REye")?])
+            let [left, right] = profile.eyes.as_ref()?;
+            Some([eye(left)?, eye(right)?])
         });
         let shift = get("saccade") * ((phase * 2.4).floor() * 72.13).sin() * 0.045;
         for (h, names) in &s.names {
@@ -341,29 +337,24 @@ pub fn apply(
                     x *= 1. - blink.max(get("EyeBlinkRight"))
                 }
                 if x > 0. {
-                    for group in GROUPS {
-                        if group.contains(&n)
+                    for group in &profile.exclusive_groups {
+                        if group.iter().any(|k| k == n)
                             && let Some(active) = group.iter().find(|k| get(k) > 0.)
-                            && *active != n
+                            && active != n
                         {
                             x = 0.;
                         }
-                    }
-                    if (n == "MouthSmileLeft" || n == "MouthSmileRight") && get("AU_12_LipCornerPuller") > 0. {
-                        x = 0.
                     }
                 }
                 *slot = x.clamp(0., 1.);
             }
         }
-        for (id, rest, n) in &s.bones {
+        for (id, rest, n, role) in &s.bones {
             let Ok(mut t) = bones.get_mut(*id) else { continue };
             let mut q = t.rotation;
-            if let Some((side, digit)) = n.split_once(" Finger") {
-                let left = side.ends_with('L');
+            if let Bone::Finger { left, digit: d, segment } = *role {
                 let (fist, point, open, pinch) =
                     if left { (get("fistL"), get("pointL"), get("openL"), get("pinchL")) } else { (get("fistR"), get("pointR"), get("openR"), get("pinchR")) };
-                let Some(d @ 0..=4) = digit.bytes().next().and_then(|x| x.checked_sub(b'0')) else { continue };
                 let grip = s.grip.as_ref().filter(|g| g.points[usize::from(!left)].is_some());
                 let hold = if grip.is_some() { get(if left { "gripL" } else { "gripR" }).clamp(0., 1.) } else { 0. };
                 let gesture = |l: &str, r: &str| get(if left { l } else { r });
@@ -382,13 +373,13 @@ pub fn apply(
                 let mix = (thumb + victory + relaxed + talk + fist + point + open + pinch).clamp(0., 1.);
                 let angle = if d == 0 {
                     0.55
-                } else if digit.ends_with('1') && digit.len() == 2 {
+                } else if segment == 1 {
                     1.48
                 } else {
                     1.05
                 };
-                let bend = grip.map_or(0., |g| g.bend(if digit.len() == 1 { 0.032 } else { 0.022 }) * if d == 0 { 0.5 } else { 1. });
-                let spread = if digit.len() == 1 {
+                let bend = grip.map_or(0., |g| g.bend(if segment == 0 { 0.032 } else { 0.022 }) * if d == 0 { 0.5 } else { 1. });
+                let spread = if segment == 0 {
                     match d {
                         1 => 0.14 * victory,
                         2 => -0.14 * victory,
@@ -399,11 +390,11 @@ pub fn apply(
                     0.
                 };
                 q = q.slerp(*rest, mix.max(hold)) * Quat::from_rotation_y(spread) * Quat::from_rotation_z(curl * angle * (1. - hold) + hold * bend + get(n));
-            } else if n.starts_with("hand.") {
+            } else if *role == Bone::Hand {
                 q *= Quat::from_rotation_z(get(n))
-            } else if n.contains("Eye") && !n.contains("brow") && (aim.is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
+            } else if *role == Bone::Eye && (aim.is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
                 q = *rest
-            } else if ["Jaw", "Tongue", "lip", "Lip", "Mouth"].iter().any(|k| n.contains(k)) {
+            } else if *role == Bone::Mouth {
                 q = q.slerp(*rest, if s.cues.is_empty() { strength.max(get("JawOpen")).clamp(0., 1.) } else { 1. })
             }
             if q != t.rotation {
@@ -423,20 +414,18 @@ fn gx_active(s: &Score) -> bool {
     description = "Replace silent tracks and viseme sequence with version 1 or 2 JSON. Empty object resets."
 )]
 pub fn load(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some((v, _)) = a.as_str("json").and_then(read_score) else {
-        return OperatorResult::Cancelled;
-    };
-    humanoid::edit(w, &a, |c| {
+    humanoid::edit_with_profile(w, &a, |c, profile| {
+        let Some((v, _)) = a.as_str("json").and_then(|raw| read_score(raw, profile)) else { return false };
         c.performance = if v == json!({}) { String::new() } else { v.to_string() };
         true
     })
 }
 fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> OperatorResult {
-    humanoid::edit(w, a, |c| {
+    humanoid::edit_with_profile(w, a, |c, profile| {
         let mut v = if c.performance.is_empty() {
             json!({"version":1})
         } else {
-            let Some((v, _)) = read_score(&c.performance) else { return false };
+            let Some((v, _)) = read_score(&c.performance, profile) else { return false };
             v
         };
         let k = &mut v["tracks"][name];
@@ -447,7 +436,7 @@ fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> Ope
         list.retain(|p| num(&p[0]) != Some(f));
         list.push(json!([f, x]));
         list.sort_by(|a, b| num(&a[0]).unwrap_or_default().total_cmp(&num(&b[0]).unwrap_or_default()));
-        if compile(&v).is_none() {
+        if compile(&v, profile).is_none() {
             return false;
         }
         c.performance = v.to_string();
@@ -482,7 +471,12 @@ pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
             Some(json!({"names":m.try_morph_target_names().ok()?,"weights":h.weights()}))
         })
         .collect();
-    let data = json!({"bones":r.bones.keys().collect::<Vec<_>>(),"faces":faces,"performance":serde_json::from_str::<Value>(&c.performance).ok()});
+    let data = json!({
+        "bones": r.bones.keys().collect::<Vec<_>>(),
+        "faces": faces,
+        "rig": w.get::<RigProfile>(e),
+        "performance": serde_json::from_str::<Value>(&c.performance).ok()
+    });
     if path.ends_with(".json") && jackdaw_extension::document::write_atomic(std::path::Path::new(path), data.to_string().as_bytes()).is_ok() {
         OperatorResult::Finished
     } else {
@@ -491,12 +485,13 @@ pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[test]
 fn deterministic_cues() {
-    let s = compile(&json!({"tracks":{"happy":[[0,0],[30,1]]},"visemes":[{"startSec":0.1,"endSec":0.4,"viseme":"PP","weight":1}]})).unwrap();
+    let profile = RigProfile::default();
+    let s = compile(&json!({"tracks":{"happy":[[0,0],[30,1]]},"visemes":[{"startSec":0.1,"endSec":0.4,"viseme":"PP","weight":1}]}), &profile).unwrap();
     assert_eq!(s.get("happy", 15.), 0.5);
     assert_eq!(s.speech(6.)[1], 1.);
     assert_eq!(s.speech(30.)[1], 0.);
     assert_eq!(s.speech(6.)[1], 1.);
-    assert!(compile(&json!({"tracks":{"x":[[1,2]]}})).is_none())
+    assert!(compile(&json!({"tracks":{"x":[[1,2]]}}), &profile).is_none())
 }
 fn at_cursor(w: &mut World, a: &OperatorParameters, k: &str, x: f32) -> OperatorResult {
     let state = w.resource::<ActiveCutState>();
@@ -568,8 +563,8 @@ pub fn clear_tracks(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
 pub fn remove_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(k) = a.as_str("channel") else { return OperatorResult::Cancelled };
     let f = param_f32(&a, "frame", -1.);
-    humanoid::edit(w, &a, |c| {
-        let Some((mut v, _)) = read_score(&c.performance) else { return false };
+    humanoid::edit_with_profile(w, &a, |c, profile| {
+        let Some((mut v, _)) = read_score(&c.performance, profile) else { return false };
         let Some(keys) = v["tracks"][k].as_array_mut() else { return false };
         let len = keys.len();
         keys.retain(|p| num(&p[0]) != Some(f));
@@ -597,8 +592,9 @@ pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
     if found.next().is_some() || from.performance.is_empty() {
         return OperatorResult::Cancelled;
     }
-    let Some((value, _)) = read_score(&from.performance) else { return OperatorResult::Cancelled };
-    humanoid::edit(w, &a, |c| {
+    let raw = from.performance.clone();
+    humanoid::edit_with_profile(w, &a, |c, profile| {
+        let Some((value, _)) = read_score(&raw, profile) else { return false };
         c.performance = value.to_string();
         true
     })
@@ -612,7 +608,7 @@ pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
 pub fn export_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(e) = character(w, &a) else { return OperatorResult::Cancelled };
     if let Some(c) = w.get::<Character>(e)
-        && let Some((value, _)) = read_score(&c.performance)
+        && let Some((value, _)) = read_score(&c.performance, RigProfile::or_empty(w.get(e)))
         && let Some(p) = a.as_str("path")
         && p.ends_with(".json")
         && jackdaw_extension::document::write_atomic(std::path::Path::new(p), value.to_string().as_bytes()).is_ok()

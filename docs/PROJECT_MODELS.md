@@ -40,7 +40,7 @@ All explicit paths start at the project’s `assets/` directory. For example, a 
 
 - Standalone humanoids only need the v1 tag. Omit `quality` and `lod` if the model has no generated variants.
 - For [generated packages](CANONICAL_SKELETON_V1.md#6-optional-generated-bodies-and-controls), move the package as a unit. Keep the generator’s internal filenames and subfolders. Il Teatrino resolves variants, garments, accessories and textures from the loaded actor's location.
-- For a Rocketbox character at `cast/Lead.mid.glb`, detail levels such as `cast/Lead.high.glb` live alongside the source. A named clip such as `walk` resolves to `cast/<family>/walk.glb`. An explicit path such as `motion/turn.glb#Animation0` works independently of the character folder.
+- For a multi-level package with `IlTeatrinoCharacter.avatar` set to `Lead`, put `cast/Lead.high.glb` alongside `cast/Lead.mid.glb`. Cinematic mode combines full geometry with high-resolution materials. Set `family` to the name of a sibling motion folder to resolve `walk` to `cast/<family>/walk.glb`. The [rig bindings](CANONICAL_SKELETON_V1.md#optional-rig-bindings) identify clips with an in-place variant. An explicit path such as `motion/turn.glb#Animation0` works independently of the character folder.
 
 ### Migrating older projects
 

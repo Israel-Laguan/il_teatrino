@@ -63,6 +63,33 @@ All tags live under the `il_teatrino` key inside `extras` (`schema: 1`).
 - **Required:** `schema` (`1`), `kind` (`"canonical_humanoid"`), `skeleton` (`"il_teatrino_humanoid_v1"`).
 - **Optional (with defaults):** `rest_pose` (`"t_pose"`), `units` (`"meters"`), `facing` (`"+Z"`), `hip_height_m` (`0.92`), `head_size_m` (`0.22`), `bone_naming` (`"crosswalk"`), `slots` (`[]`), `sockets` (`{}`), `body_mask_groups` (`[]`).
 
+#### Optional rig bindings
+
+Add a `rig` object to the same `extras.il_teatrino` tag as the canonical humanoid. Each field is optional. The plugin reads these bindings from the selected model when it loads. A model without bindings keeps the standard skeleton controls and its original morph names.
+
+For example, a model with one articulated index finger and custom facial targets could include this fragment inside `il_teatrino`.
+
+```json
+{
+  "rig": {
+    "fingers": {"index.R": ["index_base_r", "index_mid_r", "index_tip_r"]},
+    "eyes": ["eye_l", "eye_r"],
+    "eye_bones": ["lid_l", "lid_r"],
+    "mouth_bones": ["jaw"],
+    "aliases": {"open_mouth": "JawOpen", "closed_lips": "PP"},
+    "exclusive_groups": [["JawOpen", "detail_jaw_drop"]],
+    "full_prefixes": ["detail_"],
+    "in_place_clips": ["run"],
+    "height_m": 1.68
+  }
+}
+```
+
+- **Fingers** use `thumb`, `index`, `middle`, `ring` or `little` with `.L` or `.R`. List three unique, case-sensitive joint names from base to tip. Curl rotates around local Z and spread around local Y. The converter must prepare compatible axes. Empty names, surrounding whitespace, `;`, `=` and repeated joints are invalid. A malformed profile or invalid chain disables the optional bindings for that model.
+- **Eyes and mouth** use exact joint names. `eyes` lists the left and right origins for gaze. During facial performance the plugin can restore those joints and additional `eye_bones` to their rest rotations for gaze, and blend `mouth_bones` toward rest for speech.
+- **Facial channels** map native morph names to performance channels through `aliases`. A score can use either spelling. Use only one spelling per track. Each entry in `exclusive_groups` lists channel names in priority order. The first positive keyed channel in a group suppresses the others.
+- **Packaged assets** can specify `full_prefixes` for facial channels that need full geometry. `height_m` estimates projected size for level selection and defaults to 1.75 metres. For a [named clip in a motion family](PROJECT_MODELS.md#related-assets), `in_place_clips` declares which files have a second animation. In-place playback selects `#Animation1` for these clips. Ordinary playback uses `#Animation0`.
+
 ### 2.2 Compatible Skinned Garment (`kind: "garment"`)
 
 ```json

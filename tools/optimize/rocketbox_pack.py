@@ -12,7 +12,7 @@ import zipfile
 
 import numpy as np
 
-from tools.canonicalize import import_rocketbox, retarget_to_canonical_v1
+from tools.canonicalize import import_rocketbox, retarget_to_canonical_v1, rocketbox_profile
 from tools.canonicalize.import_rocketbox import expand, metric_positions, add_controls, pad4
 from tools.canonicalize import import_rocketbox_motion as motion
 from tools.canonicalize.import_rocketbox_motion import load_asset, world_matrices, write_glb, pack, evaluate
@@ -100,7 +100,7 @@ def convert(path, label, decoder, folder, tmp, encoder):
     arrays,images=expand(doc,blob,decoder)
     metric_positions(doc,arrays)
     native=deepcopy(doc)
-    add_controls(doc)
+    add_controls(doc, info['family'])
     doc['scenes'][0]['extras']['il_teatrino'].update(avatar=label,**info)
     textures(doc,images,folder,tmp,encoder)
     blob=compact(doc,arrays)
@@ -200,7 +200,7 @@ def main():
     assert catalog['version']=='0.1.5'
     decoder=ctypes.CDLL(str(args.decoder.resolve()))
     files=[Path(__file__),Path(motion.__file__),Path(import_rocketbox.__file__),
-           Path(retarget_to_canonical_v1.__file__),args.decoder,args.archives/'animations.zip']
+           Path(retarget_to_canonical_v1.__file__),*rocketbox_profile.PROFILE_SOURCES,args.decoder,args.archives/'animations.zip']
     if args.toktx:
         files.append(args.toktx)
     recipe=digest(b''.join(f.read_bytes() for f in files))

@@ -16,3 +16,25 @@ pub(crate) fn project_model(path: &str) -> bool {
 pub(crate) fn directory(path: &str) -> &str {
     path.rfind('/').map_or("", |i| &path[..=i])
 }
+
+pub(crate) fn tier_paths(directory: &str, avatar: &str, tier: &str) -> (String, String) {
+    let path = |level: &str| format!("{directory}{avatar}.{level}.glb");
+    if tier == "cinematic" { (path("full"), path("high")) } else { (path(tier), path(tier)) }
+}
+
+#[test]
+fn tier_and_clip_paths_follow_the_actor() {
+    use crate::{humanoid, rig::RigProfile};
+    let profile = RigProfile::from_tag(&serde_json::json!({"rig":{"in_place_clips":["walk"]}})).unwrap();
+    for directory in ["", "cast/ensemble/"] {
+        let source = format!("{directory}Lead.mid.glb");
+        let dir = self::directory(&source);
+        assert_eq!(tier_paths(dir, "Lead", "cinematic"), (format!("{directory}Lead.full.glb"), format!("{directory}Lead.high.glb")));
+        let actor = humanoid::IlTeatrinoCharacter { family: "adult".into(), in_place: true, ..Default::default() };
+        assert_eq!(actor.path(dir, &profile, "walk"), format!("{directory}adult/walk.glb#Animation1"));
+        assert_eq!(actor.path(dir, &RigProfile::default(), "walk"), format!("{directory}adult/walk.glb#Animation0"));
+        assert_eq!(actor.path(dir, &profile, "spin_in_place"), format!("{directory}adult/spin_in_place.glb#Animation0"));
+        assert_eq!(actor.path(dir, &profile, "animation/turn.glb#Animation0"), "animation/turn.glb#Animation0");
+        assert_eq!(actor.path(dir, &profile, "turn.glb#Animation0"), "turn.glb#Animation0");
+    }
+}

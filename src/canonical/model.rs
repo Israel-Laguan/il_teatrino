@@ -4,10 +4,10 @@ use bevy::world_serialization::WorldInstanceReady;
 use jackdaw_extension::scene::GltfSource;
 
 /// Scene metadata takes precedence over a tag duplicated on the armature.
-fn inspect(scene: &WorldAsset) -> Option<(IlTeatrinoTag, &'static str)> {
-    let scene_tags = scene.world.iter_entities().filter_map(|e| Some((parse_actor_tag(&e.get::<GltfSceneExtras>()?.value)?, "scene_extras")));
-    let node_tags = scene.world.iter_entities().filter_map(|e| Some((parse_actor_tag(&e.get::<GltfExtras>()?.value)?, "node_extras")));
-    scene_tags.chain(node_tags).next()
+fn inspect(scene: &WorldAsset) -> Option<(IlTeatrinoTag, &'static str, serde_json::Value)> {
+    let scene_tags = scene.world.iter_entities().filter_map(|e| Some((tag_value(&e.get::<GltfSceneExtras>()?.value)?, "scene_extras")));
+    let node_tags = scene.world.iter_entities().filter_map(|e| Some((tag_value(&e.get::<GltfExtras>()?.value)?, "node_extras")));
+    scene_tags.chain(node_tags).find_map(|(value, source)| Some((actor_tag(&value)?, source, value)))
 }
 
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
@@ -42,12 +42,14 @@ pub fn detect_canonical_actors(
             lod,
         },
         source,
+        metadata,
     )) = tag
     else {
+        commands.entity(root).remove::<RigProfile>();
         // A billboard cannot establish a rig on its own. A saved LOD2 actor
         // can recover its package path even if the wardrobe still stores an ID.
         if let Some(actor) = previous {
-            if let Some((IlTeatrinoTag::Billboard { archetype, quality }, _)) = tag
+            if let Some((IlTeatrinoTag::Billboard { archetype, quality }, ..)) = tag
                 && let Some(w) = wardrobe
                 && w.lod == 2
                 && actor.skeleton == CANONICAL_SKELETON_V1
@@ -68,6 +70,8 @@ pub fn detect_canonical_actors(
         }
         return;
     };
+    // Replace any previous bindings, including when switching to an unprofiled model.
+    let profile = RigProfile::from_tag(&metadata).unwrap_or_default();
     let mut w = wardrobe.cloned().unwrap_or_default();
     follow_model(&mut w, path, quality, lod);
     let actor = CanonicalHumanoidActor {
@@ -91,7 +95,7 @@ pub fn detect_canonical_actors(
     if !actor.supports("hand_r") {
         w.prop_hand_r.clear();
     }
-    commands.entity(root).insert((actor, w)).insert_if_new(IlTeatrinoPose::default());
+    commands.entity(root).insert((actor, w, profile)).insert_if_new(IlTeatrinoPose::default());
 }
 
 pub(super) enum Target<'a> {
@@ -177,7 +181,7 @@ fn switch_with_commit(
     let Some(mut w) = world.get::<IlTeatrinoWardrobe>(pending.root).cloned() else {
         return OperatorResult::Cancelled;
     };
-    let Some((quality, lod)) = compatible_target(inspect(scene).map(|(tag, _)| tag), &actor.archetype, pending.variant.as_ref()) else {
+    let Some((quality, lod)) = compatible_target(inspect(scene).map(|(tag, ..)| tag), &actor.archetype, pending.variant.as_ref()) else {
         warn!("{} has no compatible Il Teatrino humanoid for this operation", pending.path);
         return OperatorResult::Cancelled;
     };
@@ -318,7 +322,11 @@ mod tests {
         let dir = Dir::default();
         for (path, source) in [("a/actor.gltf", "scene"), ("b/actor.gltf", "node"), ("plain.gltf", "none")] {
             let mut doc = json!({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{}]});
-            let extras = json!({"il_teatrino":{"schema":1,"kind":"canonical_humanoid","skeleton":CANONICAL_SKELETON_V1,"archetype":source}});
+            let mut extras = json!({"il_teatrino":{"schema":1,"kind":"canonical_humanoid","skeleton":CANONICAL_SKELETON_V1,"archetype":source}});
+            if source == "scene" {
+                extras["il_teatrino"]["rig"] = json!({"aliases":{"custom":"JawOpen"}});
+                extras["il_teatrino"] = json!(extras["il_teatrino"].to_string());
+            }
             match source {
                 "scene" => doc["scenes"][0]["extras"] = extras,
                 "node" => doc["nodes"][0]["extras"] = extras,
@@ -332,6 +340,7 @@ mod tests {
         let root = app.world_mut().spawn((Name::new("Actor"), original.clone(), GltfSource { path: "a/actor.gltf".into(), scene_index: 0 })).id();
         until(&mut app, |world| world.get::<CanonicalHumanoidActor>(root).is_some());
         assert_eq!(app.world().get::<IlTeatrinoWardrobe>(root).unwrap().base_mesh, "a/actor.gltf");
+        assert_eq!(app.world().get::<RigProfile>(root).unwrap().channel("custom"), "JawOpen");
         app.world_mut().get_mut::<IlTeatrinoWardrobe>(root).unwrap().top = "custom/shirt.glb".into();
         let params = OperatorParameters::default();
         assert!(switch_model(app.world_mut(), &params, Target::Path("a/actor.gltf")).is_finished());
@@ -361,7 +370,9 @@ mod tests {
         assert_eq!(app.world().get::<IlTeatrinoWardrobe>(root).unwrap().base_mesh, "b/actor.gltf");
         assert_eq!(app.world().get::<GltfSource>(root).unwrap().path, "b/actor.gltf");
         assert!(app.world().get::<IlTeatrinoWardrobe>(root).unwrap().top.is_empty());
+        assert_eq!(app.world().get::<RigProfile>(root).unwrap().channel("custom"), "custom");
         app.world_mut().entity_mut(root).insert(WorldAssetRoot(server.load("plain.gltf#Scene0")));
         until(&mut app, |world| world.get::<CanonicalHumanoidActor>(root).is_none());
+        assert!(app.world().get::<RigProfile>(root).is_none());
     }
 }

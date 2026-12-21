@@ -64,7 +64,7 @@ def shoot(folder, names, movies=False):
             capture(ed,name,.45,folder/(name+'.png'))
             if name=='hands':
                 for digit in ['index','middle','ring','little']:
-                    ed.client.op('rocketbox.finger',entity='Actor0',side='right',finger=digit,base=65.,middle=65.,tip=40.,history=True)
+                    ed.client.op('hand.finger',entity='Actor0',side='right',finger=digit,base=65.,middle=65.,tip=40.,history=True)
                 capture(ed,name,.45,folder/'gesture.png')
             if movies and name in ['fade','stationary','travel','dolly','expression','hands','after100']:
                 frames=folder/name

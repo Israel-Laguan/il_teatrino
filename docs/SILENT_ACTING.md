@@ -42,9 +42,9 @@ Use performance.load with entity and json (string) to replace the score. Use per
 
 Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. Interpolation uses smoothstep and holds the first and last values outside the range. Add explicit zero keys for releases. Viseme intervals are non-overlapping seconds. Optional offsetSec shifts the speech, anticipation defaults to 40 ms, release is 45 ms and intensity scales cues. Future aligners can emit these cues. No audio is processed.
 
-- Use Rocketbox target names or shortened AK and AA_VI suffixes. AU, SR and HB names request full geometry. Keep Mid for standard editing. Full adds controls but needs separate geometry and memory. The 175th target is _Neutral. Related jaw, smile, tongue and blink shapes have partial conflict suppression.
+- Use a morph target’s exact name or its channel alias. The actor's [rig bindings](CANONICAL_SKELETON_V1.md#optional-rig-bindings) specify which channels need full geometry and which shapes are mutually exclusive.
 - Gaze accepts camera, a unique actor or prop name, or a world point in metres. gazeX and gazeY are signed normalized offsets. EyeBlinkLeft and EyeBlinkRight support winks. autoBlink and saccade use the character seed.
-- Hand names use L or R suffixes with open, relaxed, fist, pinch, point, thumbUp, victory, talk and grip. Raw finger names and hand.L or hand.R accept signed Z rotation in radians up to one. The legacy rocketbox.finger operator retains degree controls.
+- Hand names use L or R suffixes with open, relaxed, fist, pinch, point, thumbUp, victory, talk and grip. Mapped finger joints and `hand.L` or `hand.R` accept signed Z rotation in radians up to one. For pose offsets in degrees, use `il_teatrino.hand.finger`.
 - Grip JSON uses path, position in actor metres, rotation in XYZ degrees, half extents, and L or R prop-local points. Default driver is actor. L or R attaches the prop to that wrist and targets the other hand. gripL and gripR control reach and curl. See tools/experiments/silent_lab.py for the reference poses. Hand drivers stay attached when curl is released.
 
 ## Verification
