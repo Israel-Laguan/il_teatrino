@@ -138,7 +138,8 @@ pub fn stage_tracks(
             commands.entity(root).remove::<BoundTrack>();
         }
         let controls = character.as_deref();
-        let key = controls.filter(|c| !c.clip.is_empty()).map(|c| c.path(&c.clip)).unwrap_or_else(|| track.clip.clone());
+        let asset_dir = rig.map_or("", |r| r.asset_dir.as_str());
+        let key = controls.filter(|c| !c.clip.is_empty()).map(|c| c.path(asset_dir, &c.clip)).unwrap_or_else(|| track.clip.clone());
         let mut status = BoundTrack { players: vec![], slots: vec![], seconds: 0., clip: key.clone(), graph: None, samples: vec![] };
         if !key.is_empty() {
             if character.is_some() && rig.is_none() {
@@ -149,10 +150,10 @@ pub fn stage_tracks(
             let layer = controls.is_some_and(|c| !c.layer.is_empty());
             if let Some(c) = controls {
                 if previous {
-                    paths.push(c.path(&c.previous));
+                    paths.push(c.path(asset_dir, &c.previous));
                 }
                 if layer {
-                    paths.push(c.path(&c.layer));
+                    paths.push(c.path(asset_dir, &c.layer));
                 }
             }
             let mut masked = vec![];

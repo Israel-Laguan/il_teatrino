@@ -114,7 +114,7 @@ pub fn update(
             d.error.clear();
             d.wanted = wanted.clone();
             d.tint = c.tint.clone();
-            let (geo, tex) = rocketbox::tier_paths(&c.avatar, &wanted);
+            let (geo, tex) = rocketbox::tier_paths(&rig.asset_dir, &c.avatar, &wanted);
             d.pending = d.labels.iter().map(|(e, m, a)| (*e, server.load(format!("{geo}#{m}")), server.load(format!("{tex}#{a}")))).collect();
             d.prefetch = None;
         }
@@ -124,7 +124,7 @@ pub fn update(
                     .into_iter()
                     .find(|(p, _, _)| (d.pixels / p - 1.).abs() < c.hysteresis + 0.05)
                     .map(|(_, lo, hi)| if d.current == lo { hi } else { lo });
-                d.prefetch = next.map(|tier| server.load(rocketbox::tier_paths(&c.avatar, tier).0));
+                d.prefetch = next.map(|tier| server.load(rocketbox::tier_paths(&rig.asset_dir, &c.avatar, tier).0));
             }
             continue;
         }
