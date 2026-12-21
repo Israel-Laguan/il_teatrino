@@ -25,10 +25,10 @@ def load_pose(key):
 
 
 def editor_pose(key):
-    source = (REPO_ROOT / 'src/canonical.rs').read_text()
+    source = (REPO_ROOT / 'src/canonical/poses.rs').read_text()
     match = re.search(r'"' + re.escape(key) + r'"\s*=>\s*Some\(\s*"([^"]*)",?\s*\)', source)
     if not match:
-        raise ValueError(f'Cannot find editor pose {key!r} in src/canonical.rs')
+        raise ValueError(f'Cannot find editor pose {key!r} in src/canonical/poses.rs')
     spec = match.group(1)
     values = {}
     for term in spec.split(';'):

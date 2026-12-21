@@ -49,12 +49,17 @@ The Rust plugin lives in [src/](src/). The [development tools](tools/README.md) 
 
 The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Python syntax, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
 
-Use stable Rust with rustfmt and Clippy, and Python 3.12 or 3.13. On Ubuntu, install `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev python3-venv`. Run these commands from the repository root in a Python virtual environment.
+Run the seven portable tests from the repository root with stable Rust. The standalone tools crate uses its own lockfile and needs no editor, Bevy build, Python environment or external model collection.
 
 ```bash
-python -m pip install -r tools/requirements-ci.txt
-python -m compileall -q tools
-python -m unittest -v tools.verification.test_fixtures
+cargo fmt --manifest-path tools/Cargo.toml --all --check
+cargo clippy --manifest-path tools/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path tools/Cargo.toml --locked --test fixtures
+```
+
+For the extension checks, install rustfmt and Clippy plus the platform build dependencies. On Ubuntu, install `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`.
+
+```bash
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --all-targets
@@ -62,7 +67,7 @@ cargo test --locked --doc
 cargo run --locked --example inspect_model -- tests/assets/models/*/*/*.glb
 ```
 
-Both files should report `canonical humanoid v1`. The portable suite checks the mannequin's bind pose, limb movement against the five editor presets, rig metadata upgrades, textures and credits. The full conversion tests, rendering and signed bundle verification require the external assets or Jackdaw setup described above.
+Both files should report `canonical humanoid v1`. The portable suite checks the mannequin's bind pose, limb movement against the five editor presets, rig metadata upgrades, textures and credits. The five [conversion checks](tools/README.md#external-workspace) are manual and require external assets. CI only checks the syntax of the Python tools.
 
 ## Using the tools
 

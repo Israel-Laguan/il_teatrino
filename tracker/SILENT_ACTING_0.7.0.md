@@ -46,7 +46,7 @@ Inspect the current implementation, especially:
 - src/humanoid.rs
 - src/canonical.rs
 - src/rig.rs
-- tools/canonicalize/rocketbox_profile.py
+- tools/canonicalize/rocketbox_profile.rs
 - src/stage.rs
 - src/detail.rs
 - src/lib.rs

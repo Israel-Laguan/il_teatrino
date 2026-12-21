@@ -22,7 +22,7 @@ The local bundle is already installed. For rollback retain the earlier bundles. 
 
 ## Offline conversion
 
-Use Python 3, NumPy, Pillow with WebP, meshoptimizer v0.25, and Khronos KTX-Software 4.4.2. Put the [v0.1.5 release archives](https://github.com/ch-bas/rocketbox-threejs/releases/tag/v0.1.5) in a staging directory as mid.zip, low.zip, full.zip, high.zip and animations.zip. Keep Microsoft licensing and credits with the results. No runtime downloads are needed.
+Use stable Rust with Cargo, Python 3, NumPy, Pillow with WebP, meshoptimizer v0.25, and Khronos KTX-Software 4.4.2. Put the [v0.1.5 release archives](https://github.com/ch-bas/rocketbox-threejs/releases/tag/v0.1.5) in a staging directory as mid.zip, low.zip, full.zip, high.zip and animations.zip. Keep Microsoft licensing and credits with the results. No runtime downloads are needed.
 
 ```bash
 g++ -O2 -shared -fPIC /tmp/rbmeshopt/src/{vertexcodec,indexcodec,vertexfilter}.cpp -o /tmp/rbmotion.so

@@ -14,10 +14,10 @@ Expect `canonical humanoid v1`. Copy the whole `v2` folder into your Jackdaw pro
 
 ## Convert static avatars
 
-Run the following Bash commands from a checkout on Linux. Use a Python virtual environment with NumPy and Pillow with WebP support. Install Git, unzip and a C++ compiler. Download the [v0.1.5 mid archive](https://github.com/ch-bas/rocketbox-threejs/releases/download/v0.1.5/rocketbox-threejs-mid.zip) to `/tmp/rbmid.zip`. Choose an empty output folder in your project's assets. The example uses the original demo layout.
+Run the following Bash commands from a checkout on Linux. Use a Python virtual environment with NumPy and Pillow with WebP support. Install stable Rust with Cargo, Git, unzip and a C++ compiler. Download the [v0.1.5 mid archive](https://github.com/ch-bas/rocketbox-threejs/releases/download/v0.1.5/rocketbox-threejs-mid.zip) to `/tmp/rbmid.zip`. Choose an empty output folder in your project's assets. The example uses the original demo layout.
 
 ```bash
-python3 -m pip install -r tools/requirements-ci.txt
+python3 -m pip install -r tools/requirements.txt
 git clone --depth 1 --branch v0.25 https://github.com/zeux/meshoptimizer /tmp/rbmeshopt
 g++ -O2 -shared -fPIC /tmp/rbmeshopt/src/{vertexcodec,indexcodec,vertexfilter}.cpp -o /tmp/librbmesh.so
 unzip /tmp/rbmid.zip '*_Adult_01.mid.glb' LICENSE-ROCKETBOX.md CREDITS.md -d /tmp/rbdata
@@ -30,16 +30,16 @@ cargo run --locked --example inspect_model -- "$out"/*.canonical.glb
 
 The importer adds 17 rotation controls using each body's measured segment lengths. Skin weights and face targets stay in the GLB. The new hierarchy requires retargeted animation. Each avatar has its own clothes and bind matrices, so the mannequin garments do not fit.
 
-The [source mapping](../tools/canonicalize/rocketbox_profile.py) records finger chains, gaze joints, facial aliases and related controls in `extras.il_teatrino.rig`. For another source, supply equivalent bindings using its own joint and morph names. Keep the original license and credits with converted files.
+The [source mapping](../tools/canonicalize/rocketbox_profile.rs) records finger chains, gaze joints, facial aliases and related controls in `extras.il_teatrino.rig`. For another source, supply equivalent bindings using its own joint and morph names. Keep the original license and credits with converted files.
 
 For multiple detail levels, shared clips and optimized textures, follow the [offline packaging example](ROCKETBOX_PIPELINE.md#offline-conversion). The packer reads the original archives and runs canonicalization itself.
 
 ## Upgrade existing GLBs
 
-Previously converted avatars still load. Regenerate them or add the bindings to enable mapped fingers, facial aliases, gaze and packaged clip variants. From a checkout with the Python dependencies above, pass one or more converted avatar files. For example, to upgrade every avatar tier for one actor, run the following command with your package path.
+Previously converted avatars still load. Regenerate them or add the bindings to enable mapped fingers, facial aliases, gaze and packaged clip variants. From a checkout with stable Rust, pass one or more converted avatar files. For example, to upgrade every avatar tier for one actor, run the following command with your package path.
 
 ```bash
-python3 -m tools.canonicalize.rocketbox_profile --out /tmp/updated-avatars \
+cargo run --locked --manifest-path tools/Cargo.toml --bin rocketbox-profile -- --out /tmp/updated-avatars \
   /path/to/v2/Female_Adult_01.*.glb
 ```
 

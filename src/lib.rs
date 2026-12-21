@@ -14,6 +14,7 @@ mod post_process;
 mod rig;
 mod sheen;
 mod stage;
+use canonical::poses::parse_bone_overrides;
 use jackdaw_extension::prelude::*;
 use jackdaw_extension::selection::Selected;
 use rig::RigProfile;
@@ -588,20 +589,6 @@ fn update_panel_status(
             text.0 = msg.clone();
         }
     }
-}
-
-fn parse_bone_overrides(spec: &str) -> Vec<(&str, [f32; 3])> {
-    let mut out = Vec::new();
-    for entry in spec.split(';').map(str::trim).filter(|s| !s.is_empty()) {
-        let Some((bone, vals)) = entry.split_once('=') else {
-            continue;
-        };
-        let parts: Vec<f32> = vals.split(',').filter_map(|s| s.trim().parse::<f32>().ok()).collect();
-        if parts.len() == 3 {
-            out.push((bone.trim(), [parts[0], parts[1], parts[2]]));
-        }
-    }
-    out
 }
 
 fn param_f32(params: &OperatorParameters, key: &str, default: f32) -> f32 {

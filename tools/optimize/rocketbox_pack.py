@@ -200,7 +200,7 @@ def main():
     assert catalog['version']=='0.1.5'
     decoder=ctypes.CDLL(str(args.decoder.resolve()))
     files=[Path(__file__),Path(motion.__file__),Path(import_rocketbox.__file__),
-           Path(retarget_to_canonical_v1.__file__),Path(rocketbox_profile.__file__),args.decoder,args.archives/'animations.zip']
+           Path(retarget_to_canonical_v1.__file__),*rocketbox_profile.PROFILE_SOURCES,args.decoder,args.archives/'animations.zip']
     if args.toktx:
         files.append(args.toktx)
     recipe=digest(b''.join(f.read_bytes() for f in files))
