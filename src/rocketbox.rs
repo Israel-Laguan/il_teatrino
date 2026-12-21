@@ -51,14 +51,14 @@ fn finger_mapping_is_unambiguous() {
     assert!(finger_names("right", "palm").is_none());
 }
 
-pub fn clip_path(family: &str, clip: &str, in_place: bool) -> String {
+pub fn clip_path(directory: &str, family: &str, clip: &str, in_place: bool) -> String {
     let base = clip.strip_suffix("_in_place").unwrap_or(clip);
     let variant = (in_place || base != clip) && matches!(base, "walk" | "walk_start" | "walk_stop" | "stroll");
-    format!("models/rocketbox/v2/{family}/{base}.glb#Animation{}", u8::from(variant))
+    format!("{directory}{family}/{base}.glb#Animation{}", u8::from(variant))
 }
 
-pub fn tier_paths(avatar: &str, tier: &str) -> (String, String) {
-    let path = |level: &str| format!("models/rocketbox/v2/{avatar}.{level}.glb");
+pub fn tier_paths(directory: &str, avatar: &str, tier: &str) -> (String, String) {
+    let path = |level: &str| format!("{directory}{avatar}.{level}.glb");
     if tier == "cinematic" { (path("full"), path("high")) } else { (path(tier), path(tier)) }
 }
 pub fn expression_name(name: &str) -> &str {
@@ -66,4 +66,17 @@ pub fn expression_name(name: &str) -> &str {
 }
 pub fn requires_full(name: &str) -> bool {
     name.contains('_') && !name.starts_with("AK_") && !name.starts_with("AA_VI_")
+}
+
+#[test]
+fn tier_and_clip_paths_follow_the_actor() {
+    for directory in ["", "cast/ensemble/"] {
+        let source = format!("{directory}Lead.mid.glb");
+        let dir = asset_paths::directory(&source);
+        assert_eq!(tier_paths(dir, "Lead", "cinematic"), (format!("{directory}Lead.full.glb"), format!("{directory}Lead.high.glb")));
+        let actor = humanoid::IlTeatrinoCharacter { family: "adult".into(), in_place: true, ..default() };
+        assert_eq!(actor.path(dir, "walk"), format!("{directory}adult/walk.glb#Animation1"));
+        assert_eq!(actor.path(dir, "animation/turn.glb#Animation0"), "animation/turn.glb#Animation0");
+        assert_eq!(actor.path(dir, "turn.glb#Animation0"), "turn.glb#Animation0");
+    }
 }

@@ -1,7 +1,8 @@
 //! il-teatrino: a Jackdaw editor extension for Ragatta-style cuts, posing & provenance.
 
 use bevy::prelude::*;
-mod canonical;
+mod asset_paths;
+pub mod canonical;
 mod capture;
 mod post_process;
 mod sheen;
@@ -86,7 +87,8 @@ impl JackdawExtension for MyExtension {
         Some(Box::new(|app: &mut App| {
             metrics::install(app);
             capture::install(app);
-            app.register_type::<humanoid::IlTeatrinoCharacter>()
+            app.add_observer(canonical::detect_canonical_actors)
+                .register_type::<humanoid::IlTeatrinoCharacter>()
                 .init_resource::<humanoid::Transport>()
                 .init_resource::<stage::GraphCache>()
                 .add_systems(PreUpdate,humanoid::advance)
@@ -112,7 +114,6 @@ impl JackdawExtension for MyExtension {
                         capture::readback.after(stage::stage_tracks),
                         post_process::sync_viewport_post_process,
                         update_panel_status,
-                        canonical::detect_canonical_actors,
                         canonical::sync_garment_slots,
                         canonical::rebind_pending_garments,
                         canonical::sync_body_region_masks,
@@ -204,15 +205,8 @@ impl JackdawExtension for MyExtension {
                     ))
                     .with_children(|sec| {
                         sec.spawn((Text::new("Canonical: none"), canonical::CanonicalStatusText));
-                        sec.spawn(Text::new("Base Mesh"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BasePrevOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BaseDefaultOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BaseNextOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::ToggleFemaleOp>()));
-                        });
-                        sec.spawn(Text::new("LOD / Quality"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
+                        sec.spawn((Text::new("LOD / Quality"), canonical::CanonicalControl::Package));
+                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Package)).with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::Lod0Op>()));
                             row.spawn(button(ButtonProps::from_operator::<canonical::Lod1Op>()));
                             row.spawn(button(ButtonProps::from_operator::<canonical::Lod2Op>()));
@@ -227,27 +221,27 @@ impl JackdawExtension for MyExtension {
                             row.spawn(button(ButtonProps::from_operator::<canonical::PoseSeatedOp>()));
                             row.spawn(button(ButtonProps::from_operator::<canonical::PoseAimOp>()));
                         });
-                        sec.spawn(Text::new("Top Slot"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
+                        sec.spawn((Text::new("Top Slot"), canonical::CanonicalControl::Slot("top")));
+                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Slot("top"))).with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::TopNoneOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::TopTunicOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::TopJacketOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<canonical::TopTunicOp>())).insert(canonical::CanonicalControl::Package);
+                            row.spawn(button(ButtonProps::from_operator::<canonical::TopJacketOp>())).insert(canonical::CanonicalControl::Package);
                         });
-                        sec.spawn(Text::new("Bottom Slot"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
+                        sec.spawn((Text::new("Bottom Slot"), canonical::CanonicalControl::Slot("bottom")));
+                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Slot("bottom"))).with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::BottomNoneOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BottomTrousersOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BottomShortsOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<canonical::BottomTrousersOp>())).insert(canonical::CanonicalControl::Package);
+                            row.spawn(button(ButtonProps::from_operator::<canonical::BottomShortsOp>())).insert(canonical::CanonicalControl::Package);
                         });
                         sec.spawn(Text::new("Hands (HP)"));
                         sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::HandsOvoidOp>()));
                             row.spawn(button(ButtonProps::from_operator::<canonical::HandsFingersOp>()));
                         });
-                        sec.spawn(Text::new("Hand R Prop"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
+                        sec.spawn((Text::new("Hand R Prop"), canonical::CanonicalControl::Slot("hand_r")));
+                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Slot("hand_r"))).with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::PropNoneOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::PropBatonOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<canonical::PropBatonOp>())).insert(canonical::CanonicalControl::Package);
                         });
                         sec.spawn(Text::new("Height"));
                         sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
@@ -441,10 +435,6 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<canonical::Lod0Op>();
         registrar.register_operator::<canonical::Lod1Op>();
         registrar.register_operator::<canonical::Lod2Op>();
-        registrar.register_operator::<canonical::BaseDefaultOp>();
-        registrar.register_operator::<canonical::BasePrevOp>();
-        registrar.register_operator::<canonical::BaseNextOp>();
-        registrar.register_operator::<canonical::ToggleFemaleOp>();
         registrar.register_operator::<canonical::CanonicalSetSlotOp>();
         registrar.register_operator::<canonical::CanonicalSetPropOp>();
         registrar.register_operator::<canonical::CanonicalSetProportionsOp>();

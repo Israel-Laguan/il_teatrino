@@ -81,7 +81,7 @@ pub fn readback(
     mut cameras: Query<(Entity, &mut Still)>,
     state: Res<ActiveCutState>,
     pipelines: Res<PipelineStatus>,
-    actors: Query<(&IlTeatrinoTrack, Option<&BoundTrack>, Option<&humanoid::IlTeatrinoCharacter>, Option<&detail::Detail>)>,
+    actors: Query<(&IlTeatrinoTrack, Option<&BoundTrack>, Option<&humanoid::IlTeatrinoCharacter>, Option<&detail::Detail>, Option<&performance::Score>)>,
 ) {
     for (e, mut still) in &mut cameras {
         if still.stable == u8::MAX {
@@ -96,7 +96,11 @@ pub fn readback(
         let ready = actors
             .iter()
             .filter(|(t, ..)| t.cut == still.cut)
-            .all(|(_, b, c, d)| b.is_some() && (c.is_none_or(|c| c.avatar.is_empty()) || d.is_some_and(|d| d.ready)));
+            .all(|(_, b, c, d, score)| {
+                b.is_some()
+                    && (c.is_none_or(|c| c.avatar.is_empty()) || d.is_some_and(|d| d.ready))
+                    && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some())
+            });
         if !ready || pipelines.0.load(Ordering::Relaxed) {
             still.stable = 0;
             continue;
@@ -111,7 +115,7 @@ pub fn readback(
         let levels: Vec<_> = actors
             .iter()
             .filter(|(t, ..)| t.cut == still.cut)
-            .filter_map(|(_, b, c, d)| {
+            .filter_map(|(_, b, c, d, _)| {
                 let d = d?;
                 Some(json!({"avatar":c?.avatar,"level":d.current,"pixels":d.pixels,"seconds":b?.seconds}))
             })

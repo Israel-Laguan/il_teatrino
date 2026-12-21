@@ -63,11 +63,11 @@ impl Default for IlTeatrinoCharacter {
     }
 }
 impl IlTeatrinoCharacter {
-    pub fn path(&self, clip: &str) -> String {
-        if clip.contains('/') || self.family.is_empty() {
+    pub fn path(&self, directory: &str, clip: &str) -> String {
+        if clip.contains(['/', '#']) || clip.ends_with(".glb") || clip.ends_with(".gltf") || self.family.is_empty() {
             return clip.to_owned();
         }
-        rocketbox::clip_path(&self.family, clip, self.in_place)
+        rocketbox::clip_path(directory, &self.family, clip, self.in_place)
     }
     pub fn phase(&self) -> f32 {
         if self.seed == 0 {
@@ -84,6 +84,7 @@ impl IlTeatrinoCharacter {
 }
 #[derive(Component, Default)]
 pub struct RigBindings {
+    pub asset_dir: String,
     pub bones: HashMap<String, Entity>,
     pub targets: Vec<(String, bevy::animation::AnimationTargetId)>,
     pub primitives: Vec<Entity>,
@@ -95,6 +96,7 @@ pub fn index_rigs(
     mut commands: Commands,
     roots: Query<(Entity, Option<&RigBindings>, &IlTeatrinoCharacter)>,
     children: Query<&Children>,
+    sources: Query<&WorldAssetRoot>,
     names: Query<&Name>,
     transforms: Query<&Transform>,
     targets: Query<&bevy::animation::AnimationTargetId>,
@@ -109,9 +111,13 @@ pub fn index_rigs(
         }
         let mut rig = RigBindings::default();
         let mut stack = vec![root];
+        let mut source = None;
         while let Some(e) = stack.pop() {
             if e != root && others.contains(e) {
                 continue;
+            }
+            if source.is_none() && let Ok(handle) = sources.get(e) {
+                source = handle.0.path();
             }
             if let Ok(c) = children.get(e) {
                 stack.extend(c.iter())
@@ -138,6 +144,9 @@ pub fn index_rigs(
             && !rig.primitives.is_empty()
             && (c.avatar.is_empty() || (rig.bones.contains_key("pelvis") && rig.bones.contains_key("head") && !rig.targets.is_empty()))
         {
+            if let Some(path) = source {
+                rig.asset_dir = asset_paths::directory(&path.without_label().to_string()).to_owned();
+            }
             commands.entity(root).insert(rig);
         } else if old.is_some() {
             commands.entity(root).remove::<RigBindings>();

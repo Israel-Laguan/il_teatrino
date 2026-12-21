@@ -16,7 +16,7 @@ fn vector(v: &serde_json::Value) -> Option<Vec3> {
 }
 pub fn parse(v: &serde_json::Value) -> Option<Grip> {
     let path = v["path"].as_str()?;
-    if !path.starts_with("models/") || !path.ends_with(".glb") || path.contains("..") {
+    if !asset_paths::project_model(path) {
         return None;
     }
     let mut points = [None; 2];
@@ -108,7 +108,7 @@ impl Grip {
 }
 #[test]
 fn grip_alignment() {
-    let g = parse(&json!({"path":"models/test.glb","L":[0,0,0],"R":[0,0,0.2],"half":[0.015,0.015,0.18],"position":[0,1,0]})).unwrap();
+    let g = parse(&json!({"path":"props/test.glb","L":[0,0,0],"R":[0,0,0.2],"half":[0.015,0.015,0.18],"position":[0,1,0]})).unwrap();
     for i in 0..2 {
         let (p, q) = g.target(i, None).unwrap();
         assert!((p + q * palm(i)).distance(g.pose.transform_point(g.points[i].unwrap())) < 1e-6)

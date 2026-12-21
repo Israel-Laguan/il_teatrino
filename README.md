@@ -13,7 +13,7 @@
 - Explore facial channels, visemes, gaze, hand gestures and prop grips using the panel, Inspector or operators.
 - Apply post-processing presets and capture a shot with provenance. Operators can also be called through Jackdaw's MCP interface.
 
-This is a work in progress. Features depend on the rig and scene setup; sample assets and scenes used during development are **not included** in this repository. The [silent acting guide](docs/SILENT_ACTING.md#limitations) describes important limitations.
+This is a work in progress. Features depend on the rig and scene setup. The repository includes [two test models](docs/PROJECT_MODELS.md#test-models-included-in-git). The full demo scenes and asset packs remain external. The [silent acting guide](docs/SILENT_ACTING.md#limitations) describes important limitations.
 
 ## Install and load in Jackdaw
 
@@ -53,13 +53,19 @@ Il Teatrino extends Jackdaw's MCP workflow with operators for directing cuts, ch
 
 Open a scene in your Jackdaw project, frame the viewport, and use **Create Cut from Camera** in the **Il Teatrino** panel to initialize a shot from the current viewport camera. Use the cut controls to record and preview it. Character controls require suitably configured characters; select an actor before using actor-specific actions. The Inspector exposes component fields for precise edits, and Jackdaw's [remote-control documentation](https://jbuehler23.github.io/jackdaw/developer-guide/remote-control.html) explains how to discover and call operators via MCP.
 
-A cut's frames are zero-based: a 48-frame cut ends at frame 47. Capture is asynchronous; wait for the output before changing the shot. The extension's test scenes, converted Rocketbox assets and helper environment were kept in a separate local development workspace, so the named demo scenes and commands in the guides below require that workspace or equivalent assets.
+A cut's frames are zero-based: a 48-frame cut ends at frame 47. Capture is asynchronous; wait for the output before changing the shot. The extension's test scenes, full Rocketbox collection and helper environment were kept in a separate local development workspace, so the named demo scenes and commands in the guides below require that workspace or equivalent assets.
+
+## Bring your own character
+
+Load a GLB or glTF file in Jackdaw and select its root. Il Teatrino checks the scene and its nodes for the [canonical humanoid contract](docs/CANONICAL_SKELETON_V1.md). Compatible characters get canonical controls automatically. You can use any project folder and filename.
+
+See [project models](docs/PROJECT_MODELS.md) to check a file from the command line, switch actors by path, or try the [mannequin and Rocketbox fixtures](tests/assets/models).
 
 ## Test images
 
 ![Rocketbox pose comparison showing five poses for two characters](docs/images/rocketbox-poses.png)
 
-*Pose comparison generated during the Rocketbox pilot. These images show test results, not bundled demo assets. [Image credits and license](docs/images/README.md).*
+*Pose comparison generated during the Rocketbox pilot. [Image credits and license](docs/images/README.md).*
 
 ## Documentation
 

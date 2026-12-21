@@ -3,6 +3,7 @@
 //! and conditional `"Il Teatrino"` dock controls.
 
 use super::*;
+use crate::asset_paths::project_model;
 use bevy::{
     gltf::{GltfExtras, GltfMaterialName, GltfSceneExtras},
     mesh::{
@@ -14,209 +15,25 @@ use std::collections::{HashMap, HashSet};
 
 pub const IBM_TOLERANCE: f32 = 1e-3;
 pub const CANONICAL_SKELETON_V1: &str = "il_teatrino_humanoid_v1";
-pub const DEFAULT_BASE_MESH: &str = "mannequin";
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct CatalogEntry {
-    pub id: &'static str,
-    pub label: &'static str,
-    pub category: &'static str,
-    pub archetype: &'static str,
-    pub path: &'static str,
+mod model;
+mod presets;
+
+pub use model::detect_canonical_actors;
+use model::{Target, cancel_switch, switch_model};
+use presets::*;
+
+/// Selectable actor metadata. A scene billboard takes precedence over a rig on a child.
+pub fn parse_actor_tag(extras: &str) -> Option<IlTeatrinoTag> {
+    parse_extras_json(extras).filter(|tag| matches!(
+        tag, IlTeatrinoTag::CanonicalHumanoid { .. } | IlTeatrinoTag::Billboard { .. }
+    ))
 }
 
-/// Built-in base mesh collection mirroring `demo-project/assets/models/canonical/catalog.json`.
-pub fn canonical_catalog() -> Vec<CatalogEntry> {
-    vec![
-        CatalogEntry { id: "mannequin", label: "Mannequin (Adult v1)", category: "lifecycle", archetype: "adult", path: "models/canonical/il_teatrino_humanoid_v1.glb" },
-        CatalogEntry { id: "baby", label: "Baby", category: "lifecycle", archetype: "baby", path: "models/canonical/archetypes/body_baby.glb" },
-        CatalogEntry { id: "kid", label: "Kid", category: "lifecycle", archetype: "kid", path: "models/canonical/archetypes/body_kid.glb" },
-        CatalogEntry { id: "young", label: "Young", category: "lifecycle", archetype: "young", path: "models/canonical/archetypes/body_young.glb" },
-        CatalogEntry { id: "old", label: "Old", category: "lifecycle", archetype: "old", path: "models/canonical/archetypes/body_old.glb" },
-        CatalogEntry { id: "decrepit", label: "Decrepit", category: "lifecycle", archetype: "decrepit", path: "models/canonical/archetypes/body_decrepit.glb" },
-        CatalogEntry { id: "dwarfism", label: "Dwarfism", category: "edge_case", archetype: "dwarfism", path: "models/canonical/archetypes/body_dwarfism.glb" },
-        CatalogEntry { id: "hunchback", label: "Hunchback", category: "edge_case", archetype: "hunchback", path: "models/canonical/archetypes/body_hunchback.glb" },
-        CatalogEntry { id: "pot_belly", label: "Pot Belly", category: "edge_case", archetype: "pot_belly", path: "models/canonical/archetypes/body_pot_belly.glb" },
-        CatalogEntry { id: "gigantism", label: "Gigantism", category: "edge_case", archetype: "gigantism", path: "models/canonical/archetypes/body_gigantism.glb" },
-        CatalogEntry { id: "chibi", label: "Chibi", category: "stylized", archetype: "chibi", path: "models/canonical/archetypes/body_chibi.glb" },
-        CatalogEntry { id: "anime_young", label: "Anime Young", category: "stylized", archetype: "anime_young", path: "models/canonical/archetypes/body_anime_young.glb" },
-        CatalogEntry { id: "herculean", label: "Herculean", category: "stylized", archetype: "herculean", path: "models/canonical/archetypes/body_herculean.glb" },
-        CatalogEntry { id: "female", label: "Female (Adult)", category: "female", archetype: "female", path: "models/canonical/archetypes/body_female.glb" },
-        CatalogEntry { id: "female_young", label: "Female Young", category: "female", archetype: "female_young", path: "models/canonical/archetypes/body_female_young.glb" },
-        CatalogEntry { id: "female_old", label: "Female Old", category: "female", archetype: "female_old", path: "models/canonical/archetypes/body_female_old.glb" },
-        CatalogEntry { id: "female_anime", label: "Female Anime", category: "female", archetype: "female_anime", path: "models/canonical/archetypes/body_female_anime.glb" },
-        CatalogEntry { id: "female_herculean", label: "Female Heroic", category: "female", archetype: "female_herculean", path: "models/canonical/archetypes/body_female_herculean.glb" },
-        CatalogEntry { id: "animated_human", label: "Animated Human (CC0)", category: "imported", archetype: "adult", path: "models/canonical/canonical_animated_human.glb" },
-        CatalogEntry { id: "cesium_man", label: "CesiumMan (CC-BY)", category: "imported", archetype: "adult", path: "models/canonical/canonical_cesium_man.glb" },
-        CatalogEntry { id: "rigged_figure", label: "RiggedFigure (CC-BY)", category: "imported", archetype: "adult", path: "models/canonical/canonical_rigged_figure.glb" },
-        CatalogEntry { id: "suit_full", label: "Business Suit Full", category: "imported", archetype: "adult", path: "models/canonical/canonical_suit_full.glb" },
-        CatalogEntry { id: "suit_body", label: "Business Suit Body", category: "imported", archetype: "adult", path: "models/canonical/canonical_suit_body.glb" },
-        CatalogEntry { id: "rocketbox_female", label: "Rocketbox Female 01", category: "imported", archetype: "rocketbox", path: "models/rocketbox/Female_Adult_01.mid.canonical.glb" },
-        CatalogEntry { id: "rocketbox_male", label: "Rocketbox Male 01", category: "imported", archetype: "rocketbox", path: "models/rocketbox/Male_Adult_01.mid.canonical.glb" },
-    ]
+/// True only for the supported humanoid contract, excluding garments and props.
+pub fn is_canonical_humanoid(extras: &str) -> bool {
+    matches!(parse_actor_tag(extras), Some(IlTeatrinoTag::CanonicalHumanoid { .. }))
 }
-
-/// Resolves a package+LOD GLB path (`quality`: `"lowpoly"` or `"highpoly"`, `lod`: `0..=2`).
-pub fn package_lod_path_for(mesh_id: &str, quality: &str, lod: u8) -> String {
-    let catalog = canonical_catalog();
-    let Some(entry) = catalog.iter().find(|e| e.id == mesh_id) else {
-        return "models/canonical/il_teatrino_humanoid_v1.glb".to_string();
-    };
-    if entry.category == "imported" {
-        return entry.path.to_string();
-    }
-    let clamped = lod.min(2);
-    if quality == "highpoly" {
-        if entry.id == DEFAULT_BASE_MESH {
-            format!("models/canonical/highpoly/il_teatrino_humanoid_v1_hp_lod{clamped}.glb")
-        } else {
-            format!("models/canonical/highpoly/archetypes/body_{}_hp_lod{clamped}.glb", entry.archetype)
-        }
-    } else if quality == "midground" {
-        if entry.id == DEFAULT_BASE_MESH {
-            format!("models/canonical/midground/il_teatrino_humanoid_v1_mg_lod{clamped}.glb")
-        } else {
-            format!("models/canonical/midground/archetypes/body_{}_mg_lod{clamped}.glb", entry.archetype)
-        }
-    } else if clamped == 0 {
-        entry.path.to_string()
-    } else if entry.id == DEFAULT_BASE_MESH {
-        format!("models/canonical/il_teatrino_humanoid_v1_lod{clamped}.glb")
-    } else {
-        format!("models/canonical/archetypes/body_{}_lod{clamped}.glb", entry.archetype)
-    }
-}
-
-/// Resolves a LOD GLB path (`0` = smooth high-poly, `1` = low-poly silhouette, `2` = 4-vert billboard)
-/// for a given catalog base mesh ID. Imported meshes fall back to their base `path`.
-pub fn lod_path_for(mesh_id: &str, lod: u8) -> String {
-    package_lod_path_for(mesh_id, "lowpoly", lod)
-}
-
-/// Resolves a garment path for a given catalog base mesh ID and quality package (`lowpoly` or `highpoly`).
-pub fn garment_path_for_quality(mesh_id: &str, quality: &str, slot: &str, variant: &str) -> String {
-    if variant.is_empty() {
-        return String::new();
-    }
-    let entry = canonical_catalog().into_iter().find(|e| e.id == mesh_id);
-    // Rocketbox uses its own skinned clothing and a different bind skeleton.
-    if entry.as_ref().is_some_and(|e| e.archetype == "rocketbox") {
-        return String::new();
-    }
-    let arch = entry.map_or("adult", |e| e.archetype);
-    if quality == "highpoly" || quality == "midground" {
-        if arch == "adult" {
-            format!("models/canonical/{quality}/garments/garment_{slot}_{variant}.glb")
-        } else {
-            format!("models/canonical/{quality}/archetypes/garments/{arch}/garment_{slot}_{variant}.glb")
-        }
-    } else if arch == "adult" {
-        format!("models/canonical/garment_{slot}_{variant}.glb")
-    } else {
-        format!("models/canonical/archetypes/garments/{arch}/garment_{slot}_{variant}.glb")
-    }
-}
-
-/// Resolves a garment path (`tunic`, `jacket`, `shorts`, `trousers`) for a given catalog base mesh ID.
-pub fn garment_path_for(mesh_id: &str, slot: &str, variant: &str) -> String {
-    if variant.is_empty() {
-        return String::new();
-    }
-    let entry = canonical_catalog().into_iter().find(|e| e.id == mesh_id);
-    // Rocketbox uses its own skinned clothing and a different bind skeleton.
-    if entry.as_ref().is_some_and(|e| e.archetype == "rocketbox") {
-        return String::new();
-    }
-    let arch = entry.map_or("adult", |e| e.archetype);
-    if arch == "adult" {
-        format!("models/canonical/garment_{slot}_{variant}.glb")
-    } else {
-        format!("models/canonical/archetypes/garments/{arch}/garment_{slot}_{variant}.glb")
-    }
-}
-
-fn garment_variant_from_path(path: &str) -> Option<&'static str> {
-    for v in ["tunic", "jacket", "shorts", "trousers"] {
-        if path.contains(&format!("_{v}.glb")) {
-            return Some(v);
-        }
-    }
-    None
-}
-
-/// Resolves a hair/face accessory path for a given quality package (`"lowpoly"`/`"highpoly"`) and LOD (`0..=2`).
-pub fn accessory_path_for(base_path: &str, quality: &str, lod: u8) -> String {
-    if base_path.is_empty() || lod >= 2 {
-        return String::new();
-    }
-    if quality != "highpoly" && quality != "midground" {
-        return base_path.to_string();
-    }
-    let Some(rest) = base_path.strip_prefix("models/canonical/") else {
-        return base_path.to_string();
-    };
-    if lod == 1 {
-        let stem = rest.strip_suffix(".glb").unwrap_or(rest);
-        format!("models/canonical/{quality}/{stem}_lod1.glb")
-    } else {
-        format!("models/canonical/{quality}/{rest}")
-    }
-}
-
-/// Resolves a shared hair style GLB path (`straight`, `semibald`, `ponytail`, `twintails`, `afro`, `curly`).
-pub fn hair_style_path(style: &str) -> String {
-    match style {
-        "straight" | "semibald" | "ponytail" | "twintails" | "afro" | "curly" => {
-            format!("models/canonical/hair/hair_{style}.glb")
-        }
-        _ => String::new(),
-    }
-}
-
-/// Resolves a shared male facial hair GLB path (`light_stubble`, `mustache`, `goatee`, `chin`).
-pub fn facial_hair_path(style: &str) -> String {
-    match style {
-        "light_stubble" | "mustache" | "goatee" | "chin" => {
-            format!("models/canonical/hair/facial_{style}.glb")
-        }
-        _ => String::new(),
-    }
-}
-
-/// Resolves a shared nose GLB path (`straight`, `button`, `wide`, `long`, `aquiline`, `flat`).
-pub fn nose_style_path(style: &str) -> String {
-    match style {
-        "straight" | "button" | "wide" | "long" | "aquiline" | "flat" => {
-            format!("models/canonical/face/nose_{style}.glb")
-        }
-        _ => String::new(),
-    }
-}
-
-/// Resolves a shared eye style GLB path (`standard`, `anime_big`, `almond_asian`, `comic`, `bored`, `round`).
-pub fn eye_style_path(style: &str) -> String {
-    match style {
-        "standard" | "anime_big" | "almond_asian" | "comic" | "bored" | "round" => {
-            format!("models/canonical/face/eyes_{style}.glb")
-        }
-        _ => String::new(),
-    }
-}
-
-/// Resolves a shared mouth/lip style GLB path (`standard`, `full`, `thin`, `small_anime`, `comic`).
-pub fn mouth_style_path(style: &str) -> String {
-    match style {
-        "standard" | "full" | "thin" | "small_anime" | "comic" => {
-            format!("models/canonical/face/mouth_{style}.glb")
-        }
-        _ => String::new(),
-    }
-}
-
-pub const EYEBROWS_PATH: &str = "models/canonical/face/eyebrows.glb";
-pub const FX_BLUSH_PATH: &str = "models/canonical/face/fx_blush.glb";
-pub const FX_TEARS_PATH: &str = "models/canonical/face/fx_tears.glb";
-pub const FX_SWEAT_PATH: &str = "models/canonical/face/fx_sweat.glb";
 
 /// Maps a named expression preset to `(eye_expr, mouth_expr, brow_expr, blush, tears, sweat)`.
 pub fn expression_preset_values(preset: &str) -> Option<(&'static str, &'static str, &'static str, bool, bool, bool)> {
@@ -230,16 +47,6 @@ pub fn expression_preset_values(preset: &str) -> Option<(&'static str, &'static 
         "crying" => Some(("eye_crying", "mouth_sad", "brow_sad", false, true, false)),
         "embarrassed" => Some(("eye_closed", "mouth_smile", "brow_sad", true, false, true)),
         _ => None,
-    }
-}
-
-/// Resolves a built-in PNG skin texture preset (`default`, `fair`, `tan`, `dark`, `freckles`, `tattoos`, `cyber`).
-pub fn skin_texture_path(preset: &str) -> String {
-    match preset {
-        "default" | "fair" | "tan" | "dark" | "freckles" | "tattoos" | "cyber" | "mannequin_matte" | "human_midground" => {
-            format!("models/canonical/textures/skin_{preset}.png")
-        }
-        _ => String::new(),
     }
 }
 
@@ -260,6 +67,8 @@ pub enum IlTeatrinoTag {
     CanonicalHumanoid {
         skeleton: String,
         archetype: String,
+        quality: String,
+        lod: u8,
         slots: Vec<String>,
         sockets: Vec<String>,
         hip_height_m: f32,
@@ -268,6 +77,7 @@ pub enum IlTeatrinoTag {
         hand_r_offset: [f32; 3],
         prop_scale: f32,
     },
+    Billboard { archetype: String, quality: String },
     Garment {
         skeleton: String,
         slot: String,
@@ -297,9 +107,23 @@ pub fn parse_extras_json(raw: &str) -> Option<IlTeatrinoTag> {
         return None;
     }
     match obj.get("kind").and_then(|v| v.as_str())? {
-        "canonical_humanoid" => {
-            let skeleton = obj.get("skeleton").and_then(|v| v.as_str())?.to_string();
+        kind @ ("canonical_humanoid" | "billboard") => {
+            let skeleton = obj.get("skeleton")?.as_str()?;
+            if skeleton != CANONICAL_SKELETON_V1 {
+                return None;
+            }
             let archetype = obj.get("archetype").and_then(|v| v.as_str()).unwrap_or("adult").to_string();
+            // The generator omits quality for its lowpoly package. Standalone
+            // actors without package metadata should never request sibling files.
+            let lod = obj.get("lod").and_then(|v| v.as_u64());
+            let quality = obj.get("quality").and_then(|v| v.as_str())
+                .unwrap_or(if lod.is_some() { "lowpoly" } else { "" }).to_owned();
+            let lod = lod.unwrap_or(0);
+            if kind == "billboard" {
+                return (lod == 2).then_some(IlTeatrinoTag::Billboard { archetype, quality });
+            }
+            let lod = u8::try_from(lod).ok()?;
+            let skeleton = skeleton.to_string();
             let slots = obj
                 .get("slots")
                 .and_then(|v| v.as_array())
@@ -327,7 +151,7 @@ pub fn parse_extras_json(raw: &str) -> Option<IlTeatrinoTag> {
                 .filter(|a| a.len() == 3)
                 .map(|a| [a[0].as_f64().unwrap_or(1.0) as f32, a[1].as_f64().unwrap_or(1.0) as f32, a[2].as_f64().unwrap_or(1.0) as f32])
                 .unwrap_or([1.0, 1.0, 1.0]);
-            Some(IlTeatrinoTag::CanonicalHumanoid { skeleton, archetype, slots, sockets, hip_height_m, head_size_m, head_scale, hand_r_offset, prop_scale })
+            Some(IlTeatrinoTag::CanonicalHumanoid { skeleton, archetype, quality, lod, slots, sockets, hip_height_m, head_size_m, head_scale, hand_r_offset, prop_scale })
         }
         "garment" => Some(IlTeatrinoTag::Garment {
             skeleton: obj.get("skeleton").and_then(|v| v.as_str())?.to_string(),
@@ -417,8 +241,8 @@ pub struct IlTeatrinoWardrobe {
 impl Default for IlTeatrinoWardrobe {
     fn default() -> Self {
         Self {
-            base_mesh: DEFAULT_BASE_MESH.to_string(),
-            quality: "lowpoly".to_string(),
+            base_mesh: String::new(),
+            quality: String::new(),
             lod: 0,
             top: String::new(),
             bottom: String::new(),
@@ -436,9 +260,9 @@ impl Default for IlTeatrinoWardrobe {
             hair_style: String::new(),
             facial_hair: String::new(),
             face_shape: "default".to_string(),
-            nose_style: "straight".to_string(),
-            eye_style: "standard".to_string(),
-            mouth_style: "standard".to_string(),
+            nose_style: String::new(),
+            eye_style: String::new(),
+            mouth_style: String::new(),
             eye_expr: "open".to_string(),
             mouth_expr: "neutral".to_string(),
             brow_expr: "neutral".to_string(),
@@ -490,91 +314,31 @@ pub struct CanonicalControlsSection;
 #[derive(Component)]
 pub struct CanonicalStatusText;
 
-fn find_actor_root(mut entity: Entity, parents: &Query<&ChildOf>, roots: &Query<(), With<WorldAssetRoot>>, garments: &Query<(), With<GarmentSlotRoot>>) -> Option<Entity> {
-    let mut fallback = entity;
-    loop {
-        if garments.contains(entity) {
-            return None;
-        }
-        if roots.contains(entity) {
-            return Some(entity);
-        }
-        fallback = entity;
-        let Ok(parent) = parents.get(entity) else {
-            return Some(fallback);
-        };
-        entity = parent.parent();
-    }
+#[derive(Component, Clone, Copy)]
+pub enum CanonicalControl {
+    Package,
+    Slot(&'static str),
 }
 
-pub fn detect_canonical_actors(
-    mut commands: Commands,
-    scene_extras: Query<(Entity, &GltfSceneExtras), Added<GltfSceneExtras>>,
-    node_extras: Query<(Entity, &GltfExtras), Added<GltfExtras>>,
-    parents: Query<&ChildOf>,
-    roots: Query<(), With<WorldAssetRoot>>,
-    garments: Query<(), With<GarmentSlotRoot>>,
-    existing: Query<(Option<&CanonicalHumanoidActor>, Option<&IlTeatrinoPose>, Option<&IlTeatrinoWardrobe>)>,
-) {
-    let mut tag_root = |source_entity: Entity, raw: &str, detected_from: &str| {
-        let Some(IlTeatrinoTag::CanonicalHumanoid { skeleton, archetype, slots, sockets, hip_height_m, head_size_m, head_scale, hand_r_offset, prop_scale }) =
-            parse_extras_json(raw)
-        else {
-            return;
-        };
-        let Some(actor_root) = find_actor_root(source_entity, &parents, &roots, &garments) else {
-            return;
-        };
-        let (has_actor, has_pose, has_wardrobe) = existing.get(actor_root).map(|(a, p, w)| (a.is_some(), p.is_some(), w.is_some())).unwrap_or((false, false, false));
-        let native_face = archetype == "rocketbox";
-        if !has_actor {
-            commands.entity(actor_root).insert(CanonicalHumanoidActor {
-                skeleton,
-                archetype,
-                slots: slots.join(","),
-                sockets: sockets.join(","),
-                hip_height_m,
-                head_size_m,
-                head_scale: Vec3::from_array(head_scale),
-                hand_r_offset: Vec3::from_array(hand_r_offset),
-                prop_scale,
-                detected_from: detected_from.to_string(),
-            });
-        }
-        if !has_pose {
-            commands.entity(actor_root).insert(IlTeatrinoPose::default());
-        }
-        if !has_wardrobe {
-            let mut wardrobe = IlTeatrinoWardrobe::default();
-            if native_face {
-                wardrobe.eye_style.clear();
-                wardrobe.mouth_style.clear();
-                wardrobe.nose_style.clear();
-            }
-            commands.entity(actor_root).insert(wardrobe);
-        }
-    };
-
-    for (e, ex) in &scene_extras {
-        tag_root(e, &ex.value, "scene_extras");
-    }
-    for (e, ex) in &node_extras {
-        tag_root(e, &ex.value, "node_extras");
+impl CanonicalHumanoidActor {
+    fn supports(&self, slot: &str) -> bool {
+        let names = if matches!(slot, "hand_r" | "head_top") { &self.sockets } else { &self.slots };
+        names.split(',').any(|name| name == slot)
     }
 }
 
 pub fn sync_garment_slots(
     mut commands: Commands,
-    actors: Query<(Entity, Ref<IlTeatrinoWardrobe>), With<CanonicalHumanoidActor>>,
+    actors: Query<(Entity, Ref<IlTeatrinoWardrobe>, &CanonicalHumanoidActor)>,
     existing_slots: Query<(Entity, &GarmentSlotRoot)>,
     server: Res<AssetServer>,
 ) {
-    for (base, wardrobe) in &actors {
+    for (base, wardrobe, actor) in &actors {
         if !wardrobe.is_changed() {
             continue;
         }
         for (slot, desired_path) in [("top", wardrobe.top.as_str()), ("bottom", wardrobe.bottom.as_str())] {
-            let desired = if wardrobe.lod >= 2 { "" } else { desired_path };
+            let desired = if wardrobe.lod >= 2 || !actor.supports(slot) { "" } else { desired_path };
             let mut already_matches = false;
             for (slot_entity, g) in &existing_slots {
                 if g.base == base && g.slot == slot {
@@ -726,14 +490,13 @@ pub fn rebind_pending_garments(
 /// Hides base body-region mesh nodes (`body_torso`, `body_upper_arms`, etc.) covered by active garments,
 /// and hides `body_hair` when `wardrobe.hair_length < 0.0`.
 pub fn sync_body_region_masks(
-    actors: Query<(Entity, Option<&IlTeatrinoWardrobe>, &CanonicalHumanoidActor)>,
+    actors: Query<(Entity, Option<&IlTeatrinoWardrobe>), With<CanonicalHumanoidActor>>,
     garment_slots: Query<&GarmentSlotRoot>,
     children: Query<&Children>,
     names: Query<&Name>,
     mut vis: Query<&mut Visibility>,
 ) {
-    for (base, wardrobe, actor) in &actors {
-        if actor.archetype == "rocketbox" { continue; }
+    for (base, wardrobe) in &actors {
         let mut hidden: HashSet<&str> = HashSet::new();
         for g in &garment_slots {
             if g.base == base {
@@ -795,7 +558,8 @@ pub fn sync_prop_sockets(
     server: Res<AssetServer>,
 ) {
     for (base, actor, wardrobe) in &actors {
-        if wardrobe.lod >= 2 {
+        let head = actor.supports("head_top");
+        if wardrobe.lod >= 2 || (!head && !actor.supports("hand_r")) {
             for (prop_e, p) in &existing_props {
                 if p.socket=="performance" {continue;}
                 if p.base == base {
@@ -804,24 +568,22 @@ pub fn sync_prop_sockets(
             }
             continue;
         }
-        let q = wardrobe.quality.as_str();
-        let lod = wardrobe.lod;
-        let hair_path = accessory_path_for(&hair_style_path(&wardrobe.hair_style), q, lod);
-        let facial_path = accessory_path_for(&facial_hair_path(&wardrobe.facial_hair), q, lod);
-        // A Rocketbox head has its own eyes, brows, nose, lips and expression rig.
-        let native = actor.archetype == "rocketbox";
-        let nose_path = if native { String::new() } else { accessory_path_for(&nose_style_path(&wardrobe.nose_style), q, lod) };
-        let eye_path = if native { String::new() } else { accessory_path_for(&eye_style_path(&wardrobe.eye_style), q, lod) };
-        let mouth_path = if native { String::new() } else { accessory_path_for(&mouth_style_path(&wardrobe.mouth_style), q, lod) };
-        let brows_path = if eye_path.is_empty() { String::new() } else { accessory_path_for(EYEBROWS_PATH, q, lod) };
-        let blush_path = if wardrobe.fx_blush { accessory_path_for(FX_BLUSH_PATH, q, lod) } else { String::new() };
-        let tears_path = if wardrobe.fx_tears { accessory_path_for(FX_TEARS_PATH, q, lod) } else { String::new() };
-        let sweat_path = if wardrobe.fx_sweat { accessory_path_for(FX_SWEAT_PATH, q, lod) } else { String::new() };
+        let package = Package::from_actor(wardrobe);
+        let hair_path = style_path(package, "hair/hair", &wardrobe.hair_style);
+        let facial_path = style_path(package, "hair/facial", &wardrobe.facial_hair);
+        let nose_path = style_path(package, "face/nose", &wardrobe.nose_style);
+        let eye_path = style_path(package, "face/eyes", &wardrobe.eye_style);
+        let mouth_path = style_path(package, "face/mouth", &wardrobe.mouth_style);
+        let accessory = |enabled, stem| package.filter(|_| enabled).map_or_else(String::new, |p| p.accessory(stem));
+        let brows_path = accessory(!eye_path.is_empty() && !project_model(&wardrobe.eye_style), "face/eyebrows");
+        let blush_path = accessory(wardrobe.fx_blush, "face/fx_blush");
+        let tears_path = accessory(wardrobe.fx_tears, "face/fx_tears");
+        let sweat_path = accessory(wardrobe.fx_sweat, "face/fx_sweat");
         let prop_scale = if actor.prop_scale > 0.05 { actor.prop_scale } else { 1.0 };
         let head_scale = if actor.head_scale.length_squared() > 0.01 { actor.head_scale } else { Vec3::ONE };
         let head_tf = Transform::from_scale(head_scale);
         let sockets = [
-            ("hand_r", "hand.R", wardrobe.prop_hand_r.as_str(), Transform::from_translation(actor.hand_r_offset).with_scale(Vec3::splat(prop_scale))),
+            ("hand_r", "hand.R", if actor.supports("hand_r") { wardrobe.prop_hand_r.as_str() } else { "" }, Transform::from_translation(actor.hand_r_offset).with_scale(Vec3::splat(prop_scale))),
             ("hair", "head", hair_path.as_str(), head_tf),
             ("facial_hair", "head", facial_path.as_str(), head_tf),
             ("nose", "head", nose_path.as_str(), head_tf),
@@ -833,6 +595,7 @@ pub fn sync_prop_sockets(
             ("fx_sweat", "head", sweat_path.as_str(), head_tf),
         ];
         for (socket_name, joint_name, desired, tf) in sockets {
+            let desired = if !head && joint_name == "head" { "" } else { desired };
             let mut already = false;
             for (prop_e, p) in &existing_props {
                 if p.socket=="performance" {continue;}
@@ -894,15 +657,14 @@ pub fn apply_proportions(
 /// Applies `body_slim`, `body_heavy`, and `muscularity` morph weights to both base body
 /// and rebound garment meshes under each `CanonicalHumanoidActor`.
 pub fn apply_morph_weights(
-    actors: Query<(Entity, &IlTeatrinoWardrobe, &CanonicalHumanoidActor)>,
+    actors: Query<(Entity, &IlTeatrinoWardrobe), With<CanonicalHumanoidActor>>,
     children: Query<&Children>,
     meshes: Res<Assets<Mesh>>,
     mesh_handles: Query<&Mesh3d>,
     mut holders: Query<&mut MorphWeights>,
     mut mesh_morphs: Query<&mut MeshMorphWeights>,
 ) {
-    for (base, w, actor) in &actors {
-        if actor.archetype == "rocketbox" { continue; }
+    for (base, w) in &actors {
         let lookup = |name: &str| -> Option<f32> {
             match name {
                 "body_slim" => Some(w.body_slim.clamp(0.0, 1.0)),
@@ -998,8 +760,8 @@ pub fn canonical_pose_spec(preset: &str) -> Option<&'static str> {
 
 fn canonical_character(world: &mut World, params: &OperatorParameters) -> Option<Entity> {
     let target = params.as_str("entity");
-    let mut chars = world.query_filtered::<(Entity, &Name, Has<Selected>), With<CanonicalHumanoidActor>>();
-    let mut found = chars.iter(world).filter(|(_, n, selected)| target.map_or(*selected, |v| v == n.as_str()));
+    let mut chars = world.query_filtered::<(Entity, Option<&Name>, Has<Selected>), With<CanonicalHumanoidActor>>();
+    let mut found = chars.iter(world).filter(|(_, n, selected)| target.map_or(*selected, |v| n.is_some_and(|name| v == name.as_str())));
     if let Some((root, ..)) = found.next() {
         return found.next().is_none().then_some(root);
     }
@@ -1036,80 +798,23 @@ fn commit_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> O
         .unwrap_or(OperatorResult::Cancelled)
 }
 
-fn switch_base_mesh(world: &mut World, root: Entity, mesh_id: &str) -> OperatorResult {
-    let catalog = canonical_catalog();
-    let Some(entry) = catalog.iter().find(|e| e.id == mesh_id) else {
-        return OperatorResult::Cancelled;
-    };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else {
-        return OperatorResult::Cancelled;
-    };
-    w.base_mesh = entry.id.to_string();
-    if let Some(v) = garment_variant_from_path(&w.top) {
-        w.top = garment_path_for_quality(entry.id, &w.quality, "top", v);
-    }
-    if let Some(v) = garment_variant_from_path(&w.bottom) {
-        w.bottom = garment_path_for_quality(entry.id, &w.quality, "bottom", v);
-    }
-    let path = package_lod_path_for(entry.id, &w.quality, w.lod);
-    let handle: Handle<WorldAsset> = world.resource::<AssetServer>().load(format!("{path}#Scene0"));
-    world.entity_mut(root).insert(WorldAssetRoot(handle));
-    commit_wardrobe(world, root, &w)
-}
-
-fn switch_lod(world: &mut World, root: Entity, lod: u8) -> OperatorResult {
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else {
-        return OperatorResult::Cancelled;
-    };
-    w.lod = lod.min(2);
-    let path = package_lod_path_for(&w.base_mesh, &w.quality, w.lod);
-    let handle: Handle<WorldAsset> = world.resource::<AssetServer>().load(format!("{path}#Scene0"));
-    world.entity_mut(root).insert(WorldAssetRoot(handle));
-    commit_wardrobe(world, root, &w)
-}
-
-fn switch_quality(world: &mut World, root: Entity, quality: &str) -> OperatorResult {
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else {
-        return OperatorResult::Cancelled;
-    };
-    w.quality = match quality {
-        "highpoly" => "highpoly".to_string(),
-        "midground" => "midground".to_string(),
-        _ => "lowpoly".to_string(),
-    };
-    if let Some(v) = garment_variant_from_path(&w.top) {
-        w.top = garment_path_for_quality(&w.base_mesh, &w.quality, "top", v);
-    }
-    if let Some(v) = garment_variant_from_path(&w.bottom) {
-        w.bottom = garment_path_for_quality(&w.base_mesh, &w.quality, "bottom", v);
-    }
-    let path = package_lod_path_for(&w.base_mesh, &w.quality, w.lod);
-    let handle: Handle<WorldAsset> = world.resource::<AssetServer>().load(format!("{path}#Scene0"));
-    world.entity_mut(root).insert(WorldAssetRoot(handle));
-    commit_wardrobe(world, root, &w)
-}
-
-#[operator(id = "il_teatrino.canonical.set_quality", label = "Set Quality", description = "Switch a CanonicalHumanoidActor between lowpoly and highpoly matte mannequin packages")]
+#[operator(id = "il_teatrino.canonical.set_quality", label = "Set Quality", description = "Switch the current model between generated quality packages", modal, cancel = cancel_switch)]
 pub fn canonical_set_quality(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
     let quality = params.as_str("quality").unwrap_or("lowpoly");
-    switch_quality(world, root, quality)
+    switch_model(world, &params, Target::Quality(quality))
 }
 
-#[operator(id = "il_teatrino.canonical.quality_lowpoly", label = "LowPoly", description = "Switch actor to lowpoly package")]
+#[operator(id = "il_teatrino.canonical.quality_lowpoly", label = "LowPoly", description = "Switch actor to lowpoly package", modal, cancel = cancel_switch)]
 pub fn quality_lowpoly(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    switch_quality(w, root, "lowpoly")
+    switch_model(w, &p, Target::Quality("lowpoly"))
 }
-#[operator(id = "il_teatrino.canonical.quality_highpoly", label = "HighPoly", description = "Switch actor to highpoly polished matte mannequin package")]
+#[operator(id = "il_teatrino.canonical.quality_highpoly", label = "HighPoly", description = "Switch actor to highpoly polished matte mannequin package", modal, cancel = cancel_switch)]
 pub fn quality_highpoly(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    switch_quality(w, root, "highpoly")
+    switch_model(w, &p, Target::Quality("highpoly"))
 }
-#[operator(id = "il_teatrino.canonical.quality_midground", label = "Midground", description = "Switch actor to midground 5-20m stylized human package")]
+#[operator(id = "il_teatrino.canonical.quality_midground", label = "Midground", description = "Switch actor to midground 5-20m stylized human package", modal, cancel = cancel_switch)]
 pub fn quality_midground(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    switch_quality(w, root, "midground")
+    switch_model(w, &p, Target::Quality("midground"))
 }
 
 fn set_has_fingers(world: &mut World, params: &OperatorParameters, has_fingers: bool) -> OperatorResult {
@@ -1135,9 +840,8 @@ pub fn toggle_fingers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorR
     set_has_fingers(w, &p, !cur)
 }
 
-#[operator(id = "il_teatrino.canonical.set_lod", label = "Set LOD", description = "Switch a CanonicalHumanoidActor between LOD0 (high), LOD1 (low), and LOD2 (billboard)")]
+#[operator(id = "il_teatrino.canonical.set_lod", label = "Set LOD", description = "Switch a CanonicalHumanoidActor between LOD0 (high), LOD1 (low), and LOD2 (billboard)", modal, cancel = cancel_switch)]
 pub fn canonical_set_lod(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
     let lod = if let Some(s) = params.as_str("lod") {
         match s {
             "lod0" | "0" => 0,
@@ -1150,81 +854,25 @@ pub fn canonical_set_lod(In(params): In<OperatorParameters>, world: &mut World) 
     } else {
         0
     };
-    switch_lod(world, root, lod)
+    switch_model(world, &params, Target::Lod(lod))
 }
 
-#[operator(id = "il_teatrino.canonical.lod_0", label = "LOD0", description = "Switch actor to smooth high-poly LOD0")]
+#[operator(id = "il_teatrino.canonical.lod_0", label = "LOD0", description = "Switch actor to smooth high-poly LOD0", modal, cancel = cancel_switch)]
 pub fn lod_0(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    switch_lod(w, root, 0)
+    switch_model(w, &p, Target::Lod(0))
 }
-#[operator(id = "il_teatrino.canonical.lod_1", label = "LOD1", description = "Switch actor to low-poly LOD1")]
+#[operator(id = "il_teatrino.canonical.lod_1", label = "LOD1", description = "Switch actor to low-poly LOD1", modal, cancel = cancel_switch)]
 pub fn lod_1(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    switch_lod(w, root, 1)
+    switch_model(w, &p, Target::Lod(1))
 }
-#[operator(id = "il_teatrino.canonical.lod_2", label = "LOD2", description = "Switch actor to 4-vert billboard LOD2")]
+#[operator(id = "il_teatrino.canonical.lod_2", label = "LOD2", description = "Switch actor to 4-vert billboard LOD2", modal, cancel = cancel_switch)]
 pub fn lod_2(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    switch_lod(w, root, 2)
+    switch_model(w, &p, Target::Lod(2))
 }
 
-#[operator(id = "il_teatrino.canonical.set_base_mesh", label = "Set Base Mesh", description = "Switch a CanonicalHumanoidActor to a catalog base mesh ID")]
+#[operator(id = "il_teatrino.canonical.set_base_mesh", label = "Set Base Mesh", description = "Load a compatible humanoid from a project GLB or glTF path", modal, cancel = cancel_switch)]
 pub fn canonical_set_base_mesh(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
-    let mesh_id = params.as_str("mesh_id").unwrap_or(DEFAULT_BASE_MESH);
-    switch_base_mesh(world, root, mesh_id)
-}
-
-#[operator(id = "il_teatrino.canonical.base_default", label = "Mannequin", description = "Reset base mesh to default mannequin")]
-pub fn base_default(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
-    switch_base_mesh(world, root, DEFAULT_BASE_MESH)
-}
-
-#[operator(id = "il_teatrino.canonical.base_prev", label = "< Prev", description = "Switch to previous base mesh in catalog")]
-pub fn base_prev(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
-    let catalog = canonical_catalog();
-    let cur = world.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH, |w| w.base_mesh.as_str());
-    let idx = catalog.iter().position(|e| e.id == cur).unwrap_or(0);
-    let prev = (idx + catalog.len() - 1) % catalog.len();
-    switch_base_mesh(world, root, catalog[prev].id)
-}
-
-/// Maps between paired male/neutral and female base mesh IDs.
-pub fn toggle_female_mesh_id(cur: &str) -> &'static str {
-    match cur {
-        "mannequin" => "female",
-        "female" => "mannequin",
-        "young" => "female_young",
-        "female_young" => "young",
-        "old" => "female_old",
-        "female_old" => "old",
-        "anime_young" => "female_anime",
-        "female_anime" => "anime_young",
-        "herculean" => "female_herculean",
-        "female_herculean" => "herculean",
-        _ => "female",
-    }
-}
-
-#[operator(id = "il_teatrino.canonical.base_next", label = "Next >", description = "Switch to next base mesh in catalog")]
-pub fn base_next(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
-    let catalog = canonical_catalog();
-    let cur = world.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH, |w| w.base_mesh.as_str());
-    let idx = catalog.iter().position(|e| e.id == cur).unwrap_or(0);
-    let next = (idx + 1) % catalog.len();
-    switch_base_mesh(world, root, catalog[next].id)
-}
-
-#[operator(id = "il_teatrino.canonical.toggle_female", label = "Female/Male", description = "Toggle between paired male/neutral and female base mesh")]
-pub fn toggle_female(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
-    let cur = world.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH, |w| w.base_mesh.as_str());
-    let target = toggle_female_mesh_id(cur);
-    switch_base_mesh(world, root, target)
+    switch_model(world, &params, Target::Path(params.as_str("path").unwrap_or_default()))
 }
 
 #[operator(id = "il_teatrino.canonical.apply_pose", label = "Canonical Pose", description = "Apply a canonical pose preset to a CanonicalHumanoidActor")]
@@ -1239,10 +887,21 @@ pub fn canonical_set_slot(In(params): In<OperatorParameters>, world: &mut World)
     let (Some(root), Some(slot), Some(path)) = (canonical_character(world, &params), params.as_str("slot"), params.as_str("path")) else {
         return OperatorResult::Cancelled;
     };
+    if !matches!(slot, "top" | "bottom") {
+        return OperatorResult::Cancelled;
+    }
+    set_slot_path(world, root, slot, path)
+}
+
+fn set_slot_path(world: &mut World, root: Entity, slot: &str, path: &str) -> OperatorResult {
+    if !path.is_empty() && (!project_model(path) || !world.get::<CanonicalHumanoidActor>(root).is_some_and(|a| a.supports(slot))) {
+        return OperatorResult::Cancelled;
+    }
     let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
     match slot {
         "top" => w.top = path.to_string(),
         "bottom" => w.bottom = path.to_string(),
+        "hand_r" => w.prop_hand_r = path.to_string(),
         _ => return OperatorResult::Cancelled,
     }
     commit_wardrobe(world, root, &w)
@@ -1256,9 +915,7 @@ pub fn canonical_set_prop(In(params): In<OperatorParameters>, world: &mut World)
     if socket != "hand_r" {
         return OperatorResult::Cancelled;
     }
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
-    w.prop_hand_r = path.to_string();
-    commit_wardrobe(world, root, &w)
+    set_slot_path(world, root, socket, path)
 }
 
 #[operator(id = "il_teatrino.canonical.set_proportions", label = "Set Proportions", description = "Set height/arm/leg scale on a CanonicalHumanoidActor")]
@@ -1304,50 +961,46 @@ pub fn pose_aim(In(params): In<OperatorParameters>, world: &mut World) -> Operat
 
 fn set_slot_btn(world: &mut World, params: &OperatorParameters, slot: &str, path: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
-    match slot {
-        "top" => w.top = path.to_string(),
-        "bottom" => w.bottom = path.to_string(),
-        "hand_r" => w.prop_hand_r = path.to_string(),
-        _ => return OperatorResult::Cancelled,
-    }
-    commit_wardrobe(world, root, &w)
+    set_slot_path(world, root, slot, path)
+}
+
+fn equip_variant(world: &mut World, params: &OperatorParameters, slot: &str, variant: &str) -> OperatorResult {
+    let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
+    let Some(w) = world.get::<IlTeatrinoWardrobe>(root) else { return OperatorResult::Cancelled };
+    let Some(package) = Package::from_actor(w) else { return OperatorResult::Cancelled };
+    set_slot_path(world, root, slot, &package.garment(slot, variant))
 }
 
 #[operator(id = "il_teatrino.canonical.top_none", label = "None", description = "Remove top garment")]
 pub fn top_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_slot_btn(w, &p, "top", "") }
 #[operator(id = "il_teatrino.canonical.top_tunic", label = "Tunic", description = "Equip tunic top")]
 pub fn top_tunic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let mesh = w.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH.to_string(), |wr| wr.base_mesh.clone());
-    set_slot_btn(w, &p, "top", &garment_path_for(&mesh, "top", "tunic"))
+    equip_variant(w, &p, "top", "tunic")
 }
 #[operator(id = "il_teatrino.canonical.top_jacket", label = "Jacket", description = "Equip jacket top")]
 pub fn top_jacket(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let mesh = w.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH.to_string(), |wr| wr.base_mesh.clone());
-    set_slot_btn(w, &p, "top", &garment_path_for(&mesh, "top", "jacket"))
+    equip_variant(w, &p, "top", "jacket")
 }
 
 #[operator(id = "il_teatrino.canonical.bottom_none", label = "None", description = "Remove bottom garment")]
 pub fn bottom_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_slot_btn(w, &p, "bottom", "") }
 #[operator(id = "il_teatrino.canonical.bottom_trousers", label = "Trousers", description = "Equip trousers")]
 pub fn bottom_trousers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let mesh = w.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH.to_string(), |wr| wr.base_mesh.clone());
-    set_slot_btn(w, &p, "bottom", &garment_path_for(&mesh, "bottom", "trousers"))
+    equip_variant(w, &p, "bottom", "trousers")
 }
 #[operator(id = "il_teatrino.canonical.bottom_shorts", label = "Shorts", description = "Equip shorts")]
 pub fn bottom_shorts(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let mesh = w.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH.to_string(), |wr| wr.base_mesh.clone());
-    set_slot_btn(w, &p, "bottom", &garment_path_for(&mesh, "bottom", "shorts"))
+    equip_variant(w, &p, "bottom", "shorts")
 }
 
 #[operator(id = "il_teatrino.canonical.prop_none", label = "None", description = "Clear hand_r prop")]
 pub fn prop_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_slot_btn(w, &p, "hand_r", "") }
 #[operator(id = "il_teatrino.canonical.prop_baton", label = "Baton", description = "Attach baton to hand_r")]
-pub fn prop_baton(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_slot_btn(w, &p, "hand_r", "models/canonical/prop_baton.glb") }
+pub fn prop_baton(In(p): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let Some(root) = canonical_character(world, &p) else { return OperatorResult::Cancelled };
+    let Some(package) = world.get::<IlTeatrinoWardrobe>(root).and_then(Package::from_actor) else { return OperatorResult::Cancelled };
+    set_slot_path(world, root, "hand_r", &package.baton())
+}
 
 fn set_height_btn(world: &mut World, params: &OperatorParameters, h: f32) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1679,37 +1332,39 @@ pub fn fx_toggle_sweat(In(p): In<OperatorParameters>, w: &mut World) -> Operator
     commit_wardrobe(w, root, &wr)
 }
 
-fn set_skin_tex(world: &mut World, params: &OperatorParameters, path: String) -> OperatorResult {
+fn set_skin_tex(world: &mut World, params: &OperatorParameters, preset: Option<&str>) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
     let Some(mut wr) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
-    wr.skin_texture = path;
+    wr.skin_texture = if let Some(path) = params.as_str("path") {
+        path.to_owned()
+    } else if let Some(name) = preset {
+        let Some(path) = Package::from_actor(&wr).and_then(|p| p.skin(name)) else { return OperatorResult::Cancelled };
+        path
+    } else {
+        String::new()
+    };
     wr.skin_color.clear();
     commit_wardrobe(world, root, &wr)
 }
 
 #[operator(id = "il_teatrino.canonical.set_skin_texture", label = "Set Skin Texture", description = "Set PNG skin texture by preset or asset path")]
 pub fn canonical_set_skin_texture(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let path = p
-        .as_str("path")
-        .map(str::to_string)
-        .or_else(|| p.as_str("preset").map(skin_texture_path))
-        .unwrap_or_default();
-    set_skin_tex(w, &p, path)
+    set_skin_tex(w, &p, p.as_str("preset"))
 }
 #[operator(id = "il_teatrino.canonical.skin_default", label = "Default", description = "Default skin PNG")]
-pub fn skin_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, skin_texture_path("default")) }
+pub fn skin_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("default")) }
 #[operator(id = "il_teatrino.canonical.skin_fair", label = "Fair", description = "Fair skin PNG")]
-pub fn skin_fair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, skin_texture_path("fair")) }
+pub fn skin_fair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("fair")) }
 #[operator(id = "il_teatrino.canonical.skin_tan", label = "Tan", description = "Tan skin PNG")]
-pub fn skin_tan(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, skin_texture_path("tan")) }
+pub fn skin_tan(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("tan")) }
 #[operator(id = "il_teatrino.canonical.skin_dark", label = "Dark", description = "Dark skin PNG")]
-pub fn skin_dark(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, skin_texture_path("dark")) }
+pub fn skin_dark(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("dark")) }
 #[operator(id = "il_teatrino.canonical.skin_freckles", label = "Freckles", description = "Freckles skin PNG")]
-pub fn skin_freckles(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, skin_texture_path("freckles")) }
+pub fn skin_freckles(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("freckles")) }
 #[operator(id = "il_teatrino.canonical.skin_tattoos", label = "Tattoos", description = "Tattoos skin PNG")]
-pub fn skin_tattoos(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, skin_texture_path("tattoos")) }
+pub fn skin_tattoos(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("tattoos")) }
 #[operator(id = "il_teatrino.canonical.skin_cyber", label = "Cyber", description = "Cyber skin PNG")]
-pub fn skin_cyber(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, skin_texture_path("cyber")) }
+pub fn skin_cyber(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("cyber")) }
 
 #[operator(id = "il_teatrino.canonical.set_colors", label = "Set Colors", description = "Set hex colors for skin, hair, eyes, lips, top, bottom")]
 pub fn canonical_set_colors(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1784,6 +1439,7 @@ pub fn apply_material_appearance(
 pub fn update_canonical_panel(
     selected: Query<(Option<&CanonicalHumanoidActor>, Option<&IlTeatrinoWardrobe>), With<Selected>>,
     mut sections: Query<&mut Node, With<CanonicalControlsSection>>,
+    mut controls: Query<(&CanonicalControl, &mut Node), Without<CanonicalControlsSection>>,
     mut texts: Query<&mut Text, With<CanonicalStatusText>>,
 ) {
     let found = selected.iter().find_map(|(a, w)| a.map(|a| (a, w)));
@@ -1794,12 +1450,20 @@ pub fn update_canonical_panel(
         }
     }
     if let Some((actor, wardrobe)) = found {
+        for (control, mut node) in &mut controls {
+            let shown = match control {
+                CanonicalControl::Package => wardrobe.and_then(Package::from_actor).is_some(),
+                CanonicalControl::Slot(slot) => actor.supports(slot),
+            };
+            let display = if shown { Display::Flex } else { Display::None };
+            if node.display != display { node.display = display; }
+        }
         let h = wardrobe.map_or(1.0, |w| w.height_scale);
-        let mesh = wardrobe.map_or(DEFAULT_BASE_MESH, |w| w.base_mesh.as_str());
+        let mesh = wardrobe.and_then(|w| std::path::Path::new(&w.base_mesh).file_name()).and_then(|name| name.to_str()).unwrap_or("scene");
         let wt = wardrobe.map_or("average", |w| w.weight_preset.as_str());
-        let lod = wardrobe.map_or(0, |w| w.lod);
-        let q = wardrobe.map_or("lowpoly", |w| w.quality.as_str());
-        let msg = format!("Canonical: {} [{mesh} {q} LOD{lod}] h={h:.2}x w={wt}", actor.skeleton);
+        let variant = wardrobe.filter(|w| !w.quality.is_empty())
+            .map(|w| format!(" {} LOD{}", w.quality, w.lod)).unwrap_or_default();
+        let msg = format!("Canonical: {} [{mesh}{variant}] h={h:.2}x w={wt}", actor.skeleton);
         for mut text in &mut texts {
             if text.0 != msg {
                 text.0 = msg.clone();
@@ -1809,187 +1473,4 @@ pub fn update_canonical_panel(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_extras_object_and_string() {
-        let obj_json = r#"{"il_teatrino":{"schema":1,"kind":"canonical_humanoid","skeleton":"il_teatrino_humanoid_v1","slots":["top","bottom"],"sockets":{"hand_r":{"joint":"hand.R"}}}}"#;
-        let tag = parse_extras_json(obj_json).expect("object tag");
-        assert!(matches!(tag, IlTeatrinoTag::CanonicalHumanoid { ref skeleton, .. } if skeleton == CANONICAL_SKELETON_V1));
-
-        let str_json = r#"{"il_teatrino":"{\"schema\":1,\"kind\":\"garment\",\"skeleton\":\"il_teatrino_humanoid_v1\",\"slot\":\"top\",\"variant\":\"tunic\"}"}"#;
-        let gtag = parse_extras_json(str_json).expect("string tag");
-        assert!(matches!(gtag, IlTeatrinoTag::Garment { ref slot, ref variant, .. } if slot == "top" && variant == "tunic"));
-
-        assert!(parse_extras_json(r#"{"other":123}"#).is_none());
-        assert!(parse_extras_json(r#"{"il_teatrino":{"schema":99,"kind":"canonical_humanoid","skeleton":"x"}}"#).is_none());
-    }
-
-    #[test]
-    fn auto_detects_scene_and_node_extras_only_for_canonical() {
-        let mut app = App::new();
-        app.add_systems(Update, detect_canonical_actors);
-
-        let canonical_root = app.world_mut().spawn(WorldAssetRoot::default()).id();
-        app.world_mut().spawn((
-            GltfSceneExtras { value: r#"{"il_teatrino":{"schema":1,"kind":"canonical_humanoid","skeleton":"il_teatrino_humanoid_v1","slots":["top"]}}"#.into() },
-            ChildOf(canonical_root),
-        ));
-
-        let node_root = app.world_mut().spawn(WorldAssetRoot::default()).id();
-        app.world_mut().spawn((
-            GltfExtras { value: r#"{"il_teatrino":{"schema":1,"kind":"canonical_humanoid","skeleton":"il_teatrino_humanoid_v1"}}"#.into() },
-            ChildOf(node_root),
-        ));
-
-        let untagged_root = app.world_mut().spawn(WorldAssetRoot::default()).id();
-        app.world_mut().spawn((GltfSceneExtras { value: r#"{"author":"someone"}"#.into() }, ChildOf(untagged_root)));
-
-        app.update();
-
-        assert!(app.world().get::<CanonicalHumanoidActor>(canonical_root).is_some());
-        assert!(app.world().get::<IlTeatrinoWardrobe>(canonical_root).is_some());
-        assert!(app.world().get::<CanonicalHumanoidActor>(node_root).is_some());
-        assert!(app.world().get::<CanonicalHumanoidActor>(untagged_root).is_none());
-    }
-
-    #[test]
-    fn garment_rebind_validates_ibms_and_rejects_mismatch() {
-        let mut app = App::new();
-        app.init_resource::<Assets<SkinnedMeshInverseBindposes>>();
-        app.add_systems(Update, rebind_pending_garments);
-
-        let ibms = vec![Mat4::IDENTITY, Mat4::from_translation(Vec3::Y).inverse()];
-        let ibm_h = app.world_mut().resource_mut::<Assets<SkinnedMeshInverseBindposes>>().add(SkinnedMeshInverseBindposes::from(ibms.clone()));
-
-        let base = app.world_mut().spawn_empty().id();
-        let j0 = app.world_mut().spawn((Name::new("pelvis"), ChildOf(base))).id();
-        let j1 = app.world_mut().spawn((Name::new("spine"), ChildOf(base))).id();
-        app.world_mut().spawn((SkinnedMesh { inverse_bindposes: ibm_h.clone(), joints: vec![j0, j1] }, ChildOf(base)));
-
-        // Valid garment
-        let g_ok = app.world_mut().spawn((GarmentSlotRoot { base, slot: "top".into(), path: "ok.glb".into(), hide_body_regions: vec![] }, PendingGarmentRebind { base }, ChildOf(base))).id();
-        let gj0 = app.world_mut().spawn((Name::new("pelvis"), ChildOf(g_ok))).id();
-        let gj1 = app.world_mut().spawn((Name::new("spine"), ChildOf(g_ok))).id();
-        let g_mesh = app.world_mut().spawn((SkinnedMesh { inverse_bindposes: ibm_h, joints: vec![gj0, gj1] }, ChildOf(g_ok))).id();
-
-        // Mismatched IBM garment
-        let bad_ibm_h = app.world_mut().resource_mut::<Assets<SkinnedMeshInverseBindposes>>().add(SkinnedMeshInverseBindposes::from(vec![
-            Mat4::IDENTITY,
-            Mat4::from_translation(Vec3::new(0.0, 5.0, 0.0)).inverse(),
-        ]));
-        let g_bad = app.world_mut().spawn((GarmentSlotRoot { base, slot: "bottom".into(), path: "bad.glb".into(), hide_body_regions: vec![] }, PendingGarmentRebind { base }, ChildOf(base))).id();
-        let bj0 = app.world_mut().spawn((Name::new("pelvis"), ChildOf(g_bad))).id();
-        let bj1 = app.world_mut().spawn((Name::new("spine"), ChildOf(g_bad))).id();
-        app.world_mut().spawn((SkinnedMesh { inverse_bindposes: bad_ibm_h, joints: vec![bj0, bj1] }, ChildOf(g_bad)));
-
-        app.update();
-
-        assert_eq!(app.world().get::<SkinnedMesh>(g_mesh).unwrap().joints, vec![j0, j1]);
-        assert!(app.world().get::<PendingGarmentRebind>(g_ok).is_none());
-        assert!(app.world().get_entity(g_bad).is_err(), "mismatched garment must be despawned");
-    }
-
-    #[test]
-    fn canonical_pose_presets_and_vrm_mapping_resolve() {
-        assert_eq!(vrm_to_crosswalk("leftUpperArm"), "upper_arm.L");
-        assert_eq!(vrm_to_crosswalk("hips"), "pelvis");
-        for preset in ["t_pose", "stand_idle", "stand_talk", "seated", "aim_pistol", "write_pad_knee"] {
-            assert!(canonical_pose_spec(preset).is_some(), "missing preset {preset}");
-        }
-    }
-
-    #[test]
-    fn catalog_defaults_to_mannequin_and_remaps_garments() {
-        let cat = canonical_catalog();
-        assert_eq!(cat.len(), 25);
-        assert_eq!(lod_path_for("rocketbox_male", 2), "models/rocketbox/Male_Adult_01.mid.canonical.glb");
-        assert!(garment_path_for_quality("rocketbox_female", "highpoly", "top", "jacket").is_empty());
-        assert!(garment_path_for("rocketbox_male", "bottom", "shorts").is_empty());
-        assert_eq!(cat[0].id, DEFAULT_BASE_MESH);
-        assert_eq!(garment_path_for("mannequin", "top", "jacket"), "models/canonical/garment_top_jacket.glb");
-        assert_eq!(garment_path_for("chibi", "top", "jacket"), "models/canonical/archetypes/garments/chibi/garment_top_jacket.glb");
-        assert_eq!(garment_path_for("female", "top", "tunic"), "models/canonical/archetypes/garments/female/garment_top_tunic.glb");
-        assert_eq!(garment_path_for("suit_body", "bottom", "trousers"), "models/canonical/garment_bottom_trousers.glb");
-        assert_eq!(lod_path_for("mannequin", 0), "models/canonical/il_teatrino_humanoid_v1.glb");
-        assert_eq!(lod_path_for("mannequin", 1), "models/canonical/il_teatrino_humanoid_v1_lod1.glb");
-        assert_eq!(lod_path_for("mannequin", 2), "models/canonical/il_teatrino_humanoid_v1_lod2.glb");
-        assert_eq!(lod_path_for("female", 1), "models/canonical/archetypes/body_female_lod1.glb");
-        assert_eq!(lod_path_for("female", 2), "models/canonical/archetypes/body_female_lod2.glb");
-        assert_eq!(lod_path_for("suit_body", 1), "models/canonical/canonical_suit_body.glb");
-        assert_eq!(package_lod_path_for("mannequin", "highpoly", 0), "models/canonical/highpoly/il_teatrino_humanoid_v1_hp_lod0.glb");
-        assert_eq!(package_lod_path_for("female", "highpoly", 1), "models/canonical/highpoly/archetypes/body_female_hp_lod1.glb");
-        assert_eq!(garment_path_for_quality("mannequin", "highpoly", "top", "jacket"), "models/canonical/highpoly/garments/garment_top_jacket.glb");
-        assert_eq!(garment_path_for_quality("female", "highpoly", "bottom", "trousers"), "models/canonical/highpoly/archetypes/garments/female/garment_bottom_trousers.glb");
-        assert_eq!(accessory_path_for("models/canonical/hair/hair_afro.glb", "lowpoly", 0), "models/canonical/hair/hair_afro.glb");
-        assert_eq!(accessory_path_for("models/canonical/hair/hair_afro.glb", "highpoly", 0), "models/canonical/highpoly/hair/hair_afro.glb");
-        assert_eq!(accessory_path_for("models/canonical/hair/hair_afro.glb", "highpoly", 1), "models/canonical/highpoly/hair/hair_afro_lod1.glb");
-        assert_eq!(accessory_path_for("models/canonical/hair/hair_afro.glb", "highpoly", 2), "");
-        assert_eq!(package_lod_path_for("mannequin", "midground", 0), "models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb");
-        assert_eq!(package_lod_path_for("female", "midground", 1), "models/canonical/midground/archetypes/body_female_mg_lod1.glb");
-        assert_eq!(garment_path_for_quality("mannequin", "midground", "top", "jacket"), "models/canonical/midground/garments/garment_top_jacket.glb");
-        assert_eq!(accessory_path_for("models/canonical/face/nose_straight.glb", "midground", 0), "models/canonical/midground/face/nose_straight.glb");
-        assert_eq!(toggle_female_mesh_id("mannequin"), "female");
-        assert_eq!(toggle_female_mesh_id("female"), "mannequin");
-        assert_eq!(toggle_female_mesh_id("anime_young"), "female_anime");
-        assert_eq!(weight_preset_values("slim"), Some((1.0, 0.0, 0.0)));
-        assert_eq!(weight_preset_values("heavy"), Some((0.0, 1.0, 0.0)));
-        assert_eq!(weight_preset_values("muscular"), Some((0.0, 0.0, 1.0)));
-        assert_eq!(weight_preset_values("average"), Some((0.0, 0.0, 0.0)));
-    }
-
-    #[test]
-    fn body_region_masks_hide_covered_regions() {
-        let mut app = App::new();
-        app.add_systems(Update, sync_body_region_masks);
-
-        let base = app.world_mut().spawn(CanonicalHumanoidActor::default()).id();
-        let torso = app.world_mut().spawn((Name::new("body_torso"), Visibility::Inherited, ChildOf(base))).id();
-        let head = app.world_mut().spawn((Name::new("body_head"), Visibility::Inherited, ChildOf(base))).id();
-        app.world_mut().spawn((
-            GarmentSlotRoot { base, slot: "top".into(), path: "jacket.glb".into(), hide_body_regions: vec!["torso".into()] },
-            ChildOf(base),
-        ));
-
-        app.update();
-        assert_eq!(*app.world().get::<Visibility>(torso).unwrap(), Visibility::Hidden);
-        assert_eq!(*app.world().get::<Visibility>(head).unwrap(), Visibility::Inherited);
-
-        // Bald hair masking when wardrobe.hair_length < 0.0
-        let hair = app.world_mut().spawn((Name::new("body_hair"), Visibility::Inherited, ChildOf(base))).id();
-        app.world_mut().entity_mut(base).insert(IlTeatrinoWardrobe { hair_length: -1.0, ..default() });
-        app.update();
-        assert_eq!(*app.world().get::<Visibility>(hair).unwrap(), Visibility::Hidden);
-        // `has_fingers` toggles `body_hands` vs `body_hands_fingers` when present.
-        let ovoid = app.world_mut().spawn((Name::new("body_hands"), Visibility::Inherited, ChildOf(base))).id();
-        let fingers = app.world_mut().spawn((Name::new("body_hands_fingers"), Visibility::Inherited, ChildOf(base))).id();
-        app.world_mut().entity_mut(base).insert(IlTeatrinoWardrobe { has_fingers: false, ..default() });
-        app.update();
-        assert_eq!(*app.world().get::<Visibility>(ovoid).unwrap(), Visibility::Inherited);
-        assert_eq!(*app.world().get::<Visibility>(fingers).unwrap(), Visibility::Hidden);
-
-        app.world_mut().entity_mut(base).insert(IlTeatrinoWardrobe { has_fingers: true, ..default() });
-        app.update();
-        assert_eq!(*app.world().get::<Visibility>(ovoid).unwrap(), Visibility::Hidden);
-        assert_eq!(*app.world().get::<Visibility>(fingers).unwrap(), Visibility::Inherited);
-
-        assert_eq!(hair_preset_value("bald"), Some(-1.0));
-        assert_eq!(hair_preset_value("long"), Some(1.0));
-        assert_eq!(hair_style_path("ponytail"), "models/canonical/hair/hair_ponytail.glb");
-        assert_eq!(hair_style_path("semibald"), "models/canonical/hair/hair_semibald.glb");
-        assert_eq!(facial_hair_path("mustache"), "models/canonical/hair/facial_mustache.glb");
-        assert_eq!(facial_hair_path("light_stubble"), "models/canonical/hair/facial_light_stubble.glb");
-        assert_eq!(facial_hair_path("none"), "");
-        assert_eq!(nose_style_path("straight"), "models/canonical/face/nose_straight.glb");
-        assert_eq!(nose_style_path("aquiline"), "models/canonical/face/nose_aquiline.glb");
-        assert_eq!(nose_style_path("none"), "");
-        assert_eq!(eye_style_path("anime_big"), "models/canonical/face/eyes_anime_big.glb");
-        assert_eq!(mouth_style_path("full"), "models/canonical/face/mouth_full.glb");
-        assert_eq!(expression_preset_values("crying"), Some(("eye_crying", "mouth_sad", "brow_sad", false, true, false)));
-        assert_eq!(expression_preset_values("embarrassed"), Some(("eye_closed", "mouth_smile", "brow_sad", true, false, true)));
-        assert_eq!(skin_texture_path("cyber"), "models/canonical/textures/skin_cyber.png");
-        assert!(parse_hex_color("#d8b268").is_some());
-        assert!(parse_hex_color("invalid").is_none());
-    }
-}
+mod tests;

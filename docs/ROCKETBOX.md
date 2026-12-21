@@ -4,7 +4,7 @@ See [the 0.5.0 cinematic pipeline](ROCKETBOX_PIPELINE.md) for the four-tier asse
 
 # Rocketbox adult pilot
 
-The catalog IDs are `rocketbox_female` and `rocketbox_male`. Rebuild the extension before using them. Both entries use mid detail at all quality levels. The models have their own clothes. They cannot share mannequin garments because the original skinned joints and bind matrices differ.
+Load the converted GLB by [project asset path](PROJECT_MODELS.md). The models have their own clothes. They cannot share mannequin garments because the original skinned joints and bind matrices differ.
 
 ## Reproduce from this extension directory
 
