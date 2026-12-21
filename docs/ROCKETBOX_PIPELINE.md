@@ -26,9 +26,9 @@ Use Python 3, NumPy, Pillow with WebP, meshoptimizer v0.25, and Khronos KTX-Soft
 
 ```bash
 g++ -O2 -shared -fPIC /tmp/rbmeshopt/src/{vertexcodec,indexcodec,vertexfilter}.cpp -o /tmp/rbmotion.so
-python3 scripts/rocketbox_pack.py /tmp/it-rb --decoder /tmp/rbmotion.so --toktx /tmp/it-rb/KTX-Software-4.4.2-Linux-x86_64/bin/toktx
-python3 scripts/rocketbox_lab.py after --generate-only
-python3 -m unittest discover -s scripts -p 'test_rocketbox*.py'
+python3 -m tools.optimize.rocketbox_pack /tmp/it-rb --decoder /tmp/rbmotion.so --toktx /tmp/it-rb/KTX-Software-4.4.2-Linux-x86_64/bin/toktx
+python3 -m tools.experiments.rocketbox_lab after --generate-only
+python3 -m unittest discover -s tools/verification -t . -p 'test_rocketbox*.py'
 ```
 
 The default set contains Adult 01 and Child 01 in both families. Use --actors for extra IDs or --all for catalog conversion. The latter remains experimental. Supply --out with a fresh directory for alternate recipes. Omitting --toktx exports PNGs. Conversion verifies avatar SHA256 against the mid archive index. Cache keys include scripts, decoder, encoder, motion archive and upstream metadata. The output catalog records file hashes, measured anatomy, per-tier topology and clip metadata. Keep source downloads outside project assets.
@@ -65,11 +65,11 @@ The lab driver opens real Jackdaw instances with temporary config, copied scene 
 
 ```bash
 source ../matrix-lab/env.sh
-python3 scripts/rocketbox_lab.py after
-python3 scripts/rocketbox_draws.py after
-python3 scripts/rocketbox_report.py
-python3 scripts/rocketbox_verify.py
-python3 scripts/rocketbox_evidence.py --movies
+python3 -m tools.experiments.rocketbox_lab after
+python3 -m tools.experiments.rocketbox_draws after
+python3 -m tools.experiments.rocketbox_report
+python3 -m tools.verification.rocketbox_verify
+python3 -m tools.experiments.rocketbox_evidence --movies
 ```
 
 The original render_rocketbox.py uses a standalone renderer. Only rocketbox_evidence.py produces the live Jackdaw sheets, captures and MP4s here. Inspect the sample sidecars for actual capture levels. The separate provenance call records the editor state after readback, which may have switched back to viewport quality. The image is atomically renamed after writing. The driver retries blank captures and checks sample times.

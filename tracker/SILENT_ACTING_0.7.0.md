@@ -49,8 +49,8 @@ Inspect the current implementation, especially:
 - src/stage.rs
 - src/detail.rs
 - src/lib.rs
-- scripts/silent_lab.py
-- scripts/silent_verify.py
+- tools/experiments/silent_lab.py
+- tools/verification/silent_verify.py
 
 Review the existing rendered evidence under:
 

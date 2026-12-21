@@ -37,7 +37,7 @@ jobs:
         run: |
           # On a PR, the merge commit's first parent is the base branch.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-             git diff --quiet HEAD^1 HEAD -- . ':!docs/**' ':!tracker/**' ':!README.md' ':!scripts/**'; then
+             git diff --quiet HEAD^1 HEAD -- . ':!docs/**' ':!tracker/**' ':!README.md' ':!tools/**'; then
             echo 'extension=false' >> "$GITHUB_OUTPUT"
           else
             echo 'extension=true' >> "$GITHUB_OUTPUT"
@@ -47,13 +47,13 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt
       - run: cargo +stable fmt --all --check
       - name: Check Python syntax
-        run: python3 -m compileall -q scripts
+        run: python3 -m compileall -q tools
       - name: Test SDK versions, bind pose, editor poses and textures
         run: |
           python3 -m venv "$RUNNER_TEMP/fixtures"
           source "$RUNNER_TEMP/fixtures/bin/activate"
-          python -m pip install --only-binary=:all: -r scripts/requirements-ci.txt
-          python -m unittest discover -s scripts -p test_fixtures.py -v
+          python -m pip install --only-binary=:all: -r tools/requirements-ci.txt
+          python -m unittest -v tools.verification.test_fixtures
 
   extension:
     name: Clippy and extension tests

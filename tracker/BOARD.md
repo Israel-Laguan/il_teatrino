@@ -113,3 +113,15 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 ## Deferred to the new repository
 
 - [ ] [0.7.0 silent acting follow-up](SILENT_ACTING_0.7.0.md) — Fix the two-handed grip first. Crowd optimization and audio remain deferred.
+
+## Model tools roadmap
+
+Build shared inspection first. Keep canonicalization and optimization independently runnable from a local checkout. The browser interface follows the local tools.
+
+| Milestone | Feature | Open tasks |
+| --- | --- | --- |
+| M-026 | [F-022 — Shared model inspection and CLI](FEATURES.md#f-022--shared-model-inspection-and-cli) | [T-039–041](TASKS.md#m-026--shared-model-inspection) |
+| M-027 | [F-023 — Jackdaw inspection and MCP](FEATURES.md#f-023--jackdaw-inspection-and-mcp) | [T-042–043](TASKS.md#m-027--jackdaw-inspection) |
+| M-028 | [F-024 — Local canonicalization](FEATURES.md#f-024--local-canonicalization) | [T-044–046](TASKS.md#m-028--local-canonicalization) |
+| M-029 | [F-025 — Local optimization](FEATURES.md#f-025--local-optimization) | [T-047–048](TASKS.md#m-029--local-optimization) |
+| M-030 | [F-026 — Browser application](FEATURES.md#f-026--browser-application) | [T-049–050](TASKS.md#m-030--browser-application) |

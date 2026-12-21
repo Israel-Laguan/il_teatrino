@@ -47,16 +47,18 @@ If you already have a compatible signed bundle, start at `jd extension verify` a
 
 Open the cloned extension project in Jackdaw with `jd open .`. Jackdaw builds it against its SDK; **Rebuild Project** or `jd build` rebuilds it after changes. Il Teatrino's startup plugin requires a restart for plugin changes. `cargo check` provides standalone IDE support; the editor's extension build goes into the ignored `.jackdaw/` directory. See Jackdaw's [runtime extension documentation](https://jbuehler23.github.io/jackdaw/developer-guide/extending-the-editor.html#runtime-extensions).
 
+The [development tools](tools/README.md) include the original model importers, generators, comparison renders and editor experiments.
+
 ### Running the checks
 
-The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Python syntax, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or scripts skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Python syntax, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
 
 Use stable Rust with rustfmt and Clippy, and Python 3.12 or 3.13. On Ubuntu, install `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev python3-venv`. Run these commands from the repository root in a Python virtual environment.
 
 ```bash
-python -m pip install -r scripts/requirements-ci.txt
-python -m compileall -q scripts
-python -m unittest discover -s scripts -p test_fixtures.py -v
+python -m pip install -r tools/requirements-ci.txt
+python -m compileall -q tools
+python -m unittest -v tools.verification.test_fixtures
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --all-targets

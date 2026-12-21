@@ -92,3 +92,30 @@
 - [ ] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals
 - [ ] Finish regional slider UI, capability diagnostics, head coordination, alias coverage and cold reopen checks
 - [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling
+
+## M-026 — Shared model inspection
+
+- [ ] **T-039** [F-022] Extract shared Rust metadata and inspection rules. Preserve scene and node precedence, including the billboard case.
+- [ ] **T-040** [F-022] Inventory skins, joints, primitives, materials, textures, animations and morph targets. Report evidence for posing, facial controls, visemes, fingers, sockets and garments.
+- [ ] **T-041** [F-022] Add local `inspect` text and JSON output for GLB and glTF. Test both shipped rigs, missing resources, invalid tags and unrigged inputs in CI.
+
+## M-027 — Jackdaw inspection
+
+- [ ] **T-042** [F-023] Connect loaded rig bindings to the shared report and show selection-specific diagnostics in the panel. Refresh after model replacement.
+- [ ] **T-043** [F-023] Expose `il_teatrino.model.inspect`, `il_teatrino.model.capabilities` and `il_teatrino.model.validate` through MCP. Verify CLI and editor parity.
+
+## M-028 — Local canonicalization
+
+- [ ] **T-044** [F-024] Generalize the [reference importers](../tools/canonicalize/) into a local `canonicalize` command. Detect supported rigs, allow mapping overrides and flag ambiguous joints.
+- [ ] **T-045** [F-024] Normalize coordinates and bind transforms, map the 17 controls, retain native joints and write supported sockets and metadata to a separate output.
+- [ ] **T-046** [F-024] Inspect and load exports in regression tests. Check all skins and primitives, inverse binds, five editor poses, finger motion, facial targets and animation playback.
+
+## M-029 — Local optimization
+
+- [ ] **T-047** [F-025] Build a standalone `optimize` command using the [Rocketbox packer](../tools/optimize/) as a reference. Define lossless, background, midground and cinematic profiles.
+- [ ] **T-048** [F-025] Compare input and output reports, texture semantics, geometry budgets and animation fidelity in CI. Exercise original and canonicalized models.
+
+## M-030 — Browser application
+
+- [ ] **T-049** [F-026] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.
+- [ ] **T-050** [F-026] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.

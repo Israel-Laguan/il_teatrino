@@ -45,7 +45,7 @@ Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. I
 - Use Rocketbox target names or shortened AK and AA_VI suffixes. AU, SR and HB names request full geometry. Keep Mid for standard editing. Full adds controls but needs separate geometry and memory. The 175th target is _Neutral. Related jaw, smile, tongue and blink shapes have partial conflict suppression.
 - Gaze accepts camera, a unique actor or prop name, or a world point in metres. gazeX and gazeY are signed normalized offsets. EyeBlinkLeft and EyeBlinkRight support winks. autoBlink and saccade use the character seed.
 - Hand names use L or R suffixes with open, relaxed, fist, pinch, point, thumbUp, victory, talk and grip. Raw finger names and hand.L or hand.R accept signed Z rotation in radians up to one. The legacy rocketbox.finger operator retains degree controls.
-- Grip JSON uses path, position in actor metres, rotation in XYZ degrees, half extents, and L or R prop-local points. Default driver is actor. L or R attaches the prop to that wrist and targets the other hand. gripL and gripR control reach and curl. See scripts/silent_lab.py for the reference poses. Hand drivers stay attached when curl is released.
+- Grip JSON uses path, position in actor metres, rotation in XYZ degrees, half extents, and L or R prop-local points. Default driver is actor. L or R attaches the prop to that wrist and targets the other hand. gripL and gripR control reach and curl. See tools/experiments/silent_lab.py for the reference poses. Hand drivers stay attached when curl is released.
 
 ## Verification
 
@@ -54,9 +54,9 @@ Use the [isolated environment](../../matrix-lab/README.md). With 0.6.0 already i
 ```bash
 source ../matrix-lab/env.sh
 cargo test --locked --lib --offline -j1
-python3 -m unittest discover -s scripts -p 'test_rocketbox*.py'
-python3 scripts/silent_lab.py
-python3 scripts/silent_verify.py
+python3 -m unittest discover -s tools/verification -t . -p 'test_rocketbox*.py'
+python3 -m tools.experiments.silent_lab
+python3 -m tools.verification.silent_verify
 ```
 
 The drivers use dedicated scene names and temporary Jackdaw projects. Results live in [silent](../../demo-project/renders/rocketbox/silent/). The original sheets and close-up videos were captured during development. The verification pass retests the final bundle, compares face weights at frame 38 after seeking to 98 and 0, checks undo, redo and saved BSN text, and captures extended shapes. This does not establish cold reopen parity. Crowd figures are single-process whole-editor samples, 30 warmup and 120 sampled updates per population. Animation wall time includes concurrent work. GTT is shared GPU residency. No isolated face or grip GPU timings are available.
