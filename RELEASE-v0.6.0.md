@@ -1,8 +1,8 @@
 # Il Teatrino v0.6.0
 
-**Release Date:** 2024-12-21
+**Release Date:** See the published GitHub Release.
 
-Il Teatrino v0.6.0 establishes the foundation for automated extension distribution with a complete CI/CD pipeline and comprehensive platform-specific installation documentation.
+Il Teatrino v0.6.0 adds filmmaking controls, platform build workflows, and installation documentation. A tag build publishes release assets only after every configured platform passes build, bundle verification, checksum generation, and a fresh-runner install check.
 
 ## What's New
 
@@ -23,7 +23,7 @@ Il Teatrino v0.6.0 establishes the foundation for automated extension distributi
 - Added quick start guide for new users
 
 ### Release Automation (F-029)
-- Automated GitHub Release creation with all required artifacts
+- Tag-triggered GitHub Release creation after all platform build and verification jobs succeed
 - Added release metadata generation
 - Implemented checksum verification for all bundles
 - Created release process documentation
@@ -78,16 +78,16 @@ Il Teatrino v0.6.0 establishes the foundation for automated extension distributi
 
 | Platform | Target | Status |
 |----------|--------|--------|
-| Linux x64 | x86_64-unknown-linux-gnu | ✅ Fully supported |
-| Windows x64 | x86_64-pc-windows-msvc | ✅ Fully supported |
-| Intel macOS | x86_64-apple-darwin | ✅ Fully supported |
+| Linux x64 | x86_64-unknown-linux-gnu | Release workflow target; check the published release for verified assets |
+| Windows x64 | x86_64-pc-windows-msvc | Release workflow target; check the published release for verified assets |
+| Intel macOS | x86_64-apple-darwin | Release workflow target; requires the matching Intel SDK and verified release assets |
 | Apple Silicon | aarch64-apple-darwin | ❌ Not yet supported |
 
 ## Installation
 
 ### Quick Install (Pre-built)
 
-Download the appropriate bundle for your platform from the assets below and follow the [platform-specific guide](docs/install/).
+Download the appropriate bundle and checksum from the published GitHub Release, then follow the [installation guide](docs/INSTALLATION.md). The workflow attaches bundles and generated metadata only after all platform jobs succeed.
 
 For Linux:
 ```bash
@@ -114,24 +114,15 @@ jd extension pack
 
 | Platform | Filename | SHA-256 |
 |----------|----------|---------|
-| Linux | il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext | `12a67e9f2e2fce52a51f41216bc53422976ee53dd1caf989f37051580ea9a2f1` |
-| Windows | il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext | See checksums-windows.txt |
-| macOS | il-teatrino-0.6.0-x86_64-apple-darwin.jdext | See checksums-macos.txt |
+| Linux | il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext | See `checksums-linux.txt` attached to the published release |
+| Windows | il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext | See `checksums-windows.txt` attached to the published release |
+| Intel macOS | il-teatrino-0.6.0-x86_64-apple-darwin.jdext | See `checksums-macos.txt` attached to the published release |
 
-## Files
+## Release assets
 
-### Extension Bundles
-- `il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext`
-- `il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext`
-- `il-teatrino-0.6.0-x86_64-apple-darwin.jdext`
+After a successful tag build, the GitHub Release contains the three platform bundles, matching checksum files, and generated `release-metadata.json`. CI creates these files under the ignored `dist/` directory; bundles, checksums, and release metadata are not committed to the source repository. Confirm the asset list on the published release before following the install instructions.
 
-### Verification Files
-- `checksums-linux.txt`
-- `checksums-windows.txt`
-- `checksums-macos.txt`
-- `release-metadata.json`
-
-### Documentation
+## Documentation
 - [Installation Guide](docs/INSTALLATION.md)
 - [Quick Start](docs/QUICK_START.md)
 - [Platform Guides](docs/install/)
@@ -140,12 +131,7 @@ jd extension pack
 
 ## Verification
 
-All bundles have been:
-- ✅ Built with Jackdaw 0.20.2 SDK
-- ✅ Signed with the official publisher key
-- ✅ Verified with `jd extension verify`
-- ✅ Checksummed with SHA-256
-- ✅ Tested for basic functionality
+The release workflow builds each bundle with the pinned Jackdaw 0.20.2 SDK, signs and verifies it, calculates SHA-256, then installs it on a fresh platform runner. Consult that workflow run for the evidence associated with a published release.
 
 ## Upgrading
 

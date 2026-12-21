@@ -11,7 +11,7 @@ Start with a working Jackdaw editor. Run `jd --version` and `jd extension abi` f
 ## Use a prebuilt bundle
 
 1. Find v0.6.0 on the [project releases page](https://github.com/Israel-Laguan/il_teatrino/releases). If your target is missing, build from source with your editor's SDK.
-2. Compare the **full** `sdk_abi` and `target` from `jd extension abi --json` with your entry in `release-metadata.json`. Release builds use Jackdaw 0.20.2 and Bevy 0.20. Intel macOS requires a separate editor and SDK.
+2. Run `jd extension abi --json` and compare the complete `sdk_abi` and `target` with the bundle manifest. A release's generated `release-metadata.json` provides the same values. The project pins Jackdaw 0.20.2 and Bevy 0.20; Intel macOS uses a separate editor and SDK. If the asset or its generated release metadata is unavailable, do not assume compatibility.
 3. Download the matching `.jdext` and `checksums-<platform>.txt` into an empty folder. Follow your platform guide to check the checksum and run `jd extension verify`. A changed file or mismatched ABI is a reason to stop.
 4. A bundle runs native code. A valid signature alone cannot tell you who owns the key. Before first install, confirm that the release is from the expected repository and publisher. Running `jd extension install` without the trust flag reports the fingerprint for an unknown publisher. Compare it with a trusted copy of the publisher fingerprint. Use `--trust-publisher` only when you accept the key for future updates. Stop and investigate any unexpected key change.
 5. Run `jd extension list`, then restart the editor and follow the [quick start](QUICK_START.md).

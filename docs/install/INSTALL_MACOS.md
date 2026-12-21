@@ -41,7 +41,7 @@ This checks:
 
 ### 4. Check ABI Compatibility
 
-Run `jd extension abi --json` and compare its full `sdk_abi` and `target` with the platform entry in the release's `release-metadata.json`. The verification command above also checks compatibility. If either differs, build from source with your editor's SDK.
+Run `jd extension abi --json` and compare the full `sdk_abi` and `target` with the bundle manifest or the generated metadata attached to the same release. If either differs, build from source with your editor's SDK.
 
 ### 5. Install the Extension
 

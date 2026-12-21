@@ -6,7 +6,7 @@ This document describes the release process for Il Teatrino. It is intended for 
 
 Il Teatrino uses a semi-automated release process:
 
-1. **Manual preparation**: Update version numbers, create release notes
+1. **Manual preparation**: Draft the changelog, update the project version, and create release notes
 2. **Tag the release**: Push a git tag `vX.Y.Z`
 3. **Automated CI/CD**: GitHub Actions builds, signs, and publishes bundles
 4. **Manual verification**: Verify the release artifacts and update documentation
@@ -33,7 +33,14 @@ Il Teatrino uses a semi-automated release process:
 
 ### Version Bumping
 
-Update the extension version in `Cargo.toml` and run `cargo check` to update `Cargo.lock`. Change `jackdaw.toml` only when upgrading the SDK:
+Use the helper to update the extension version in `Cargo.toml`, then refresh and review `Cargo.lock`. Change `jackdaw.toml` only when upgrading the SDK:
+
+```bash
+scripts/bump-version.sh X.Y.Z
+cargo check
+```
+
+To prepare a plain-text draft from commits since the latest tag, run `scripts/generate-changelog.sh`. You can pass a starting tag or commit explicitly when no prior tag exists. Review and edit the output before adding it to `CHANGELOG.md` and the release notes; commit subjects are only a draft.
 
 **Cargo.toml:**
 ```toml
@@ -119,7 +126,10 @@ The release workflow (`.github/workflows/release.yml`) performs the following st
 - Triggered on tag push (`v*`) or manual dispatch
 - Uses reusable workflows for each platform
 - Requires `JACKDAW_PUBLISHER_KEY_BASE64` secret for signing
+- The Intel macOS job also requires `JACKDAW_MACOS_INTEL_URL` and `JACKDAW_MACOS_INTEL_SHA256` repository variables for the matching SDK archive
 - Uploads artifacts as GitHub Release assets
+
+The workflow only creates `release-metadata.json` after all three platform jobs upload bundles and matching checksums. A manually dispatched run builds and verifies artifacts without publishing a release. Do not treat local placeholder files or an unrun workflow as evidence that a platform release is available.
 
 ### Platform-Specific Builds
 
@@ -200,13 +210,13 @@ sha256sum -c checksums-<platform>.txt
 # Verify bundle signature
 jd extension verify il-teatrino-X.Y.Z-<target>.jdext
 
-# Compare the ABI with release-metadata.json
+# Compare the ABI with release metadata attached to the release
 jd extension abi --json
 ```
 
 ### Release Metadata
 
-The CI/CD pipeline generates `release-metadata.json` containing:
+The CI/CD pipeline generates `release-metadata.json` after successful platform builds, checksum checks, and publisher-key consistency checks. It contains:
 
 ```json
 {

@@ -2,6 +2,7 @@
 
 _Tracks features (`F-###`), tasks (`T-###`), and milestones (`M-###`) for the `il-teatrino` Jackdaw extension._
 _See [FEATURES.md](FEATURES.md) for feature specs and [TASKS.md](TASKS.md) for implementation tasks._
+_See [prs/](prs/) for PR groupings with file estimates._
 
 ## Milestones
 
@@ -11,6 +12,13 @@ _See [FEATURES.md](FEATURES.md) for feature specs and [TASKS.md](TASKS.md) for i
 - **M-004** Crowd Scale & Performance (shared graphs/materials, dirty-only pose updates, LOD & benchmarks)
 - **M-005** Appearance & Cel Parity (material slots, depth/semantic-ID passes, shared cel compositor)
 - **M-006** Packaging, Repo Split & Distribution (standalone repo, multi-OS `.jdext` CI, dock UI & `ParamSpec` polish)
+- **M-015** Rig discovery, expressions, silent mouth cues
+- **M-019** Eyes, hands and grip contacts
+- **M-020** Hands (anatomical rig, articulation)
+- **M-021** Grip contacts (grasping system, prop interaction)
+- **M-022** Timeline, editor and MCP
+- **M-023** Editor and MCP (comprehensive controls)
+- **M-025** Extended shapes, evidence and benchmarks
 - **M-031** Distribution & Documentation Improvements (CI/CD build pipeline, platform guides, release automation)
 
 ## Rocketbox 0.5.0 — verified build and follow-up
@@ -33,21 +41,21 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 ### M-001: Transactional Preview & Capture
 - **F-001** `feature` Isolated preview layer (keep `.bsn` clean on save while scrubbing cuts)
 - **F-002** `feature` Observable asset/GPU readiness & atomic capture + provenance
-- **T-001** `task` [M-001] Bind preview writes to stable scene node IDs on an isolated preview layer
-- **T-002** `task` [M-001] Invalidate and rebind pose/clip/material state on glTF respawn
-- **T-003** `task` [M-001] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
-- **T-004** `task` [M-001] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
-- **T-005** `task` [M-001] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts
+- **T-001** `task` [M-001] [Files: 6] [PR-003] Bind preview writes to stable scene node IDs on an isolated preview layer
+- **T-002** `task` [M-001] [Files: 5] [PR-003] Invalidate and rebind pose/clip/material state on glTF respawn
+- **T-003** `task` [M-001] [Files: 7] [PR-003] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
+- **T-004** `task` [M-001] [Files: 8] [PR-003] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
+- **T-005** `task` [M-001] [Files: 5] [PR-003] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts
 
 ### M-002: Canonical Rigs & Constraints
 - **F-003** `feature` Shared `RigProfile` / canonical pose playback & FK diagnostics
 - **F-004** `feature` Sockets, `LookAt`, `AimAt`, and contact residual display
 - **F-013** `feature` "Optimized for `il-teatrino`" base skeleton & glTF `extras` capability detection
-- **T-006** `task` [M-002] Cache per-root joint entity indices instead of walking descendants every update
-- **T-007** `task` [M-002] Support absolute quaternion + hip-unit canonical playback alongside legacy deltas
-- **T-008** `task` [M-002] Surface unmapped joints and FK coverage diagnostics in the dock panel
-- **T-009** `task` [M-002] Implement socket constraints (fixes floating gun proxy in `AGENT-3SHOT`)
-- **T-010** `task` [M-002] Implement `LookAt`, `AimAt`, and contact residual evaluation in dependency order
+- **T-006** `task` [M-002] [Files: 6] [PR-004] Cache per-root joint entity indices instead of walking descendants every update
+- **T-007** `task` [M-002] [Files: 7] [PR-004] Support absolute quaternion + hip-unit canonical playback alongside legacy deltas
+- **T-008** `task` [M-002] [Files: 5] [PR-004] Surface unmapped joints and FK coverage diagnostics in the dock panel
+- **T-009** `task` [M-002] [Files: 7] [PR-004] Implement socket constraints (fixes floating gun proxy in `AGENT-3SHOT`)
+- **T-010** `task` [M-002] [Files: 9] [PR-004] Implement `LookAt`, `AimAt`, and contact residual evaluation in dependency order
 - **T-023** `task` [M-002] Define `extras.il_teatrino` v1 JSON contract (`canonical_humanoid`, `garment`, `prop`) and Blender export convention
 - **T-024** `task` [M-002] Add `GltfExtras`/`GltfSceneExtras` detector in `il-teatrino` tagging `CanonicalHumanoidActor` (untagged models unchanged)
 - **T-025** `task` [M-002] Build reference `il_teatrino_humanoid_v1.glb` base skeleton + 2 swappable skinned garment slots and test live swapping
@@ -56,30 +64,133 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 ### M-003: Shared `ragatta-core` Cut Evaluation
 - **F-005** `feature` Sparse per-cut overrides (placement, visibility, pose, lights) via `state_at`
 - **F-006** `feature` Optical lens (focal length + sensor height) & full camera motion (roll, paths, follow, shake)
-- **T-011** `task` [M-003] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `ragatta-core::state_at`
-- **T-012** `task` [M-003] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
-- **T-013** `task` [M-003] Support keyed lights and seeded pose variations per cut
-- **T-014** `task` [M-003] Validate intermediate frame parity across all 12 Matrix cuts
+- **T-011** `task` [M-003] [Files: 5] [PR-003] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `ragatta-core::state_at`
+- **T-012** `task` [M-003] [Files: 5] [PR-003] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
+- **T-013** `task` [M-003] [Files: 3] [PR-003] Support keyed lights and seeded pose variations per cut
+- **T-014** `task` [M-003] [Files: 4] [PR-003] Validate intermediate frame parity across all 12 Matrix cuts
 
 ### M-004: Crowd Scale & Performance
 - **F-007** `feature` Shared animation graphs / material variants & dirty-only pose updates
 - **F-008** `feature` Crowd LOD / inactive-rig release & frame-time/VRAM benchmarks
-- **T-015** `task` [M-004] Share immutable animation graphs and material variants across crowd actors
-- **T-016** `task` [M-004] Update only dirty poses and release inactive/off-screen rigs
-- **T-017** `task` [M-004] Benchmark p50/p95 frame time, VRAM, load time, and draw calls at 92 and 336 visible roots
+- **T-015** `task` [M-004] [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors
+- **T-016** `task` [M-004] [Files: 5] [PR-006] Update only dirty poses and release inactive/off-screen rigs
+- **T-017** `task` [M-004] [Files: 4] [PR-006] Benchmark p50/p95 frame time, VRAM, load time, and draw calls at 92 and 336 visible roots
 
 ### M-005: Appearance & Cel Parity
 - **F-009** `feature` Generalized material slots & texture replacement
 - **F-010** `feature` Depth + semantic-ID passes and shared cel compositor
-- **T-018** `task` [M-005] Generalize material slot cloning and texture replacement beyond clothing/facade
-- **T-019** `task` [M-005] Add depth and semantic-ID offscreen capture passes wired to `ragatta-runtime` cel compositor
+- **T-018** `task` [M-005] [Files: 4] [PR-005] Generalize material slot cloning and texture replacement beyond clothing/facade
+- **T-019** `task` [M-005] [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes wired to `ragatta-runtime` cel compositor
 
 ### M-006: Packaging, Repo Split & Distribution
 - **F-011** `feature` Standalone repo & CI `.jdext` builds (Linux/macOS/Windows per Jackdaw ABI)
 - **F-012** `feature` Dock window polish (cut selector, frame scrubber, pose sliders, `ParamSpec` metadata)
-- **T-020** `task` [M-006] Split `il-teatrino` into its own repository with `ragatta-core`/`ragatta-capture` path/git deps
-- **T-021** `task` [M-006] Add GitHub Actions workflow to build, sign, and release `.jdext` bundles per target & Jackdaw ABI
-- **T-022** `task` [M-006] Add cut list selector, frame scrubber, pose sliders, and full `ParamSpec` metadata for `jd mcp`
+- **T-020** `task` [M-006] [Files: 8] [PR-005] Split `il-teatrino` into its own repository with `ragatta-core`/`ragatta-capture` path/git deps
+- **T-021** `task` [M-006] [Files: 5] [PR-005] Add GitHub Actions workflow to build, sign, and release `.jdext` bundles per target & Jackdaw ABI
+- **T-022** `task` [M-006] [Files: 3] [PR-005] Add cut list selector, frame scrubber, pose sliders, and full `ParamSpec` metadata for `jd mcp`
+
+## Performance & Validation Backlog
+
+### M-007-M-014: Completed & Follow-up
+- **M-007** Performance baseline: **T-027** [Files: 3] [Done]
+- **M-008** Asset compression: **T-028** [Files: 4] [Done]
+- **M-009** Automatic LOD: **T-029** [Files: 4] [Done]
+- **M-010** Animation optimization: **T-030** [Files: 3] [Done]
+- **M-011** Skeleton-aware fitting: **T-031** [Files: 5] [PR-006]
+- **M-012** Materials and facial direction: **T-032** [Files: 4] [PR-006]
+- **M-013** Resources and crowds: **T-033** [Files: 4] [PR-008]
+- **M-014** Editor and evidence: **T-034** [Files: 5] [Done]
+
+### 0.5.0 follow-up tasks
+- **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads
+- **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog
+- **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads
+- **T-038** [F-021] [Files: 5] [PR-008] Verify save/reopen parity across operators and per-character memory diagnostics
+
+## v0.6.0 Model Tools
+
+### M-026-M-029: Model Tools Roadmap
+- **PRs:** [PR-007](prs/PR-007.md) (48 files: T-039-T-048)
+- **T-039** [F-022] [Files: 5] [PR-007] Extract shared Rust metadata and inspection rules. Preserve scene and node precedence, including the billboard case.
+- **T-040** [F-022] [Files: 6] [PR-007] Inventory skins, joints, primitives, materials, textures, animations and morph targets. Report evidence for posing, facial controls, visemes, fingers, sockets and garments.
+- **T-041** [F-022] [Files: 4] [PR-007] Add local `inspect` text and JSON output for GLB and glTF. Test both shipped rigs, missing resources, invalid tags and unrigged inputs in CI.
+- **T-042** [F-023] [Files: 5] [PR-007] Connect loaded rig bindings to the shared report and show selection-specific diagnostics in the panel. Refresh after model replacement.
+- **T-043** [F-023] [Files: 4] [PR-007] Expose `il_teatrino.model.inspect`, `il_teatrino.model.capabilities` and `il_teatrino.model.validate` through MCP. Verify CLI and editor parity.
+- **T-044** [F-024] [Files: 6] [PR-007] Generalize the [reference importers](../tools/canonicalize/) into a local `canonicalize` command. Detect supported rigs, allow mapping overrides and flag ambiguous joints.
+- **T-045** [F-024] [Files: 5] [PR-007] Normalize coordinates and bind transforms, map the 17 controls, retain native joints and write supported sockets and metadata to a separate output.
+- **T-046** [F-024] [Files: 5] [PR-007] Inspect and load exports in regression tests. Check all skins and primitives, inverse binds, five editor poses, finger motion, facial targets and animation playback.
+- **T-047** [F-025] [Files: 5] [PR-007] Build a standalone `optimize` command using the [Rocketbox packer](../tools/optimize/) as a reference. Define lossless, background, midground and cinematic profiles.
+- **T-048** [F-025] [Files: 4] [PR-007] Compare input and output reports, texture semantics, geometry budgets and animation fidelity in CI. Exercise original and canonicalized models.
+
+### M-030: Browser Application
+- **PRs:** [PR-008](prs/PR-008.md) (30 files: T-033-T-038, T-049-T-050)
+- **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.
+- **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
+
+## v0.7.0 Silent Acting
+
+> **Source:** Extracted from the original `tracker/SILENT_ACTING_0.7.0.md` (now deleted). Full roadmap in [docs/SILENT_ACTING.md#v070-roadmap](../docs/SILENT_ACTING.md#v070-roadmap).
+
+### M-015: Rig discovery, expressions
+- **F-033** `feature` Facial performance refinement (reusable rig profile, channel diagnostics, alias handling, visual fixes)
+- **T-060** [F-033] [Files: 8] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics
+- **T-061** [F-033] [Files: 4] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox
+- **T-062** [F-033] [Files: 6] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping
+
+### M-019: Eyes, hands and grip contacts
+- **F-030** `feature` Hand rig & diagnostics (anatomy, articulation, wrist controls)
+- **F-031** `feature` Arm IK & contact-aware grasping system
+- **F-032** `feature` One/Two-handed interaction & prop manipulation
+- **F-035** `feature` Eye & head coordination (independent eyes, gaze targeting, coordination)
+- **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames
+- **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths
+- **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits
+- **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination
+- **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching
+- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes
+- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release
+- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object
+- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff
+- **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
+- **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
+- **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
+
+### M-020: Hands
+- **F-034** `feature` Natural hand gestures (gesture library, continuous intensity, blending)
+- **T-072** [F-034] [Files: 6] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip
+- **T-073** [F-034] [Files: 4] [PR-011] Add continuous intensity, gesture blending, individual finger corrections, mirroring, smooth transitions, keyframed timing
+
+### M-021: Grip contacts
+*(Tasks included in M-019 above)*
+
+### M-022-M-023: Timeline, editor and MCP
+- **F-037** `feature` Editor UI completion (collapsible sections, comprehensive controls)
+- **F-038** `feature` MCP serialization & reliability (full operator coverage, undo/redo, serialization)
+- **T-077** [F-037] [Files: 8] [PR-012] Organize editor UI into collapsible sections: Face, Eyes and Gaze, Hands, Grips, Performance Timeline
+- **T-078** [F-037] [Files: 8] [PR-012] Add comprehensive controls: expression presets, sliders, gaze picker, gesture presets, grip controls, timeline controls
+- **T-079** [F-038] [Files: 8] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, timeline editing, performance import/export/copy
+- **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors, stable after asset reload, stable across LOD changes, deterministic during rendering
+
+### M-025: Extended shapes, evidence and benchmarks
+- **F-039** `feature` Integrated cinematic demonstrations
+- **F-040** `feature` Validation & rendered evidence
+- **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction
+- **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing
+
+## Distribution & Documentation
+
+### M-031: Distribution & Documentation Improvements
+- **PRs:** [PR-001](prs/PR-001.md) (34 files: T-051-T-054; release evidence pending), [PR-002](prs/PR-002.md) (45 files: T-055-T-059, T-083)
+- **T-051** `task` [M-031] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
+- **T-052** `task` [M-031] [Files: 9] [PR-001] Create and publish GitHub Release with v0.6.0 bundles: release notes, checksums, Linux bundle, Windows bundle, macOS bundle
+- **T-053** `task` [M-031] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
+- **T-054** `task` [M-031] [Files: 9] [PR-001] Add platform-specific installation guides: Windows guide, macOS guide, Linux guide, each with prerequisites, steps, and verification
+- **T-055** `task` [M-031] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
+- **T-056** `task` [M-031] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
+- **T-057** `task` [M-031] [Files: 5] [PR-002] Complete release preparation helpers around the existing tag workflow: changelog draft and version bump scripts
+- **T-058** `task` [M-031] [Files: 6] [PR-002] Add getting-started, first cut, first character, capture, MCP and best-practices guides
+- **T-059** `task` [M-031] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
+- **T-083** `task` [M-031] [Files: 16] [PR-002] Generate and publish Linux, Windows and Intel macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures, ABI targets and install jobs
 
 ## Blocked (3)
 
@@ -87,60 +198,10 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **B-002** `input/quaternius-ubc/Mannequin.glb`: 14-byte HTTP 404 error body; needs valid source asset.
 - **B-003** `IlTeatrinoCut` entities not persisted to `.bsn`: `create_from_camera` spawns entities without `Transform`, omitted from scene save. Authoring cuts as scene nodes is an unverified workaround. The generated `#Shot` node also lacks `Transform`. Check that edits survive a save and reopen before relying on it. Affects v0.6.0 + Jackdaw 0.20.2.
 
-## Done (v0.1.0 – v0.3.1 Baseline)
+## Done (v0.1.0 - v0.3.1 Baseline)
 
 - **D-001** `v0.1.0` Signed `.jdext` extension scaffold, `IlTeatrinoCut` component, `"Il Teatrino"` dock window, `jd mcp` operator discovery
 - **D-002** `v0.2.0` Start/end keyframe cuts (`IlTeatrinoCut`), `N-1` frame interpolation, `create_from_camera`, `record_start`/`record_end`, `goto_start`/`mid`/`end`, `write_provenance`
 - **D-003** `v0.3.0` Character-scoped posing, `RestBoneRotation` cache, `IlTeatrinoPose` undo/redo via `component.set`
 - **D-004** `v0.3.1` Deterministic clip sampling, clothing material overrides, fixed-resolution offscreen PBR capture (`cut.capture`), Matrix 996-actor parity test (`MAE <= 0.0003/255`, 32/32 frames verified)
 - **D-005** `v0.4.0` `F-013` (`T-023`–`T-026`): `extras.il_teatrino` v1 contract, `il_teatrino_humanoid_v1.glb` + 4 skinned garments + `prop_baton.glb`, auto-detection (`CanonicalHumanoidActor`), live IBM-validated garment rebinding, prop socket, proportions, and conditional dock UI
-
-## Silent acting 0.6.0 (in progress)
-
-- [ ] M-015–018 Rig discovery, expressions, silent mouth cues
-- [ ] M-019–021 Eyes, hands and grip contacts
-- [ ] M-022–023 Timeline, editor and MCP
-- [ ] M-024–025 Extended shapes, evidence and benchmarks
-
-[0.6.0 implementation notes and evidence](../docs/SILENT_ACTING.md)
-
-- [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs
-- [x] 175-target live binding, repeated seek, history, saved text and extended activation checks
-- [x] Signed isolated installation, 15 Rust tests, five Python tests and four whole-editor crowd samples
-- [ ] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals
-- [ ] Finish regional slider UI, capability diagnostics, head coordination, alias coverage and cold reopen checks
-- [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling
-
-## Deferred to the new repository
-
-- [ ] [0.7.0 silent acting follow-up](SILENT_ACTING_0.7.0.md) — Fix the two-handed grip first. Crowd optimization and audio remain deferred.
-
-### M-031: Distribution & Documentation Improvements
-- **F-027** `feature` CI/CD Extension Build Pipeline (automated `.jdext` builds on tag push)
-- **F-028** `feature` Platform-Specific Installation Documentation (Windows/macOS/Linux guides, troubleshooting, ABI notes)
-- **F-029** `feature` Release Automation & User Onboarding (automated GitHub Releases, visual guides, compatibility matrix)
-- **PRs:** [PR-001](prs/PR-001.md) (34 files: T-051-T-054), [PR-002](prs/PR-002.md) (36 files: T-055-T-059)
-- **T-051** `task` [M-031] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
-- **T-052** `task` [M-031] [Files: 9] [PR-001] Create and publish GitHub Release with v0.6.0 bundles: release notes, checksums, Linux bundle, Windows bundle, macOS bundle
-- **T-053** `task` [M-031] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
-- **T-054** `task` [M-031] [Files: 9] [PR-001] Add platform-specific installation guides: Windows guide, macOS guide, Linux guide, each with prerequisites, steps, and verification
-- **T-055** `task` [M-031] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
-- **T-056** `task` [M-031] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
-- **T-057** `task` [M-031] [Files: 5] [PR-002] Set up automated GitHub Releases: release workflow, tag trigger, artifact upload, changelog generator, version bump script
-- **T-058** `task` [M-031] [Files: 13] [PR-002] Add "Getting Started" guide: main guide, screenshots directory, animated GIFs, first cut tutorial, first character tutorial, capture example, MCP example, best practices
-- **T-059** `task` [M-031] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-
-## Model tools roadmap
-
-Build shared inspection first. Keep canonicalization and optimization independently runnable from a local checkout. The browser interface follows the local tools.
-
-| Milestone | Feature | Open tasks |
-| --- | --- | --- |
-| M-026 | [F-022 — Shared model inspection and CLI](FEATURES.md#f-022--shared-model-inspection-and-cli) | [T-039–041](TASKS.md#m-026--shared-model-inspection) |
-| M-027 | [F-023 — Jackdaw inspection and MCP](FEATURES.md#f-023--jackdaw-inspection-and-mcp) | [T-042–043](TASKS.md#m-027--jackdaw-inspection) |
-| M-028 | [F-024 — Local canonicalization](FEATURES.md#f-024--local-canonicalization) | [T-044–046](TASKS.md#m-028--local-canonicalization) |
-| M-029 | [F-025 — Local optimization](FEATURES.md#f-025--local-optimization) | [T-047–048](TASKS.md#m-029--local-optimization) |
-| M-030 | [F-026 — Browser application](FEATURES.md#f-026--browser-application) | [T-049–050](TASKS.md#m-030--browser-application) |
-| M-031 | [F-027 — CI/CD Extension Build Pipeline](FEATURES.md#f-027--cicd-extension-build-pipeline) | [T-051–053](TASKS.md#m-031--distribution--documentation-improvements) |
-| M-031 | [F-028 — Platform-Specific Installation Documentation](FEATURES.md#f-028--platform-specific-installation-documentation) | [T-054–056](TASKS.md#m-031--distribution--documentation-improvements) |
-| M-031 | [F-029 — Release Automation & User Onboarding](FEATURES.md#f-029--release-automation--user-onboarding) | [T-057–059](TASKS.md#m-031--distribution--documentation-improvements) |
