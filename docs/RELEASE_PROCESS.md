@@ -101,7 +101,7 @@ The release workflow (`.github/workflows/release.yml`) performs the following st
 **Workflow overview:**
 - Triggered on tag push (`v*`) or manual dispatch
 - Uses reusable workflows for each platform
-- Requires `JACKDAW_PUBLISHER_KEY_BASE64` secret for signing
+- Requires `JACKDAW_PUBLISHER_SEED_BASE64` secret for signing. Its value is base64 encoding of exactly 32 Ed25519 seed bytes.
 - The Intel macOS job also requires `JACKDAW_MACOS_INTEL_URL` and `JACKDAW_MACOS_INTEL_SHA256` repository variables for the matching SDK archive
 - Uploads artifacts as GitHub Release assets
 
@@ -149,9 +149,35 @@ The `package.sh` script signs and packages a built extension:
 # For test builds (generates a new key)
 bash scripts/package.sh linux --test-key
 
-# For release builds (uses the publisher key)
-JACKDAW_PUBLISHER_KEY_BASE64="..." bash scripts/package.sh linux
+# For release builds (uses the base64-encoded Ed25519 seed)
+JACKDAW_PUBLISHER_SEED_BASE64="..." bash scripts/package.sh linux
 ```
+
+The release secret is derived from the maintainer's `IL_TEATRINO_SECRET_KEY` value by hashing its UTF-8 bytes with SHA-256, then base64-encoding the 32-byte digest. For a local `.env` file, print the value with:
+
+```bash
+python3 - <<'PY'
+import base64
+import hashlib
+from pathlib import Path
+
+for line in Path('.env').read_text().splitlines():
+    key, separator, value = line.partition('=')
+    if separator and key.strip() == 'IL_TEATRINO_SECRET_KEY':
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        seed = hashlib.sha256(value.encode('utf-8')).digest()
+        print(base64.b64encode(seed).decode('ascii'))
+        break
+else:
+    raise SystemExit('IL_TEATRINO_SECRET_KEY was not found in .env')
+PY
+```
+
+Put the printed value in `.env` as `JACKDAW_PUBLISHER_SEED_BASE64=<value>` and create a GitHub Actions repository secret with that same name and value.
+
+Keep `IL_TEATRINO_SECRET_KEY` stable to preserve the publisher identity. Packaging converts the seed into the PKCS#8 format required by `jd extension pack`; it does not store the private key in the repository or release assets.
 
 ### Verification Script
 
@@ -278,8 +304,8 @@ These checksums are stored as:
 
 ### Signing Failures
 
-- **Missing key**: Ensure `JACKDAW_PUBLISHER_KEY_BASE64` secret is set
-- **Invalid key**: Verify the key is the correct base64-encoded PKCS#8 key
+- **Missing key**: Ensure `JACKDAW_PUBLISHER_SEED_BASE64` secret is set
+- **Invalid key**: Verify the secret is base64 encoding of exactly 32 Ed25519 seed bytes
 - **Key mismatch**: All bundles must be signed with the same publisher key
 
 ### CI/CD Issues

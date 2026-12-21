@@ -28,19 +28,19 @@ jobs:
     needs: preflight
     uses: ./.github/workflows/build-linux.yml
     secrets:
-      publisher_key: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_KEY_BASE64 || '' }}
+      publisher_seed_base64: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_SEED_BASE64 || '' }}
 
   macos:
     needs: preflight
     uses: ./.github/workflows/build-macos.yml
     secrets:
-      publisher_key: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_KEY_BASE64 || '' }}
+      publisher_seed_base64: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_SEED_BASE64 || '' }}
 
   windows:
     needs: preflight
     uses: ./.github/workflows/build-windows.yml
     secrets:
-      publisher_key: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_KEY_BASE64 || '' }}
+      publisher_seed_base64: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_SEED_BASE64 || '' }}
 
   publish:
     needs: [linux, macos, windows]

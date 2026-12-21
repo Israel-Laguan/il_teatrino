@@ -10,8 +10,8 @@ inputs:
   sdk-sha256:
     description: Expected Jackdaw archive digest
     required: true
-  publisher-key:
-    description: Base64 PKCS#8 key for tag builds
+  publisher-seed-base64:
+    description: Base64-encoded 32-byte Ed25519 seed for tag builds
     required: false
 runs:
   using: composite
@@ -37,7 +37,7 @@ runs:
       shell: bash
       env:
         PLATFORM: ${{ inputs.platform }}
-        JACKDAW_PUBLISHER_KEY_BASE64: ${{ inputs.publisher-key }}
+        JACKDAW_PUBLISHER_SEED_BASE64: ${{ inputs.publisher-seed-base64 }}
       run: |
         if [[ "$GITHUB_EVENT_NAME" == push ]]; then
           bash scripts/package.sh "$PLATFORM"

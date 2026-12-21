@@ -3,7 +3,7 @@ name: Build macos bundle
 on:
   workflow_call:
     secrets:
-      publisher_key:
+      publisher_seed_base64:
         required: false
 
 permissions:
@@ -22,4 +22,4 @@ jobs:
           platform: macos
           sdk-url: ${{ vars.JACKDAW_MACOS_INTEL_URL }}
           sdk-sha256: ${{ vars.JACKDAW_MACOS_INTEL_SHA256 }}
-          publisher-key: ${{ secrets.publisher_key }}
+          publisher-seed-base64: ${{ secrets.publisher_seed_base64 }}

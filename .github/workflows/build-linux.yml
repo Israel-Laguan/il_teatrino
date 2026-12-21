@@ -3,7 +3,7 @@ name: Build linux bundle
 on:
   workflow_call:
     secrets:
-      publisher_key:
+      publisher_seed_base64:
         required: false
 
 permissions:
@@ -25,4 +25,4 @@ jobs:
         with:
           platform: linux
           sdk-sha256: 536c15d59151b6710d236a44b0ba90c805c83caf7886d6fbb2cd0524afb61347
-          publisher-key: ${{ secrets.publisher_key }}
+          publisher-seed-base64: ${{ secrets.publisher_seed_base64 }}
