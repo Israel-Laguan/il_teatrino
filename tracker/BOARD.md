@@ -80,10 +80,11 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-021** `task` [M-006] Add GitHub Actions workflow to build, sign, and release `.jdext` bundles per target & Jackdaw ABI
 - **T-022** `task` [M-006] Add cut list selector, frame scrubber, pose sliders, and full `ParamSpec` metadata for `jd mcp`
 
-## Blocked (2)
+## Blocked (3)
 
 - **B-001** Cleric and Monk rigs (`input/quaternius-ubc/{Cleric,Monk}.glb`): `Foot.L`/`Foot.R` are root children rather than shin children (178.35° FK error); gated pending hierarchy-aware handling or rebake.
 - **B-002** `input/quaternius-ubc/Mannequin.glb`: 14-byte HTTP 404 error body; needs valid source asset.
+- **B-003** `IlTeatrinoCut` entities not persisted to `.bsn`: `create_from_camera` spawns entities without `Transform`, omitted from scene save. Workaround: author cuts as scene nodes via Jackdaw's scene editing. Affects v0.6.0 + Jackdaw 0.20.2.
 
 ## Done (v0.1.0 – v0.3.1 Baseline)
 
