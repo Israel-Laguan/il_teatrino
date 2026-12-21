@@ -10,7 +10,7 @@ No. It verifies the signature against the embedded key. Verify the source and ex
 
 ### Are Apple Silicon Macs supported by the configured release bundle?
 
-The configured macOS target is Intel x86_64. Apple Silicon needs a matching native Jackdaw build and SDK; do not install an Intel bundle into a native ARM editor.
+Yes. The configured macOS target is Apple Silicon (`aarch64-apple-darwin`) and requires the matching native Jackdaw 0.20.2 editor and SDK. Intel Macs are not supported by this release.
 
 ### Why are character controls missing?
 

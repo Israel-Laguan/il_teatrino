@@ -1,8 +1,8 @@
 # Install Il Teatrino on macOS
 
-This guide covers installing Il Teatrino on Intel macOS (x86_64-apple-darwin target).
+This guide covers installing Il Teatrino on Apple Silicon macOS (`aarch64-apple-darwin` target).
 
-**Important:** Il Teatrino v1.0.0 requires an **Intel Mac** with the matching Jackdaw editor build. Apple Silicon (M1/M2/M3) macOS requires a separate editor and SDK.
+**Important:** Il Teatrino v1.0.0 requires an **Apple Silicon Mac** with the matching Jackdaw editor build. Intel Macs are not supported by this release.
 
 ## Option 1: Install Pre-built Bundle (Recommended)
 
@@ -11,7 +11,7 @@ This guide covers installing Il Teatrino on Intel macOS (x86_64-apple-darwin tar
 Navigate to the [Il Teatrino v1.0.0 release page](https://github.com/Israel-Laguan/il_teatrino/releases/tag/v1.0.0).
 
 Download these files to an empty directory:
-- `il-teatrino-1.0.0-x86_64-apple-darwin.jdext`
+- `il-teatrino-1.0.0-aarch64-apple-darwin.jdext`
 - `checksums-macos.txt`
 
 ### 2. Verify the Checksum
@@ -23,7 +23,7 @@ shasum -a 256 -c checksums-macos.txt
 
 The output should show:
 ```
-il-teatrino-1.0.0-x86_64-apple-darwin.jdext: OK
+il-teatrino-1.0.0-aarch64-apple-darwin.jdext: OK
 ```
 
 If you see "FAILED", do NOT proceed. Re-download the files and verify again.
@@ -31,7 +31,7 @@ If you see "FAILED", do NOT proceed. Re-download the files and verify again.
 ### 3. Verify the Bundle
 
 ```bash
-jd extension verify ./il-teatrino-1.0.0-x86_64-apple-darwin.jdext
+jd extension verify ./il-teatrino-1.0.0-aarch64-apple-darwin.jdext
 ```
 
 This checks:
@@ -46,7 +46,7 @@ Run `jd extension abi --json` and compare the full `sdk_abi` and `target` with t
 ### 5. Install the Extension
 
 ```bash
-jd extension install ./il-teatrino-1.0.0-x86_64-apple-darwin.jdext --trust-publisher
+jd extension install ./il-teatrino-1.0.0-aarch64-apple-darwin.jdext --trust-publisher
 ```
 
 The `--trust-publisher` flag:
@@ -106,7 +106,7 @@ jd extension pack
 
 This creates a signed `.jdext` file. The filename will be printed, typically:
 ```
-./il-teatrino-1.0.0-x86_64-apple-darwin.jdext
+./il-teatrino-1.0.0-aarch64-apple-darwin.jdext
 ```
 
 ### 6. Verify and Install
@@ -114,31 +114,15 @@ This creates a signed `.jdext` file. The filename will be printed, typically:
 Use the generated filename from step 5:
 
 ```bash
-jd extension verify ./il-teatrino-1.0.0-x86_64-apple-darwin.jdext
-jd extension install ./il-teatrino-1.0.0-x86_64-apple-darwin.jdext --trust-publisher
+jd extension verify ./il-teatrino-1.0.0-aarch64-apple-darwin.jdext
+jd extension install ./il-teatrino-1.0.0-aarch64-apple-darwin.jdext --trust-publisher
 ```
 
 ## macOS-Specific Notes
 
-### Rosetta 2 for Apple Silicon
+### Architecture
 
-If you're running Jackdaw on an Apple Silicon Mac (M1/M2/M3), you need to use Rosetta 2 to run the Intel build:
-
-1. Right-click on Jackdaw.app in your Applications folder
-2. Select "Get Info"
-3. Check "Open using Rosetta"
-4. Close the info window
-
-Then use the Terminal with Rosetta:
-
-```bash
-# Open Terminal in Rosetta mode
-arch -x86_64 zsh
-# or for bash
-arch -x86_64 bash
-```
-
-All Jackdaw and `jd` commands should be run in this Rosetta terminal.
+Run Jackdaw and `jd` natively on Apple Silicon. An Intel Jackdaw editor or bundle does not match this target.
 
 ### Permissions
 

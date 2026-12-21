@@ -19,9 +19,9 @@ Use **Jackdaw 0.20.2 with Bevy 0.20**. Run `jd extension abi` to see your editor
 | --- | --- | --- |
 | Linux x64 | `x86_64-unknown-linux-gnu` | [Linux](docs/install/INSTALL_LINUX.md) |
 | Windows x64 | `x86_64-pc-windows-msvc` | [Windows](docs/install/INSTALL_WINDOWS.md) |
-| Intel macOS | `x86_64-apple-darwin` | [macOS](docs/install/INSTALL_MACOS.md) |
+| Apple Silicon macOS | `aarch64-apple-darwin` | [macOS](docs/install/INSTALL_MACOS.md) |
 
-The Intel Mac build requires a separate matching editor and SDK. Jackdaw's [official 0.20.2 release](https://github.com/jbuehler23/jackdaw/releases/tag/v0.20.2) ships an Apple silicon build for macOS.
+The macOS build targets Apple Silicon and uses the matching Jackdaw 0.20.2 SDK.
 
 ### Install a prebuilt bundle
 

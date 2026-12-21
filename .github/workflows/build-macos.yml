@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,6 +20,6 @@ jobs:
       - uses: ./.github/actions/build-extension
         with:
           platform: macos
-          sdk-url: ${{ vars.JACKDAW_MACOS_INTEL_URL }}
-          sdk-sha256: ${{ vars.JACKDAW_MACOS_INTEL_SHA256 }}
+          sdk-url: https://github.com/jbuehler23/jackdaw/releases/download/v0.20.2/jackdaw-aarch64-apple-darwin.zip
+          sdk-sha256: 329d9eb81001ad44f9e285d2aabc6a02e3fb0ad14caf4366ce4ce4cba67c11d0
           publisher-seed-base64: ${{ secrets.publisher_seed_base64 }}

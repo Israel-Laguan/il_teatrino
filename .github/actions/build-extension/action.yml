@@ -5,7 +5,7 @@ inputs:
     description: linux, macos or windows
     required: true
   sdk-url:
-    description: External Intel Mac SDK archive
+    description: macOS SDK archive URL
     required: false
   sdk-sha256:
     description: Expected Jackdaw archive digest

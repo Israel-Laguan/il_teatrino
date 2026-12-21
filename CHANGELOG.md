@@ -94,8 +94,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Compatibility
 
 - Project pins: Jackdaw 0.20.2 and Bevy 0.20.
-- Configured release targets: Linux x64 GNU, Windows x64 MSVC, and Intel macOS. Each published asset must pass the release workflow's verification and install checks.
-- Apple Silicon's native macOS target is not configured.
+- Configured release targets: Linux x64 GNU, Windows x64 MSVC, and Apple Silicon macOS. Each published asset must pass the release workflow's verification and install checks.
+- Intel macOS is not configured because Jackdaw 0.20.2 does not publish an Intel SDK.
 
 ### Known Limitations
 

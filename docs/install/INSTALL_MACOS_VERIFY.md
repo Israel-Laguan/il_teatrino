@@ -26,7 +26,7 @@ Il Teatrino registers a Bevy plugin at editor startup. You must restart Jackdaw 
 1. Close all Jackdaw instances
 2. Restart the editor from Applications or by running `open /Applications/Jackdaw.app`
 
-**For Apple Silicon Macs using Rosetta:** Make sure to launch Jackdaw from the Rosetta terminal.
+Launch the Apple Silicon Jackdaw editor natively.
 
 ## 3. Verify in the Editor
 
@@ -61,7 +61,7 @@ If the Il Teatrino panel is missing or features aren't working:
 3. Common issues:
    - ABI mismatch (requires rebuilding from source with your SDK)
    - Missing Xcode command line tools (see [Prerequisites](INSTALL_MACOS_PREREQ.md))
-   - Running on Apple Silicon without Rosetta
+   - Running an Intel Jackdaw build or bundle on Apple Silicon
    - Permission issues with the extension directory
 
 ## 6. Uninstall and Reinstall (Troubleshooting)
@@ -90,7 +90,7 @@ jd extension abi
 Il Teatrino v1.0.0 requires:
 - Jackdaw: `0.20.2`
 - Bevy: `0.20`
-- Target: `x86_64-apple-darwin`
+- Target: `aarch64-apple-darwin`
 
 ## 8. macOS-Specific Notes
 
@@ -102,9 +102,7 @@ Ensure you're using the correct architecture:
 # Check your system architecture
 uname -m
 
-# For Intel Mac, this should show x86_64
-# For Apple Silicon running Rosetta, use:
-arch -x86_64 uname -m
+# This should show arm64
 ```
 
 ### Gatekeeper Issues
@@ -136,5 +134,5 @@ If everything is working:
 If you're having issues:
 - Double-check all [prerequisites](INSTALL_MACOS_PREREQ.md)
 - Ensure you're using the correct ABI
-- Ensure you're running Intel-compatible Jackdaw on Intel Mac or via Rosetta on Apple Silicon
+- Ensure you're running the Apple Silicon Jackdaw editor on an Apple Silicon Mac
 - Try building from source if using a custom Jackdaw build

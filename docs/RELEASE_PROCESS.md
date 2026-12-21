@@ -102,7 +102,7 @@ The release workflow (`.github/workflows/release.yml`) performs the following st
 - Triggered on tag push (`v*`) or manual dispatch
 - Uses reusable workflows for each platform
 - Requires `JACKDAW_PUBLISHER_SEED_BASE64` secret for signing. Its value is base64 encoding of exactly 32 Ed25519 seed bytes.
-- The Intel macOS job also requires `JACKDAW_MACOS_INTEL_URL` and `JACKDAW_MACOS_INTEL_SHA256` repository variables for the matching SDK archive
+- The Apple Silicon macOS job uses the pinned Jackdaw 0.20.2 SDK archive and checksum in `build-macos.yml`
 - Uploads artifacts as GitHub Release assets
 
 The workflow only creates `release-metadata.json` after all three platform jobs upload bundles and matching checksums. A manually dispatched run builds and verifies artifacts without publishing a release. Do not treat local placeholder files or an unrun workflow as evidence that a platform release is available.
@@ -112,7 +112,7 @@ The workflow only creates `release-metadata.json` after all three platform jobs 
 Each platform has its own workflow:
 
 - **build-linux.yml**: Uses ubuntu-24.04 runner
-- **build-macos.yml**: Uses macos-15-intel runner
+- **build-macos.yml**: Uses the Apple Silicon `macos-15` runner
 - **build-windows.yml**: Uses windows-2025 runner
 
 All workflows use the composite action `.github/actions/build-extension` which:
@@ -287,12 +287,11 @@ When upgrading to a new Jackdaw version:
 The CI/CD workflows require the SHA-256 checksums for SDK archives:
 
 - Linux: `jackdaw-x86_64-unknown-linux-gnu.tar.zst`
-- macOS: `jackdaw-x86_64-apple-darwin.tar.zst` or `.zip`
+- macOS: `jackdaw-aarch64-apple-darwin.zip`
 - Windows: `jackdaw-x86_64-pc-windows-msvc.zip`
 
 These checksums are stored as:
-- GitHub Actions variables for macOS (JACKDAW_MACOS_INTEL_URL, JACKDAW_MACOS_INTEL_SHA256)
-- Hardcoded in workflow files for Linux and Windows
+- Hardcoded URL and SHA-256 values in the platform workflow files
 
 ## Troubleshooting
 

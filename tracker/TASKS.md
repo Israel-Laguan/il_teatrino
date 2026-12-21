@@ -106,7 +106,7 @@
 - [ ] **T-057** [F-029] [Files: 5] [PR-002] Complete release preparation helpers around the existing tag workflow: changelog draft and version bump scripts
 - [ ] **T-058** [F-029] [Files: 6] [PR-002] Add getting-started, first cut, first character, capture, MCP and best-practices guides
 - [ ] **T-059** [F-029] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- [ ] **T-083** [F-027] [Files: 16] [PR-002] Generate and publish Linux, Windows and Intel macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures and ABI targets, then collect separate fresh-runner install evidence
+- [ ] **T-083** [F-027] [Files: 16] [PR-002] Generate and publish Linux, Windows and Apple Silicon macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures and ABI targets, then collect separate fresh-runner install evidence
 
 ---
 
