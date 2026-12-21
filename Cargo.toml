@@ -1,6 +1,6 @@
 [package]
 name = "il-teatrino"
-version = "0.6.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.95.0"
 authors = ["Israel Antonio Rosale Laguan <israellaguan@gmail.com>"]

@@ -2,7 +2,7 @@
 
 Il Teatrino builds on Intel macOS with the x86_64-apple-darwin target. These prerequisites are required for both pre-built bundle installation and building from source.
 
-**Note:** Il Teatrino v0.6.0 requires an **Intel Mac** with the matching Jackdaw editor build. Apple Silicon (M1/M2/M3) macOS requires a separate editor and SDK, which are not yet supported by this release.
+**Note:** Il Teatrino v1.0.0 requires an **Intel Mac** with the matching Jackdaw editor build. Apple Silicon (M1/M2/M3) macOS requires a separate editor and SDK, which are not yet supported by this release.
 
 ## Required Software
 

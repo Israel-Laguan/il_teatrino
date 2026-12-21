@@ -117,19 +117,20 @@ See [RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) for detailed release instructi
 
 ### Version Bumping
 
-1. Update `version` in `Cargo.toml`
+1. Run `scripts/bump-version.sh X.Y.Z` to update `Cargo.toml`
 2. Update `Cargo.lock` with `cargo check`
 3. Update `jackdaw.toml` and SDK pins only if upgrading Jackdaw
-4. Create a release tag `vX.Y.Z`
+4. Add the release notes under a dated `## [vX.Y.Z] - YYYY-MM-DD` heading in `CHANGELOG.md`
+5. Open a pull request targeting `main`; merge after review and CI pass, then push the matching `vX.Y.Z` tag
 
 ### GitHub Releases
 
 Releases are automatically created by the CI/CD pipeline when pushing a tag. The workflow:
 
-1. Validates the tag matches Cargo.toml
-2. Builds bundles for all platforms
-3. Verifies and signs the bundles
-4. Creates a GitHub Release with all artifacts
+1. Validates the tag matches Cargo.toml and a dated changelog section
+2. Builds, signs, verifies, and install-checks bundles for all configured platforms
+3. Generates checksums and release metadata from the verified bundles
+4. Copies the matching changelog section into GitHub Release notes and publishes all artifacts
 
 ## Pull Request Guidelines
 
@@ -139,6 +140,7 @@ Releases are automatically created by the CI/CD pipeline when pushing a tag. The
 4. **Include tests**: Add tests for new functionality or bug fixes
 5. **Update documentation**: Update relevant documentation for your changes
 6. **Follow the checklist**: Complete all items in the PR template
+7. **Update the changelog**: Add concise user-visible changes under `[Unreleased]` in `CHANGELOG.md`; release preparation moves them into the dated version section used for GitHub Release notes.
 
 ### PR Template Checklist
 

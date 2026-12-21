@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Match the tag to Cargo.toml and release notes
+      - name: Match the tag to Cargo.toml and the dated changelog entry
         if: github.event_name == 'push'
         run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- check-tag "$GITHUB_REF_NAME"
       - run: cargo test --manifest-path tools/Cargo.toml --locked --test fixtures jackdaw_versions
@@ -59,11 +59,13 @@ jobs:
           merge-multiple: true
       - name: Validate release set and generate metadata
         run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- assemble "$GITHUB_REF_NAME"
+      - name: Prepare GitHub Release notes from CHANGELOG.md
+        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- release-notes "$GITHUB_REF_NAME" > dist/release-notes.md
       - name: Publish verified bundles and checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "Il Teatrino $GITHUB_REF_NAME" \
-            --notes-file "RELEASE-$GITHUB_REF_NAME.md" \
+            --notes-file dist/release-notes.md \
             dist/*.jdext dist/checksums-*.txt dist/release-metadata.json

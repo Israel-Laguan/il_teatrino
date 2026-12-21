@@ -1,0 +1,25 @@
+# FAQ
+
+### Which Jackdaw and Bevy versions does this release use?
+
+The project pins Jackdaw 0.20.2 and Bevy 0.20. The exact `sdk_abi` and native target still need to match your editor. See the [compatibility matrix](COMPATIBILITY_MATRIX.md).
+
+### Does a successful signature check prove that I should trust the publisher?
+
+No. It verifies the signature against the embedded key. Verify the source and expected key before trusting an unknown publisher; see [Publisher keys](troubleshooting/PUBLISHER_KEYS.md).
+
+### Are Apple Silicon Macs supported by the configured release bundle?
+
+The configured macOS target is Intel x86_64. Apple Silicon needs a matching native Jackdaw build and SDK; do not install an Intel bundle into a native ARM editor.
+
+### Why are character controls missing?
+
+The selected scene root must load a model that declares the canonical humanoid contract. Ordinary GLB/glTF files remain usable as assets but do not automatically become controllable actors. See [Project models](PROJECT_MODELS.md).
+
+### Can I capture with the MCP call and immediately change frames?
+
+No. The call queues capture work. Wait for the PNG to finish; changing the active sample or a readiness timeout can cancel the pending capture.
+
+### Where are the sample scenes and full asset packs?
+
+They are not included in this repository. Two model GLBs are included for inspection and tutorials; see [Project models](PROJECT_MODELS.md).

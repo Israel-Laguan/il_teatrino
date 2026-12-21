@@ -4,7 +4,9 @@ All notable changes to Il Teatrino are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [v0.6.0] - 2024-12-21
+## [Unreleased]
+
+## [v1.0.0] - 2026-12-21
 
 ### Added
 
@@ -44,9 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 #### Release Automation (F-029)
 - Added `CONTRIBUTING.md`: Contribution guidelines
 - Added `docs/RELEASE_PROCESS.md`: Release process documentation
-- Added release automation:
-  - `RELEASE-v0.6.0.md`: Release notes
-  - `CHANGELOG.md`: This changelog
+- Added tag-based GitHub Release publishing with release notes extracted from this versioned changelog section.
 
 ### Changed
 
@@ -85,20 +85,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Added SHA-256 checksum verification for all releases
 - Improved security documentation in installation guides
 
+### Extension Features
+
+- Create cuts from the current camera, record endpoints, and preview the start, middle, and end views.
+- Detect compatible canonical humanoids and provide pose, appearance, facial, gaze, hand, and performance controls.
+- Capture a frame from the active cut and write separate provenance data; direct extension operators through Jackdaw's MCP interface.
+
+### Compatibility
+
+- Project pins: Jackdaw 0.20.2 and Bevy 0.20.
+- Configured release targets: Linux x64 GNU, Windows x64 MSVC, and Intel macOS. Each published asset must pass the release workflow's verification and install checks.
+- Apple Silicon's native macOS target is not configured.
+
+### Known Limitations
+
+- Character controls require compatible rig metadata, and motion capture features remain experimental.
+
 ## [v0.5.0] - 2024-XX-XX
 
 *(Previous releases not documented in this changelog)*
-
-## [Unreleased]
-
-### Added
-- (To be populated for next release)
-
-### Changed
-- (To be populated for next release)
-
-### Fixed
-- (To be populated for next release)
 
 ---
 
@@ -116,7 +121,7 @@ sha256sum -c checksums-linux.txt
 
 # For Windows (PowerShell)
 $expected = (Get-Content checksums-windows.txt -Raw).Trim().Split()[0]
-$actual = (Get-FileHash -Algorithm SHA256 il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext).Hash
+$actual = (Get-FileHash -Algorithm SHA256 il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext).Hash
 if ($actual -ne $expected) { throw "Checksum mismatch" }
 
 # For macOS

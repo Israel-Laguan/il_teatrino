@@ -6,10 +6,10 @@ This guide covers installing Il Teatrino on Windows x64 (x86_64-pc-windows-msvc 
 
 ### 1. Download the Bundle
 
-Navigate to the [Il Teatrino v0.6.0 release page](https://github.com/Israel-Laguan/il_teatrino/releases/tag/v0.6.0).
+Navigate to the [Il Teatrino v1.0.0 release page](https://github.com/Israel-Laguan/il_teatrino/releases/tag/v1.0.0).
 
 Download these files to an empty directory (e.g., `C:\\Downloads\\il-teatrino`):
-- `il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext`
+- `il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext`
 - `checksums-windows.txt`
 
 ### 2. Verify the Checksum
@@ -22,20 +22,20 @@ cd C:\Downloads\il-teatrino
 
 **Using PowerShell:**
 ```powershell
-Get-FileHash -Algorithm SHA256 il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext | Select-Object -ExpandProperty Hash
+Get-FileHash -Algorithm SHA256 il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext | Select-Object -ExpandProperty Hash
 ```
 
 Compare the output with the checksum in `checksums-windows.txt`. They should match exactly.
 
 **Using certUtil (alternative):**
 ```cmd
-certUtil -hashfile il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext SHA256
+certUtil -hashfile il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext SHA256
 ```
 
 ### 3. Verify the Bundle
 
 ```powershell
-jd extension verify .\il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext
+jd extension verify .\il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext
 ```
 
 This checks:
@@ -45,12 +45,12 @@ This checks:
 
 ### 4. Check ABI Compatibility
 
-Run `jd extension abi --json` and compare its full `sdk_abi` and `target` with the platform entry in the release's `release-metadata.json`. The verification command above also checks compatibility. If either differs, build from source with your editor's SDK.
+Run `jd extension abi --json` and compare the full `sdk_abi` and `target` with the bundle manifest or the generated metadata attached to the same release. If either differs, build from source with your editor's SDK.
 
 ### 5. Install the Extension
 
 ```powershell
-jd extension install .\il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext --trust-publisher
+jd extension install .\il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext --trust-publisher
 ```
 
 The `--trust-publisher` flag:
@@ -66,7 +66,7 @@ jd extension list
 
 You should see:
 ```
-il-teatrino    0.6.0    enabled    C:\Users\<username>\AppData\Local\jackdaw\extensions\il-teatrino
+il-teatrino    1.0.0    enabled    C:\Users\<username>\AppData\Local\jackdaw\extensions\il-teatrino
 ```
 
 ## Option 2: Build from Source
@@ -85,7 +85,7 @@ cd il_teatrino
 ### 2. Check Out the Release Tag
 
 ```powershell
-git checkout v0.6.0
+git checkout v1.0.0
 ```
 
 ### 3. Build the Extension
@@ -112,7 +112,7 @@ jd extension pack
 
 This creates a signed `.jdext` file. The filename will be printed, typically:
 ```
-.\il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext
+.\il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext
 ```
 
 ### 6. Verify and Install
@@ -120,8 +120,8 @@ This creates a signed `.jdext` file. The filename will be printed, typically:
 Use the generated filename from step 5:
 
 ```powershell
-jd extension verify .\il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext
-jd extension install .\il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext --trust-publisher
+jd extension verify .\il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext
+jd extension install .\il-teatrino-1.0.0-x86_64-pc-windows-msvc.jdext --trust-publisher
 ```
 
 ## Next Steps

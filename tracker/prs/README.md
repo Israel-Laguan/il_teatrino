@@ -2,25 +2,80 @@
 
 This directory contains PR planning documents for Il Teatrino development. Each PR file groups related tasks from the tracker to meet the minimum file count requirement for reviewers (25-100 files).
 
-## Active PRs for M-031
+## Active PRs by Category
 
-| PR | Title | Files | Status | Tasks |
-|----|-------|-------|--------|-------|
-| [PR-001](./PR-001.md) | CI/CD Pipeline & Installation Foundation | 34 | Not Started | T-051, T-052, T-053, T-054 |
-| [PR-002](./PR-002.md) | User Guides & Onboarding | 36 | Not Started | T-055, T-056, T-057, T-058, T-059 |
+### v1.0.0 — Distribution & Documentation (M-031)
+| PR | Title | Files | Status | Tasks | Milestones |
+|----|-------|-------|--------|-------|------------|
+| [PR-001](./PR-001.md) | CI/CD Pipeline & Installation Foundation | 33 | In Progress: release evidence pending | T-051-T-054 | M-031 |
+| [PR-002](./PR-002.md) | User Guides, Onboarding & Release Follow-through | 45 | In Progress: platform evidence pending | T-055-T-059, T-083 | M-031 |
+
+### v1.0.0 — Core Features (M-001-M-006)
+| PR | Title | Files | Status | Tasks | Milestones |
+|----|-------|-------|--------|-------|------------|
+| [PR-003](./PR-003.md) | Preview & Capture Foundation | 48 | Not Started | T-001-T-005, T-011-T-014 | M-001, M-003 |
+| [PR-004](./PR-004.md) | Canonical Rigs & Constraints | 34 | Not Started | T-006-T-010 | M-002 |
+| [PR-005](./PR-005.md) | Appearance & Distribution | 26 | Not Started | T-018-T-022 | M-005, M-006 |
+| [PR-006](./PR-006.md) | Performance & Validation | 38 | Not Started; T-027-T-030 complete | T-015-T-017, T-027-T-032 | M-004, M-007-M-012 |
+
+### v1.0.0 — Model Tools (M-026-M-030)
+| PR | Title | Files | Status | Tasks | Milestones |
+|----|-------|-------|--------|-------|------------|
+| [PR-007](./PR-007.md) | Model Tools Pipeline | 48 | Not Started | T-039-T-048 | M-026-M-029 |
+| [PR-008](./PR-008.md) | Validation Boundaries & Browser | 30 | Not Started; T-034 complete | T-033-T-038, T-049-T-050 | M-011-M-014, M-030 |
+
+### v1.1.0 — Silent Acting (M-015, M-019-M-025)
+| PR | Title | Files | Status | Tasks | Milestones |
+|----|-------|-------|--------|-------|------------|
+| [PR-009](./PR-009.md) | Hand Rig & Diagnostics | 30 | Not Started | T-063-T-067 | M-019 |
+| [PR-010](./PR-010.md) | Grasping & Interaction | 35 | Not Started | T-068-T-071 | M-021 |
+| [PR-011](./PR-011.md) | Facial & Gesture Controls | 28 | Not Started | T-060-T-062, T-072-T-073 | M-015, M-020 |
+| [PR-012](./PR-012.md) | Eye Controls, Editor & MCP Integration | 32 | Not Started | T-074-T-078 | M-019, M-023 |
+| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 25 | Not Started | T-079-T-082 | M-023, M-025 |
+
+## Summary Statistics
+
+| Metric | Count |
+|--------|-------|
+| Total PRs | 13 |
+| Tasks Covered (v1.0.0, including completed) | 56 |
+| Tasks Covered (v1.1.0) | 23 |
+| **Total Tasks Covered** | **79** |
+| Total Estimated Files (v1.0.0) | 302 |
+| Total Estimated Files (v1.1.0) | 150 |
+| **Total Estimated Files** | **452** |
+| Average Files per PR | 35 |
+| Tasks with File Estimates | 79/79 (100%) |
+
+## PR Dependencies
+
+```
+PR-009 (Hand Rig)
+    └── PR-010 (Grasping) depends on hand rig
+
+PR-011 (Facial)
+    └── PR-012 (Editor) benefits from facial controls
+
+PR-009 + PR-010 + PR-011 + PR-012
+    └── PR-013 (MCP & Demos) depends on all v1.1.0 PRs
+```
+
+## Completed Tasks Retained in Plans
+
+These tasks remain in PR-006 and PR-008 as completed context. Their task rows and acceptance criteria are marked complete; they are not outstanding work:
+- [T-027–T-030](./PR-006.md) (M-007–M-010: Performance baseline, compression, LOD, animation)
+- [T-034](./PR-008.md) (M-014: Editor and evidence verification)
+
+Completed T-023–T-026 remain in [TASKS.md](../TASKS.md) as historical work and are not assigned to an active PR.
 
 ## PR Creation Guidelines
 
 1. **File Count Target**: Each PR should collect tasks totaling between 25-100 files
-2. **Logical Grouping**: Tasks in a PR should be related (e.g., all CI/CD tasks together)
+2. **Logical Grouping**: Tasks in a PR should be related (e.g., all hand rig tasks together)
 3. **Reviewer Focus**: Group tasks that require similar expertise for efficient review
 4. **Dependencies**: Order PRs so dependencies are merged first
-
-## M-031 Distribution
-
-- **Total Files**: 70 (34 + 36)
-- **Milestone**: M-031 — Distribution & Documentation Improvements
-- **All Tasks Covered**: T-051 through T-059
+5. **Milestone Alignment**: Keep tasks from the same milestone together when possible
+6. **Version Separation**: v1.0.0 and v1.1.0 PRs are tracked separately
 
 ## Template for New PRs
 
@@ -28,7 +83,7 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 # PR-XXX: Title
 
 **Status:** Not Started  
-**Milestone:** M-XXX — Name  
+**Milestones:** M-XXX (Name)  
 **Total Estimated Files:** XX  
 **Priority:** High/Medium/Low  
 
@@ -40,7 +95,7 @@ Brief description of what this PR accomplishes.
 
 | Task | Feature | Files | Description |
 |------|---------|-------|-------------|
-| T-XXX | F-XXX | X | Description |
+| **T-XXX** | F-XXX | X | Description |
 
 ## File Breakdown
 
@@ -62,10 +117,16 @@ Brief description of what this PR accomplishes.
 
 ## Related
 
-- [FEATURES.md](../FEATURES.md)
+- [M-XXX Features](../FEATURES.md)
 - [TASKS.md](../TASKS.md)
 ```
 
 ## Archive
 
 Completed PRs should be moved to an archive subdirectory or have their status updated to "Completed" with merge date.
+
+## Source Documents
+
+- v1.1.0 roadmap was extracted from the original `tracker/SILENT_ACTING_0.7.0.md` (now deleted)
+- Usable parts were incorporated into [docs/SILENT_ACTING.md](../../docs/SILENT_ACTING.md)
+- Task breakdown and file estimates were created by analyzing the roadmap milestones

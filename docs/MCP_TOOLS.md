@@ -2,7 +2,7 @@
 
 Il Teatrino adds filmmaking operators to Jackdaw so a person or an AI agent can direct shots and characters, inspect the result, and capture a frame through the same editor. Jackdaw already provides scene editing, selection, undo, screenshots and an MCP transport. Il Teatrino adds the shot-specific operations needed to apply a cut at a particular frame, control a character's performance, and capture from the cut's camera.
 
-The extension does **not** run its own MCP server or register each operation as a separate MCP tool. Its `il_teatrino.*` operators are called through Jackdaw's `call_operator` MCP tool. The panel uses many of the same operators. This guide describes the 0.6.0 extension; use the running editor's operator list and source as the reference for your installed version.
+The extension does **not** run its own MCP server or register each operation as a separate MCP tool. Its `il_teatrino.*` operators are called through Jackdaw's `call_operator` MCP tool. The panel uses many of the same operators. This guide describes the 1.0.0 extension; use the running editor's operator list and source as the reference for your installed version.
 
 ## Connect and discover
 
