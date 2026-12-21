@@ -3,7 +3,7 @@ name: Build windows bundle
 on:
   workflow_call:
     secrets:
-      publisher_key:
+      publisher_seed_base64:
         required: false
 
 permissions:
@@ -21,4 +21,4 @@ jobs:
         with:
           platform: windows
           sdk-sha256: eed37edacf898020128dfa3051a9771375adcc92716eb92baea489d6359d6249
-          publisher-key: ${{ secrets.publisher_key }}
+          publisher-seed-base64: ${{ secrets.publisher_seed_base64 }}
