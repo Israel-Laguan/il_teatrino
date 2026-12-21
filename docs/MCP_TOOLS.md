@@ -32,7 +32,7 @@ The extension does **not** run its own MCP server or register each operation as 
 | Capture and audit a shot | `il_teatrino.cut.capture`, `cut.write_provenance` | Render an offscreen PNG using the active cut's camera and write a separate provenance sidecar. Jackdaw's ordinary viewport screenshot does not provide the same cut camera and output dimensions. |
 | Pose a named character | `il_teatrino.pose.set_bone`, `pose.apply_preset`, `pose.preset_seated`, `pose.preset_wave`, `pose.reset` | Apply joint overrides or raw-name presets to a particular pose root instead of editing an arbitrary bone across the scene. Raw presets require matching joint names. |
 | Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. |
-| Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. |
+| Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture`, `hand.finger` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. |
 | Configure a canonical actor | `il_teatrino.canonical.apply_pose`, `canonical.set_base_mesh`, `canonical.set_slot`, `canonical.set_prop`, `canonical.set_proportions`, `canonical.set_quality`, `canonical.set_lod`, and appearance setters | Pass a project asset `path` to [set_base_mesh](PROJECT_MODELS.md), e.g. `cast/lead.glb`. Matching skeletons, metadata and asset packages are required; see the [canonical contract](CANONICAL_SKELETON_V1.md). |
 | Tune presentation and measure | `il_teatrino.post.set_preset`, `post.set_params`, `lod.set`, `lod.cinematic`, `performance.sample` | Select post-processing, adjust character detail and collect frame timing data for a shot or population. |
 
@@ -76,7 +76,14 @@ call_operator
 {"id":"il_teatrino.hand.gesture","history":true,"params":{"entity":"Actor0","side":"right","gesture":"point","weight":0.9}}
 ```
 
-Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write available rig names and current performance data; inspect the destination before copying a performance. Unsupported channel names have no effect. Performance keys use absolute zero-based frames at 30 Hz; viseme intervals use seconds. The [silent acting guide](SILENT_ACTING.md) explains the JSON format, gaze, grips, and known limits. See [src/performance.rs](../src/performance.rs) for parameter validation.
+For a pose offset on a [mapped finger](CANONICAL_SKELETON_V1.md#optional-rig-bindings), use degrees. Omit all angles to clear that finger’s offset. The operator cancels if the actor lacks the requested chain.
+
+```text
+call_operator
+{"id":"il_teatrino.hand.finger","history":true,"params":{"entity":"Actor0","side":"right","finger":"index","base":28.0,"middle":60.0,"tip":28.0,"spread":0.0}}
+```
+
+Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write available joint names, morph targets, optional rig bindings and current performance data; inspect the destination before copying a performance. Unsupported channel names have no effect. Performance keys use absolute zero-based frames at 30 Hz; viseme intervals use seconds. The [silent acting guide](SILENT_ACTING.md) explains the JSON format, gaze, grips, and known limits. See [src/performance.rs](../src/performance.rs) for parameter validation.
 
 ## Practical limits
 

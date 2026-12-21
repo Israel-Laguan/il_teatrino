@@ -21,4 +21,5 @@ label = "Il Teatrino"
 [dependencies]
 bevy = { version = "0.20", default-features = false, features = ["bevy_post_process"] }
 jackdaw_extension = { version = "0.20" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"

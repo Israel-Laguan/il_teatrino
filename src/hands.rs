@@ -114,3 +114,39 @@ fn grip_alignment() {
         assert!((p + q * palm(i)).distance(g.pose.transform_point(g.points[i].unwrap())) < 1e-6)
     }
 }
+
+// Local deltas after clip evaluation, persisted with the pose.
+#[operator(
+    id = "il_teatrino.hand.finger",
+    label = "Finger",
+    params(entity(String), side(String), finger(String), base(f64), middle(f64), tip(f64), spread(f64)),
+    description = "Set left/right finger curl in degrees on top of the pose or clip. Finger: thumb, index, middle, ring or little. Parameters: base, middle, tip, spread."
+)]
+pub fn finger(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let Some(root) = character(world, &params) else { return OperatorResult::Cancelled };
+    let Some(profile) = world.get::<RigProfile>(root) else { return OperatorResult::Cancelled };
+    let Some(names) = profile.finger(params.as_str("side").unwrap_or(""), params.as_str("finger").unwrap_or("")) else {
+        return OperatorResult::Cancelled;
+    };
+    if names.iter().any(|n| joint(world, root, n).is_none()) {
+        return OperatorResult::Cancelled;
+    }
+    let Some(pose) = world.get::<IlTeatrinoPose>(root) else { return OperatorResult::Cancelled };
+    let preset = pose.preset.clone();
+    let mut entries: Vec<_> = pose
+        .bone_overrides
+        .split(';')
+        .filter(|s| !s.is_empty() && !s.split_once('=').is_some_and(|(key, _)| names.iter().any(|n| n == key.trim())))
+        .map(str::to_owned)
+        .collect();
+    let [base, middle, tip, spread] = ["base", "middle", "tip", "spread"].map(|k| param_f32(&params, k, 0.));
+    if [base, middle, tip, spread].iter().any(|v| !v.is_finite()) {
+        return OperatorResult::Cancelled;
+    }
+    for ((name, curl), splay) in names.iter().zip([base, middle, tip]).zip([spread, 0., 0.]) {
+        if curl != 0. || splay != 0. {
+            entries.push(format!("{name}=0,{splay},{curl}"));
+        }
+    }
+    commit_pose(world, root, &preset, &entries.join(";"))
+}

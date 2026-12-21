@@ -11,11 +11,12 @@ mod humanoid;
 mod metrics;
 mod performance;
 mod post_process;
-mod rocketbox;
+mod rig;
 mod sheen;
 mod stage;
 use jackdaw_extension::prelude::*;
 use jackdaw_extension::selection::Selected;
+use rig::RigProfile;
 use serde_json::json;
 use stage::{BoundTrack, IlTeatrinoTrack};
 
@@ -403,7 +404,7 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<post_process::PostActionOp>();
         registrar.register_operator::<post_process::PostStylizedOp>();
         registrar.register_operator::<SetBoneOp>();
-        registrar.register_operator::<rocketbox::FingerOp>();
+        registrar.register_operator::<hands::FingerOp>();
         registrar.register_operator::<performance::LoadOp>();
         registrar.register_operator::<performance::CopyActingOp>();
         registrar.register_operator::<performance::ExportActingOp>();

@@ -25,7 +25,11 @@ use presets::*;
 
 /// Selectable actor metadata. A scene billboard takes precedence over a rig on a child.
 pub fn parse_actor_tag(extras: &str) -> Option<IlTeatrinoTag> {
-    parse_extras_json(extras).filter(|tag| matches!(tag, IlTeatrinoTag::CanonicalHumanoid { .. } | IlTeatrinoTag::Billboard { .. }))
+    actor_tag(&tag_value(extras)?)
+}
+
+fn actor_tag(value: &serde_json::Value) -> Option<IlTeatrinoTag> {
+    parse_tag(value).filter(|tag| matches!(tag, IlTeatrinoTag::CanonicalHumanoid { .. } | IlTeatrinoTag::Billboard { .. }))
 }
 
 /// True only for the supported humanoid contract, excluding garments and props.
@@ -95,15 +99,19 @@ pub enum IlTeatrinoTag {
 /// Parses `extras` JSON from `GltfSceneExtras` or `GltfExtras`.
 /// Accepts `extras.il_teatrino` as either a JSON object or a JSON-encoded string.
 pub fn parse_extras_json(raw: &str) -> Option<IlTeatrinoTag> {
-    let root: serde_json::Value = serde_json::from_str(raw).ok()?;
-    let entry = root.get("il_teatrino")?;
-    let owned: serde_json::Value;
-    let obj = if let Some(s) = entry.as_str() {
-        owned = serde_json::from_str(s).ok()?;
-        &owned
-    } else {
-        entry
-    };
+    parse_tag(&tag_value(raw)?)
+}
+
+fn tag_value(raw: &str) -> Option<serde_json::Value> {
+    let mut root: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let entry = root.get_mut("il_teatrino")?.take();
+    match entry {
+        serde_json::Value::String(s) => serde_json::from_str(&s).ok(),
+        obj => Some(obj),
+    }
+}
+
+fn parse_tag(obj: &serde_json::Value) -> Option<IlTeatrinoTag> {
     if obj.get("schema").and_then(|v| v.as_u64()) != Some(1) {
         return None;
     }

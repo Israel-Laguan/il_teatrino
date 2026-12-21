@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from tools.canonicalize.rocketbox_profile import rig_profile
 from tools.canonicalize.retarget_to_canonical_v1 import (
     ALIGN_TARGETS, CANON_JOINTS, COMP_DTYPE, TYPE_COUNT, load_asset,
     node_mat, pad4, rot_arc, write_glb,
@@ -153,7 +154,7 @@ def metric_positions(doc, arrays):
                 arrays[i] = (arrays[i] * scale + offset).astype('f4')
 
 
-def add_controls(doc):
+def add_controls(doc, family=''):
     """Keep both skins intact. Controls inherit canonical rotations at measured pivots."""
     nodes = doc['nodes']
     ids = {n['name']: i for i, n in enumerate(nodes)}
@@ -217,7 +218,7 @@ def add_controls(doc):
         schema=1, kind='canonical_humanoid', skeleton='il_teatrino_humanoid_v1',
         archetype='rocketbox', rest_pose='t_pose', units='meters', facing='+Z',
         hip_height_m=float(pos['pelvis'][1]), bone_naming='crosswalk', slots=[],
-        sockets={}, head_size_m=0.22)
+        sockets={}, head_size_m=0.22, rig=rig_profile(doc, family))
 
 
 def main():

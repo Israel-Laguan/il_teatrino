@@ -31,18 +31,19 @@ fn legacy_grip_binds_without_losing_expression_or_speech() {
 
 #[test]
 fn project_grips_round_trip_as_v2() {
-    let (mut v, _) = read_score(&performance("props/mug.gltf").to_string()).unwrap();
+    let profile = RigProfile::default();
+    let (mut v, _) = read_score(&performance("props/mug.gltf").to_string(), &profile).unwrap();
     assert_eq!(v["version"], 2);
-    let (copy, score) = read_score(&v.to_string()).unwrap();
+    let (copy, score) = read_score(&v.to_string(), &profile).unwrap();
     assert_eq!(copy, v);
     assert_eq!(score.grip.unwrap().path, "props/mug.gltf");
     v["grip"]["path"] = json!("props//mug.gltf");
-    assert!(read_score(&v.to_string()).is_none());
+    assert!(read_score(&v.to_string(), &profile).is_none());
     for path in ["/bad.glb", "props/../bad.gltf", "user://bad.glb", "prop.glb#Scene1"] {
-        assert!(read_score(&performance(path).to_string()).is_none());
+        assert!(read_score(&performance(path).to_string(), &profile).is_none());
     }
-    assert!(read_score(r#"{"version":3}"#).is_none());
-    assert_eq!(read_score(r#"{"version":1}"#).unwrap().0, json!({"version":1}));
+    assert!(read_score(r#"{"version":3}"#, &profile).is_none());
+    assert_eq!(read_score(r#"{"version":1}"#, &profile).unwrap().0, json!({"version":1}));
 }
 
 #[test]
@@ -56,4 +57,27 @@ fn invalid_copy_does_not_overwrite_destination() {
     params.insert("entity".into(), "target".into());
     assert!(matches!(copy_acting(In(params), &mut world), OperatorResult::Cancelled));
     assert_eq!(world.get::<Character>(target).unwrap().performance, original);
+}
+
+#[test]
+fn custom_fingers_and_channels_use_the_actors_profile() {
+    let profile = RigProfile::from_tag(&json!({"rig":{
+        "fingers":{"little.R":["joint-a","joint-b","joint-c"]},
+        "aliases":{"native_open":"JawOpen"}
+    }}))
+    .unwrap();
+    let score = json!({"tracks":{"joint-c":[[0,-0.3]],"native_open":[[0,0.5]]}});
+    assert!(compile(&score, &RigProfile::default()).is_none());
+    assert!(compile(&json!({"tracks":{"native_open":[[0,1]],"JawOpen":[[0,0]]}}), &profile).is_none());
+    let mut app = App::new();
+    app.init_resource::<Assets<Mesh>>().add_systems(Update, bind);
+    let tip = app.world_mut().spawn(Transform::default()).id();
+    let mut bindings = RigBindings::default();
+    bindings.bones.insert("joint-c".into(), tip);
+    let actor = app.world_mut().spawn((Character { performance: score.to_string(), ..default() }, bindings, profile)).id();
+    app.update();
+    let bound = app.world().get::<Score>(actor).unwrap();
+    assert_eq!(bound.get("JawOpen", 0.), 0.5);
+    assert_eq!(bound.get("joint-c", 0.), -0.3);
+    assert_eq!(bound.bones[0].3, Bone::Finger { left: false, digit: 4, segment: 2 });
 }

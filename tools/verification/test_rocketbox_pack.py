@@ -1,6 +1,7 @@
 """Validate generated v2 files independently of the editor."""
 import unittest
 import json
+from tools.canonicalize.rocketbox_profile import rig_profile
 from tools.optimize.rocketbox_pack import OUT, ACTORS, LEVELS, digest, load_asset, read_accessor
 import numpy as np
 
@@ -19,6 +20,13 @@ class PackTests(unittest.TestCase):
                 self.assertEqual(info['layout'],actor['levels']['mid']['layout'])
                 self.assertEqual(info['morphs'],175 if tier=='full' else 67)
                 doc,blob,_=load_asset(OUT/info['file'])
+                tag=doc['scenes'][0]['extras']['il_teatrino']
+                self.assertEqual(tag['rig'],rig_profile(doc,actor['family']))
+                if tier=='full':
+                    targets={n for m in doc['meshes'] for n in m.get('extras',{}).get('targetNames',[])}
+                    extra=targets-set(tag['rig']['aliases'])
+                    self.assertEqual(len(extra),108)
+                    self.assertTrue(all(n.startswith(tuple(tag['rig']['full_prefixes'])) for n in extra))
                 sampler=doc['animations'][0]['samplers'][0]
                 np.testing.assert_equal(read_accessor(doc,blob,sampler['input']),[0.,1.])
                 self.assertTrue(any('sparse' in a for a in doc['accessors']))

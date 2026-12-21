@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from tools.canonicalize.import_rocketbox import (CANON_JOINTS, expand, load_asset, node_mat,
                               pack, world_matrices, write_glb)
-
+from tools.canonicalize.rocketbox_profile import IN_PLACE_CLIPS
 from tools.paths import DEMO_PROJECT
 
 OUT = DEMO_PROJECT / 'assets/models/rocketbox'
@@ -176,7 +176,7 @@ def bake(folder, decoder, rig, *, output=OUT, fit=None):
                 raise ValueError((name, joint, error))
     # Reuse the original samplers for all but the pelvis translation.
     from copy import deepcopy
-    for key in ('walk', 'stroll', 'walk_start', 'walk_stop'):
+    for key in IN_PLACE_CLIPS:
         anim = deepcopy(next(a for a in doc['animations'] if a['name'] == key))
         anim['name'] = key + '_in_place'
         ch = next(c for c in anim['channels'] if c['target']['path'] == 'translation'
