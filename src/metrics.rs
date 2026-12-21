@@ -55,6 +55,7 @@ fn end(mut probe: ResMut<Probe>) {
         probe.animation_ms = t.elapsed().as_secs_f64() * 1000.;
     }
 }
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 fn record(
     mut probe: ResMut<Probe>,
     actors: Query<(&IlTeatrinoTrack, Option<&BoundTrack>)>,

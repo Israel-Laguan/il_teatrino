@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = (Path(__file__).resolve().parent / '../../../..').resolve()
 MODELS = Path(__file__).resolve().parents[2] / 'demo-project/assets/models/rocketbox'
 OUT = ROOT / 'renders/compare/il-teatrino/rocketbox'
 POSES = ['stand_idle', 'stand_talk', 'seated', 'aim_pistol', 'write_pad_knee']
@@ -26,7 +26,10 @@ def load_pose(key):
 
 def editor_pose(key):
     source = (Path(__file__).resolve().parents[1] / 'src/canonical.rs').read_text()
-    spec = re.search(r'"' + key + r'" => Some\("([^"]*)"\)', source).group(1)
+    match = re.search(r'"' + re.escape(key) + r'"\s*=>\s*Some\(\s*"([^"]*)",?\s*\)', source)
+    if not match:
+        raise ValueError(f'Cannot find editor pose {key!r} in src/canonical.rs')
+    spec = match.group(1)
     values = {}
     for term in spec.split(';'):
         name, angles = term.split('=')

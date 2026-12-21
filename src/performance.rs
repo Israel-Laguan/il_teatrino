@@ -184,6 +184,7 @@ impl Score {
         out.map(|v| v / sum)
     }
 }
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn bind(
     mut cmds: Commands,
     actors: Query<(Entity, Ref<Character>, Ref<RigBindings>, Option<&Score>, Option<&detail::Detail>)>,
@@ -239,6 +240,7 @@ pub fn restore(mut cmds: Commands, mut bones: Query<(Entity, &Before, &mut Trans
         cmds.entity(e).remove::<Before>();
     }
 }
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn apply(
     mut cmds: Commands,
     actors: Query<(&Score, &Character, &IlTeatrinoTrack, &RigBindings)>,

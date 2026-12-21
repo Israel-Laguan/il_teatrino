@@ -22,10 +22,13 @@ def rotate(doc, values):
 
 
 class RocketboxTests(unittest.TestCase):
+    models = [MODELS / f'{actor}_Adult_01.mid.canonical.glb' for actor in ACTORS]
+    presets = (editor_pose, load_pose)
+
     def test_isolation(self):
-        for actor in ACTORS:
+        for model in self.models:
             for bone, parts in [('neck', ['Hand', 'Clavicle']), ('spine', ['Thigh', 'Foot'])]:
-                doc, _, _ = load_asset(MODELS / f'{actor}_Adult_01.mid.canonical.glb')
+                doc, _, _ = load_asset(model)
                 rest = rotate(doc, {})
                 moved = rotate(doc, {bone: [10, 30, -15]})
                 self.assertFalse(np.allclose(moved['Bip01 Head'], rest['Bip01 Head']))
@@ -35,12 +38,15 @@ class RocketboxTests(unittest.TestCase):
                         np.testing.assert_allclose(moved[name], rest[name], atol=1e-6)
 
     def test_limb_directions(self):
-        for actor in ACTORS:
-            for preset in (editor_pose, load_pose):
+        for model in self.models:
+            for preset in self.presets:
                 for pose in POSES:
-                    with self.subTest(actor=actor, preset=preset.__name__, pose=pose):
-                        doc, _, _ = load_asset(MODELS / f'{actor}_Adult_01.mid.canonical.glb')
-                        world = rotate(doc, preset(pose)['legacyEuler'])
+                    with self.subTest(model=model.name, preset=preset.__name__, pose=pose):
+                        doc, _, _ = load_asset(model)
+                        angles = preset(pose)['legacyEuler']
+                        self.assertTrue(angles)
+                        world = rotate(doc, angles)
+                        self.assertFalse(angles.keys() - world.keys(), 'Unknown control in pose')
                         names = dict(upper_arm='UpperArm', forearm='Forearm', hand='Hand',
                                      thigh='Thigh', shin='Calf', foot='Foot')
                         def pivot(key):

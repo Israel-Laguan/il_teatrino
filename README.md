@@ -47,6 +47,25 @@ If you already have a compatible signed bundle, start at `jd extension verify` a
 
 Open the cloned extension project in Jackdaw with `jd open .`. Jackdaw builds it against its SDK; **Rebuild Project** or `jd build` rebuilds it after changes. Il Teatrino's startup plugin requires a restart for plugin changes. `cargo check` provides standalone IDE support; the editor's extension build goes into the ignored `.jackdaw/` directory. See Jackdaw's [runtime extension documentation](https://jbuehler23.github.io/jackdaw/developer-guide/extending-the-editor.html#runtime-extensions).
 
+### Running the checks
+
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Python syntax, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or scripts skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
+
+Use stable Rust with rustfmt and Clippy, and Python 3.12 or 3.13. On Ubuntu, install `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev python3-venv`. Run these commands from the repository root in a Python virtual environment.
+
+```bash
+python -m pip install -r scripts/requirements-ci.txt
+python -m compileall -q scripts
+python -m unittest discover -s scripts -p test_fixtures.py -v
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
+cargo test --locked --doc
+cargo run --locked --example inspect_model -- tests/assets/models/{canonical/midground,rocketbox/v2}/*.glb
+```
+
+Both files should report `canonical humanoid v1`. The portable suite checks the mannequin's bind pose, Rocketbox limb movement against the five editor presets, and the texture files and credits. The full Rocketbox conversion tests, rendering and signed bundle verification require the external assets or Jackdaw setup described above.
+
 ## Using the tools
 
 Il Teatrino extends Jackdaw's MCP workflow with operators for directing cuts, characters, performances and capture. Start with the **[MCP tools guide](docs/MCP_TOOLS.md)** for setup, operator families, why they were added and example calls.

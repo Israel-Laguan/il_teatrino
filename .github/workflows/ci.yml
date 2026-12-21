@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Bevy's full debug symbols can fill a hosted runner while linking the tests.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  preflight:
+    name: Format, SDK pins and model fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      extension: ${{ steps.changes.outputs.extension }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check for extension changes
+        id: changes
+        run: |
+          # On a PR, the merge commit's first parent is the base branch.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+             git diff --quiet HEAD^1 HEAD -- . ':!docs/**' ':!tracker/**' ':!README.md' ':!scripts/**'; then
+            echo 'extension=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'extension=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Lint GitHub Actions workflows
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - run: rustup toolchain install stable --profile minimal --component rustfmt
+      - run: cargo +stable fmt --all --check
+      - name: Check Python syntax
+        run: python3 -m compileall -q scripts
+      - name: Test SDK versions, bind pose, editor poses and textures
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fixtures"
+          source "$RUNNER_TEMP/fixtures/bin/activate"
+          python -m pip install --only-binary=:all: -r scripts/requirements-ci.txt
+          python -m unittest discover -s scripts -p test_fixtures.py -v
+
+  extension:
+    name: Clippy and extension tests
+    needs: preflight
+    if: needs.preflight.outputs.extension == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - &bevy
+        name: Install Bevy system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - &cache
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - name: Unit, model asset and inspect_model example tests
+        run: cargo +stable test --locked --all-targets
+      - run: cargo +stable test --locked --doc
+      - name: Verify the CLI recognizes both shipped models
+        run: |
+          models=(
+            tests/assets/models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb
+            tests/assets/models/rocketbox/v2/Female_Adult_01.low.glb
+          )
+          cargo +stable run --locked --quiet --example inspect_model -- "${models[@]}" > "$RUNNER_TEMP/models.txt"
+          printf '%s — canonical humanoid v1\n' "${models[@]}" | diff -u - "$RUNNER_TEMP/models.txt"
+
+  coverage:
+    name: Rust coverage on main
+    needs: preflight
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - *checkout
+      - run: rustup toolchain install stable --profile minimal --component llvm-tools-preview
+      - *bevy
+      - *cache
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - run: cargo +stable llvm-cov --locked --all-targets --lcov --output-path lcov.info
+      - name: Show coverage by file
+        run: |
+          {
+            echo '## Rust coverage'
+            echo '```text'
+            cargo +stable llvm-cov report
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lcov
+          path: lcov.info
+          if-no-files-found: error

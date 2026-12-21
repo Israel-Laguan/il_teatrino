@@ -25,9 +25,7 @@ use presets::*;
 
 /// Selectable actor metadata. A scene billboard takes precedence over a rig on a child.
 pub fn parse_actor_tag(extras: &str) -> Option<IlTeatrinoTag> {
-    parse_extras_json(extras).filter(|tag| matches!(
-        tag, IlTeatrinoTag::CanonicalHumanoid { .. } | IlTeatrinoTag::Billboard { .. }
-    ))
+    parse_extras_json(extras).filter(|tag| matches!(tag, IlTeatrinoTag::CanonicalHumanoid { .. } | IlTeatrinoTag::Billboard { .. }))
 }
 
 /// True only for the supported humanoid contract, excluding garments and props.
@@ -77,7 +75,10 @@ pub enum IlTeatrinoTag {
         hand_r_offset: [f32; 3],
         prop_scale: f32,
     },
-    Billboard { archetype: String, quality: String },
+    Billboard {
+        archetype: String,
+        quality: String,
+    },
     Garment {
         skeleton: String,
         slot: String,
@@ -116,24 +117,16 @@ pub fn parse_extras_json(raw: &str) -> Option<IlTeatrinoTag> {
             // The generator omits quality for its lowpoly package. Standalone
             // actors without package metadata should never request sibling files.
             let lod = obj.get("lod").and_then(|v| v.as_u64());
-            let quality = obj.get("quality").and_then(|v| v.as_str())
-                .unwrap_or(if lod.is_some() { "lowpoly" } else { "" }).to_owned();
+            let quality = obj.get("quality").and_then(|v| v.as_str()).unwrap_or(if lod.is_some() { "lowpoly" } else { "" }).to_owned();
             let lod = lod.unwrap_or(0);
             if kind == "billboard" {
                 return (lod == 2).then_some(IlTeatrinoTag::Billboard { archetype, quality });
             }
             let lod = u8::try_from(lod).ok()?;
             let skeleton = skeleton.to_string();
-            let slots = obj
-                .get("slots")
-                .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
-                .unwrap_or_default();
-            let sockets = obj
-                .get("sockets")
-                .and_then(|v| v.as_object())
-                .map(|m| m.keys().cloned().collect())
-                .unwrap_or_default();
+            let slots =
+                obj.get("slots").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+            let sockets = obj.get("sockets").and_then(|v| v.as_object()).map(|m| m.keys().cloned().collect()).unwrap_or_default();
             let hip_height_m = obj.get("hip_height_m").and_then(|v| v.as_f64()).unwrap_or(0.92) as f32;
             let head_size_m = obj.get("head_size_m").and_then(|v| v.as_f64()).unwrap_or(0.22) as f32;
             let prop_scale = obj.get("prop_scale").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
@@ -151,7 +144,19 @@ pub fn parse_extras_json(raw: &str) -> Option<IlTeatrinoTag> {
                 .filter(|a| a.len() == 3)
                 .map(|a| [a[0].as_f64().unwrap_or(1.0) as f32, a[1].as_f64().unwrap_or(1.0) as f32, a[2].as_f64().unwrap_or(1.0) as f32])
                 .unwrap_or([1.0, 1.0, 1.0]);
-            Some(IlTeatrinoTag::CanonicalHumanoid { skeleton, archetype, quality, lod, slots, sockets, hip_height_m, head_size_m, head_scale, hand_r_offset, prop_scale })
+            Some(IlTeatrinoTag::CanonicalHumanoid {
+                skeleton,
+                archetype,
+                quality,
+                lod,
+                slots,
+                sockets,
+                hip_height_m,
+                head_size_m,
+                head_scale,
+                hand_r_offset,
+                prop_scale,
+            })
         }
         "garment" => Some(IlTeatrinoTag::Garment {
             skeleton: obj.get("skeleton").and_then(|v| v.as_str())?.to_string(),
@@ -362,6 +367,7 @@ pub fn sync_garment_slots(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn rebind_pending_garments(
     mut commands: Commands,
     pending: Query<(Entity, &PendingGarmentRebind)>,
@@ -561,7 +567,9 @@ pub fn sync_prop_sockets(
         let head = actor.supports("head_top");
         if wardrobe.lod >= 2 || (!head && !actor.supports("hand_r")) {
             for (prop_e, p) in &existing_props {
-                if p.socket=="performance" {continue;}
+                if p.socket == "performance" {
+                    continue;
+                }
                 if p.base == base {
                     commands.entity(prop_e).despawn();
                 }
@@ -583,7 +591,12 @@ pub fn sync_prop_sockets(
         let head_scale = if actor.head_scale.length_squared() > 0.01 { actor.head_scale } else { Vec3::ONE };
         let head_tf = Transform::from_scale(head_scale);
         let sockets = [
-            ("hand_r", "hand.R", if actor.supports("hand_r") { wardrobe.prop_hand_r.as_str() } else { "" }, Transform::from_translation(actor.hand_r_offset).with_scale(Vec3::splat(prop_scale))),
+            (
+                "hand_r",
+                "hand.R",
+                if actor.supports("hand_r") { wardrobe.prop_hand_r.as_str() } else { "" },
+                Transform::from_translation(actor.hand_r_offset).with_scale(Vec3::splat(prop_scale)),
+            ),
             ("hair", "head", hair_path.as_str(), head_tf),
             ("facial_hair", "head", facial_path.as_str(), head_tf),
             ("nose", "head", nose_path.as_str(), head_tf),
@@ -598,7 +611,9 @@ pub fn sync_prop_sockets(
             let desired = if !head && joint_name == "head" { "" } else { desired };
             let mut already = false;
             for (prop_e, p) in &existing_props {
-                if p.socket=="performance" {continue;}
+                if p.socket == "performance" {
+                    continue;
+                }
                 if p.base == base && p.socket == socket_name {
                     if p.path == desired && !desired.is_empty() {
                         already = true;
@@ -637,6 +652,7 @@ pub fn sync_prop_sockets(
     }
 }
 
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply_proportions(
     mut commands: Commands,
     mut actors: Query<(Entity, Ref<IlTeatrinoWardrobe>, &mut Transform, Option<&BaseActorScale>), With<CanonicalHumanoidActor>>,
@@ -751,9 +767,15 @@ pub fn canonical_pose_spec(preset: &str) -> Option<&'static str> {
         "t_pose" => Some(""),
         "stand_idle" => Some("upper_arm.L=0,-5,-72;forearm.L=0,-10,0;upper_arm.R=0,5,72;forearm.R=0,10,0"),
         "stand_talk" => Some("spine=3,0,0;upper_arm.L=15,-25,-55;forearm.L=0,-65,0;upper_arm.R=0,5,72;forearm.R=0,10,0"),
-        "seated" => Some("spine=4,0,0;chest=-4,0,0;upper_arm.L=0,-15,-65;forearm.L=0,-65,0;upper_arm.R=0,15,65;forearm.R=0,65,0;thigh.L=-85,0,0;shin.L=85,0,0;thigh.R=-85,0,0;shin.R=85,0,0"),
-        "aim_pistol" => Some("spine=2,12,0;chest=0,8,0;neck=0,-10,0;head=0,-10,0;upper_arm.L=0,-10,-72;forearm.L=0,-20,0;upper_arm.R=0,85,5;forearm.R=0,5,0;thigh.L=-8,0,0;shin.L=8,0,0;thigh.R=10,0,0;shin.R=10,0,0"),
-        "write_pad_knee" => Some("spine=10,0,0;head=18,0,0;upper_arm.L=25,-15,-45;forearm.L=0,-75,0;upper_arm.R=20,25,45;forearm.R=0,80,0;thigh.L=-75,0,0;shin.L=75,0,0;thigh.R=-75,0,0;shin.R=75,0,0"),
+        "seated" => Some(
+            "spine=4,0,0;chest=-4,0,0;upper_arm.L=0,-15,-65;forearm.L=0,-65,0;upper_arm.R=0,15,65;forearm.R=0,65,0;thigh.L=-85,0,0;shin.L=85,0,0;thigh.R=-85,0,0;shin.R=85,0,0",
+        ),
+        "aim_pistol" => Some(
+            "spine=2,12,0;chest=0,8,0;neck=0,-10,0;head=0,-10,0;upper_arm.L=0,-10,-72;forearm.L=0,-20,0;upper_arm.R=0,85,5;forearm.R=0,5,0;thigh.L=-8,0,0;shin.L=8,0,0;thigh.R=10,0,0;shin.R=10,0,0",
+        ),
+        "write_pad_knee" => Some(
+            "spine=10,0,0;head=18,0,0;upper_arm.L=25,-15,-45;forearm.L=0,-75,0;upper_arm.R=20,25,45;forearm.R=0,80,0;thigh.L=-75,0,0;shin.L=75,0,0;thigh.R=-75,0,0;shin.R=75,0,0",
+        ),
         _ => None,
     }
 }
@@ -830,9 +852,13 @@ pub fn canonical_set_hands(In(p): In<OperatorParameters>, w: &mut World) -> Oper
     set_has_fingers(w, &p, hf)
 }
 #[operator(id = "il_teatrino.canonical.hands_ovoid", label = "Ovoid", description = "Use smooth ovoid mannequin hands")]
-pub fn hands_ovoid(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_has_fingers(w, &p, false) }
+pub fn hands_ovoid(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_has_fingers(w, &p, false)
+}
 #[operator(id = "il_teatrino.canonical.hands_fingers", label = "Fingers", description = "Use sculpted 5-finger mannequin hands")]
-pub fn hands_fingers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_has_fingers(w, &p, true) }
+pub fn hands_fingers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_has_fingers(w, &p, true)
+}
 #[operator(id = "il_teatrino.canonical.toggle_fingers", label = "Toggle Fingers", description = "Toggle between ovoid and 5-finger mannequin hands")]
 pub fn toggle_fingers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
@@ -972,7 +998,9 @@ fn equip_variant(world: &mut World, params: &OperatorParameters, slot: &str, var
 }
 
 #[operator(id = "il_teatrino.canonical.top_none", label = "None", description = "Remove top garment")]
-pub fn top_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_slot_btn(w, &p, "top", "") }
+pub fn top_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_slot_btn(w, &p, "top", "")
+}
 #[operator(id = "il_teatrino.canonical.top_tunic", label = "Tunic", description = "Equip tunic top")]
 pub fn top_tunic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     equip_variant(w, &p, "top", "tunic")
@@ -983,7 +1011,9 @@ pub fn top_jacket(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 
 #[operator(id = "il_teatrino.canonical.bottom_none", label = "None", description = "Remove bottom garment")]
-pub fn bottom_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_slot_btn(w, &p, "bottom", "") }
+pub fn bottom_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_slot_btn(w, &p, "bottom", "")
+}
 #[operator(id = "il_teatrino.canonical.bottom_trousers", label = "Trousers", description = "Equip trousers")]
 pub fn bottom_trousers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     equip_variant(w, &p, "bottom", "trousers")
@@ -994,7 +1024,9 @@ pub fn bottom_shorts(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
 }
 
 #[operator(id = "il_teatrino.canonical.prop_none", label = "None", description = "Clear hand_r prop")]
-pub fn prop_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_slot_btn(w, &p, "hand_r", "") }
+pub fn prop_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_slot_btn(w, &p, "hand_r", "")
+}
 #[operator(id = "il_teatrino.canonical.prop_baton", label = "Baton", description = "Attach baton to hand_r")]
 pub fn prop_baton(In(p): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(world, &p) else { return OperatorResult::Cancelled };
@@ -1009,11 +1041,17 @@ fn set_height_btn(world: &mut World, params: &OperatorParameters, h: f32) -> Ope
     commit_wardrobe(world, root, &w)
 }
 #[operator(id = "il_teatrino.canonical.height_child", label = "Short", description = "Set canonical height scale to 0.88x")]
-pub fn height_child(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_height_btn(w, &p, 0.88) }
+pub fn height_child(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_height_btn(w, &p, 0.88)
+}
 #[operator(id = "il_teatrino.canonical.height_std", label = "Avg", description = "Set canonical height scale to 1.0x")]
-pub fn height_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_height_btn(w, &p, 1.0) }
+pub fn height_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_height_btn(w, &p, 1.0)
+}
 #[operator(id = "il_teatrino.canonical.height_tall", label = "Tall", description = "Set canonical height scale to 1.15x")]
-pub fn height_tall(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_height_btn(w, &p, 1.15) }
+pub fn height_tall(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_height_btn(w, &p, 1.15)
+}
 
 pub fn weight_preset_values(preset: &str) -> Option<(f32, f32, f32)> {
     match preset {
@@ -1036,7 +1074,11 @@ fn set_weight_preset(world: &mut World, params: &OperatorParameters, preset: &st
     commit_wardrobe(world, root, &w)
 }
 
-#[operator(id = "il_teatrino.canonical.set_weight", label = "Set Weight", description = "Set weight/build morph preset (slim|average|heavy|muscular) or explicit weights")]
+#[operator(
+    id = "il_teatrino.canonical.set_weight",
+    label = "Set Weight",
+    description = "Set weight/build morph preset (slim|average|heavy|muscular) or explicit weights"
+)]
 pub fn canonical_set_weight(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     if let Some(preset) = params.as_str("preset") {
         return set_weight_preset(world, &params, preset);
@@ -1044,20 +1086,34 @@ pub fn canonical_set_weight(In(params): In<OperatorParameters>, world: &mut Worl
     let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
     let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
     w.weight_preset = "custom".to_string();
-    if let Some(v) = params.as_float("slim") { w.body_slim = v as f32; }
-    if let Some(v) = params.as_float("heavy") { w.body_heavy = v as f32; }
-    if let Some(v) = params.as_float("muscular") { w.muscularity = v as f32; }
+    if let Some(v) = params.as_float("slim") {
+        w.body_slim = v as f32;
+    }
+    if let Some(v) = params.as_float("heavy") {
+        w.body_heavy = v as f32;
+    }
+    if let Some(v) = params.as_float("muscular") {
+        w.muscularity = v as f32;
+    }
     commit_wardrobe(world, root, &w)
 }
 
 #[operator(id = "il_teatrino.canonical.weight_slim", label = "Slim", description = "Apply slim body morph")]
-pub fn weight_slim(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_weight_preset(w, &p, "slim") }
+pub fn weight_slim(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_weight_preset(w, &p, "slim")
+}
 #[operator(id = "il_teatrino.canonical.weight_avg", label = "Avg", description = "Reset body build morphs")]
-pub fn weight_avg(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_weight_preset(w, &p, "average") }
+pub fn weight_avg(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_weight_preset(w, &p, "average")
+}
 #[operator(id = "il_teatrino.canonical.weight_heavy", label = "Heavy", description = "Apply heavy body morph")]
-pub fn weight_heavy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_weight_preset(w, &p, "heavy") }
+pub fn weight_heavy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_weight_preset(w, &p, "heavy")
+}
 #[operator(id = "il_teatrino.canonical.weight_muscular", label = "Muscular", description = "Apply muscular body morph")]
-pub fn weight_muscular(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_weight_preset(w, &p, "muscular") }
+pub fn weight_muscular(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_weight_preset(w, &p, "muscular")
+}
 
 pub fn hair_preset_value(preset: &str) -> Option<f32> {
     match preset {
@@ -1081,11 +1137,17 @@ pub fn canonical_set_bust(In(p): In<OperatorParameters>, w: &mut World) -> Opera
     set_bust_val(w, &p, p.as_float("value").unwrap_or(0.5) as f32)
 }
 #[operator(id = "il_teatrino.canonical.bust_s", label = "Bust S", description = "Set bust to 0.0")]
-pub fn bust_s(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_bust_val(w, &p, 0.0) }
+pub fn bust_s(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_bust_val(w, &p, 0.0)
+}
 #[operator(id = "il_teatrino.canonical.bust_m", label = "Bust M", description = "Set bust to 0.5")]
-pub fn bust_m(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_bust_val(w, &p, 0.5) }
+pub fn bust_m(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_bust_val(w, &p, 0.5)
+}
 #[operator(id = "il_teatrino.canonical.bust_l", label = "Bust L", description = "Set bust to 1.0")]
-pub fn bust_l(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_bust_val(w, &p, 1.0) }
+pub fn bust_l(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_bust_val(w, &p, 1.0)
+}
 
 fn set_waist_val(world: &mut World, params: &OperatorParameters, v: f32) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1099,9 +1161,13 @@ pub fn canonical_set_waist(In(p): In<OperatorParameters>, w: &mut World) -> Oper
     set_waist_val(w, &p, p.as_float("value").unwrap_or(0.0) as f32)
 }
 #[operator(id = "il_teatrino.canonical.waist_std", label = "Waist Std", description = "Reset waist_narrow to 0.0")]
-pub fn waist_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_waist_val(w, &p, 0.0) }
+pub fn waist_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_waist_val(w, &p, 0.0)
+}
 #[operator(id = "il_teatrino.canonical.waist_cinch", label = "Cinch", description = "Set waist_narrow to 0.85")]
-pub fn waist_cinch(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_waist_val(w, &p, 0.85) }
+pub fn waist_cinch(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_waist_val(w, &p, 0.85)
+}
 
 fn set_hair_val(world: &mut World, params: &OperatorParameters, v: f32) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1119,13 +1185,21 @@ pub fn canonical_set_hair(In(p): In<OperatorParameters>, w: &mut World) -> Opera
     set_hair_val(w, &p, p.as_float("length").unwrap_or(0.0) as f32)
 }
 #[operator(id = "il_teatrino.canonical.hair_bald", label = "Bald", description = "Hide body_hair")]
-pub fn hair_bald(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_val(w, &p, -1.0) }
+pub fn hair_bald(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_val(w, &p, -1.0)
+}
 #[operator(id = "il_teatrino.canonical.hair_short", label = "Short", description = "Short hair (0.0)")]
-pub fn hair_short(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_val(w, &p, 0.0) }
+pub fn hair_short(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_val(w, &p, 0.0)
+}
 #[operator(id = "il_teatrino.canonical.hair_med", label = "Med", description = "Medium hair (0.5)")]
-pub fn hair_med(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_val(w, &p, 0.5) }
+pub fn hair_med(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_val(w, &p, 0.5)
+}
 #[operator(id = "il_teatrino.canonical.hair_long", label = "Long", description = "Long hair (1.0)")]
-pub fn hair_long(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_val(w, &p, 1.0) }
+pub fn hair_long(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_val(w, &p, 1.0)
+}
 
 fn set_hair_style_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1134,24 +1208,42 @@ fn set_hair_style_val(world: &mut World, params: &OperatorParameters, style: &st
     commit_wardrobe(world, root, &w)
 }
 
-#[operator(id = "il_teatrino.canonical.set_hair_style", label = "Set Hair Style", description = "Set hair style (bald|straight|semibald|ponytail|twintails|afro|curly)")]
+#[operator(
+    id = "il_teatrino.canonical.set_hair_style",
+    label = "Set Hair Style",
+    description = "Set hair style (bald|straight|semibald|ponytail|twintails|afro|curly)"
+)]
 pub fn canonical_set_hair_style(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_hair_style_val(w, &p, p.as_str("style").unwrap_or("bald"))
 }
 #[operator(id = "il_teatrino.canonical.hstyle_bald", label = "Bald", description = "Remove hair")]
-pub fn hstyle_bald(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_style_val(w, &p, "bald") }
+pub fn hstyle_bald(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_style_val(w, &p, "bald")
+}
 #[operator(id = "il_teatrino.canonical.hstyle_straight", label = "Straight", description = "Straight hair")]
-pub fn hstyle_straight(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_style_val(w, &p, "straight") }
+pub fn hstyle_straight(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_style_val(w, &p, "straight")
+}
 #[operator(id = "il_teatrino.canonical.hstyle_semibald", label = "Semibald", description = "Semibald hair")]
-pub fn hstyle_semibald(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_style_val(w, &p, "semibald") }
+pub fn hstyle_semibald(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_style_val(w, &p, "semibald")
+}
 #[operator(id = "il_teatrino.canonical.hstyle_ponytail", label = "Ponytail", description = "Ponytail hair")]
-pub fn hstyle_ponytail(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_style_val(w, &p, "ponytail") }
+pub fn hstyle_ponytail(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_style_val(w, &p, "ponytail")
+}
 #[operator(id = "il_teatrino.canonical.hstyle_twintails", label = "Twintails", description = "Twintails hair")]
-pub fn hstyle_twintails(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_style_val(w, &p, "twintails") }
+pub fn hstyle_twintails(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_style_val(w, &p, "twintails")
+}
 #[operator(id = "il_teatrino.canonical.hstyle_afro", label = "Afro", description = "Afro hair")]
-pub fn hstyle_afro(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_style_val(w, &p, "afro") }
+pub fn hstyle_afro(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_style_val(w, &p, "afro")
+}
 #[operator(id = "il_teatrino.canonical.hstyle_curly", label = "Curly", description = "Curly hair")]
-pub fn hstyle_curly(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_hair_style_val(w, &p, "curly") }
+pub fn hstyle_curly(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_hair_style_val(w, &p, "curly")
+}
 
 fn set_facial_hair_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1160,20 +1252,34 @@ fn set_facial_hair_val(world: &mut World, params: &OperatorParameters, style: &s
     commit_wardrobe(world, root, &w)
 }
 
-#[operator(id = "il_teatrino.canonical.set_facial_hair", label = "Set Facial Hair", description = "Set male facial hair (none|light_stubble|mustache|goatee|chin)")]
+#[operator(
+    id = "il_teatrino.canonical.set_facial_hair",
+    label = "Set Facial Hair",
+    description = "Set male facial hair (none|light_stubble|mustache|goatee|chin)"
+)]
 pub fn canonical_set_facial_hair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_facial_hair_val(w, &p, p.as_str("style").unwrap_or("none"))
 }
 #[operator(id = "il_teatrino.canonical.fhair_none", label = "None", description = "Remove facial hair")]
-pub fn fhair_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_facial_hair_val(w, &p, "none") }
+pub fn fhair_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_facial_hair_val(w, &p, "none")
+}
 #[operator(id = "il_teatrino.canonical.fhair_stubble", label = "Stubble", description = "Light stubble")]
-pub fn fhair_stubble(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_facial_hair_val(w, &p, "light_stubble") }
+pub fn fhair_stubble(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_facial_hair_val(w, &p, "light_stubble")
+}
 #[operator(id = "il_teatrino.canonical.fhair_mustache", label = "Mustache", description = "Mustache")]
-pub fn fhair_mustache(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_facial_hair_val(w, &p, "mustache") }
+pub fn fhair_mustache(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_facial_hair_val(w, &p, "mustache")
+}
 #[operator(id = "il_teatrino.canonical.fhair_goatee", label = "Goatee", description = "Goatee")]
-pub fn fhair_goatee(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_facial_hair_val(w, &p, "goatee") }
+pub fn fhair_goatee(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_facial_hair_val(w, &p, "goatee")
+}
 #[operator(id = "il_teatrino.canonical.fhair_chin", label = "Chin", description = "Chin beard")]
-pub fn fhair_chin(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_facial_hair_val(w, &p, "chin") }
+pub fn fhair_chin(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_facial_hair_val(w, &p, "chin")
+}
 
 fn set_face_shape_val(world: &mut World, params: &OperatorParameters, shape: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1182,22 +1288,38 @@ fn set_face_shape_val(world: &mut World, params: &OperatorParameters, shape: &st
     commit_wardrobe(world, root, &w)
 }
 
-#[operator(id = "il_teatrino.canonical.set_face_shape", label = "Set Face Shape", description = "Set face shape (default|round|pointy_chin|double_chin|wide|square)")]
+#[operator(
+    id = "il_teatrino.canonical.set_face_shape",
+    label = "Set Face Shape",
+    description = "Set face shape (default|round|pointy_chin|double_chin|wide|square)"
+)]
 pub fn canonical_set_face_shape(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_face_shape_val(w, &p, p.as_str("shape").unwrap_or("default"))
 }
 #[operator(id = "il_teatrino.canonical.face_default", label = "Default", description = "Default face shape")]
-pub fn face_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_face_shape_val(w, &p, "default") }
+pub fn face_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_face_shape_val(w, &p, "default")
+}
 #[operator(id = "il_teatrino.canonical.face_round", label = "Round", description = "Round face shape")]
-pub fn face_round(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_face_shape_val(w, &p, "round") }
+pub fn face_round(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_face_shape_val(w, &p, "round")
+}
 #[operator(id = "il_teatrino.canonical.face_pointy", label = "Pointy", description = "Pointy chin face shape")]
-pub fn face_pointy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_face_shape_val(w, &p, "pointy_chin") }
+pub fn face_pointy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_face_shape_val(w, &p, "pointy_chin")
+}
 #[operator(id = "il_teatrino.canonical.face_double_chin", label = "DblChin", description = "Double chin face shape")]
-pub fn face_double_chin(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_face_shape_val(w, &p, "double_chin") }
+pub fn face_double_chin(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_face_shape_val(w, &p, "double_chin")
+}
 #[operator(id = "il_teatrino.canonical.face_wide", label = "Wide", description = "Wide face shape")]
-pub fn face_wide(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_face_shape_val(w, &p, "wide") }
+pub fn face_wide(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_face_shape_val(w, &p, "wide")
+}
 #[operator(id = "il_teatrino.canonical.face_square", label = "Square", description = "Square face shape")]
-pub fn face_square(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_face_shape_val(w, &p, "square") }
+pub fn face_square(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_face_shape_val(w, &p, "square")
+}
 
 fn set_nose_style_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1211,19 +1333,33 @@ pub fn canonical_set_nose_style(In(p): In<OperatorParameters>, w: &mut World) ->
     set_nose_style_val(w, &p, p.as_str("style").unwrap_or("straight"))
 }
 #[operator(id = "il_teatrino.canonical.nose_none", label = "None", description = "Hide nose")]
-pub fn nose_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_nose_style_val(w, &p, "none") }
+pub fn nose_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_nose_style_val(w, &p, "none")
+}
 #[operator(id = "il_teatrino.canonical.nose_straight", label = "Straight", description = "Straight nose")]
-pub fn nose_straight(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_nose_style_val(w, &p, "straight") }
+pub fn nose_straight(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_nose_style_val(w, &p, "straight")
+}
 #[operator(id = "il_teatrino.canonical.nose_button", label = "Button", description = "Button nose")]
-pub fn nose_button(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_nose_style_val(w, &p, "button") }
+pub fn nose_button(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_nose_style_val(w, &p, "button")
+}
 #[operator(id = "il_teatrino.canonical.nose_wide", label = "Wide", description = "Wide nose")]
-pub fn nose_wide(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_nose_style_val(w, &p, "wide") }
+pub fn nose_wide(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_nose_style_val(w, &p, "wide")
+}
 #[operator(id = "il_teatrino.canonical.nose_long", label = "Long", description = "Long nose")]
-pub fn nose_long(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_nose_style_val(w, &p, "long") }
+pub fn nose_long(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_nose_style_val(w, &p, "long")
+}
 #[operator(id = "il_teatrino.canonical.nose_aquiline", label = "Aquiline", description = "Aquiline nose")]
-pub fn nose_aquiline(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_nose_style_val(w, &p, "aquiline") }
+pub fn nose_aquiline(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_nose_style_val(w, &p, "aquiline")
+}
 #[operator(id = "il_teatrino.canonical.nose_flat", label = "Flat", description = "Flat nose")]
-pub fn nose_flat(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_nose_style_val(w, &p, "flat") }
+pub fn nose_flat(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_nose_style_val(w, &p, "flat")
+}
 
 fn set_expr_preset(world: &mut World, params: &OperatorParameters, preset: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1243,19 +1379,33 @@ pub fn canonical_set_expression(In(p): In<OperatorParameters>, w: &mut World) ->
     set_expr_preset(w, &p, p.as_str("preset").unwrap_or("neutral"))
 }
 #[operator(id = "il_teatrino.canonical.expr_neutral", label = "Neutral", description = "Neutral expression")]
-pub fn expr_neutral(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_expr_preset(w, &p, "neutral") }
+pub fn expr_neutral(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_expr_preset(w, &p, "neutral")
+}
 #[operator(id = "il_teatrino.canonical.expr_happy", label = "Happy", description = "Happy expression")]
-pub fn expr_happy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_expr_preset(w, &p, "happy") }
+pub fn expr_happy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_expr_preset(w, &p, "happy")
+}
 #[operator(id = "il_teatrino.canonical.expr_sad", label = "Sad", description = "Sad expression")]
-pub fn expr_sad(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_expr_preset(w, &p, "sad") }
+pub fn expr_sad(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_expr_preset(w, &p, "sad")
+}
 #[operator(id = "il_teatrino.canonical.expr_angry", label = "Angry", description = "Angry expression")]
-pub fn expr_angry(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_expr_preset(w, &p, "angry") }
+pub fn expr_angry(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_expr_preset(w, &p, "angry")
+}
 #[operator(id = "il_teatrino.canonical.expr_sleepy", label = "Sleepy", description = "Sleepy expression")]
-pub fn expr_sleepy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_expr_preset(w, &p, "sleepy") }
+pub fn expr_sleepy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_expr_preset(w, &p, "sleepy")
+}
 #[operator(id = "il_teatrino.canonical.expr_crying", label = "Crying", description = "Crying expression with tears")]
-pub fn expr_crying(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_expr_preset(w, &p, "crying") }
+pub fn expr_crying(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_expr_preset(w, &p, "crying")
+}
 #[operator(id = "il_teatrino.canonical.expr_embarrassed", label = "Embarrassed", description = "Embarrassed expression with blush and sweat")]
-pub fn expr_embarrassed(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_expr_preset(w, &p, "embarrassed") }
+pub fn expr_embarrassed(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_expr_preset(w, &p, "embarrassed")
+}
 
 fn set_eye_style_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1263,22 +1413,38 @@ fn set_eye_style_val(world: &mut World, params: &OperatorParameters, style: &str
     w.eye_style = style.to_string();
     commit_wardrobe(world, root, &w)
 }
-#[operator(id = "il_teatrino.canonical.set_eye_style", label = "Set Eye Style", description = "Set eye style (standard|anime_big|almond_asian|comic|bored|round)")]
+#[operator(
+    id = "il_teatrino.canonical.set_eye_style",
+    label = "Set Eye Style",
+    description = "Set eye style (standard|anime_big|almond_asian|comic|bored|round)"
+)]
 pub fn canonical_set_eye_style(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_eye_style_val(w, &p, p.as_str("style").unwrap_or("standard"))
 }
 #[operator(id = "il_teatrino.canonical.eye_std", label = "Std", description = "Standard eyes")]
-pub fn eye_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_eye_style_val(w, &p, "standard") }
+pub fn eye_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_eye_style_val(w, &p, "standard")
+}
 #[operator(id = "il_teatrino.canonical.eye_anime", label = "Anime", description = "Anime big eyes")]
-pub fn eye_anime(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_eye_style_val(w, &p, "anime_big") }
+pub fn eye_anime(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_eye_style_val(w, &p, "anime_big")
+}
 #[operator(id = "il_teatrino.canonical.eye_almond", label = "Almond", description = "Almond/Asian eyes")]
-pub fn eye_almond(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_eye_style_val(w, &p, "almond_asian") }
+pub fn eye_almond(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_eye_style_val(w, &p, "almond_asian")
+}
 #[operator(id = "il_teatrino.canonical.eye_comic", label = "Comic", description = "Comic eyes")]
-pub fn eye_comic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_eye_style_val(w, &p, "comic") }
+pub fn eye_comic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_eye_style_val(w, &p, "comic")
+}
 #[operator(id = "il_teatrino.canonical.eye_bored", label = "Bored", description = "Bored eyes")]
-pub fn eye_bored(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_eye_style_val(w, &p, "bored") }
+pub fn eye_bored(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_eye_style_val(w, &p, "bored")
+}
 #[operator(id = "il_teatrino.canonical.eye_round", label = "Round", description = "Round eyes")]
-pub fn eye_round(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_eye_style_val(w, &p, "round") }
+pub fn eye_round(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_eye_style_val(w, &p, "round")
+}
 
 fn set_mouth_style_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
@@ -1291,23 +1457,39 @@ pub fn canonical_set_mouth_style(In(p): In<OperatorParameters>, w: &mut World) -
     set_mouth_style_val(w, &p, p.as_str("style").unwrap_or("standard"))
 }
 #[operator(id = "il_teatrino.canonical.mouth_std", label = "Std", description = "Standard mouth")]
-pub fn mouth_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_mouth_style_val(w, &p, "standard") }
+pub fn mouth_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_mouth_style_val(w, &p, "standard")
+}
 #[operator(id = "il_teatrino.canonical.mouth_full", label = "Full", description = "Full lips")]
-pub fn mouth_full(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_mouth_style_val(w, &p, "full") }
+pub fn mouth_full(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_mouth_style_val(w, &p, "full")
+}
 #[operator(id = "il_teatrino.canonical.mouth_thin", label = "Thin", description = "Thin lips")]
-pub fn mouth_thin(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_mouth_style_val(w, &p, "thin") }
+pub fn mouth_thin(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_mouth_style_val(w, &p, "thin")
+}
 #[operator(id = "il_teatrino.canonical.mouth_anime", label = "Anime", description = "Small anime mouth")]
-pub fn mouth_anime(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_mouth_style_val(w, &p, "small_anime") }
+pub fn mouth_anime(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_mouth_style_val(w, &p, "small_anime")
+}
 #[operator(id = "il_teatrino.canonical.mouth_comic", label = "Comic", description = "Comic mouth")]
-pub fn mouth_comic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_mouth_style_val(w, &p, "comic") }
+pub fn mouth_comic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_mouth_style_val(w, &p, "comic")
+}
 
 #[operator(id = "il_teatrino.canonical.set_face_fx", label = "Set Face FX", description = "Set blush/tears/sweat FX toggles")]
 pub fn canonical_set_face_fx(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
     let Some(mut wr) = w.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
-    if let Some(b) = p.as_bool("blush") { wr.fx_blush = b; }
-    if let Some(t) = p.as_bool("tears") { wr.fx_tears = t; }
-    if let Some(s) = p.as_bool("sweat") { wr.fx_sweat = s; }
+    if let Some(b) = p.as_bool("blush") {
+        wr.fx_blush = b;
+    }
+    if let Some(t) = p.as_bool("tears") {
+        wr.fx_tears = t;
+    }
+    if let Some(s) = p.as_bool("sweat") {
+        wr.fx_sweat = s;
+    }
     commit_wardrobe(w, root, &wr)
 }
 #[operator(id = "il_teatrino.canonical.fx_toggle_blush", label = "Blush", description = "Toggle blush FX")]
@@ -1352,30 +1534,56 @@ pub fn canonical_set_skin_texture(In(p): In<OperatorParameters>, w: &mut World) 
     set_skin_tex(w, &p, p.as_str("preset"))
 }
 #[operator(id = "il_teatrino.canonical.skin_default", label = "Default", description = "Default skin PNG")]
-pub fn skin_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("default")) }
+pub fn skin_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_skin_tex(w, &p, Some("default"))
+}
 #[operator(id = "il_teatrino.canonical.skin_fair", label = "Fair", description = "Fair skin PNG")]
-pub fn skin_fair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("fair")) }
+pub fn skin_fair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_skin_tex(w, &p, Some("fair"))
+}
 #[operator(id = "il_teatrino.canonical.skin_tan", label = "Tan", description = "Tan skin PNG")]
-pub fn skin_tan(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("tan")) }
+pub fn skin_tan(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_skin_tex(w, &p, Some("tan"))
+}
 #[operator(id = "il_teatrino.canonical.skin_dark", label = "Dark", description = "Dark skin PNG")]
-pub fn skin_dark(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("dark")) }
+pub fn skin_dark(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_skin_tex(w, &p, Some("dark"))
+}
 #[operator(id = "il_teatrino.canonical.skin_freckles", label = "Freckles", description = "Freckles skin PNG")]
-pub fn skin_freckles(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("freckles")) }
+pub fn skin_freckles(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_skin_tex(w, &p, Some("freckles"))
+}
 #[operator(id = "il_teatrino.canonical.skin_tattoos", label = "Tattoos", description = "Tattoos skin PNG")]
-pub fn skin_tattoos(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("tattoos")) }
+pub fn skin_tattoos(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_skin_tex(w, &p, Some("tattoos"))
+}
 #[operator(id = "il_teatrino.canonical.skin_cyber", label = "Cyber", description = "Cyber skin PNG")]
-pub fn skin_cyber(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_skin_tex(w, &p, Some("cyber")) }
+pub fn skin_cyber(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_skin_tex(w, &p, Some("cyber"))
+}
 
 #[operator(id = "il_teatrino.canonical.set_colors", label = "Set Colors", description = "Set hex colors for skin, hair, eyes, lips, top, bottom")]
 pub fn canonical_set_colors(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
     let Some(mut wr) = w.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
-    if let Some(v) = p.as_str("skin") { wr.skin_color = v.to_string(); }
-    if let Some(v) = p.as_str("hair") { wr.hair_color = v.to_string(); }
-    if let Some(v) = p.as_str("eyes") { wr.eye_color = v.to_string(); }
-    if let Some(v) = p.as_str("lips") { wr.lip_color = v.to_string(); }
-    if let Some(v) = p.as_str("top") { wr.top_color = v.to_string(); }
-    if let Some(v) = p.as_str("bottom") { wr.bottom_color = v.to_string(); }
+    if let Some(v) = p.as_str("skin") {
+        wr.skin_color = v.to_string();
+    }
+    if let Some(v) = p.as_str("hair") {
+        wr.hair_color = v.to_string();
+    }
+    if let Some(v) = p.as_str("eyes") {
+        wr.eye_color = v.to_string();
+    }
+    if let Some(v) = p.as_str("lips") {
+        wr.lip_color = v.to_string();
+    }
+    if let Some(v) = p.as_str("top") {
+        wr.top_color = v.to_string();
+    }
+    if let Some(v) = p.as_str("bottom") {
+        wr.bottom_color = v.to_string();
+    }
     commit_wardrobe(w, root, &wr)
 }
 
@@ -1401,7 +1609,8 @@ pub fn apply_material_appearance(
         let lip_col = parse_hex_color(&w.lip_color);
         let top_col = parse_hex_color(&w.top_color);
         let bottom_col = parse_hex_color(&w.bottom_color);
-        if skin_tex.is_none() && skin_col.is_none() && hair_col.is_none() && eye_col.is_none() && lip_col.is_none() && top_col.is_none() && bottom_col.is_none() {
+        if skin_tex.is_none() && skin_col.is_none() && hair_col.is_none() && eye_col.is_none() && lip_col.is_none() && top_col.is_none() && bottom_col.is_none()
+        {
             continue;
         }
         for e in children.iter_descendants(base) {
@@ -1421,11 +1630,36 @@ pub fn apply_material_appearance(
                         changed = true;
                     }
                 }
-                "hair" => if let Some(c) = hair_col { mat.base_color = c; changed = true; },
-                "eye_iris" => if let Some(c) = eye_col { mat.base_color = c; changed = true; },
-                "lips" => if let Some(c) = lip_col { mat.base_color = c; changed = true; },
-                "garment_top" => if let Some(c) = top_col { mat.base_color = c; changed = true; },
-                "garment_bottom" => if let Some(c) = bottom_col { mat.base_color = c; changed = true; },
+                "hair" => {
+                    if let Some(c) = hair_col {
+                        mat.base_color = c;
+                        changed = true;
+                    }
+                }
+                "eye_iris" => {
+                    if let Some(c) = eye_col {
+                        mat.base_color = c;
+                        changed = true;
+                    }
+                }
+                "lips" => {
+                    if let Some(c) = lip_col {
+                        mat.base_color = c;
+                        changed = true;
+                    }
+                }
+                "garment_top" => {
+                    if let Some(c) = top_col {
+                        mat.base_color = c;
+                        changed = true;
+                    }
+                }
+                "garment_bottom" => {
+                    if let Some(c) = bottom_col {
+                        mat.base_color = c;
+                        changed = true;
+                    }
+                }
                 _ => {}
             }
             if changed {
@@ -1456,13 +1690,14 @@ pub fn update_canonical_panel(
                 CanonicalControl::Slot(slot) => actor.supports(slot),
             };
             let display = if shown { Display::Flex } else { Display::None };
-            if node.display != display { node.display = display; }
+            if node.display != display {
+                node.display = display;
+            }
         }
         let h = wardrobe.map_or(1.0, |w| w.height_scale);
         let mesh = wardrobe.and_then(|w| std::path::Path::new(&w.base_mesh).file_name()).and_then(|name| name.to_str()).unwrap_or("scene");
         let wt = wardrobe.map_or("average", |w| w.weight_preset.as_str());
-        let variant = wardrobe.filter(|w| !w.quality.is_empty())
-            .map(|w| format!(" {} LOD{}", w.quality, w.lod)).unwrap_or_default();
+        let variant = wardrobe.filter(|w| !w.quality.is_empty()).map(|w| format!(" {} LOD{}", w.quality, w.lod)).unwrap_or_default();
         let msg = format!("Canonical: {} [{mesh}{variant}] h={h:.2}x w={wt}", actor.skeleton);
         for mut text in &mut texts {
             if text.0 != msg {

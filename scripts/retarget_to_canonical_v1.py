@@ -9,7 +9,7 @@ import struct
 from pathlib import Path
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = (Path(__file__).resolve().parent / "../../../..").resolve()
 OUT_DIR = Path(__file__).resolve().parents[2] / "demo-project/assets/models/canonical"
 
 CANON_JOINTS = [
