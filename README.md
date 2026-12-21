@@ -63,7 +63,7 @@ The Rust plugin lives in [src/](src/). The [development tools](tools/README.md) 
 
 ### Running the checks
 
-The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Python syntax, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
 
 Run the seven portable tests from the repository root with stable Rust. The standalone tools crate uses its own lockfile and needs no editor, Bevy build, Python environment or external model collection.
 
@@ -83,7 +83,7 @@ cargo test --locked --doc
 cargo run --locked --example inspect_model -- tests/assets/models/*/*/*.glb
 ```
 
-Both files should report `canonical humanoid v1`. The portable suite checks the mannequin's bind pose, limb movement against the five editor presets, rig metadata upgrades, textures and credits. The five [conversion checks](tools/README.md#external-workspace) are manual and require external assets. CI only checks the syntax of the Python tools.
+Both files should report `canonical humanoid v1`. The portable suite checks the mannequin's bind pose, limb movement against the five editor presets, rig metadata upgrades, textures and credits. The five [conversion checks](tools/README.md#external-workspace) are manual and require external assets.
 
 ## Using the tools
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 scripts/release.py check-sdk linux
+cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- check-sdk linux
 jd build

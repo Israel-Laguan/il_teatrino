@@ -17,7 +17,6 @@ Thank you for your interest in contributing to Il Teatrino! This document outlin
 - Jackdaw 0.20.2 with matching SDK
 - Rust 1.99.0 (or the version specified in your SDK's `toolchain.txt`)
 - Platform-specific build tools (see platform guides in [docs/install/](docs/install/))
-- Python 3.11+ for release scripts
 
 ### Setup
 

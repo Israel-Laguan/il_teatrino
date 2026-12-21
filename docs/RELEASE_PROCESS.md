@@ -130,7 +130,7 @@ Each platform has its own workflow:
 - **build-windows.yml**: Uses windows-2025 runner
 
 All workflows use the composite action `.github/actions/build-extension` which:
-1. Sets up Python 3.13
+1. Builds the Rust release tool
 2. Installs the pinned Jackdaw SDK
 3. Builds the extension
 4. Signs and verifies the bundle
@@ -314,7 +314,7 @@ These checksums are stored as:
 │   ├── build-windows.ps1    # Windows build script
 │   ├── package.sh           # Packaging script
 │   ├── verify-bundle.sh     # Bundle verification
-│   └── release.py           # Release automation
+│   └── release/main.rs      # Release automation (in tools/)
 ├── dist/                    # Distribution files (generated)
 │   ├── *.jdext              # Extension bundles
 │   ├── checksums-*.txt      # Checksum files

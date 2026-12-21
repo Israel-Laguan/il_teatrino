@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - name: Match the tag to Cargo.toml and release notes
         if: github.event_name == 'push'
-        run: python3 scripts/release.py check-tag "$GITHUB_REF_NAME"
+        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- check-tag "$GITHUB_REF_NAME"
       - run: cargo test --manifest-path tools/Cargo.toml --locked --test fixtures jackdaw_versions
 
   linux:
@@ -58,7 +58,7 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Validate release set and generate metadata
-        run: python3 scripts/release.py assemble "$GITHUB_REF_NAME"
+        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- assemble "$GITHUB_REF_NAME"
       - name: Publish verified bundles and checksums
         env:
           GH_TOKEN: ${{ github.token }}

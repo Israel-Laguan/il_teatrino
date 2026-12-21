@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 platform=${1:?usage: package.sh PLATFORM [--test-key]}
-"${PYTHON:-python3}" scripts/release.py check-sdk "$platform"
-bundle=$("${PYTHON:-python3}" scripts/release.py bundle "$platform" | tr -d '\r')
+cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- check-sdk "$platform"
+bundle=$(cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- bundle "$platform" | tr -d '\r')
 mkdir -p dist
 umask 077
 key_dir=$(mktemp -d)
@@ -19,4 +19,4 @@ case "${2:-}" in
 esac
 jd extension pack --key "$key" --out "$bundle"
 bash scripts/verify-bundle.sh "$platform"
-"${PYTHON:-python3}" scripts/release.py checksum "$platform"
+cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- checksum "$platform"

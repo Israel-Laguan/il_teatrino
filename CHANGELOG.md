@@ -23,8 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
   - `scripts/verify-bundle.sh`: Verify bundle integrity
 - Added composite action:
   - `.github/actions/build-extension/action.yml`: Reusable build logic
-- Added Python automation:
-  - `scripts/release.py`: Release validation, SDK management, and metadata generation
+- Added Rust release automation:
+  - `tools/release/main.rs`: Release validation, SDK management, and metadata generation
 
 #### Installation Documentation (F-028)
 - Created comprehensive installation guides:
