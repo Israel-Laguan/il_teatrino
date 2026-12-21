@@ -18,42 +18,215 @@ pub const DEFAULT_BASE_MESH: &str = "mannequin";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogEntry {
-    pub id: &'static str,
-    pub label: &'static str,
-    pub category: &'static str,
-    pub archetype: &'static str,
-    pub path: &'static str,
+    pub id: String,
+    pub label: String,
+    pub category: String,
+    pub archetype: String,
+    pub path: String,
 }
 
-/// Built-in base mesh collection mirroring `demo-project/assets/models/canonical/catalog.json`.
+impl CatalogEntry {
+    /// Creates a new catalog entry from a path by deriving the ID from the path.
+    pub fn from_path(path: &str) -> Self {
+        let id = path
+            .split('/')
+            .last()
+            .and_then(|s| s.strip_suffix(".glb"))
+            .and_then(|s| s.strip_suffix(".mid.canonical"))
+            .unwrap_or(path)
+            .to_string();
+        Self {
+            id,
+            label: path.to_string(),
+            category: "custom".to_string(),
+            archetype: "adult".to_string(),
+            path: path.to_string(),
+        }
+    }
+}
+
+/// Built-in base mesh collection. Mannequin is the default and first entry.
 pub fn canonical_catalog() -> Vec<CatalogEntry> {
     vec![
-        CatalogEntry { id: "mannequin", label: "Mannequin (Adult v1)", category: "lifecycle", archetype: "adult", path: "models/canonical/il_teatrino_humanoid_v1.glb" },
-        CatalogEntry { id: "baby", label: "Baby", category: "lifecycle", archetype: "baby", path: "models/canonical/archetypes/body_baby.glb" },
-        CatalogEntry { id: "kid", label: "Kid", category: "lifecycle", archetype: "kid", path: "models/canonical/archetypes/body_kid.glb" },
-        CatalogEntry { id: "young", label: "Young", category: "lifecycle", archetype: "young", path: "models/canonical/archetypes/body_young.glb" },
-        CatalogEntry { id: "old", label: "Old", category: "lifecycle", archetype: "old", path: "models/canonical/archetypes/body_old.glb" },
-        CatalogEntry { id: "decrepit", label: "Decrepit", category: "lifecycle", archetype: "decrepit", path: "models/canonical/archetypes/body_decrepit.glb" },
-        CatalogEntry { id: "dwarfism", label: "Dwarfism", category: "edge_case", archetype: "dwarfism", path: "models/canonical/archetypes/body_dwarfism.glb" },
-        CatalogEntry { id: "hunchback", label: "Hunchback", category: "edge_case", archetype: "hunchback", path: "models/canonical/archetypes/body_hunchback.glb" },
-        CatalogEntry { id: "pot_belly", label: "Pot Belly", category: "edge_case", archetype: "pot_belly", path: "models/canonical/archetypes/body_pot_belly.glb" },
-        CatalogEntry { id: "gigantism", label: "Gigantism", category: "edge_case", archetype: "gigantism", path: "models/canonical/archetypes/body_gigantism.glb" },
-        CatalogEntry { id: "chibi", label: "Chibi", category: "stylized", archetype: "chibi", path: "models/canonical/archetypes/body_chibi.glb" },
-        CatalogEntry { id: "anime_young", label: "Anime Young", category: "stylized", archetype: "anime_young", path: "models/canonical/archetypes/body_anime_young.glb" },
-        CatalogEntry { id: "herculean", label: "Herculean", category: "stylized", archetype: "herculean", path: "models/canonical/archetypes/body_herculean.glb" },
-        CatalogEntry { id: "female", label: "Female (Adult)", category: "female", archetype: "female", path: "models/canonical/archetypes/body_female.glb" },
-        CatalogEntry { id: "female_young", label: "Female Young", category: "female", archetype: "female_young", path: "models/canonical/archetypes/body_female_young.glb" },
-        CatalogEntry { id: "female_old", label: "Female Old", category: "female", archetype: "female_old", path: "models/canonical/archetypes/body_female_old.glb" },
-        CatalogEntry { id: "female_anime", label: "Female Anime", category: "female", archetype: "female_anime", path: "models/canonical/archetypes/body_female_anime.glb" },
-        CatalogEntry { id: "female_herculean", label: "Female Heroic", category: "female", archetype: "female_herculean", path: "models/canonical/archetypes/body_female_herculean.glb" },
-        CatalogEntry { id: "animated_human", label: "Animated Human (CC0)", category: "imported", archetype: "adult", path: "models/canonical/canonical_animated_human.glb" },
-        CatalogEntry { id: "cesium_man", label: "CesiumMan (CC-BY)", category: "imported", archetype: "adult", path: "models/canonical/canonical_cesium_man.glb" },
-        CatalogEntry { id: "rigged_figure", label: "RiggedFigure (CC-BY)", category: "imported", archetype: "adult", path: "models/canonical/canonical_rigged_figure.glb" },
-        CatalogEntry { id: "suit_full", label: "Business Suit Full", category: "imported", archetype: "adult", path: "models/canonical/canonical_suit_full.glb" },
-        CatalogEntry { id: "suit_body", label: "Business Suit Body", category: "imported", archetype: "adult", path: "models/canonical/canonical_suit_body.glb" },
-        CatalogEntry { id: "rocketbox_female", label: "Rocketbox Female 01", category: "imported", archetype: "rocketbox", path: "models/rocketbox/Female_Adult_01.mid.canonical.glb" },
-        CatalogEntry { id: "rocketbox_male", label: "Rocketbox Male 01", category: "imported", archetype: "rocketbox", path: "models/rocketbox/Male_Adult_01.mid.canonical.glb" },
+        CatalogEntry { id: "mannequin".to_string(), label: "Mannequin (Adult v1)".to_string(), category: "lifecycle".to_string(), archetype: "adult".to_string(), path: "models/canonical/il_teatrino_humanoid_v1.glb".to_string() },
+        CatalogEntry { id: "baby".to_string(), label: "Baby".to_string(), category: "lifecycle".to_string(), archetype: "baby".to_string(), path: "models/canonical/archetypes/body_baby.glb".to_string() },
+        CatalogEntry { id: "kid".to_string(), label: "Kid".to_string(), category: "lifecycle".to_string(), archetype: "kid".to_string(), path: "models/canonical/archetypes/body_kid.glb".to_string() },
+        CatalogEntry { id: "young".to_string(), label: "Young".to_string(), category: "lifecycle".to_string(), archetype: "young".to_string(), path: "models/canonical/archetypes/body_young.glb".to_string() },
+        CatalogEntry { id: "old".to_string(), label: "Old".to_string(), category: "lifecycle".to_string(), archetype: "old".to_string(), path: "models/canonical/archetypes/body_old.glb".to_string() },
+        CatalogEntry { id: "decrepit".to_string(), label: "Decrepit".to_string(), category: "lifecycle".to_string(), archetype: "decrepit".to_string(), path: "models/canonical/archetypes/body_decrepit.glb".to_string() },
+        CatalogEntry { id: "dwarfism".to_string(), label: "Dwarfism".to_string(), category: "edge_case".to_string(), archetype: "dwarfism".to_string(), path: "models/canonical/archetypes/body_dwarfism.glb".to_string() },
+        CatalogEntry { id: "hunchback".to_string(), label: "Hunchback".to_string(), category: "edge_case".to_string(), archetype: "hunchback".to_string(), path: "models/canonical/archetypes/body_hunchback.glb".to_string() },
+        CatalogEntry { id: "pot_belly".to_string(), label: "Pot Belly".to_string(), category: "edge_case".to_string(), archetype: "pot_belly".to_string(), path: "models/canonical/archetypes/body_pot_belly.glb".to_string() },
+        CatalogEntry { id: "gigantism".to_string(), label: "Gigantism".to_string(), category: "edge_case".to_string(), archetype: "gigantism".to_string(), path: "models/canonical/archetypes/body_gigantism.glb".to_string() },
+        CatalogEntry { id: "chibi".to_string(), label: "Chibi".to_string(), category: "stylized".to_string(), archetype: "chibi".to_string(), path: "models/canonical/archetypes/body_chibi.glb".to_string() },
+        CatalogEntry { id: "anime_young".to_string(), label: "Anime Young".to_string(), category: "stylized".to_string(), archetype: "anime_young".to_string(), path: "models/canonical/archetypes/body_anime_young.glb".to_string() },
+        CatalogEntry { id: "herculean".to_string(), label: "Herculean".to_string(), category: "stylized".to_string(), archetype: "herculean".to_string(), path: "models/canonical/archetypes/body_herculean.glb".to_string() },
+        CatalogEntry { id: "female".to_string(), label: "Female (Adult)".to_string(), category: "female".to_string(), archetype: "female".to_string(), path: "models/canonical/archetypes/body_female.glb".to_string() },
+        CatalogEntry { id: "female_young".to_string(), label: "Female Young".to_string(), category: "female".to_string(), archetype: "female_young".to_string(), path: "models/canonical/archetypes/body_female_young.glb".to_string() },
+        CatalogEntry { id: "female_old".to_string(), label: "Female Old".to_string(), category: "female".to_string(), archetype: "female_old".to_string(), path: "models/canonical/archetypes/body_female_old.glb".to_string() },
+        CatalogEntry { id: "female_anime".to_string(), label: "Female Anime".to_string(), category: "female".to_string(), archetype: "female_anime".to_string(), path: "models/canonical/archetypes/body_female_anime.glb".to_string() },
+        CatalogEntry { id: "female_herculean".to_string(), label: "Female Heroic".to_string(), category: "female".to_string(), archetype: "female_herculean".to_string(), path: "models/canonical/archetypes/body_female_herculean.glb".to_string() },
+        CatalogEntry { id: "animated_human".to_string(), label: "Animated Human (CC0)".to_string(), category: "imported".to_string(), archetype: "adult".to_string(), path: "models/canonical/canonical_animated_human.glb".to_string() },
+        CatalogEntry { id: "cesium_man".to_string(), label: "CesiumMan (CC-BY)".to_string(), category: "imported".to_string(), archetype: "adult".to_string(), path: "models/canonical/canonical_cesium_man.glb".to_string() },
+        CatalogEntry { id: "rigged_figure".to_string(), label: "RiggedFigure (CC-BY)".to_string(), category: "imported".to_string(), archetype: "adult".to_string(), path: "models/canonical/canonical_rigged_figure.glb".to_string() },
+        CatalogEntry { id: "suit_full".to_string(), label: "Business Suit Full".to_string(), category: "imported".to_string(), archetype: "adult".to_string(), path: "models/canonical/canonical_suit_full.glb".to_string() },
+        CatalogEntry { id: "suit_body".to_string(), label: "Business Suit Body".to_string(), category: "imported".to_string(), archetype: "adult".to_string(), path: "models/canonical/canonical_suit_body.glb".to_string() },
+        CatalogEntry { id: "rocketbox_female".to_string(), label: "Rocketbox Female 01".to_string(), category: "imported".to_string(), archetype: "rocketbox".to_string(), path: "models/rocketbox/Female_Adult_01.mid.canonical.glb".to_string() },
+        CatalogEntry { id: "rocketbox_male".to_string(), label: "Rocketbox Male 01".to_string(), category: "imported".to_string(), archetype: "rocketbox".to_string(), path: "models/rocketbox/Male_Adult_01.mid.canonical.glb".to_string() },
     ]
+}
+
+/// Returns only the default mannequin entry - useful when you want minimal built-in catalog
+pub fn default_catalog() -> Vec<CatalogEntry> {
+    vec![
+        CatalogEntry { 
+            id: "mannequin".to_string(), 
+            label: "Mannequin (Adult v1)".to_string(), 
+            category: "lifecycle".to_string(), 
+            archetype: "adult".to_string(), 
+            path: "models/canonical/il_teatrino_humanoid_v1.glb".to_string() 
+        },
+    ]
+}
+
+/// Minimal built-in catalog with just the essential lifecycle archetypes
+pub fn minimal_catalog() -> Vec<CatalogEntry> {
+    vec![
+        CatalogEntry { id: "mannequin".to_string(), label: "Mannequin (Adult v1)".to_string(), category: "lifecycle".to_string(), archetype: "adult".to_string(), path: "models/canonical/il_teatrino_humanoid_v1.glb".to_string() },
+        CatalogEntry { id: "baby".to_string(), label: "Baby".to_string(), category: "lifecycle".to_string(), archetype: "baby".to_string(), path: "models/canonical/archetypes/body_baby.glb".to_string() },
+        CatalogEntry { id: "kid".to_string(), label: "Kid".to_string(), category: "lifecycle".to_string(), archetype: "kid".to_string(), path: "models/canonical/archetypes/body_kid.glb".to_string() },
+        CatalogEntry { id: "young".to_string(), label: "Young".to_string(), category: "lifecycle".to_string(), archetype: "young".to_string(), path: "models/canonical/archetypes/body_young.glb".to_string() },
+        CatalogEntry { id: "old".to_string(), label: "Old".to_string(), category: "lifecycle".to_string(), archetype: "old".to_string(), path: "models/canonical/archetypes/body_old.glb".to_string() },
+    ]
+}
+
+/// Dynamic catalog that can be extended with discovered models
+#[derive(Debug, Clone, Default)]
+pub struct DynamicCatalog {
+    entries: Vec<CatalogEntry>,
+}
+
+impl DynamicCatalog {
+    /// Creates a new dynamic catalog with the default built-in entries
+    pub fn new() -> Self {
+        Self {
+            entries: canonical_catalog(),
+        }
+    }
+
+    /// Creates a new dynamic catalog with only the mannequin default
+    pub fn new_minimal() -> Self {
+        Self {
+            entries: default_catalog(),
+        }
+    }
+
+    /// Creates a new dynamic catalog from a custom set of entries
+    pub fn from_entries(entries: Vec<CatalogEntry>) -> Self {
+        Self { entries }
+    }
+
+    /// Returns all entries in the catalog
+    pub fn entries(&self) -> &[CatalogEntry] {
+        &self.entries
+    }
+
+    /// Finds an entry by ID
+    pub fn get_by_id(&self, id: &str) -> Option<&CatalogEntry> {
+        self.entries.iter().find(|e| e.id == id)
+    }
+
+    /// Finds an entry by path
+    pub fn get_by_path(&self, path: &str) -> Option<&CatalogEntry> {
+        self.entries.iter().find(|e| e.path == path)
+    }
+
+    /// Returns the default mannequin entry
+    pub fn default_entry(&self) -> Option<&CatalogEntry> {
+        self.get_by_id(DEFAULT_BASE_MESH)
+    }
+
+    /// Adds a new entry to the catalog
+    pub fn add_entry(&mut self, entry: CatalogEntry) -> bool {
+        if self.entries.iter().any(|e| e.id == entry.id) {
+            return false;
+        }
+        self.entries.push(entry);
+        true
+    }
+
+    /// Adds multiple entries to the catalog
+    pub fn add_entries(&mut self, entries: impl IntoIterator<Item = CatalogEntry>) {
+        for entry in entries {
+            self.add_entry(entry);
+        }
+    }
+
+    /// Removes an entry by ID
+    pub fn remove_by_id(&mut self, id: &str) -> bool {
+        let idx = self.entries.iter().position(|e| e.id == id);
+        if let Some(idx) = idx {
+            self.entries.remove(idx);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Returns the number of entries in the catalog
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Converts to a Vec<CatalogEntry> for backward compatibility
+    pub fn to_vec(&self) -> Vec<CatalogEntry> {
+        self.entries.clone()
+    }
+
+    /// Creates a catalog entry from a model path with default values.
+    /// The ID is derived from the path filename (without extension).
+    /// This is useful for dynamically discovered models.
+    pub fn create_entry_from_path(path: &str) -> CatalogEntry {
+        CatalogEntry::from_path(path)
+    }
+
+    /// Creates and adds a catalog entry from a model path.
+    /// Returns true if the entry was added (i.e., ID didn't already exist).
+    pub fn add_from_path(&mut self, path: &str) -> bool {
+        let entry = CatalogEntry::from_path(path);
+        self.add_entry(entry)
+    }
+}
+
+/// Checks if a GLTF extras string contains il_teatrino metadata.
+/// This can be used to verify if a loaded model is optimized for il_teatrino.
+pub fn has_il_teatrino_extras(extras_json: &str) -> bool {
+    parse_extras_json(extras_json).is_some()
+}
+
+/// Helper trait to check if a GLTF asset has il_teatrino metadata.
+/// This can be implemented for Bevy's GLTF types at runtime.
+pub trait IlTeatrinoOptimized {
+    /// Returns true if this asset has il_teatrino extras metadata.
+    fn is_il_teatrino_optimized(&self) -> bool;
+}
+
+// Implementation for GltfSceneExtras
+impl IlTeatrinoOptimized for GltfSceneExtras {
+    fn is_il_teatrino_optimized(&self) -> bool {
+        has_il_teatrino_extras(&self.value)
+    }
+}
+
+// Implementation for GltfExtras
+impl IlTeatrinoOptimized for GltfExtras {
+    fn is_il_teatrino_optimized(&self) -> bool {
+        has_il_teatrino_extras(&self.value)
+    }
 }
 
 /// Resolves a package+LOD GLB path (`quality`: `"lowpoly"` or `"highpoly"`, `lod`: `0..=2`).
@@ -63,7 +236,7 @@ pub fn package_lod_path_for(mesh_id: &str, quality: &str, lod: u8) -> String {
         return "models/canonical/il_teatrino_humanoid_v1.glb".to_string();
     };
     if entry.category == "imported" {
-        return entry.path.to_string();
+        return entry.path.clone();
     }
     let clamped = lod.min(2);
     if quality == "highpoly" {
@@ -79,7 +252,7 @@ pub fn package_lod_path_for(mesh_id: &str, quality: &str, lod: u8) -> String {
             format!("models/canonical/midground/archetypes/body_{}_mg_lod{clamped}.glb", entry.archetype)
         }
     } else if clamped == 0 {
-        entry.path.to_string()
+        entry.path.clone()
     } else if entry.id == DEFAULT_BASE_MESH {
         format!("models/canonical/il_teatrino_humanoid_v1_lod{clamped}.glb")
     } else {
@@ -103,7 +276,7 @@ pub fn garment_path_for_quality(mesh_id: &str, quality: &str, slot: &str, varian
     if entry.as_ref().is_some_and(|e| e.archetype == "rocketbox") {
         return String::new();
     }
-    let arch = entry.map_or("adult", |e| e.archetype);
+    let arch = entry.map_or("adult", |e| e.archetype.as_str());
     if quality == "highpoly" || quality == "midground" {
         if arch == "adult" {
             format!("models/canonical/{quality}/garments/garment_{slot}_{variant}.glb")
@@ -127,7 +300,7 @@ pub fn garment_path_for(mesh_id: &str, slot: &str, variant: &str) -> String {
     if entry.as_ref().is_some_and(|e| e.archetype == "rocketbox") {
         return String::new();
     }
-    let arch = entry.map_or("adult", |e| e.archetype);
+    let arch = entry.map_or("adult", |e| e.archetype.as_str());
     if arch == "adult" {
         format!("models/canonical/garment_{slot}_{variant}.glb")
     } else {
@@ -1044,14 +1217,14 @@ fn switch_base_mesh(world: &mut World, root: Entity, mesh_id: &str) -> OperatorR
     let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else {
         return OperatorResult::Cancelled;
     };
-    w.base_mesh = entry.id.to_string();
+    w.base_mesh = entry.id.clone();
     if let Some(v) = garment_variant_from_path(&w.top) {
-        w.top = garment_path_for_quality(entry.id, &w.quality, "top", v);
+        w.top = garment_path_for_quality(&entry.id, &w.quality, "top", v);
     }
     if let Some(v) = garment_variant_from_path(&w.bottom) {
-        w.bottom = garment_path_for_quality(entry.id, &w.quality, "bottom", v);
+        w.bottom = garment_path_for_quality(&entry.id, &w.quality, "bottom", v);
     }
-    let path = package_lod_path_for(entry.id, &w.quality, w.lod);
+    let path = package_lod_path_for(&entry.id, &w.quality, w.lod);
     let handle: Handle<WorldAsset> = world.resource::<AssetServer>().load(format!("{path}#Scene0"));
     world.entity_mut(root).insert(WorldAssetRoot(handle));
     commit_wardrobe(world, root, &w)
@@ -1189,7 +1362,7 @@ pub fn base_prev(In(params): In<OperatorParameters>, world: &mut World) -> Opera
     let cur = world.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH, |w| w.base_mesh.as_str());
     let idx = catalog.iter().position(|e| e.id == cur).unwrap_or(0);
     let prev = (idx + catalog.len() - 1) % catalog.len();
-    switch_base_mesh(world, root, catalog[prev].id)
+    switch_base_mesh(world, root, &catalog[prev].id)
 }
 
 /// Maps between paired male/neutral and female base mesh IDs.
@@ -1216,7 +1389,7 @@ pub fn base_next(In(params): In<OperatorParameters>, world: &mut World) -> Opera
     let cur = world.get::<IlTeatrinoWardrobe>(root).map_or(DEFAULT_BASE_MESH, |w| w.base_mesh.as_str());
     let idx = catalog.iter().position(|e| e.id == cur).unwrap_or(0);
     let next = (idx + 1) % catalog.len();
-    switch_base_mesh(world, root, catalog[next].id)
+    switch_base_mesh(world, root, &catalog[next].id)
 }
 
 #[operator(id = "il_teatrino.canonical.toggle_female", label = "Female/Male", description = "Toggle between paired male/neutral and female base mesh")]
