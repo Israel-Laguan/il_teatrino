@@ -7,9 +7,8 @@
 # jackdaw with a matching ABI, and `jd extension abi` prints the exact
 # key a marketplace should serve it under.
 
-# Recorded when this project was set up. Jackdaw compares these on
-# open so an editor upgrade is reported instead of surfacing as a
-# build failure.
+# Release scripts check these pins against jd extension abi before building.
+# Update the SDK archive checksums and Cargo dependency with the editor pin.
 [jackdaw]
 version = "0.20.2"
 bevy = "0.20"

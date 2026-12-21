@@ -1,0 +1,28 @@
+name: Build linux bundle
+
+on:
+  workflow_call:
+    secrets:
+      publisher_key:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Bevy and archive dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev zstd
+      - uses: ./.github/actions/build-extension
+        with:
+          platform: linux
+          sdk-sha256: 536c15d59151b6710d236a44b0ba90c805c83caf7886d6fbb2cd0524afb61347
+          publisher-key: ${{ secrets.publisher_key }}
