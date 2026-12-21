@@ -134,6 +134,25 @@ Bound resource ownership, vary crowds deterministically and test repeated unload
 
 Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 
+---
+
+## M-031 — Distribution & Documentation Improvements
+
+### F-027 — CI/CD Extension Build Pipeline
+
+**Goal:** Automate the build and distribution of pre-compiled `.jdext` extension bundles so users don't need to compile from source.
+- **Acceptance criteria:** `jd extension install https://github.com/Israel-Laguan/il_teatrino/releases/download/v0.6.0/il-teatrino-0.6.0-<target>.jdext` succeeds on Linux, macOS, and Windows; CI builds bundles automatically on tag push.
+
+### F-028 — Platform-Specific Installation Documentation
+
+**Goal:** Provide clear, platform-specific guides so users can install Il Teatrino regardless of their OS or experience level.
+- **Acceptance criteria:** Separate guides for Windows, macOS, and Linux with prerequisites, troubleshooting, and ABI compatibility notes; all installation paths (pre-built and source) are documented.
+
+### F-029 — Release Automation & User Onboarding
+
+**Goal:** Automate releases and improve onboarding with visual aids and compatibility information.
+- **Acceptance criteria:** GitHub Releases are created automatically from CI; a "Getting Started" guide with visual aids exists; compatibility matrix is maintained and accurate.
+
 ## Silent acting 0.6.0 (in progress)
 
 - [ ] M-015–018 Rig discovery, expressions, silent mouth cues

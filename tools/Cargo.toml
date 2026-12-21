@@ -2,6 +2,7 @@
 name = "il-teatrino-tools"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.95.0"
 publish = false
 
 # Keep the portable checks and offline tools independent of Bevy and Jackdaw.
@@ -11,6 +12,10 @@ publish = false
 name = "rocketbox-profile"
 path = "canonicalize/rocketbox_profile.rs"
 
+[[bin]]
+name = "release"
+path = "release/main.rs"
+
 [[test]]
 name = "fixtures"
 path = "verification/fixtures.rs"
@@ -18,10 +23,15 @@ path = "verification/fixtures.rs"
 [dependencies]
 gltf = { version = "1.4", default-features = false }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+toml = "1"
 
 [dev-dependencies]
 glam = "0.33"
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 ktx2 = "0.5"
 tempfile = "3"
-toml = "1"
+
+[[test]]
+name = "release"
+path = "release/tests.rs"

@@ -1,0 +1,59 @@
+name: Build and test native extension
+description: Download the matching SDK, build, sign and smoke-test one bundle
+inputs:
+  platform:
+    description: linux, macos or windows
+    required: true
+  sdk-url:
+    description: External Intel Mac SDK archive
+    required: false
+  sdk-sha256:
+    description: Expected Jackdaw archive digest
+    required: true
+  publisher-key:
+    description: Base64 PKCS#8 key for tag builds
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Install pinned Jackdaw and Rust
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        SDK_URL: ${{ inputs.sdk-url }}
+        SDK_SHA256: ${{ inputs.sdk-sha256 }}
+      run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- install-sdk "$PLATFORM"
+    - name: Build with the native SDK
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: bash "scripts/build-$PLATFORM.sh"
+    - name: Build with the MSVC SDK
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./scripts/build-windows.ps1
+    - name: Sign and verify
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        JACKDAW_PUBLISHER_KEY_BASE64: ${{ inputs.publisher-key }}
+      run: |
+        if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          bash scripts/package.sh "$PLATFORM"
+        else
+          bash scripts/package.sh "$PLATFORM" --test-key
+        fi
+    - name: Install on a fresh runner
+      shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+      run: bash scripts/verify-bundle.sh "$PLATFORM" --install
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: bundle-${{ inputs.platform }}
+        path: |
+          dist/*.jdext
+          dist/checksums-*.txt
+        if-no-files-found: error
+        retention-days: 7

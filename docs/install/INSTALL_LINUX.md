@@ -1,0 +1,122 @@
+# Install Il Teatrino on Linux
+
+This guide covers installing Il Teatrino on Linux x86_64 (x86_64-unknown-linux-gnu target).
+
+## Option 1: Install Pre-built Bundle (Recommended)
+
+### 1. Download the Bundle
+
+Navigate to the [Il Teatrino v0.6.0 release page](https://github.com/Israel-Laguan/il_teatrino/releases/tag/v0.6.0).
+
+Download these files to an empty directory:
+- `il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext`
+- `checksums-linux.txt`
+
+### 2. Verify the Checksum
+
+```bash
+cd /path/to/download/directory
+sha256sum -c checksums-linux.txt
+```
+
+The output should show:
+```
+il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext: OK
+```
+
+If you see "FAILED", do NOT proceed. Re-download the files and verify again.
+
+### 3. Verify the Bundle
+
+```bash
+jd extension verify ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
+```
+
+This checks:
+- The bundle has a valid signature
+- The bundle manifest is well-formed
+- The bundle targets the correct platform
+
+### 4. Check ABI Compatibility
+
+Run `jd extension abi --json` and compare its full `sdk_abi` and `target` with the platform entry in the release's `release-metadata.json`. The verification command above also checks compatibility. If either differs, build from source with your editor's SDK.
+
+### 5. Install the Extension
+
+```bash
+jd extension install ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext --trust-publisher
+```
+
+The `--trust-publisher` flag:
+- Adds the publisher's key to your trusted keys
+- Allows future updates from the same publisher without confirmation
+- Should only be used after verifying the source and deciding to trust the signing key
+
+### 6. Verify Installation
+
+```bash
+jd extension list
+```
+
+You should see:
+```
+il-teatrino    0.6.0    enabled    /path/to/jackdaw/extensions/il-teatrino
+```
+
+## Option 2: Build from Source
+
+If you need to build for a different ABI or want to modify the code:
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Israel-Laguan/il_teatrino.git
+cd il_teatrino
+```
+
+### 2. Check Out the Release Tag
+
+```bash
+git checkout v0.6.0
+```
+
+### 3. Build the Extension
+
+```bash
+jd build
+```
+
+This builds the extension using your editor's SDK.
+
+### 4. Generate a Publisher Key (First Time Only)
+
+```bash
+jd extension keygen
+```
+
+This creates a private key at `~/.jackdaw/publisher.pk8`. **Keep this file private!**
+
+### 5. Package the Extension
+
+```bash
+jd extension pack
+```
+
+This creates a signed `.jdext` file. The filename will be printed, typically:
+```
+./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
+```
+
+### 6. Verify and Install
+
+Use the generated filename from step 5:
+
+```bash
+jd extension verify ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
+jd extension install ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext --trust-publisher
+```
+
+## Next Steps
+
+- [Verify your installation](INSTALL_LINUX_VERIFY.md)
+- [Quick Start Guide](../QUICK_START.md)

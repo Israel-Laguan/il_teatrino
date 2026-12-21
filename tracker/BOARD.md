@@ -11,6 +11,7 @@ _See [FEATURES.md](FEATURES.md) for feature specs and [TASKS.md](TASKS.md) for i
 - **M-004** Crowd Scale & Performance (shared graphs/materials, dirty-only pose updates, LOD & benchmarks)
 - **M-005** Appearance & Cel Parity (material slots, depth/semantic-ID passes, shared cel compositor)
 - **M-006** Packaging, Repo Split & Distribution (standalone repo, multi-OS `.jdext` CI, dock UI & `ParamSpec` polish)
+- **M-031** Distribution & Documentation Improvements (CI/CD build pipeline, platform guides, release automation)
 
 ## Rocketbox 0.5.0 — verified build and follow-up
 
@@ -114,6 +115,21 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 
 - [ ] [0.7.0 silent acting follow-up](SILENT_ACTING_0.7.0.md) — Fix the two-handed grip first. Crowd optimization and audio remain deferred.
 
+### M-031: Distribution & Documentation Improvements
+- **F-027** `feature` CI/CD Extension Build Pipeline (automated `.jdext` builds on tag push)
+- **F-028** `feature` Platform-Specific Installation Documentation (Windows/macOS/Linux guides, troubleshooting, ABI notes)
+- **F-029** `feature` Release Automation & User Onboarding (automated GitHub Releases, visual guides, compatibility matrix)
+- **PRs:** [PR-001](prs/PR-001.md) (34 files: T-051-T-054), [PR-002](prs/PR-002.md) (36 files: T-055-T-059)
+- **T-051** `task` [M-031] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
+- **T-052** `task` [M-031] [Files: 9] [PR-001] Create and publish GitHub Release with v0.6.0 bundles: release notes, checksums, Linux bundle, Windows bundle, macOS bundle
+- **T-053** `task` [M-031] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
+- **T-054** `task` [M-031] [Files: 9] [PR-001] Add platform-specific installation guides: Windows guide, macOS guide, Linux guide, each with prerequisites, steps, and verification
+- **T-055** `task` [M-031] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
+- **T-056** `task` [M-031] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
+- **T-057** `task` [M-031] [Files: 5] [PR-002] Set up automated GitHub Releases: release workflow, tag trigger, artifact upload, changelog generator, version bump script
+- **T-058** `task` [M-031] [Files: 13] [PR-002] Add "Getting Started" guide: main guide, screenshots directory, animated GIFs, first cut tutorial, first character tutorial, capture example, MCP example, best practices
+- **T-059** `task` [M-031] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
+
 ## Model tools roadmap
 
 Build shared inspection first. Keep canonicalization and optimization independently runnable from a local checkout. The browser interface follows the local tools.
@@ -125,3 +141,6 @@ Build shared inspection first. Keep canonicalization and optimization independen
 | M-028 | [F-024 — Local canonicalization](FEATURES.md#f-024--local-canonicalization) | [T-044–046](TASKS.md#m-028--local-canonicalization) |
 | M-029 | [F-025 — Local optimization](FEATURES.md#f-025--local-optimization) | [T-047–048](TASKS.md#m-029--local-optimization) |
 | M-030 | [F-026 — Browser application](FEATURES.md#f-026--browser-application) | [T-049–050](TASKS.md#m-030--browser-application) |
+| M-031 | [F-027 — CI/CD Extension Build Pipeline](FEATURES.md#f-027--cicd-extension-build-pipeline) | [T-051–053](TASKS.md#m-031--distribution--documentation-improvements) |
+| M-031 | [F-028 — Platform-Specific Installation Documentation](FEATURES.md#f-028--platform-specific-installation-documentation) | [T-054–056](TASKS.md#m-031--distribution--documentation-improvements) |
+| M-031 | [F-029 — Release Automation & User Onboarding](FEATURES.md#f-029--release-automation--user-onboarding) | [T-057–059](TASKS.md#m-031--distribution--documentation-improvements) |

@@ -13,31 +13,47 @@ This is a work in progress. Features depend on the rig and scene setup. The repo
 
 ## Install and load in Jackdaw
 
-The extension was developed with **Jackdaw 0.20.2 and Bevy 0.20**. Install the matching Jackdaw editor and `jd` CLI using the [Jackdaw installation guide](https://jbuehler23.github.io/jackdaw/getting-started/installation.html). You also need Rust and the platform's C/C++ build tools; `jd doctor` can help diagnose setup issues. Extension bundles must match the editor's SDK ABI and target platform.
+Use **Jackdaw 0.20.2 with Bevy 0.20**. Run `jd extension abi` to see your editor's target and SDK ABI. Both must match the bundle. Start with the [installation guide](docs/INSTALLATION.md) or choose your platform.
 
-Clone the repository and build a signed extension bundle:
+| Platform | Target | Guide |
+| --- | --- | --- |
+| Linux x64 | `x86_64-unknown-linux-gnu` | [Linux](docs/install/INSTALL_LINUX.md) |
+| Windows x64 | `x86_64-pc-windows-msvc` | [Windows](docs/install/INSTALL_WINDOWS.md) |
+| Intel macOS | `x86_64-apple-darwin` | [macOS](docs/install/INSTALL_MACOS.md) |
+
+The Intel Mac build requires a separate matching editor and SDK. Jackdaw's [official 0.20.2 release](https://github.com/jbuehler23/jackdaw/releases/tag/v0.20.2) ships an Apple silicon build for macOS.
+
+### Install a prebuilt bundle
+
+Look for **v0.6.0** in [Releases](https://github.com/Israel-Laguan/il_teatrino/releases). If the matching asset isn't available yet, use the source instructions below. Download the `.jdext` and your platform's checksum file. Follow the platform guide to check the SHA-256 digest before installing. No compiler is needed for this path.
+
+For example, on Linux x64, run these commands in the download directory. Stop on any error. Use `--trust-publisher` only after checking the source and deciding to trust the signing key for native code.
+
+```bash
+sha256sum -c checksums-linux.txt
+jd extension verify ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
+jd extension install ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext --trust-publisher
+jd extension list
+```
+
+### Build from source
+
+Install Git, Rust via rustup and the [platform build tools](docs/INSTALLATION.md#build-from-source). Use the SDK that came with your editor.
 
 ```bash
 git clone https://github.com/Israel-Laguan/il_teatrino.git
 cd il_teatrino
-
-# Once per publisher: keep this key private and reuse it for updates.
-jd extension keygen
+jd doctor
+jd extension keygen  # Only once. Skip if you already have a publisher key.
 jd build
 jd extension pack
 ```
 
-`pack` prints the path to the generated `.jdext` file. For Linux x86-64, verify and install it as follows; on another platform, substitute the filename printed by `pack`:
+Verify and install the file printed by `pack` using the commands above with your filename. Your locally signed build has its own checksum and publisher key. Keep that key private for future updates.
 
-```bash
-jd extension verify ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
-jd extension install ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
-jd extension list
-```
+### Quick start
 
-Follow the publisher trust prompt when installing. Restart Jackdaw after installation: Il Teatrino registers a Bevy plugin at editor startup. Then open your Jackdaw project and select the **Il Teatrino** window from the editor's window controls. The panel offers cuts, poses, character direction, performance and post-processing controls. Some controls require a compatible actor or a cut in the scene.
-
-If you already have a compatible signed bundle, start at `jd extension verify` and `jd extension install`. No prebuilt bundle is required for the source-build path above. For the full workflow, troubleshooting and ABI details, see Jackdaw's [extension guide](https://jbuehler23.github.io/jackdaw/developer-guide/extending-the-editor.html).
+Restart Jackdaw after either installation. Open a scene and choose **Il Teatrino** from the editor's window controls. Under **Cuts**, choose **Create Cut from Camera**, move the viewport camera and choose **Record End**. Use **Start**, **Mid** and **End** to preview the move. See [Quick start](docs/QUICK_START.md) for a walkthrough.
 
 ### Developing the extension
 
@@ -47,7 +63,7 @@ The Rust plugin lives in [src/](src/). The [development tools](tools/README.md) 
 
 ### Running the checks
 
-The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Python syntax, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
 
 Run the seven portable tests from the repository root with stable Rust. The standalone tools crate uses its own lockfile and needs no editor, Bevy build, Python environment or external model collection.
 
@@ -67,7 +83,7 @@ cargo test --locked --doc
 cargo run --locked --example inspect_model -- tests/assets/models/*/*/*.glb
 ```
 
-Both files should report `canonical humanoid v1`. The portable suite checks the mannequin's bind pose, limb movement against the five editor presets, rig metadata upgrades, textures and credits. The five [conversion checks](tools/README.md#external-workspace) are manual and require external assets. CI only checks the syntax of the Python tools.
+Both files should report `canonical humanoid v1`. The portable suite checks the mannequin's bind pose, limb movement against the five editor presets, rig metadata upgrades, textures and credits. The five [conversion checks](tools/README.md#external-workspace) are manual and require external assets.
 
 ## Using the tools
 

@@ -1,0 +1,25 @@
+name: Build macos bundle
+
+on:
+  workflow_call:
+    secrets:
+      publisher_key:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-extension
+        with:
+          platform: macos
+          sdk-url: ${{ vars.JACKDAW_MACOS_INTEL_URL }}
+          sdk-sha256: ${{ vars.JACKDAW_MACOS_INTEL_SHA256 }}
+          publisher-key: ${{ secrets.publisher_key }}

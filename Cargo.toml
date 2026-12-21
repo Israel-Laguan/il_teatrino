@@ -2,9 +2,11 @@
 name = "il-teatrino"
 version = "0.6.0"
 edition = "2024"
+rust-version = "1.95.0"
 authors = ["Israel Antonio Rosale Laguan <israellaguan@gmail.com>"]
 # `jd extension pack` reads publisher, license and homepage from here.
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/Israel-Laguan/il_teatrino"
 
 # An editor extension is a Bevy library built on jackdaw_extension.
 # jackdaw builds it in .jackdaw/ against the editor's SDK; `cargo check`
@@ -20,6 +22,10 @@ label = "Il Teatrino"
 
 [dependencies]
 bevy = { version = "0.20", default-features = false, features = ["bevy_post_process"] }
-jackdaw_extension = { version = "0.20" }
+jackdaw_extension = "=0.20.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Standalone Cargo builds. jd build manages its own SDK build profile.
+[profile.release]
+strip = "debuginfo"

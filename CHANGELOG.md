@@ -1,0 +1,128 @@
+# Changelog
+
+All notable changes to Il Teatrino are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [v0.6.0] - 2024-12-21
+
+### Added
+
+#### CI/CD Pipeline (F-027)
+- Added GitHub Actions workflows:
+  - `release.yml`: Main release workflow with preflight, platform builds, and publishing
+  - `build-linux.yml`: Linux-specific build configuration
+  - `build-macos.yml`: macOS-specific build configuration
+  - `build-windows.yml`: Windows-specific build configuration
+- Added build scripts:
+  - `scripts/build-linux.sh`: Linux build automation
+  - `scripts/build-macos.sh`: macOS build automation
+  - `scripts/build-windows.ps1`: Windows build automation
+- Added packaging and verification:
+  - `scripts/package.sh`: Sign and package extension bundles
+  - `scripts/verify-bundle.sh`: Verify bundle integrity
+- Added composite action:
+  - `.github/actions/build-extension/action.yml`: Reusable build logic
+- Added Rust release automation:
+  - `tools/release/main.rs`: Release validation, SDK management, and metadata generation
+
+#### Installation Documentation (F-028)
+- Created comprehensive installation guides:
+  - `docs/INSTALLATION.md`: Main installation guide with both paths
+  - `docs/QUICK_START.md`: Quick start tutorial
+- Created platform-specific guides:
+  - `docs/install/INSTALL_LINUX.md`: Linux installation
+  - `docs/install/INSTALL_LINUX_PREREQ.md`: Linux prerequisites
+  - `docs/install/INSTALL_LINUX_VERIFY.md`: Linux verification
+  - `docs/install/INSTALL_WINDOWS.md`: Windows installation
+  - `docs/install/INSTALL_WINDOWS_PREREQ.md`: Windows prerequisites
+  - `docs/install/INSTALL_WINDOWS_VERIFY.md`: Windows verification
+  - `docs/install/INSTALL_MACOS.md`: macOS installation
+  - `docs/install/INSTALL_MACOS_PREREQ.md`: macOS prerequisites
+  - `docs/install/INSTALL_MACOS_VERIFY.md`: macOS verification
+
+#### Release Automation (F-029)
+- Added `CONTRIBUTING.md`: Contribution guidelines
+- Added `docs/RELEASE_PROCESS.md`: Release process documentation
+- Added release automation:
+  - `RELEASE-v0.6.0.md`: Release notes
+  - `CHANGELOG.md`: This changelog
+
+### Changed
+
+- Updated `Cargo.toml`:
+  - Added `repository` field
+  - Pinned `jackdaw_extension` to `=0.20.2`
+  - Added `[profile.release]` with `strip = "debuginfo"`
+- Updated `jackdaw.toml`:
+  - Pinned Jackdaw version to `0.20.2`
+  - Added SDK version comments
+- Updated `.gitignore`:
+  - Added `/dist/` and `*.pk8`
+- Updated `README.md`:
+  - Reorganized installation section
+  - Added platform compatibility table
+  - Added pre-built and source build instructions
+  - Updated development and testing sections
+
+### Fixed
+
+- Fixed extension packaging for different platforms
+- Improved error handling in build scripts
+- Resolved SDK version mismatch issues
+
+### Deprecated
+
+- Manual build process (replaced by automated CI/CD)
+
+### Removed
+
+- N/A
+
+### Security
+
+- Added publisher key signing for all extension bundles
+- Added SHA-256 checksum verification for all releases
+- Improved security documentation in installation guides
+
+## [v0.5.0] - 2024-XX-XX
+
+*(Previous releases not documented in this changelog)*
+
+## [Unreleased]
+
+### Added
+- (To be populated for next release)
+
+### Changed
+- (To be populated for next release)
+
+### Fixed
+- (To be populated for next release)
+
+---
+
+## Release Metadata
+
+For detailed metadata about each release, see the `release-metadata.json` file included with each release.
+
+## Verification
+
+To verify the integrity of your download:
+
+```bash
+# For Linux
+sha256sum -c checksums-linux.txt
+
+# For Windows (PowerShell)
+$expected = (Get-Content checksums-windows.txt -Raw).Trim().Split()[0]
+$actual = (Get-FileHash -Algorithm SHA256 il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext).Hash
+if ($actual -ne $expected) { throw "Checksum mismatch" }
+
+# For macOS
+shasum -a 256 -c checksums-macos.txt
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for information on how to contribute to Il Teatrino.

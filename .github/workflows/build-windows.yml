@@ -1,0 +1,24 @@
+name: Build windows bundle
+
+on:
+  workflow_call:
+    secrets:
+      publisher_key:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-extension
+        with:
+          platform: windows
+          sdk-sha256: eed37edacf898020128dfa3051a9771375adcc92716eb92baea489d6359d6249
+          publisher-key: ${{ secrets.publisher_key }}

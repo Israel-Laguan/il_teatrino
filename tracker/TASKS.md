@@ -119,3 +119,17 @@
 
 - [ ] **T-049** [F-026] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.
 - [ ] **T-050** [F-026] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
+
+## M-031 — Distribution & Documentation Improvements
+
+> **PR Groupings:** See [PR-001](prs/PR-001.md) (T-051-T-054, 34 files) and [PR-002](prs/PR-002.md) (T-055-T-059, 36 files)
+
+- [ ] **T-051** [F-027] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
+- [ ] **T-052** [F-027] [Files: 9] [PR-001] Create and publish GitHub Release with v0.6.0 bundles: release notes, checksums, Linux bundle, Windows bundle, macOS bundle
+- [ ] **T-053** [F-027] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
+- [ ] **T-054** [F-028] [Files: 9] [PR-001] Add platform-specific installation guides: Windows guide, macOS guide, Linux guide, each with prerequisites, steps, and verification
+- [ ] **T-055** [F-028] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
+- [ ] **T-056** [F-028] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
+- [ ] **T-057** [F-029] [Files: 5] [PR-002] Set up automated GitHub Releases: release workflow, tag trigger, artifact upload, changelog generator, version bump script
+- [ ] **T-058** [F-029] [Files: 13] [PR-002] Add "Getting Started" guide: main guide, screenshots directory, animated GIFs, first cut tutorial, first character tutorial, capture example, MCP example, best practices
+- [ ] **T-059** [F-029] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide

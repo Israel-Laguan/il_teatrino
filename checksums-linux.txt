@@ -1,0 +1,1 @@
+12a67e9f2e2fce52a51f41216bc53422976ee53dd1caf989f37051580ea9a2f1  il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
