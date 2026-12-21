@@ -65,6 +65,8 @@ The Rust plugin lives in [src/](src/). The [development tools](tools/README.md) 
 
 The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
 
+The [release workflow](.github/workflows/release.yml) runs on `main` for source, build, and release changes, but skips documentation-only changes. After validation and successful Linux, Apple Silicon macOS, and Windows builds, it creates the version tag and GitHub Release automatically.
+
 Run the seven portable tests from the repository root with stable Rust. The standalone tools crate uses its own lockfile and needs no editor, Bevy build, Python environment or external model collection.
 
 ```bash
