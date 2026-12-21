@@ -22,4 +22,4 @@ if count != 1:
 path.write_text(updated)
 PY
 
-echo "Updated Cargo.toml to $version. Refresh Cargo.lock and add RELEASE-v$version.md before tagging."
+echo "Updated Cargo.toml to $version. Refresh Cargo.lock and add a dated ## [v$version] entry to CHANGELOG.md before tagging."

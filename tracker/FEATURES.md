@@ -141,7 +141,7 @@ Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 ### F-027 — CI/CD Extension Build Pipeline
 
 **Goal:** Automate the build and distribution of pre-compiled `.jdext` extension bundles so users don't need to compile from source.
-- **Acceptance criteria:** `jd extension install https://github.com/Israel-Laguan/il_teatrino/releases/download/v0.6.0/il-teatrino-0.6.0-<target>.jdext` succeeds on Linux, macOS, and Windows; CI builds bundles automatically on tag push.
+- **Acceptance criteria:** `jd extension install https://github.com/Israel-Laguan/il_teatrino/releases/download/v1.0.0/il-teatrino-1.0.0-<target>.jdext` succeeds on Linux, macOS, and Windows; CI builds bundles automatically on tag push.
 
 ### F-028 — Platform-Specific Installation Documentation
 
@@ -153,14 +153,14 @@ Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 **Goal:** Automate releases and improve onboarding with visual aids and compatibility information.
 - **Acceptance criteria:** GitHub Releases are created automatically from CI; a "Getting Started" guide with visual aids exists; compatibility matrix is maintained and accurate.
 
-## Silent acting 0.6.0 (in progress)
+## Silent acting 1.0.0 (in progress)
 
 - [ ] M-015–018 Rig discovery, expressions, silent mouth cues
 - [ ] M-019–021 Eyes, hands and grip contacts
 - [ ] M-022–023 Timeline, editor and MCP
 - [ ] M-024–025 Extended shapes, evidence and benchmarks
 
-[0.6.0 implementation notes and evidence](../docs/SILENT_ACTING.md)
+[1.0.0 implementation notes and evidence](../docs/SILENT_ACTING.md)
 
 - [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs
 - [x] 175-target live binding, repeated seek, history, saved text and extended activation checks

@@ -2,7 +2,7 @@
 
 > **Note:** PR groupings are tracked in [tracker/prs/](prs/). See the PR files for detailed file breakdowns.
 
-## v0.6.0 Tasks
+## v1.0.0 Tasks
 
 ### M-001: Transactional Preview & Capture
 - [ ] **T-001** `[F-001]` [Files: 6] [PR-003] Bind preview writes to stable scene node IDs on an isolated preview layer
@@ -95,10 +95,10 @@
 - [ ] **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
 
 ### M-031: Distribution & Documentation Improvements
-> **PR Groupings:** See [PR-001](prs/PR-001.md) (34 files; release evidence pending) and [PR-002](prs/PR-002.md) (45 files: T-055-T-059, T-083)
+> **PR Groupings:** See [PR-001](prs/PR-001.md) (33 files; release evidence pending) and [PR-002](prs/PR-002.md) (45 files: T-055-T-059, T-083)
 
 - [ ] **T-051** [F-027] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
-- [ ] **T-052** [F-027] [Files: 9] [PR-001] Create and publish GitHub Release with v0.6.0 bundles: release notes, checksums, Linux bundle, Windows bundle, macOS bundle
+- [ ] **T-052** [F-027] [Files: 8] [PR-001] Create and publish GitHub Release with CI-generated bundles, checksums, changelog-derived notes, and metadata
 - [ ] **T-053** [F-027] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
 - [ ] **T-054** [F-028] [Files: 9] [PR-001] Add platform-specific installation guides: Windows guide, macOS guide, Linux guide, each with prerequisites, steps, and verification
 - [ ] **T-055** [F-028] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
@@ -110,9 +110,9 @@
 
 ---
 
-## v0.7.0 Tasks — Hands, Prop Contact and Silent Acting
+## v1.1.0 Tasks — Hands, Prop Contact and Silent Acting
 
-> **Source:** Extracted from `tracker/SILENT_ACTING_0.7.0.md` (now deleted). See [docs/SILENT_ACTING.md#v070-roadmap](../../docs/SILENT_ACTING.md#v070-roadmap) for full roadmap.
+> **Source:** Extracted from `tracker/SILENT_ACTING_0.7.0.md` (now deleted). See [docs/SILENT_ACTING.md#v110-roadmap](../../docs/SILENT_ACTING.md#v110-roadmap) for full roadmap.
 > **PR Groupings:** See [PR-009](prs/PR-009.md) through [PR-013](prs/PR-013.md)
 
 ### M-015: Rig discovery, expressions
@@ -146,7 +146,7 @@
 - [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction
 - [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing
 
-### Silent acting 0.6.0 status
+### Silent acting 1.0.0 status
 - [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs
 - [x] 175-target live binding, repeated seek, history, saved text and extended activation checks
 - [x] Signed isolated installation, 15 Rust tests, five Python tests and four whole-editor crowd samples

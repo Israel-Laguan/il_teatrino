@@ -12,7 +12,7 @@ jd extension list
 
 Verify that:
 - `il-teatrino` appears in the list
-- The version is `0.6.0`
+- The version is `1.0.0`
 - Status is `enabled`
 
 If the extension is disabled, enable it:
@@ -87,7 +87,7 @@ jd --version
 jd extension abi
 ```
 
-Il Teatrino v0.6.0 requires:
+Il Teatrino v1.0.0 requires:
 - Jackdaw: `0.20.2`
 - Bevy: `0.20`
 - Target: `x86_64-pc-windows-msvc`

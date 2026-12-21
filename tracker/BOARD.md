@@ -107,7 +107,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads
 - **T-038** [F-021] [Files: 5] [PR-008] Verify save/reopen parity across operators and per-character memory diagnostics
 
-## v0.6.0 Model Tools
+## v1.0.0 Model Tools
 
 ### M-026-M-029: Model Tools Roadmap
 - **PRs:** [PR-007](prs/PR-007.md) (48 files: T-039-T-048)
@@ -127,9 +127,9 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.
 - **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
 
-## v0.7.0 Silent Acting
+## v1.1.0 Silent Acting
 
-> **Source:** Extracted from the original `tracker/SILENT_ACTING_0.7.0.md` (now deleted). Full roadmap in [docs/SILENT_ACTING.md#v070-roadmap](../docs/SILENT_ACTING.md#v070-roadmap).
+> **Source:** Extracted from the original `tracker/SILENT_ACTING_0.7.0.md` (now deleted). Full roadmap in [docs/SILENT_ACTING.md#v110-roadmap](../docs/SILENT_ACTING.md#v110-roadmap).
 
 ### M-015: Rig discovery, expressions
 - **F-033** `feature` Facial performance refinement (reusable rig profile, channel diagnostics, alias handling, visual fixes)
@@ -180,9 +180,9 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 ## Distribution & Documentation
 
 ### M-031: Distribution & Documentation Improvements
-- **PRs:** [PR-001](prs/PR-001.md) (34 files: T-051-T-054; release evidence pending), [PR-002](prs/PR-002.md) (45 files: T-055-T-059, T-083)
+- **PRs:** [PR-001](prs/PR-001.md) (33 files: T-051-T-054; release evidence pending), [PR-002](prs/PR-002.md) (45 files: T-055-T-059, T-083)
 - **T-051** `task` [M-031] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
-- **T-052** `task` [M-031] [Files: 9] [PR-001] Create and publish GitHub Release with v0.6.0 bundles: release notes, checksums, Linux bundle, Windows bundle, macOS bundle
+- **T-052** `task` [M-031] [Files: 8] [PR-001] Create and publish GitHub Release with CI-generated bundles, checksums, changelog-derived notes, and metadata
 - **T-053** `task` [M-031] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
 - **T-054** `task` [M-031] [Files: 9] [PR-001] Add platform-specific installation guides: Windows guide, macOS guide, Linux guide, each with prerequisites, steps, and verification
 - **T-055** `task` [M-031] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
@@ -196,7 +196,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 
 - **B-001** Cleric and Monk rigs (`input/quaternius-ubc/{Cleric,Monk}.glb`): `Foot.L`/`Foot.R` are root children rather than shin children (178.35° FK error); gated pending hierarchy-aware handling or rebake.
 - **B-002** `input/quaternius-ubc/Mannequin.glb`: 14-byte HTTP 404 error body; needs valid source asset.
-- **B-003** `IlTeatrinoCut` entities not persisted to `.bsn`: `create_from_camera` spawns entities without `Transform`, omitted from scene save. Authoring cuts as scene nodes is an unverified workaround. The generated `#Shot` node also lacks `Transform`. Check that edits survive a save and reopen before relying on it. Affects v0.6.0 + Jackdaw 0.20.2.
+- **B-003** `IlTeatrinoCut` entities not persisted to `.bsn`: `create_from_camera` spawns entities without `Transform`, omitted from scene save. Authoring cuts as scene nodes is an unverified workaround. The generated `#Shot` node also lacks `Transform`. Check that edits survive a save and reopen before relying on it. Affects v1.0.0 + Jackdaw 0.20.2.
 
 ## Done (v0.1.0 - v0.3.1 Baseline)
 

@@ -6,7 +6,7 @@ This document describes the release process for Il Teatrino. It is intended for 
 
 Il Teatrino uses a semi-automated release process:
 
-1. **Manual preparation**: Draft the changelog, update the project version, and create release notes
+1. **Release preparation PR to `main`**: Draft the versioned changelog section and update the project version
 2. **Tag the release**: Push a git tag `vX.Y.Z`
 3. **Automated CI/CD**: GitHub Actions builds, signs, and publishes bundles
 4. **Manual verification**: Verify the release artifacts and update documentation
@@ -26,9 +26,10 @@ Il Teatrino uses a semi-automated release process:
 - [ ] All tests pass in CI
 - [ ] Code is properly formatted and passes Clippy
 - [ ] Documentation is up to date
-- [ ] CHANGELOG.md is updated with all changes since last release
+- [ ] User-visible changes from merged PRs are reviewed in `CHANGELOG.md`
+- [ ] The release changelog section is dated and matches the tag/version
 - [ ] Extension version and `Cargo.lock` are updated
-- [ ] Release notes (`RELEASE-vX.Y.Z.md`) are created
+- [ ] A dated changelog section exists for the version being tagged
 - [ ] SDK pins in `jackdaw.toml` match the target Jackdaw version
 
 ### Version Bumping
@@ -40,12 +41,12 @@ scripts/bump-version.sh X.Y.Z
 cargo check
 ```
 
-To prepare a plain-text draft from commits since the latest tag, run `scripts/generate-changelog.sh`. You can pass a starting tag or commit explicitly when no prior tag exists. Review and edit the output before adding it to `CHANGELOG.md` and the release notes; commit subjects are only a draft.
+To prepare a plain-text draft from commits since the latest tag, run `scripts/generate-changelog.sh`. You can pass a starting tag or commit explicitly when no prior tag exists. Review the output and place the useful changes under the release version's section in `CHANGELOG.md`; commit subjects are only a draft.
 
 **Cargo.toml:**
 ```toml
 [package]
-version = "0.6.0"  # Update this
+version = "1.0.0"  # Update this
 ```
 
 **jackdaw.toml:**
@@ -55,64 +56,39 @@ version = "0.20.2"  # Update if changing Jackdaw version
 bevy = "0.20"       # Update if changing Bevy version
 ```
 
-### Creating Release Notes
+### Preparing release notes
 
-Create a file `RELEASE-vX.Y.Z.md` at the repository root:
+Keep release text in `CHANGELOG.md`; do not maintain a separate `RELEASE-vX.Y.Z.md` copy. Regular feature PRs add concise user-visible entries under `[Unreleased]`. The release preparation PR moves the selected text into a versioned, dated heading that matches `Cargo.toml`:
 
 ```markdown
-# Il Teatrino vX.Y.Z
+## [vX.Y.Z] - YYYY-MM-DD
 
-**Release Date:** YYYY-MM-DD
+### Added
+- Describe user-visible changes.
 
-## What's New
-
-- Feature 1 description
-- Feature 2 description
-
-## Bug Fixes
-
-- Bug fix 1 description
-- Bug fix 2 description
-
-## Known Issues
-
-- Known issue 1
-- Known issue 2
-
-## Compatibility
-
-- Jackdaw: X.Y.Z
-- Bevy: X.Y
-- Target platforms: x86_64-unknown-linux-gnu, x86_64-pc-windows-msvc, x86_64-apple-darwin
-
-## Checksums
-
-| Platform | Filename | SHA-256 |
-|----------|----------|---------|
-| Linux | il-teatrino-X.Y.Z-x86_64-unknown-linux-gnu.jdext | `sha256sum` |
-| Windows | il-teatrino-X.Y.Z-x86_64-pc-windows-msvc.jdext | `sha256sum` |
-| macOS | il-teatrino-X.Y.Z-x86_64-apple-darwin.jdext | `sha256sum` |
+### Fixed
+- Describe user-visible fixes.
 ```
 
-The pipeline publishes checksum files as release assets. It does not replace values in the release notes. Refer to those assets instead of inserting unverified hashes.
+After that PR is merged to `main`, push the matching `vX.Y.Z` tag. The release workflow checks for the dated matching section and copies its body into the GitHub Release notes. Checksum files and bundle details are generated from CI artifacts; do not paste unverified hashes into the changelog.
 
 ### Creating the Release Tag
 
-```bash
-# Ensure all changes are committed
-git add .
-git commit -m "Prepare release vX.Y.Z"
+The version bump and dated changelog entry belong in a pull request targeting `main`. Merge that PR after its review and CI checks pass. Then create the release tag from the updated `main` branch:
 
-# Create and push the tag
+```bash
+# Start from the merged release preparation PR
+git checkout main
+git pull --ff-only
 git tag -a vX.Y.Z -m "Release vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
 The CI/CD pipeline will automatically:
-1. Validate the tag matches the version in Cargo.toml
+1. Validate the tag matches the version in Cargo.toml and has a dated matching changelog section
 2. Build bundles for all three platforms
 3. Run verification tests
-4. Create a GitHub Release with all artifacts
+4. Extract the matching changelog text and create a GitHub Release with all artifacts
 
 ### CI/CD Workflow
 
@@ -329,6 +305,5 @@ These checksums are stored as:
 │   ├── *.jdext              # Extension bundles
 │   ├── checksums-*.txt      # Checksum files
 │   └── release-metadata.json
-├── RELEASE-vX.Y.Z.md        # Release notes
-└── CHANGELOG.md             # Change history
+└── CHANGELOG.md             # Change history and source for GitHub Release notes
 ```

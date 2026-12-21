@@ -48,11 +48,47 @@ impl Config {
         if tag != format!("v{}", self.version) {
             return Err(format!("Expected tag v{}, got {tag}", self.version).into());
         }
-        let notes = format!("RELEASE-{tag}.md");
-        if !Path::new(&notes).is_file() {
-            return Err(format!("Missing {notes}").into());
-        }
+        self.changelog_notes(tag)?;
         Ok(())
+    }
+    fn changelog_notes(&self, tag: &str) -> Result<String> {
+        let heading = format!("## [{tag}] - ");
+        let mut in_section = false;
+        let mut notes = Vec::new();
+        for line in fs::read_to_string("CHANGELOG.md")?.lines() {
+            if !in_section {
+                if let Some(date) = line.strip_prefix(&heading) {
+                    let bytes = date.as_bytes();
+                    let valid_date = bytes.len() == 10
+                        && bytes[4] == b'-'
+                        && bytes[7] == b'-'
+                        && bytes
+                            .iter()
+                            .enumerate()
+                            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit());
+                    if !valid_date {
+                        return Err(
+                            format!("Expected a dated CHANGELOG.md heading for {tag}: {line}").into(),
+                        );
+                    }
+                    in_section = true;
+                    continue;
+                }
+            } else if line.starts_with("## ") {
+                break;
+            }
+            if in_section {
+                notes.push(line);
+            }
+        }
+        if !in_section {
+            return Err(format!("Missing dated CHANGELOG.md section `## [{tag}] - YYYY-MM-DD`").into());
+        }
+        let body = notes.join("\n").trim().to_owned();
+        if body.is_empty() {
+            return Err(format!("CHANGELOG.md section for {tag} is empty").into());
+        }
+        Ok(body)
     }
     fn inspect(&self, platform: &str) -> Result<Value> {
         let path = self.bundle(platform)?;
@@ -144,6 +180,10 @@ fn main() -> Result<()> {
     let config = Config::load()?;
     match command.as_str() {
         "check-tag" => config.check_tag(&value)?,
+        "release-notes" => {
+            config.check_tag(&value)?;
+            println!("{}", config.changelog_notes(&value)?);
+        }
         "check-sdk" => config.check_sdk(&value)?,
         "install-sdk" => config.install_sdk(&value)?,
         "bundle" => println!("{}", config.bundle(&value)?.to_string_lossy().replace('\\', "/")),

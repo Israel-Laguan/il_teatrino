@@ -2,7 +2,9 @@
 
 > Development record: the demo project, assets, isolated environment and evidence paths below are not included in this repository. See the [README](../README.md#install-and-load-in-jackdaw) for current installation instructions.
 
-## v0.6.0 (Current)
+## Historical pre-release 0.6.0 validation
+
+> The first public release is now targeted as v1.0.0. The measurements below used a pre-release 0.6.0 build and are historical development evidence, not verification of the v1.0.0 release artifacts.
 
 Open scenes/rocketbox/lab/acting0mid.bsn in the demo project and apply acting0mid. Select Actor0. The Performance buttons key the current frame. Clear tracks removes the actor's score. Use the Inspector performance field or MCP for precise edits. The two Full scenes are acting0full and acting1full. The hold_baton and hold_phone scenes use actor-relative grip points. The acting_wave, acting_walk and acting_cmu scenes combine hand and mouth animation with body clips.
 
@@ -82,7 +84,9 @@ The 50-actor p95 exceeds the 30 Hz frame budget. This test does not establish co
 
 ---
 
-## v0.7.0 Roadmap — Hands, Prop Contact and Silent Acting
+<a id="v110-roadmap"></a>
+
+## v1.1.0 Roadmap — Hands, Prop Contact and Silent Acting
 
 **Objective:** Make il-teatrino capable of directing believable digital actors with anatomically convincing hands, reliable physical interaction, expressive facial animation and accessible cinematic authoring controls. Prioritize visible animation quality, anatomical correctness, deterministic behavior and artistic control.
 
@@ -130,7 +134,7 @@ The 50-actor p95 exceeds the 30 Hz frame budget. This test does not establish co
 - Document limitations honestly
 - Update tracker with progress
 
-### Explicitly Deferred (v0.7.0)
+### Explicitly Deferred (v1.1.0)
 
 - Crowd optimization
 - Crowd benchmarks
@@ -146,11 +150,11 @@ The 50-actor p95 exceeds the 30 Hz frame budget. This test does not establish co
 
 ### Task Tracking
 
-See [TASKS.md](../tracker/TASKS.md) for v0.7.0 implementation tasks grouped into PRs:
+See [TASKS.md](../tracker/TASKS.md) for v1.1.0 implementation tasks grouped into PRs:
 - [PR-009](../tracker/prs/PR-009.md): Hand Rig & Diagnostics
 - [PR-010](../tracker/prs/PR-010.md): Grasping & Interaction  
 - [PR-011](../tracker/prs/PR-011.md): Facial & Eye Controls
 - [PR-012](../tracker/prs/PR-012.md): Editor & MCP Integration
 - [PR-013](../tracker/prs/PR-013.md): Demonstrations & Evidence
 
-Target: v0.7.0, subject to concurrent development.
+Target: v1.1.0, subject to concurrent development.
