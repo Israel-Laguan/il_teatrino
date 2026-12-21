@@ -2,6 +2,7 @@
 name = "il-teatrino"
 version = "0.6.0"
 edition = "2024"
+rust-version = "1.95.0"
 authors = ["Israel Antonio Rosale Laguan <israellaguan@gmail.com>"]
 # `jd extension pack` reads publisher, license and homepage from here.
 license = "MIT OR Apache-2.0"
