@@ -19,9 +19,9 @@ Use **Jackdaw 0.20.2 with Bevy 0.20**. Run `jd extension abi` to see your editor
 | --- | --- | --- |
 | Linux x64 | `x86_64-unknown-linux-gnu` | [Linux](docs/install/INSTALL_LINUX.md) |
 | Windows x64 | `x86_64-pc-windows-msvc` | [Windows](docs/install/INSTALL_WINDOWS.md) |
-| Intel macOS | `x86_64-apple-darwin` | [macOS](docs/install/INSTALL_MACOS.md) |
+| Apple Silicon macOS | `aarch64-apple-darwin` | [macOS](docs/install/INSTALL_MACOS.md) |
 
-The Intel Mac build requires a separate matching editor and SDK. Jackdaw's [official 0.20.2 release](https://github.com/jbuehler23/jackdaw/releases/tag/v0.20.2) ships an Apple silicon build for macOS.
+The macOS build targets Apple Silicon and uses the matching Jackdaw 0.20.2 SDK.
 
 ### Install a prebuilt bundle
 
@@ -64,6 +64,8 @@ The Rust plugin lives in [src/](src/). The [development tools](tools/README.md) 
 ### Running the checks
 
 The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
+
+The [release workflow](.github/workflows/release.yml) runs on `main` for source, build, and release changes, but skips documentation-only changes. After validation and successful Linux, Apple Silicon macOS, and Windows builds, it creates the version tag and GitHub Release automatically.
 
 Run the seven portable tests from the repository root with stable Rust. The standalone tools crate uses its own lockfile and needs no editor, Bevy build, Python environment or external model collection.
 

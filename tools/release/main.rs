@@ -15,7 +15,7 @@ const PLATFORMS: [&str; 3] = ["linux", "macos", "windows"];
 fn target(platform: &str) -> Result<&'static str> {
     match platform {
         "linux" => Ok("x86_64-unknown-linux-gnu"),
-        "macos" => Ok("x86_64-apple-darwin"),
+        "macos" => Ok("aarch64-apple-darwin"),
         "windows" => Ok("x86_64-pc-windows-msvc"),
         _ => Err(format!("unknown platform: {platform}").into()),
     }

@@ -153,7 +153,7 @@ Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 ### F-027 — CI/CD Extension Build Pipeline
 
 **Goal:** Automate the build and distribution of pre-compiled `.jdext` extension bundles so users don't need to compile from source.
-- **Acceptance criteria:** `jd extension install https://github.com/Israel-Laguan/il_teatrino/releases/download/v1.0.0/il-teatrino-1.0.0-<target>.jdext` succeeds on Linux, macOS, and Windows; CI builds bundles automatically on tag push.
+- **Acceptance criteria:** `jd extension install https://github.com/Israel-Laguan/il_teatrino/releases/download/v1.0.0/il-teatrino-1.0.0-<target>.jdext` succeeds on Linux, macOS, and Windows; release-relevant source changes on `main` trigger validation, platform builds, automatic version tagging, and publication.
 
 ### F-028 — Platform-Specific Installation Documentation
 

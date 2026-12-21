@@ -2,52 +2,86 @@ name: Release extension
 
 on:
   push:
-    tags: ['v*']
-  workflow_dispatch:
+    branches: [main]
+    paths:
+      - '.github/actions/**'
+      - '.github/workflows/build-*.yml'
+      - '.github/workflows/release.yml'
+      - 'CHANGELOG.md'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'examples/**'
+      - 'jackdaw.toml'
+      - 'rust-toolchain.toml'
+      - 'scripts/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'tools/Cargo.lock'
+      - 'tools/Cargo.toml'
+      - 'tools/release/**'
+      - 'tools/verification/**'
 
 permissions:
   contents: read
 
-concurrency:
-  group: release-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   preflight:
+    outputs:
+      release_tag: ${{ steps.validate.outputs.release_tag }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Match the tag to Cargo.toml and the dated changelog entry
-        if: github.event_name == 'push'
-        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- check-tag "$GITHUB_REF_NAME"
-      - run: cargo test --manifest-path tools/Cargo.toml --locked --test fixtures jackdaw_versions
+      - name: Validate source and release version
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
+          if [[ -z "$version" ]]; then
+            echo "Could not read package version from Cargo.toml" >&2
+            exit 1
+          fi
+          release_tag="v$version"
+          cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- check-tag "$release_tag"
+          if [[ -n "$(git ls-remote --tags origin "refs/tags/$release_tag")" ]]; then
+            echo "Release tag $release_tag already exists" >&2
+            exit 1
+          fi
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+      - name: Format release tools
+        run: cargo fmt --manifest-path tools/Cargo.toml --all --check
+      - name: Lint release tools
+        run: cargo clippy --manifest-path tools/Cargo.toml --locked --all-targets -- -D warnings
+      - name: Test release tools and fixtures
+        run: cargo test --manifest-path tools/Cargo.toml --locked --all-targets
 
   linux:
     needs: preflight
     uses: ./.github/workflows/build-linux.yml
     secrets:
-      publisher_seed_base64: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_SEED_BASE64 || '' }}
+      publisher_seed_base64: ${{ secrets.JACKDAW_PUBLISHER_SEED_BASE64 }}
 
   macos:
     needs: preflight
     uses: ./.github/workflows/build-macos.yml
     secrets:
-      publisher_seed_base64: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_SEED_BASE64 || '' }}
+      publisher_seed_base64: ${{ secrets.JACKDAW_PUBLISHER_SEED_BASE64 }}
 
   windows:
     needs: preflight
     uses: ./.github/workflows/build-windows.yml
     secrets:
-      publisher_seed_base64: ${{ github.event_name == 'push' && secrets.JACKDAW_PUBLISHER_SEED_BASE64 || '' }}
+      publisher_seed_base64: ${{ secrets.JACKDAW_PUBLISHER_SEED_BASE64 }}
 
   publish:
-    needs: [linux, macos, windows]
-    if: github.event_name == 'push'
+    needs: [preflight, linux, macos, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ needs.preflight.outputs.release_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,14 +92,14 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Validate release set and generate metadata
-        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- assemble "$GITHUB_REF_NAME"
+        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- assemble "$RELEASE_TAG"
       - name: Prepare GitHub Release notes from CHANGELOG.md
-        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- release-notes "$GITHUB_REF_NAME" > dist/release-notes.md
-      - name: Publish verified bundles and checksums
+        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- release-notes "$RELEASE_TAG" > dist/release-notes.md
+      - name: Create release tag and publish verified bundles
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "Il Teatrino $GITHUB_REF_NAME" \
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" \
+            --title "Il Teatrino $RELEASE_TAG" \
             --notes-file dist/release-notes.md \
             dist/*.jdext dist/checksums-*.txt dist/release-metadata.json

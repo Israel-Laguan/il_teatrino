@@ -4,12 +4,12 @@ This document describes the release process for Il Teatrino. It is intended for 
 
 ## Overview
 
-Il Teatrino uses a semi-automated release process:
+Il Teatrino releases from validated source changes pushed to `main`:
 
-1. **Release preparation PR to `main`**: Draft the versioned changelog section and update the project version
-2. **Tag the release**: Push a git tag `vX.Y.Z`
-3. **Automated CI/CD**: GitHub Actions builds, signs, and publishes bundles
-4. **Manual verification**: Verify the release artifacts and update documentation
+1. **Release preparation PR to `main`**: Update the project version and dated changelog section
+2. **Merge to `main`**: The release workflow runs for release-relevant source, build, and release files; documentation-only changes do not trigger it
+3. **Automated CI/CD**: GitHub Actions validates the version and source, builds and verifies all platform bundles, then creates the matching `vX.Y.Z` tag and GitHub Release
+4. **Manual verification**: Verify the published release assets
 
 ## Prerequisites
 
@@ -70,25 +70,11 @@ Keep release text in `CHANGELOG.md`; do not maintain a separate `RELEASE-vX.Y.Z.
 - Describe user-visible fixes.
 ```
 
-After that PR is merged to `main`, push the matching `vX.Y.Z` tag. The release workflow checks for the dated matching section and copies its body into the GitHub Release notes. Checksum files and bundle details are generated from CI artifacts; do not paste unverified hashes into the changelog.
+After that PR is merged to `main`, the release workflow derives `vX.Y.Z` from `Cargo.toml`, checks the dated changelog entry and confirms that the tag does not already exist. It copies the changelog body into the GitHub Release notes. Checksum files and bundle details are generated from CI artifacts; do not paste unverified hashes into the changelog.
 
-### Creating the Release Tag
+### Automatic Tag and Release
 
-The version bump and dated changelog entry belong in a pull request targeting `main`. Merge that PR after its review and CI checks pass. Then create the release tag from the updated `main` branch:
-
-```bash
-# Start from the merged release preparation PR
-git checkout main
-git pull --ff-only
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push origin vX.Y.Z
-```
-
-The CI/CD pipeline will automatically:
-1. Validate the tag matches the version in Cargo.toml and has a dated matching changelog section
-2. Build bundles for all three platforms
-3. Run verification tests
-4. Extract the matching changelog text and create a GitHub Release with all artifacts
+The release workflow runs only on pushes to `main` that touch source, build, or release files. It does not run for documentation-only pushes. After preflight and all three platform builds pass, `gh release create` creates the `vX.Y.Z` tag at the validated main commit and publishes the bundles, checksums, metadata, and changelog-derived notes together. Do not push the tag manually.
 
 ### CI/CD Workflow
 
@@ -99,20 +85,20 @@ The release workflow (`.github/workflows/release.yml`) performs the following st
 3. **Publish**: Creates GitHub Release with artifacts
 
 **Workflow overview:**
-- Triggered on tag push (`v*`) or manual dispatch
+- Triggered on pushes to `main` when release-relevant files change; documentation-only changes are excluded
 - Uses reusable workflows for each platform
 - Requires `JACKDAW_PUBLISHER_SEED_BASE64` secret for signing. Its value is base64 encoding of exactly 32 Ed25519 seed bytes.
-- The Intel macOS job also requires `JACKDAW_MACOS_INTEL_URL` and `JACKDAW_MACOS_INTEL_SHA256` repository variables for the matching SDK archive
-- Uploads artifacts as GitHub Release assets
+- The Apple Silicon macOS job uses the pinned Jackdaw 0.20.2 SDK archive and checksum in `build-macos.yml`
+- Creates the matching version tag and GitHub Release after validation and all platform builds pass
 
-The workflow only creates `release-metadata.json` after all three platform jobs upload bundles and matching checksums. A manually dispatched run builds and verifies artifacts without publishing a release. Do not treat local placeholder files or an unrun workflow as evidence that a platform release is available.
+The workflow only creates `release-metadata.json` after all three platform jobs upload bundles and matching checksums. It publishes nothing if a validation or platform build fails. Do not treat local placeholder files or an unrun workflow as evidence that a platform release is available.
 
 ### Platform-Specific Builds
 
 Each platform has its own workflow:
 
 - **build-linux.yml**: Uses ubuntu-24.04 runner
-- **build-macos.yml**: Uses macos-15-intel runner
+- **build-macos.yml**: Uses the Apple Silicon `macos-15` runner
 - **build-windows.yml**: Uses windows-2025 runner
 
 All workflows use the composite action `.github/actions/build-extension` which:
@@ -218,7 +204,7 @@ jd extension abi --json
 
 ### Fresh-runner installation evidence
 
-The tag workflow verifies and installs each bundle on the runner that built it. Collect separate evidence on a clean, disposable runner for each platform before marking release verification complete:
+The release workflow verifies and installs each bundle on the runner that built it. Collect separate evidence on a clean, disposable runner for each platform before marking release verification complete:
 
 1. Start a fresh runner or VM with the matching Jackdaw version and no local Il Teatrino build or installation.
 2. Download the published bundle and its checksum file from the same GitHub Release. Verify the checksum and run `jd extension verify <bundle>`.
@@ -287,12 +273,11 @@ When upgrading to a new Jackdaw version:
 The CI/CD workflows require the SHA-256 checksums for SDK archives:
 
 - Linux: `jackdaw-x86_64-unknown-linux-gnu.tar.zst`
-- macOS: `jackdaw-x86_64-apple-darwin.tar.zst` or `.zip`
+- macOS: `jackdaw-aarch64-apple-darwin.zip`
 - Windows: `jackdaw-x86_64-pc-windows-msvc.zip`
 
 These checksums are stored as:
-- GitHub Actions variables for macOS (JACKDAW_MACOS_INTEL_URL, JACKDAW_MACOS_INTEL_SHA256)
-- Hardcoded in workflow files for Linux and Windows
+- Hardcoded URL and SHA-256 values in the platform workflow files
 
 ## Troubleshooting
 
