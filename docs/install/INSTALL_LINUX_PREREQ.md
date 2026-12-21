@@ -1,6 +1,6 @@
 # Linux Prerequisites
 
-Il Teatrino builds on Linux with the x86_64-unknown-linux-gnu target. These prerequisites are required for both pre-built bundle installation and building from source.
+Il Teatrino builds on Linux with the x86_64-unknown-linux-gnu target. A pre-built bundle requires a compatible Jackdaw editor and CLI. Rust and system development packages below are needed for source builds.
 
 ## Required Software
 
@@ -9,6 +9,8 @@ Il Teatrino builds on Linux with the x86_64-unknown-linux-gnu target. These prer
 - Download the **Linux x86_64** build from [Jackdaw v0.20.2 releases](https://github.com/jbuehler23/jackdaw/releases/tag/v0.20.2)
 - Extract the archive and add the `bin` directory to your PATH
 - Verify with: `jd --version` should show `jackdaw 0.20.2`
+
+## Source-build requirements
 
 ### 2. Rust Toolchain
 

@@ -41,7 +41,7 @@ jd
 
 1. Create a new scene or open an existing one with a visible object
 2. In the Il Teatrino panel, under **Cuts**, click **Create Cut from Camera**
-3. A cut named **CUT-01** should be created with 120 frames
+3. A new cut with 120 frames should be created. In an empty scene it is named **CUT-01**
 4. Move the viewport camera to a different position
 5. Click **Record End** in the Il Teatrino panel
 
@@ -95,7 +95,7 @@ Il Teatrino v0.6.0 requires:
 ## Next Steps
 
 If everything is working:
-- [Quick Start Guide](../../QUICK_START.md) - Try creating and previewing cuts
+- [Quick Start Guide](../QUICK_START.md) - Try creating and previewing cuts
 - [Main Installation Guide](../INSTALLATION.md) - For additional setup options
 
 If you're having issues:

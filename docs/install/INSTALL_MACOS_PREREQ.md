@@ -41,7 +41,7 @@ If you're running this on an Apple Silicon Mac using Rosetta 2:
 ```bash
 # Install Rust with the x86_64 target
 arch -x86_64 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-arch -x86_64 /Users/yourusername/.cargo/bin/rustup toolchain install 1.99.0 --profile minimal
+arch -x86_64 "$HOME/.cargo/bin/rustup" toolchain install 1.99.0 --profile minimal
 ```
 
 ### 3. System Dependencies

@@ -39,18 +39,7 @@ This checks:
 
 ### 4. Check ABI Compatibility
 
-Compare your editor's ABI with the bundle:
-
-```bash
-jd extension abi --json | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['sdk_abi'], d['target'])"
-```
-
-The bundle requires:
-- `sdk_abi`: `0.20.2`
-- `target`: `x86_64-unknown-linux-gnu`
-- `bevy`: `0.20`
-
-If your editor's ABI doesn't match exactly, you must [build from source](#option-2-build-from-source) with your SDK.
+Run `jd extension abi --json` and compare its full `sdk_abi` and `target` with the platform entry in the release's `release-metadata.json`. The verification command above also checks compatibility. If either differs, build from source with your editor's SDK.
 
 ### 5. Install the Extension
 
@@ -115,7 +104,7 @@ jd extension pack
 
 This creates a signed `.jdext` file. The filename will be printed, typically:
 ```
-.jackdaw/build/il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
+./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
 ```
 
 ### 6. Verify and Install
@@ -123,11 +112,11 @@ This creates a signed `.jdext` file. The filename will be printed, typically:
 Use the generated filename from step 5:
 
 ```bash
-jd extension verify .jackdaw/build/il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
-jd extension install .jackdaw/build/il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext --trust-publisher
+jd extension verify ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext
+jd extension install ./il-teatrino-0.6.0-x86_64-unknown-linux-gnu.jdext --trust-publisher
 ```
 
 ## Next Steps
 
 - [Verify your installation](INSTALL_LINUX_VERIFY.md)
-- [Quick Start Guide](../../QUICK_START.md)
+- [Quick Start Guide](../QUICK_START.md)

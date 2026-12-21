@@ -28,12 +28,7 @@ winget install --id Rustlang.Rustup
 
 Or download from [rustup.rs](https://rustup.rs) and follow the installer.
 
-After installation, add Rust to your PATH:
-
-```powershell
-# In a new Command Prompt or PowerShell
-setx /M PATH "%PATH%;%USERPROFILE%\.cargo\bin"
-```
+Open a new PowerShell session after installation. If `rustup` is unavailable, add `%USERPROFILE%\.cargo\bin` to your user Path using Windows Environment Variables, then reopen PowerShell.
 
 The official 0.20.2 Windows SDK uses **Rust 1.99.0**:
 

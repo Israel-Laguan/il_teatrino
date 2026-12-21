@@ -110,7 +110,7 @@ jd build
 jd extension pack
 ```
 
-The `.jdext` file will be created in `.jackdaw/build/`.
+The `pack` command prints the generated `.jdext` path.
 
 ## Releasing
 
@@ -119,8 +119,8 @@ See [RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) for detailed release instructi
 ### Version Bumping
 
 1. Update `version` in `Cargo.toml`
-2. Update `version` in `jackdaw.toml` to match
-3. Update SDK pins if upgrading Jackdaw
+2. Update `Cargo.lock` with `cargo check`
+3. Update `jackdaw.toml` and SDK pins only if upgrading Jackdaw
 4. Create a release tag `vX.Y.Z`
 
 ### GitHub Releases

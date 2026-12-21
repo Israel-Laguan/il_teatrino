@@ -105,6 +105,7 @@ See the [installation guide](docs/INSTALLATION.md) for complete build instructio
 git clone https://github.com/Israel-Laguan/il_teatrino.git
 cd il_teatrino
 git checkout v0.6.0
+jd extension keygen  # Once per publisher, skip if a key already exists
 jd build
 jd extension pack
 ```

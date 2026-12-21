@@ -119,7 +119,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **F-027** `feature` CI/CD Extension Build Pipeline (automated `.jdext` builds on tag push)
 - **F-028** `feature` Platform-Specific Installation Documentation (Windows/macOS/Linux guides, troubleshooting, ABI notes)
 - **F-029** `feature` Release Automation & User Onboarding (automated GitHub Releases, visual guides, compatibility matrix)
-- **PRs:** [PR-001](../prs/PR-001.md) (34 files: T-051-T-054), [PR-002](../prs/PR-002.md) (36 files: T-055-T-059)
+- **PRs:** [PR-001](prs/PR-001.md) (34 files: T-051-T-054), [PR-002](prs/PR-002.md) (36 files: T-055-T-059)
 - **T-051** `task` [M-031] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
 - **T-052** `task` [M-031] [Files: 9] [PR-001] Create and publish GitHub Release with v0.6.0 bundles: release notes, checksums, Linux bundle, Windows bundle, macOS bundle
 - **T-053** `task` [M-031] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide

@@ -115,7 +115,9 @@ To verify the integrity of your download:
 sha256sum -c checksums-linux.txt
 
 # For Windows (PowerShell)
-Get-FileHash -Algorithm SHA256 il-teatrino-*.jdext | Select-Object -ExpandProperty Hash
+$expected = (Get-Content checksums-windows.txt -Raw).Trim().Split()[0]
+$actual = (Get-FileHash -Algorithm SHA256 il-teatrino-0.6.0-x86_64-pc-windows-msvc.jdext).Hash
+if ($actual -ne $expected) { throw "Checksum mismatch" }
 
 # For macOS
 shasum -a 256 -c checksums-macos.txt

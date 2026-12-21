@@ -27,13 +27,13 @@ Il Teatrino uses a semi-automated release process:
 - [ ] Code is properly formatted and passes Clippy
 - [ ] Documentation is up to date
 - [ ] CHANGELOG.md is updated with all changes since last release
-- [ ] Version numbers are updated in `Cargo.toml` and `jackdaw.toml`
+- [ ] Extension version and `Cargo.lock` are updated
 - [ ] Release notes (`RELEASE-vX.Y.Z.md`) are created
 - [ ] SDK pins in `jackdaw.toml` match the target Jackdaw version
 
 ### Version Bumping
 
-Update the version in both configuration files:
+Update the extension version in `Cargo.toml` and run `cargo check` to update `Cargo.lock`. Change `jackdaw.toml` only when upgrading the SDK:
 
 **Cargo.toml:**
 ```toml
@@ -87,7 +87,7 @@ Create a file `RELEASE-vX.Y.Z.md` at the repository root:
 | macOS | il-teatrino-X.Y.Z-x86_64-apple-darwin.jdext | `sha256sum` |
 ```
 
-The checksums will be automatically populated by the CI/CD pipeline.
+The pipeline publishes checksum files as release assets. It does not replace values in the release notes. Refer to those assets instead of inserting unverified hashes.
 
 ### Creating the Release Tag
 
@@ -200,8 +200,8 @@ sha256sum -c checksums-<platform>.txt
 # Verify bundle signature
 jd extension verify il-teatrino-X.Y.Z-<target>.jdext
 
-# Check bundle metadata
-jd extension info il-teatrino-X.Y.Z-<target>.jdext
+# Compare the ABI with release-metadata.json
+jd extension abi --json
 ```
 
 ### Release Metadata
@@ -234,7 +234,7 @@ For critical bug fixes that require an immediate release:
 
 1. Create a hotfix branch from the latest release tag:
    ```bash
-   git checkout -b hotfix/X.Y.Z vX.Y.Z-1
+   git checkout -b hotfix/X.Y.Z <previous-release-tag>
    ```
 
 2. Cherry-pick or make the necessary fixes

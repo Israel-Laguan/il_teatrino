@@ -122,7 +122,7 @@
 
 ## M-031 — Distribution & Documentation Improvements
 
-> **PR Groupings:** See [PR-001](../prs/PR-001.md) (T-051-T-054, 34 files) and [PR-002](../prs/PR-002.md) (T-055-T-059, 36 files)
+> **PR Groupings:** See [PR-001](prs/PR-001.md) (T-051-T-054, 34 files) and [PR-002](prs/PR-002.md) (T-055-T-059, 36 files)
 
 - [ ] **T-051** [F-027] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
 - [ ] **T-052** [F-027] [Files: 9] [PR-001] Create and publish GitHub Release with v0.6.0 bundles: release notes, checksums, Linux bundle, Windows bundle, macOS bundle

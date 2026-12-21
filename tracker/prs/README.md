@@ -62,8 +62,8 @@ Brief description of what this PR accomplishes.
 
 ## Related
 
-- [FEATURES.md](FEATURES.md)
-- [TASKS.md](TASKS.md)
+- [FEATURES.md](../FEATURES.md)
+- [TASKS.md](../TASKS.md)
 ```
 
 ## Archive
