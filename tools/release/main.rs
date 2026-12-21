@@ -55,7 +55,8 @@ impl Config {
         let heading = format!("## [{tag}] - ");
         let mut in_section = false;
         let mut notes = Vec::new();
-        for line in fs::read_to_string("CHANGELOG.md")?.lines() {
+        let changelog = fs::read_to_string("CHANGELOG.md")?;
+        for line in changelog.lines() {
             if !in_section {
                 if let Some(date) = line.strip_prefix(&heading) {
                     let bytes = date.as_bytes();
