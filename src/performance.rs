@@ -71,6 +71,25 @@ fn num(v: &Value) -> Option<f32> {
 fn unit(v: &Value) -> Option<f32> {
     num(v).filter(|x| (0.0..=1.).contains(x))
 }
+// Migrate in memory for playback. Only an authored edit, copy or export
+// writes the upgraded score. Ungripped v1 scores keep their original version.
+fn read_score(raw: &str) -> Option<(Value, Score)> {
+    let mut v: Value = serde_json::from_str(raw).ok()?;
+    if (v.get("version").is_none() || v["version"] == 1) && v.get("grip").is_some() {
+        let path = v["grip"]["path"].as_str()?;
+        if path.starts_with('/') || path.ends_with('/') {
+            return None;
+        }
+        // Older files allowed redundant separators and current-directory
+        // segments. Keep '..' intact so project_model still rejects traversal.
+        let path = path.split('/').filter(|s| !matches!(*s, "" | ".")).collect::<Vec<_>>().join("/");
+        v["grip"]["path"] = Value::String(path);
+        v["version"] = json!(2);
+    }
+    let score = compile(&v)?;
+    Some((v, score))
+}
+
 fn compile(v: &Value) -> Option<Score> {
     let mut s = Score::default();
     v.as_object()?;
@@ -80,11 +99,14 @@ fn compile(v: &Value) -> Option<Score> {
         }
         s.gaze = Some(target.clone());
     }
-    if let Some(g) = v.get("grip") {
-        s.grip = Some(hands::parse(g)?)
-    }
-    if v.get("version").is_some() && v["version"] != 1 {
+    if v.get("version").is_some() && v["version"] != 1 && v["version"] != 2 {
         return None;
+    }
+    if let Some(g) = v.get("grip") {
+        if v["version"] != 2 {
+            return None;
+        }
+        s.grip = Some(hands::parse(g)?);
     }
     let opt = |k: &str, d| v.get(k).map_or(Some(d), num);
     s.offset = opt("offsetSec", 0.)?;
@@ -180,7 +202,7 @@ pub fn bind(
         if !c.is_changed() && !r.is_changed() && old.is_some_and(|s| s.level == level) {
             continue;
         }
-        let Some(mut s) = serde_json::from_str(&c.performance).ok().as_ref().and_then(compile) else {
+        let Some((_, mut s)) = read_score(&c.performance) else {
             cmds.entity(e).remove::<Score>();
             continue;
         };
@@ -193,6 +215,9 @@ pub fn bind(
             }
         }
         if s.names.is_empty() {
+            if old.is_some() {
+                cmds.entity(e).remove::<Score>();
+            }
             continue;
         }
         for (n, &id) in &r.bones {
@@ -393,10 +418,10 @@ fn gx_active(s: &Score) -> bool {
     id = "il_teatrino.performance.load",
     label = "Load performance",
     params(entity(String), json(String)),
-    description = "Replace silent tracks and viseme sequence with version 1 JSON. Empty object resets."
+    description = "Replace silent tracks and viseme sequence with version 1 or 2 JSON. Empty object resets."
 )]
 pub fn load(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(v) = a.as_str("json").and_then(|s| serde_json::from_str::<Value>(s).ok()).filter(|v| compile(v).is_some()) else {
+    let Some((v, _)) = a.as_str("json").and_then(read_score) else {
         return OperatorResult::Cancelled;
     };
     humanoid::edit(w, &a, |c| {
@@ -406,7 +431,12 @@ pub fn load(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> OperatorResult {
     humanoid::edit(w, a, |c| {
-        let mut v: Value = serde_json::from_str(&c.performance).unwrap_or(json!({"version":1}));
+        let mut v = if c.performance.is_empty() {
+            json!({"version":1})
+        } else {
+            let Some((v, _)) = read_score(&c.performance) else { return false };
+            v
+        };
         let k = &mut v["tracks"][name];
         if k.is_null() {
             *k = json!([])
@@ -537,7 +567,7 @@ pub fn remove_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> Operator
     let Some(k) = a.as_str("channel") else { return OperatorResult::Cancelled };
     let f = param_f32(&a, "frame", -1.);
     humanoid::edit(w, &a, |c| {
-        let Ok(mut v) = serde_json::from_str::<Value>(&c.performance) else { return false };
+        let Some((mut v, _)) = read_score(&c.performance) else { return false };
         let Some(keys) = v["tracks"][k].as_array_mut() else { return false };
         let len = keys.len();
         keys.retain(|p| num(&p[0]) != Some(f));
@@ -565,9 +595,9 @@ pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
     if found.next().is_some() || from.performance.is_empty() {
         return OperatorResult::Cancelled;
     }
-    let value = from.performance.clone();
+    let Some((value, _)) = read_score(&from.performance) else { return OperatorResult::Cancelled };
     humanoid::edit(w, &a, |c| {
-        c.performance = value;
+        c.performance = value.to_string();
         true
     })
 }
@@ -580,13 +610,16 @@ pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
 pub fn export_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(e) = character(w, &a) else { return OperatorResult::Cancelled };
     if let Some(c) = w.get::<Character>(e)
-        && !c.performance.is_empty()
+        && let Some((value, _)) = read_score(&c.performance)
         && let Some(p) = a.as_str("path")
         && p.ends_with(".json")
-        && jackdaw_extension::document::write_atomic(std::path::Path::new(p), c.performance.as_bytes()).is_ok()
+        && jackdaw_extension::document::write_atomic(std::path::Path::new(p), value.to_string().as_bytes()).is_ok()
     {
         OperatorResult::Finished
     } else {
         OperatorResult::Cancelled
     }
 }
+
+#[cfg(test)]
+mod tests;

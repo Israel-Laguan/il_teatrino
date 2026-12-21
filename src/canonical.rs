@@ -23,9 +23,16 @@ pub use model::detect_canonical_actors;
 use model::{Target, cancel_switch, switch_model};
 use presets::*;
 
+/// Selectable actor metadata. A scene billboard takes precedence over a rig on a child.
+pub fn parse_actor_tag(extras: &str) -> Option<IlTeatrinoTag> {
+    parse_extras_json(extras).filter(|tag| matches!(
+        tag, IlTeatrinoTag::CanonicalHumanoid { .. } | IlTeatrinoTag::Billboard { .. }
+    ))
+}
+
 /// True only for the supported humanoid contract, excluding garments and props.
 pub fn is_canonical_humanoid(extras: &str) -> bool {
-    matches!(parse_extras_json(extras), Some(IlTeatrinoTag::CanonicalHumanoid { .. }))
+    matches!(parse_actor_tag(extras), Some(IlTeatrinoTag::CanonicalHumanoid { .. }))
 }
 
 /// Maps a named expression preset to `(eye_expr, mouth_expr, brow_expr, blush, tears, sweat)`.

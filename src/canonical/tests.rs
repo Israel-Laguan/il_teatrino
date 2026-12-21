@@ -357,3 +357,73 @@ fn accessories_follow_lod_and_explicit_project_paths() {
         );
     }
 }
+
+#[test]
+fn relinking_a_package_keeps_explicit_paths_and_moves_generated_assets() {
+    let mut w = IlTeatrinoWardrobe {
+        base_mesh: "old/body.glb".into(),
+        quality: "lowpoly".into(),
+        top: "old/garment_top_jacket.glb".into(),
+        bottom: "custom/jeans.gltf".into(),
+        prop_hand_r: "old/prop_baton.glb".into(),
+        skin_texture: "old/textures/skin_fair.png".into(),
+        ..default()
+    };
+    follow_model(&mut w, "new/body.glb".into(), "lowpoly".into(), 0);
+    assert_eq!(w.top, "new/garment_top_jacket.glb");
+    assert_eq!(w.bottom, "custom/jeans.gltf");
+    assert_eq!(w.prop_hand_r, "new/prop_baton.glb");
+    assert_eq!(w.skin_texture, "new/textures/skin_fair.png");
+    w.prop_hand_r = "props/mug.glb".into();
+    follow_model(
+        &mut w,
+        "new/midground/body_mg_lod1.glb".into(),
+        "midground".into(),
+        1,
+    );
+    assert_eq!(w.top, "new/midground/garments/garment_top_jacket.glb");
+    assert_eq!(w.prop_hand_r, "props/mug.glb");
+}
+
+#[test]
+fn standalone_actors_keep_the_slot_row_without_package_presets() {
+    let mut app = App::new();
+    app.add_systems(Update, update_canonical_panel);
+    let actor = app
+        .world_mut()
+        .spawn((
+            Selected,
+            CanonicalHumanoidActor {
+                slots: "top".into(),
+                ..default()
+            },
+            IlTeatrinoWardrobe {
+                base_mesh: "body.glb".into(),
+                ..default()
+            },
+        ))
+        .id();
+    let row = app
+        .world_mut()
+        .spawn((Node::default(), CanonicalControl::Slot("top")))
+        .id();
+    let preset = app
+        .world_mut()
+        .spawn((Node::default(), CanonicalControl::Package, ChildOf(row)))
+        .id();
+    app.update();
+    assert_eq!(app.world().get::<Node>(row).unwrap().display, Display::Flex);
+    assert_eq!(
+        app.world().get::<Node>(preset).unwrap().display,
+        Display::None
+    );
+    app.world_mut()
+        .get_mut::<IlTeatrinoWardrobe>(actor)
+        .unwrap()
+        .quality = "lowpoly".into();
+    app.update();
+    assert_eq!(
+        app.world().get::<Node>(preset).unwrap().display,
+        Display::Flex
+    );
+}

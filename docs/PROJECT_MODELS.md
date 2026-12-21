@@ -12,7 +12,7 @@ Load a model in Jackdaw and select the root of the scene. Il Teatrino inspects t
 }
 ```
 
-The tag can be an object or a JSON string. The extension uses the first matching humanoid tag, giving the scene priority over the armature. Files without a supported humanoid tag still work as ordinary Jackdaw assets. The [v1 contract](CANONICAL_SKELETON_V1.md) describes slots, sockets and the rig requirements.
+The tag can be an object or a JSON string. The first supported actor tag wins. A scene-level LOD2 billboard takes priority over a humanoid on a child node. Files without a supported humanoid tag still work as ordinary Jackdaw assets. The [v1 contract](CANONICAL_SKELETON_V1.md) describes slots, sockets and the rig requirements.
 
 ## Check a file
 
@@ -32,7 +32,7 @@ Select a canonical actor and call `il_teatrino.canonical.set_base_mesh` with a p
 {"entity": "Lead", "path": "cast/lead.glb"}
 ```
 
-The operator waits for scene 0 and its dependencies to load and checks its metadata. A failed load or incompatible scene leaves the actor in place. A successful replacement clears the old garments and hand prop and keeps the actor's pose. Supply compatible garments through `set_slot` and a hand prop through `set_prop`.
+The operator waits for scene 0 and its dependencies to load and checks its metadata. A failed load or incompatible scene leaves the actor in place. Selecting the current compatible humanoid again preserves its wardrobe. A successful replacement clears the old garments and hand prop and keeps the actor's pose. Supply compatible garments through `set_slot` and a hand prop through `set_prop`.
 
 ## Related assets
 
@@ -44,7 +44,7 @@ All explicit paths start at the project’s `assets/` directory. For example, a 
 
 ### Migrating older projects
 
-Replace `mesh_id` arguments with `path`. Replace previous, next, reset and paired model calls with explicit paths. When an existing scene opens, Il Teatrino takes `IlTeatrinoWardrobe.base_mesh` from the loaded scene handle. For a missing asset, relink the file in Jackdaw and save the scene. No project catalog or model registration is required.
+Replace `mesh_id` arguments with `path`. Replace previous, next, reset and paired model calls with explicit paths. When an existing scene opens, Il Teatrino takes `IlTeatrinoWardrobe.base_mesh` from the loaded scene handle. For a missing asset, relink the file in Jackdaw and save the scene. Relinking a moved package preserves supported selections and updates generated garment, baton and skin paths. A saved LOD2 actor keeps its rig controls when its billboard matches the saved skeleton and archetype. No project catalog or model registration is required.
 
 ## Test models included in Git
 

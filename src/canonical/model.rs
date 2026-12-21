@@ -1,27 +1,23 @@
 //! Inspect only the scene Jackdaw is using, or the one requested by an operator.
 use super::*;
 use bevy::world_serialization::WorldInstanceReady;
+use jackdaw_extension::scene::GltfSource;
 
 /// Scene metadata takes precedence over a tag duplicated on the armature.
 fn inspect(scene: &WorldAsset) -> Option<(IlTeatrinoTag, &'static str)> {
     let scene_tags = scene.world.iter_entities().filter_map(|e| {
         Some((
-            parse_extras_json(&e.get::<GltfSceneExtras>()?.value)?,
+            parse_actor_tag(&e.get::<GltfSceneExtras>()?.value)?,
             "scene_extras",
         ))
     });
     let node_tags = scene.world.iter_entities().filter_map(|e| {
         Some((
-            parse_extras_json(&e.get::<GltfExtras>()?.value)?,
+            parse_actor_tag(&e.get::<GltfExtras>()?.value)?,
             "node_extras",
         ))
     });
-    scene_tags.chain(node_tags).find(|(tag, _)| {
-        matches!(
-            tag,
-            IlTeatrinoTag::CanonicalHumanoid { .. } | IlTeatrinoTag::Billboard { .. }
-        )
-    })
+    scene_tags.chain(node_tags).next()
 }
 
 pub fn detect_canonical_actors(
@@ -68,11 +64,20 @@ pub fn detect_canonical_actors(
         source,
     )) = tag
     else {
-        // Only an explicitly selected LOD can retain the rig controls on a billboard.
-        if previous.is_some()
-            && !(wardrobe.is_some_and(|w| w.lod == 2 && w.base_mesh == path)
-                && matches!(tag, Some((IlTeatrinoTag::Billboard { .. }, _))))
-        {
+        // A billboard cannot establish a rig on its own. A saved LOD2 actor
+        // can recover its package path even if the wardrobe still stores an ID.
+        if let Some(actor) = previous {
+            if let Some((IlTeatrinoTag::Billboard { archetype, quality }, _)) = tag
+                && let Some(w) = wardrobe
+                && w.lod == 2
+                && actor.skeleton == CANONICAL_SKELETON_V1
+                && actor.archetype == archetype
+            {
+                let mut w = w.clone();
+                follow_model(&mut w, path, quality, 2);
+                commands.entity(root).insert(w);
+                return;
+            }
             commands.entity(root).remove::<CanonicalHumanoidActor>();
             // Garments are siblings of the spawned scene and survive asset replacement.
             for (entity, garment) in &garments {
@@ -84,14 +89,7 @@ pub fn detect_canonical_actors(
         return;
     };
     let mut w = wardrobe.cloned().unwrap_or_default();
-    if project_model(&w.base_mesh) && w.base_mesh != path {
-        w.top.clear();
-        w.bottom.clear();
-        w.prop_hand_r.clear();
-    }
-    w.base_mesh = path;
-    w.quality = quality;
-    w.lod = lod;
+    follow_model(&mut w, path, quality, lod);
     let actor = CanonicalHumanoidActor {
         skeleton,
         archetype,
@@ -145,6 +143,15 @@ pub(super) fn switch_model(
     params: &OperatorParameters,
     target: Target,
 ) -> OperatorResult {
+    switch_with_commit(world, params, target, commit_wardrobe)
+}
+
+fn switch_with_commit(
+    world: &mut World,
+    params: &OperatorParameters,
+    target: Target,
+    commit: impl FnOnce(&mut World, Entity, &IlTeatrinoWardrobe) -> OperatorResult,
+) -> OperatorResult {
     if !world.contains_resource::<PendingSwitch>() {
         let Some(root) = canonical_character(world, params) else {
             return OperatorResult::Cancelled;
@@ -171,13 +178,6 @@ pub(super) fn switch_model(
         if !project_model(&path) {
             warn!("Set Base Mesh requires a project-relative .glb or .gltf path");
             return OperatorResult::Cancelled;
-        }
-        if original
-            .0
-            .path()
-            .is_some_and(|p| p.to_string() == format!("{path}#Scene0"))
-        {
-            return OperatorResult::Finished;
         }
         let handle = world
             .resource::<AssetServer>()
@@ -227,29 +227,28 @@ pub(super) fn switch_model(
         );
         return OperatorResult::Cancelled;
     };
-    let previous = Package::from_actor(&w);
-    let top = previous.and_then(|p| p.garment_variant("top", &w.top));
-    let bottom = previous.and_then(|p| p.garment_variant("bottom", &w.bottom));
-    w.base_mesh = pending.path;
-    w.quality = quality;
-    w.lod = lod;
+    if pending.original.0 == pending.handle {
+        return OperatorResult::Finished;
+    }
     if pending.variant.is_none() {
         w.top.clear();
         w.bottom.clear();
         w.prop_hand_r.clear();
-    } else if let Some(package) = Package::from_actor(&w) {
-        let top = top.map(|v| package.garment("top", v));
-        let bottom = bottom.map(|v| package.garment("bottom", v));
-        if let Some(path) = top {
-            w.top = path;
-        }
-        if let Some(path) = bottom {
-            w.bottom = path;
-        }
     }
-    world
-        .entity_mut(pending.root)
-        .insert((WorldAssetRoot(pending.handle), w));
+    follow_model(&mut w, pending.path, quality, lod);
+    if !commit(world, pending.root, &w).is_finished() {
+        return OperatorResult::Cancelled;
+    }
+    // Jackdaw saves the source on imported roots. WorldAssetRoot alone
+    // changes only the live instance.
+    let mut root = world.entity_mut(pending.root);
+    if root.contains::<GltfSource>() {
+        root.insert(GltfSource {
+            path: w.base_mesh,
+            scene_index: 0,
+        });
+    }
+    root.insert(WorldAssetRoot(pending.handle));
     OperatorResult::Finished
 }
 
@@ -336,6 +335,90 @@ mod tests {
         }
     }
 
+    fn test_app(dir: Dir) -> App {
+        let reader = MemoryAssetReader { root: dir };
+        let mut app = App::new();
+        app.register_asset_source(
+            AssetSourceId::Default,
+            AssetSourceBuilder::new(move || Box::new(reader.clone())),
+        )
+        .add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin::default(),
+            WorldSerializationPlugin,
+            MeshPlugin,
+            GltfPlugin::default(),
+        ))
+        .add_observer(detect_canonical_actors);
+        app.finish();
+        app.cleanup();
+        app
+    }
+
+    #[test]
+    fn saved_billboard_migrates_but_cannot_be_an_explicit_base() {
+        let dir = Dir::default();
+        let billboard =
+            json!({"schema":1,"kind":"billboard","skeleton":CANONICAL_SKELETON_V1,"lod":2});
+        let child =
+            json!({"schema":1,"kind":"canonical_humanoid","skeleton":CANONICAL_SKELETON_V1});
+        let doc = json!({
+            "asset":{"version":"2.0"},"scene":0,
+            "scenes":[{"nodes":[0],"extras":{"il_teatrino":billboard}}],
+            "nodes":[{"extras":{"il_teatrino":child}}]
+        });
+        let path = "cast/actor_lod2.glb";
+        dir.insert_asset_text(Path::new(path), &doc.to_string());
+        let mut app = test_app(dir);
+        let handle = WorldAssetRoot(
+            app.world()
+                .resource::<AssetServer>()
+                .load(format!("{path}#Scene0")),
+        );
+        let fresh = app.world_mut().spawn(handle.clone()).id();
+        let saved = app
+            .world_mut()
+            .spawn((
+                handle,
+                CanonicalHumanoidActor {
+                    skeleton: CANONICAL_SKELETON_V1.into(),
+                    archetype: "adult".into(),
+                    ..default()
+                },
+                IlTeatrinoWardrobe {
+                    base_mesh: "mannequin".into(),
+                    lod: 2,
+                    ..default()
+                },
+            ))
+            .id();
+        until(&mut app, |world| {
+            world.get::<IlTeatrinoWardrobe>(saved).unwrap().base_mesh == path
+        });
+        assert!(app.world().get::<CanonicalHumanoidActor>(fresh).is_none());
+        assert!(app.world().get::<CanonicalHumanoidActor>(saved).is_some());
+        let w = app.world().get::<IlTeatrinoWardrobe>(saved).unwrap();
+        assert_eq!(
+            Package::from_actor(w)
+                .unwrap()
+                .variant(&w.quality, 0)
+                .unwrap(),
+            "cast/actor.glb"
+        );
+        let params = OperatorParameters::default();
+        assert!(matches!(
+            switch_model(app.world_mut(), &params, Target::Path(path)),
+            OperatorResult::Cancelled
+        ));
+        assert!(switch_model(app.world_mut(), &params, Target::Lod(2)).is_finished());
+    }
+
+    // The headless Bevy app has no editor operator registry.
+    fn apply_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
+        world.entity_mut(root).insert(w.clone());
+        OperatorResult::Finished
+    }
+
     #[test]
     fn detect_and_switch_only_after_validation() {
         let dir = Dir::default();
@@ -354,27 +437,19 @@ mod tests {
             }
             dir.insert_asset_text(Path::new(path), &doc.to_string());
         }
-        let reader = MemoryAssetReader { root: dir };
-        let mut app = App::new();
-        app.register_asset_source(
-            AssetSourceId::Default,
-            AssetSourceBuilder::new(move || Box::new(reader.clone())),
-        )
-        .add_plugins((
-            TaskPoolPlugin::default(),
-            AssetPlugin::default(),
-            WorldSerializationPlugin,
-            MeshPlugin,
-            GltfPlugin::default(),
-        ))
-        .add_observer(detect_canonical_actors);
-        app.finish();
-        app.cleanup();
+        let mut app = test_app(dir);
         let server = app.world().resource::<AssetServer>().clone();
         let original = WorldAssetRoot(server.load("a/actor.gltf#Scene0"));
         let root = app
             .world_mut()
-            .spawn((Name::new("Actor"), original.clone()))
+            .spawn((
+                Name::new("Actor"),
+                original.clone(),
+                GltfSource {
+                    path: "a/actor.gltf".into(),
+                    scene_index: 0,
+                },
+            ))
             .id();
         until(&mut app, |world| {
             world.get::<CanonicalHumanoidActor>(root).is_some()
@@ -386,10 +461,33 @@ mod tests {
                 .base_mesh,
             "a/actor.gltf"
         );
+        app.world_mut()
+            .get_mut::<IlTeatrinoWardrobe>(root)
+            .unwrap()
+            .top = "custom/shirt.glb".into();
+        let params = OperatorParameters::default();
+        assert!(switch_model(app.world_mut(), &params, Target::Path("a/actor.gltf")).is_finished());
+        until(&mut app, |world| {
+            match switch_with_commit(world, &params, Target::Path("b/actor.gltf"), |_, _, _| {
+                OperatorResult::Cancelled
+            }) {
+                OperatorResult::Running => false,
+                OperatorResult::Cancelled => true,
+                _ => panic!("a refused document edit must cancel the switch"),
+            }
+        });
+        assert_eq!(
+            app.world().get::<GltfSource>(root).unwrap().path,
+            "a/actor.gltf"
+        );
+        assert_eq!(
+            app.world().get::<IlTeatrinoWardrobe>(root).unwrap().top,
+            "custom/shirt.glb"
+        );
         for path in ["missing.glb", "plain.gltf", "b/actor.gltf"] {
             let params = OperatorParameters::default();
             until(&mut app, |world| {
-                let result = switch_model(world, &params, Target::Path(path));
+                let result = switch_with_commit(world, &params, Target::Path(path), apply_wardrobe);
                 if matches!(result, OperatorResult::Running) {
                     return false;
                 }
@@ -418,6 +516,17 @@ mod tests {
                 .unwrap()
                 .base_mesh,
             "b/actor.gltf"
+        );
+        assert_eq!(
+            app.world().get::<GltfSource>(root).unwrap().path,
+            "b/actor.gltf"
+        );
+        assert!(
+            app.world()
+                .get::<IlTeatrinoWardrobe>(root)
+                .unwrap()
+                .top
+                .is_empty()
         );
         app.world_mut()
             .entity_mut(root)

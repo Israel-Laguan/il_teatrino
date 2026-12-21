@@ -84,7 +84,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 
 - **B-001** Cleric and Monk rigs (`input/quaternius-ubc/{Cleric,Monk}.glb`): `Foot.L`/`Foot.R` are root children rather than shin children (178.35° FK error); gated pending hierarchy-aware handling or rebake.
 - **B-002** `input/quaternius-ubc/Mannequin.glb`: 14-byte HTTP 404 error body; needs valid source asset.
-- **B-003** `IlTeatrinoCut` entities not persisted to `.bsn`: `create_from_camera` spawns entities without `Transform`, omitted from scene save. Workaround: author cuts as scene nodes via Jackdaw's scene editing. Affects v0.6.0 + Jackdaw 0.20.2.
+- **B-003** `IlTeatrinoCut` entities not persisted to `.bsn`: `create_from_camera` spawns entities without `Transform`, omitted from scene save. Authoring cuts as scene nodes is an unverified workaround. The generated `#Shot` node also lacks `Transform`. Check that edits survive a save and reopen before relying on it. Affects v0.6.0 + Jackdaw 0.20.2.
 
 ## Done (v0.1.0 – v0.3.1 Baseline)
 

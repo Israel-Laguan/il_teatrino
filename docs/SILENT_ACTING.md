@@ -6,7 +6,11 @@ Open scenes/rocketbox/lab/acting0mid.bsn in the demo project and apply acting0mi
 
 ## Authoring
 
-The optional performance string on IlTeatrinoCharacter stores version 1 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. The performance belongs to the actor's cut track. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
+The optional performance string on IlTeatrinoCharacter stores version 1 or 2 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. The performance belongs to the actor's cut track. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
+
+Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting a score with a grip writes version 2. Keep the original score for older builds because they reject version 2. Scores without grips retain their version.
+
+Copy and export validate the score. Capture waits for a stored performance to bind to the rig and times out if it cannot bind.
 
 Run from matrix-lab after sourcing env.sh with the scene open.
 
