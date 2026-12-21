@@ -76,7 +76,7 @@ jobs:
       publisher_seed_base64: ${{ secrets.JACKDAW_PUBLISHER_SEED_BASE64 }}
 
   publish:
-    needs: [linux, macos, windows]
+    needs: [preflight, linux, macos, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
