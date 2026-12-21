@@ -8,11 +8,7 @@ fn assembles_release_and_rejects_tampering() {
     fs::create_dir(root.join("dist")).unwrap();
     fs::write(root.join("Cargo.toml"), "[package]\nname='il-teatrino'\nversion='1.0.0'\n").unwrap();
     fs::write(root.join("jackdaw.toml"), "[jackdaw]\nversion='0.20.2'\nbevy='0.20'\n").unwrap();
-    fs::write(
-        root.join("CHANGELOG.md"),
-        "## [v1.0.0] - 2026-12-21\n\n### Added\n- Changelog-backed release notes.\n",
-    )
-    .unwrap();
+    fs::write(root.join("CHANGELOG.md"), "## [v1.0.0] - 2026-12-21\n\n### Added\n- Changelog-backed release notes.\n").unwrap();
     let run = |command: &str, argument: &str| {
         Command::new(env!("CARGO_BIN_EXE_release")).current_dir(root).env("GITHUB_SHA", "test-commit").args([command, argument]).output().unwrap()
     };

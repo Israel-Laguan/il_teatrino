@@ -106,13 +106,13 @@
 - [ ] **T-057** [F-029] [Files: 5] [PR-002] Complete release preparation helpers around the existing tag workflow: changelog draft and version bump scripts
 - [ ] **T-058** [F-029] [Files: 6] [PR-002] Add getting-started, first cut, first character, capture, MCP and best-practices guides
 - [ ] **T-059** [F-029] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- [ ] **T-083** [F-027] [Files: 16] [PR-002] Generate and publish Linux, Windows and Intel macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures, ABI targets and install jobs
+- [ ] **T-083** [F-027] [Files: 16] [PR-002] Generate and publish Linux, Windows and Intel macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures and ABI targets, then collect separate fresh-runner install evidence
 
 ---
 
 ## v1.1.0 Tasks — Hands, Prop Contact and Silent Acting
 
-> **Source:** Extracted from `tracker/SILENT_ACTING_0.7.0.md` (now deleted). See [docs/SILENT_ACTING.md#v110-roadmap](../../docs/SILENT_ACTING.md#v110-roadmap) for full roadmap.
+> **Source:** Extracted from `tracker/SILENT_ACTING_0.7.0.md` (now deleted). See [docs/SILENT_ACTING.md#v110-roadmap](../docs/SILENT_ACTING.md#v110-roadmap) for full roadmap.
 > **PR Groupings:** See [PR-009](prs/PR-009.md) through [PR-013](prs/PR-013.md)
 
 ### M-015: Rig discovery, expressions
@@ -120,21 +120,25 @@
 - [ ] **T-061** [F-033] [Files: 4] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox
 - [ ] **T-062** [F-033] [Files: 6] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping
 
-### M-019: Eyes, hands and grip contacts
+### M-019: Eyes and hand foundations
 - [ ] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames
 - [ ] **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths
 - [ ] **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits
 - [ ] **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination
 - [ ] **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching
+- [ ] **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
+- [ ] **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
+- [ ] **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
+
+### M-020: Natural hand gestures
+- [ ] **T-072** [F-034] [Files: 6] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip
+- [ ] **T-073** [F-034] [Files: 4] [PR-011] Add continuous intensity, gesture blending, individual finger corrections, mirroring, smooth transitions, keyframed timing
+
+### M-021: Grip contacts and prop interaction
 - [ ] **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes
 - [ ] **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release
 - [ ] **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object
 - [ ] **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff
-- [ ] **T-072** [F-034] [Files: 6] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip
-- [ ] **T-073** [F-034] [Files: 4] [PR-011] Add continuous intensity, gesture blending, individual finger corrections, mirroring, smooth transitions, keyframed timing
-- [ ] **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
-- [ ] **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
-- [ ] **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
 
 ### M-023: Timeline, editor and MCP
 - [ ] **T-077** [F-037] [Files: 8] [PR-012] Organize editor UI into collapsible sections: Face, Eyes and Gaze, Hands, Grips, Performance Timeline

@@ -62,14 +62,9 @@ impl Config {
                     let valid_date = bytes.len() == 10
                         && bytes[4] == b'-'
                         && bytes[7] == b'-'
-                        && bytes
-                            .iter()
-                            .enumerate()
-                            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit());
+                        && bytes.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit());
                     if !valid_date {
-                        return Err(
-                            format!("Expected a dated CHANGELOG.md heading for {tag}: {line}").into(),
-                        );
+                        return Err(format!("Expected a dated CHANGELOG.md heading for {tag}: {line}").into());
                     }
                     in_section = true;
                     continue;

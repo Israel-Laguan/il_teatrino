@@ -13,8 +13,8 @@ _See [prs/](prs/) for PR groupings with file estimates._
 - **M-005** Appearance & Cel Parity (material slots, depth/semantic-ID passes, shared cel compositor)
 - **M-006** Packaging, Repo Split & Distribution (standalone repo, multi-OS `.jdext` CI, dock UI & `ParamSpec` polish)
 - **M-015** Rig discovery, expressions, silent mouth cues
-- **M-019** Eyes, hands and grip contacts
-- **M-020** Hands (anatomical rig, articulation)
+- **M-019** Eyes and hand foundations
+- **M-020** Natural hand gestures
 - **M-021** Grip contacts (grasping system, prop interaction)
 - **M-022** Timeline, editor and MCP
 - **M-023** Editor and MCP (comprehensive controls)
@@ -91,6 +91,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 
 ## Performance & Validation Backlog
 
+<a id="m-007-m-014"></a>
 ### M-007-M-014: Completed & Follow-up
 - **M-007** Performance baseline: **T-027** [Files: 3] [Done]
 - **M-008** Asset compression: **T-028** [Files: 4] [Done]
@@ -109,6 +110,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 
 ## v1.0.0 Model Tools
 
+<a id="m-026-m-029"></a>
 ### M-026-M-029: Model Tools Roadmap
 - **PRs:** [PR-007](prs/PR-007.md) (48 files: T-039-T-048)
 - **T-039** [F-022] [Files: 5] [PR-007] Extract shared Rust metadata and inspection rules. Preserve scene and node precedence, including the billboard case.
@@ -122,6 +124,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-047** [F-025] [Files: 5] [PR-007] Build a standalone `optimize` command using the [Rocketbox packer](../tools/optimize/) as a reference. Define lossless, background, midground and cinematic profiles.
 - **T-048** [F-025] [Files: 4] [PR-007] Compare input and output reports, texture semantics, geometry budgets and animation fidelity in CI. Exercise original and canonicalized models.
 
+<a id="m-030"></a>
 ### M-030: Browser Application
 - **PRs:** [PR-008](prs/PR-008.md) (30 files: T-033-T-038, T-049-T-050)
 - **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.
@@ -131,38 +134,43 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 
 > **Source:** Extracted from the original `tracker/SILENT_ACTING_0.7.0.md` (now deleted). Full roadmap in [docs/SILENT_ACTING.md#v110-roadmap](../docs/SILENT_ACTING.md#v110-roadmap).
 
+<a id="m-015"></a>
 ### M-015: Rig discovery, expressions
 - **F-033** `feature` Facial performance refinement (reusable rig profile, channel diagnostics, alias handling, visual fixes)
 - **T-060** [F-033] [Files: 8] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics
 - **T-061** [F-033] [Files: 4] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox
 - **T-062** [F-033] [Files: 6] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping
 
-### M-019: Eyes, hands and grip contacts
+<a id="m-019"></a>
+### M-019: Eyes and hand foundations
 - **F-030** `feature` Hand rig & diagnostics (anatomy, articulation, wrist controls)
-- **F-031** `feature` Arm IK & contact-aware grasping system
-- **F-032** `feature` One/Two-handed interaction & prop manipulation
+- **F-031** `feature` Arm IK
 - **F-035** `feature` Eye & head coordination (independent eyes, gaze targeting, coordination)
 - **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames
 - **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths
 - **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits
 - **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination
 - **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching
-- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes
-- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release
-- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object
-- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff
 - **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
 - **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
 - **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
 
+<a id="m-020"></a>
 ### M-020: Hands
 - **F-034** `feature` Natural hand gestures (gesture library, continuous intensity, blending)
 - **T-072** [F-034] [Files: 6] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip
 - **T-073** [F-034] [Files: 4] [PR-011] Add continuous intensity, gesture blending, individual finger corrections, mirroring, smooth transitions, keyframed timing
 
+<a id="m-021"></a>
 ### M-021: Grip contacts
-*(Tasks included in M-019 above)*
+- **F-031** `feature` Contact-aware grasping system
+- **F-032** `feature` One/Two-handed interaction & prop manipulation
+- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes
+- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release
+- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object
+- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff
 
+<a id="m-022-m-023"></a>
 ### M-022-M-023: Timeline, editor and MCP
 - **F-037** `feature` Editor UI completion (collapsible sections, comprehensive controls)
 - **F-038** `feature` MCP serialization & reliability (full operator coverage, undo/redo, serialization)
@@ -171,6 +179,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-079** [F-038] [Files: 8] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, timeline editing, performance import/export/copy
 - **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors, stable after asset reload, stable across LOD changes, deterministic during rendering
 
+<a id="m-025"></a>
 ### M-025: Extended shapes, evidence and benchmarks
 - **F-039** `feature` Integrated cinematic demonstrations
 - **F-040** `feature` Validation & rendered evidence
@@ -190,7 +199,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-057** `task` [M-031] [Files: 5] [PR-002] Complete release preparation helpers around the existing tag workflow: changelog draft and version bump scripts
 - **T-058** `task` [M-031] [Files: 6] [PR-002] Add getting-started, first cut, first character, capture, MCP and best-practices guides
 - **T-059** `task` [M-031] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- **T-083** `task` [M-031] [Files: 16] [PR-002] Generate and publish Linux, Windows and Intel macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures, ABI targets and install jobs
+- **T-083** `task` [M-031] [Files: 16] [PR-002] Generate and publish Linux, Windows and Intel macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures and ABI targets, then collect separate fresh-runner install evidence
 
 ## Blocked (3)
 

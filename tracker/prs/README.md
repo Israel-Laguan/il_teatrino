@@ -13,24 +13,24 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 ### v1.0.0 — Core Features (M-001-M-006)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-003](./PR-003.md) | Preview & Capture Foundation | 36 | Not Started | T-001-T-005, T-011 | M-001, M-003 |
+| [PR-003](./PR-003.md) | Preview & Capture Foundation | 48 | Not Started | T-001-T-005, T-011-T-014 | M-001, M-003 |
 | [PR-004](./PR-004.md) | Canonical Rigs & Constraints | 34 | Not Started | T-006-T-010 | M-002 |
 | [PR-005](./PR-005.md) | Appearance & Distribution | 26 | Not Started | T-018-T-022 | M-005, M-006 |
-| [PR-006](./PR-006.md) | Performance & Validation | 38 | Not Started | T-015-T-017, T-027-T-032 | M-004, M-007-M-012 |
+| [PR-006](./PR-006.md) | Performance & Validation | 38 | Not Started; T-027-T-030 complete | T-015-T-017, T-027-T-032 | M-004, M-007-M-012 |
 
 ### v1.0.0 — Model Tools (M-026-M-030)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
 | [PR-007](./PR-007.md) | Model Tools Pipeline | 48 | Not Started | T-039-T-048 | M-026-M-029 |
-| [PR-008](./PR-008.md) | Validation Boundaries & Browser | 30 | Not Started | T-033-T-038, T-049-T-050 | M-011-M-014, M-030 |
+| [PR-008](./PR-008.md) | Validation Boundaries & Browser | 30 | Not Started; T-034 complete | T-033-T-038, T-049-T-050 | M-011-M-014, M-030 |
 
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-009](./PR-009.md) | Hand Rig & Diagnostics | 30 | Not Started | T-060-T-064 | M-020 |
-| [PR-010](./PR-010.md) | Grasping & Interaction | 35 | Not Started | T-065-T-068 | M-021 |
-| [PR-011](./PR-011.md) | Facial & Eye Controls | 28 | Not Started | T-069-T-073 | M-015, M-019 |
-| [PR-012](./PR-012.md) | Editor & MCP Integration | 32 | Not Started | T-074-T-078 | M-021, M-023 |
+| [PR-009](./PR-009.md) | Hand Rig & Diagnostics | 30 | Not Started | T-063-T-067 | M-019 |
+| [PR-010](./PR-010.md) | Grasping & Interaction | 35 | Not Started | T-068-T-071 | M-021 |
+| [PR-011](./PR-011.md) | Facial & Gesture Controls | 28 | Not Started | T-060-T-062, T-072-T-073 | M-015, M-020 |
+| [PR-012](./PR-012.md) | Eye Controls, Editor & MCP Integration | 32 | Not Started | T-074-T-078 | M-019, M-023 |
 | [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 25 | Not Started | T-079-T-082 | M-023, M-025 |
 
 ## Summary Statistics
@@ -38,14 +38,14 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 | Metric | Count |
 |--------|-------|
 | Total PRs | 13 |
-| Total Tasks (v1.0.0) | 51 |
-| Total Tasks (v1.1.0) | 24 |
-| **Total Tasks Covered** | **75** |
-| Total Estimated Files (v1.0.0) | 290 |
+| Tasks Covered (v1.0.0, including completed) | 56 |
+| Tasks Covered (v1.1.0) | 23 |
+| **Total Tasks Covered** | **79** |
+| Total Estimated Files (v1.0.0) | 302 |
 | Total Estimated Files (v1.1.0) | 150 |
-| **Total Estimated Files** | **440** |
-| Average Files per PR | 34 |
-| Tasks with File Estimates | 75/75 (100%) |
+| **Total Estimated Files** | **452** |
+| Average Files per PR | 35 |
+| Tasks with File Estimates | 79/79 (100%) |
 
 ## PR Dependencies
 
@@ -60,12 +60,13 @@ PR-009 + PR-010 + PR-011 + PR-012
     └── PR-013 (MCP & Demos) depends on all v1.1.0 PRs
 ```
 
-## Completed Tasks (Not in PRs)
+## Completed Tasks Retained in Plans
 
-The following tasks are marked as completed in the tracker and are not included in active PRs:
-- T-023, T-024, T-025, T-026 (M-002: Canonical Rigs - v1 contract implementation)
-- T-027, T-028, T-029, T-030 (M-007-M-010: Performance baseline, compression, LOD, animation)
-- T-034 (M-014: Editor and evidence verification)
+These tasks remain in PR-006 and PR-008 as completed context. Their task rows and acceptance criteria are marked complete; they are not outstanding work:
+- [T-027–T-030](./PR-006.md) (M-007–M-010: Performance baseline, compression, LOD, animation)
+- [T-034](./PR-008.md) (M-014: Editor and evidence verification)
+
+Completed T-023–T-026 remain in [TASKS.md](../TASKS.md) as historical work and are not assigned to an active PR.
 
 ## PR Creation Guidelines
 

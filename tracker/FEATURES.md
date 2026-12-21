@@ -25,10 +25,12 @@
 - **Goal:** Play 12-joint canonical poses (`assets/poses/*.json`) and absolute-quaternion + hip-unit poses across any validated rig, with per-root cached joint indices.
 - **Acceptance criteria:** `CITIZEN-M`, `CITIZEN-F`, `SUIT`, and `Animated-Human` pass FK within 1°; unmapped joints are surfaced in the `"Il Teatrino"` panel.
 
+<a id="f-004"></a>
 ### F-004 — Sockets, `LookAt`, `AimAt`, and contact residuals
 - **Goal:** Evaluate sockets, gaze, aim, and two-bone IK contacts in `ragatta_core::rig::order` after clip/pose evaluation.
 - **Acceptance criteria:** `AGENT-3SHOT` gun proxy attaches to the wrist socket with zero visible gap; contact residuals are reported in provenance.
 
+<a id="f-013"></a>
 ### F-013 — "Optimized for `il-teatrino`" base skeleton & glTF `extras` tag
 - **Standard glTF 2.0 identifier:** Use the official glTF 2.0 `extras` field (Section 3.8, Application-Specific Data — exported natively by Blender Custom Properties and read natively by Bevy's `bevy_gltf` as `GltfExtras` / `GltfSceneExtras`, with no custom `extensionsRequired` that could break other engines):
   - Base skeleton tag: `extras.il_teatrino = { "schema": 1, "kind": "canonical_humanoid", "skeleton": "il_teatrino_humanoid_v1", "slots": [...], "sockets": [...] }`
@@ -64,24 +66,30 @@
 
 ---
 
+<a id="m-005"></a>
 ## M-005: Appearance & Cel Parity
 
+<a id="f-009"></a>
 ### F-009 — Generalized material slots & texture replacement
 - **Goal:** Support arbitrary material slot overrides and texture replacement per placement/cut without mutating shared handles.
 - **Acceptance criteria:** Per-instance slot clones survive glTF respawns and undo/redo.
 
+<a id="f-010"></a>
 ### F-010 — Depth, semantic-ID passes & shared cel compositor
 - **Goal:** Capture metric depth and semantic-ID passes alongside PBR and feed them into Ragatta's cel compositor.
 - **Acceptance criteria:** Cel-shaded output matches Ragatta's `CelOutline` pass at multiple resolutions.
 
 ---
 
+<a id="m-006"></a>
 ## M-006: Packaging, Repo Split & Distribution
 
+<a id="f-011"></a>
 ### F-011 — Standalone repo & CI `.jdext` builds
 - **Goal:** Host `il-teatrino` in its own repository with automated GitHub Actions builds producing signed `.jdext` bundles for Linux, macOS, and Windows per Jackdaw SDK ABI.
 - **Acceptance criteria:** `jd extension install https://.../il-teatrino-<ver>-<target>.jdext` succeeds cleanly.
 
+<a id="f-012"></a>
 ### F-012 — Dock window & `jd mcp` `ParamSpec` polish
 - **Goal:** Add cut list selector, frame scrubber, pose sliders, and full `ParamSpec` metadata on all `il_teatrino.*` operators so `describe_operator` is self-documenting for AI agents.
 - **Acceptance criteria:** Every `il_teatrino.*` operator reports typed `params` in `jd mcp` `list_operators`/`describe_operator`.
@@ -112,24 +120,28 @@ Share graphs, support layered absolute-time playback and verify FK after reducti
 
 ## M-011 — Skeleton-aware fitting
 
+<a id="f-018"></a>
 ### F-018 — Skeleton-aware fitting
 
 Detect anatomy, scale travel, validate contacts and preserve native controls.
 
 ## M-012 — Materials and facial direction
 
+<a id="f-019"></a>
 ### F-019 — Materials and facial direction
 
 Preserve texture semantics and expose named morph, gaze and blink controls.
 
 ## M-013 — Resources and crowds
 
+<a id="f-020"></a>
 ### F-020 — Resources and crowds
 
 Bound resource ownership, vary crowds deterministically and test repeated unloads.
 
 ## M-014 — Editor and evidence
 
+<a id="f-021"></a>
 ### F-021 — Editor and evidence
 
 Verify undoable controls, real editor comparisons, MP4s and a signed extension.
@@ -153,40 +165,48 @@ Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 **Goal:** Automate releases and improve onboarding with visual aids and compatibility information.
 - **Acceptance criteria:** GitHub Releases are created automatically from CI; a "Getting Started" guide with visual aids exists; compatibility matrix is maintained and accurate.
 
-## Silent acting 1.0.0 (in progress)
+## Historical silent acting validation (pre-release 0.6.0)
+
+[Historical implementation notes and evidence](../docs/SILENT_ACTING.md)
+
+- [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs
+- [x] 175-target live binding, repeated seek, history, saved text and extended activation checks
+- [x] Signed isolated installation, 15 Rust tests, five Python tests and four whole-editor crowd samples
+
+## Silent acting 1.1.0 roadmap
 
 - [ ] M-015–018 Rig discovery, expressions, silent mouth cues
 - [ ] M-019–021 Eyes, hands and grip contacts
 - [ ] M-022–023 Timeline, editor and MCP
 - [ ] M-024–025 Extended shapes, evidence and benchmarks
 
-[1.0.0 implementation notes and evidence](../docs/SILENT_ACTING.md)
-
-- [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs
-- [x] 175-target live binding, repeated seek, history, saved text and extended activation checks
-- [x] Signed isolated installation, 15 Rust tests, five Python tests and four whole-editor crowd samples
 - [ ] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals
 - [ ] Finish regional slider UI, capability diagnostics, head coordination, alias coverage and cold reopen checks
 - [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling
 
 ## Model tools
 
+<a id="f-022"></a>
 ### F-022 — Shared model inspection and CLI
 
 Extract a read-only Rust library that can run without Bevy or Jackdaw. Extend the [inspection example](../examples/inspect_model.rs) into a local command with human-readable and JSON reports. Distinguish metadata claims from verified capabilities. Report unsupported and unknown cases with reasons, including missing external resources.
 
+<a id="f-023"></a>
 ### F-023 — Jackdaw inspection and MCP
 
 Show the selected actor's capabilities, missing controls and suggested fixes in Il Teatrino. Expose the same report to MCP. File and editor reports should agree on shared facts and identify anything that needs a loaded scene to verify.
 
+<a id="f-024"></a>
 ### F-024 — Local canonicalization
 
 Provide a local command for mapping supported skinned humanoids to the [v1 contract](../docs/CANONICAL_SKELETON_V1.md). Allow explicit mapping corrections. Preserve the source and validate the exported rig, skinning, animations and facial controls. Report incompatible or unrigged inputs before writing a file.
 
+<a id="f-025"></a>
 ### F-025 — Local optimization
 
 Optimize an existing model independently of canonicalization. Report changes in geometry, textures and file size for each profile. Preserve rig compatibility, materials, animations and morph targets, and disclose any lossy changes before export.
 
+<a id="f-026"></a>
 ### F-026 — Browser application
 
 After the local workflow is proven, let users inspect, preview, adjust mappings and export models in a browser. Keep model data on the device. Reuse the local contracts and verify results against the same fixtures.

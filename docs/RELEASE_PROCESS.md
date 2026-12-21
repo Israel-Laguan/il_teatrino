@@ -190,6 +190,17 @@ jd extension verify il-teatrino-X.Y.Z-<target>.jdext
 jd extension abi --json
 ```
 
+### Fresh-runner installation evidence
+
+The tag workflow verifies and installs each bundle on the runner that built it. Collect separate evidence on a clean, disposable runner for each platform before marking release verification complete:
+
+1. Start a fresh runner or VM with the matching Jackdaw version and no local Il Teatrino build or installation.
+2. Download the published bundle and its checksum file from the same GitHub Release. Verify the checksum and run `jd extension verify <bundle>`.
+3. Install that exact bundle, run `jd extension list`, restart Jackdaw, and confirm the extension loads.
+4. Record the runner OS, Jackdaw version, target, bundle SHA-256, verification output, and install result for the release.
+
+Do not use the platform build job as fresh-runner evidence; its SDK setup and build state can hide installation problems.
+
 ### Release Metadata
 
 The CI/CD pipeline generates `release-metadata.json` after successful platform builds, checksum checks, and publisher-key consistency checks. It contains:
