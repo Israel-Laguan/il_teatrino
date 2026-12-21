@@ -15,11 +15,11 @@ git clone --depth 1 --branch v0.25 https://github.com/zeux/meshoptimizer /tmp/rb
 g++ -O2 -shared -fPIC /tmp/rbmeshopt/src/{vertexcodec,indexcodec}.cpp -o /tmp/librbmesh.so
 unzip /tmp/rbmid.zip '*_Adult_01.mid.glb' LICENSE-ROCKETBOX.md CREDITS.md -d /tmp/rbdata
 out=../demo-project/assets/models/rocketbox
-python3 scripts/import_rocketbox.py --decoder /tmp/librbmesh.so --out "$out" /tmp/rbdata/*.glb
+python3 -m tools.canonicalize.import_rocketbox --decoder /tmp/librbmesh.so --out "$out" /tmp/rbdata/*.glb
 cp /tmp/rbdata/*.md "$out/"
-python3 scripts/test_rocketbox.py
-python3 scripts/render_rocketbox.py
-python3 scripts/render_rocketbox.py --editor
+python3 -m tools.verification.test_rocketbox
+python3 -m tools.rendering.render_rocketbox
+python3 -m tools.rendering.render_rocketbox --editor
 ```
 
 The converter accepts static Rocketbox avatars. It creates 17 named rotation controls using each body's measured segment lengths. Skin joints follow the controls. Fingers, face and toe nodes retain their original parents. The hierarchy changes, so raw Rocketbox animation tracks are not directly interchangeable. Skin weights and face targets remain in the file. No face or grip preset is supplied.
@@ -46,8 +46,8 @@ Download [v0.1.5 animations](https://github.com/ch-bas/rocketbox-threejs/release
 ```bash
 unzip /tmp/rbanim.zip -d /tmp/rbanim
 g++ -O2 -shared -fPIC /tmp/rbmeshopt/src/{vertexcodec,indexcodec,vertexfilter}.cpp -o /tmp/rbmotion.so
-python3 scripts/import_rocketbox_motion.py /tmp/rbanim /tmp/rbmotion.so
-python3 -m unittest discover -s scripts -p 'test_rocketbox*.py'
+python3 -m tools.canonicalize.import_rocketbox_motion /tmp/rbanim /tmp/rbmotion.so
+python3 -m unittest discover -s tools/verification -t . -p 'test_rocketbox*.py'
 ```
 
 One shared motion GLB per adult rig contains all 25 original clips and four in-place variants. The variants subtract linear horizontal travel and keep vertical bob and lateral sway. They share all original sampler data except the pelvis position. The importer checks animated world matrices against the original on every source keyframe. This covers the two adult pilots only. Different proportions need their own validation. The runtime consumes expanded glTF, so the two motion files total about 25 MB. The original compressed delivery size does not carry over.

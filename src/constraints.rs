@@ -12,10 +12,7 @@ pub fn restore(mut commands: Commands, mut bones: Query<(Entity, &mut Transform,
     }
 }
 
-// Return joint and reachable end positions. Preserve the current bend plane.
-fn solve(a: Vec3, b: Vec3, c: Vec3, target: Vec3, pole: Vec3) -> Option<(Vec3, Vec3)> {
-    solve_bend(a, b, c, target, pole, b)
-}
+// Return joint and reachable end positions using the guided bend plane.
 fn solve_bend(a: Vec3, b: Vec3, c: Vec3, target: Vec3, pole: Vec3, guide: Vec3) -> Option<(Vec3, Vec3)> {
     let u = b.distance(a);
     let v = c.distance(b);
@@ -56,6 +53,7 @@ pub fn window(key: &str) -> Option<(&str, f32, f32)> {
     };
     (matches!(name, "foot.L" | "foot.R" | "hand.L" | "hand.R" | "pelvis") && 0. <= start && start <= end && end <= 1.).then_some((name, start, end))
 }
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply(
     mut commands: Commands,
     state: Res<ActiveCutState>,
@@ -141,7 +139,7 @@ pub fn apply(
 #[test]
 fn contact_preserves_lengths_and_clamps_reach() {
     for goal in [Vec3::new(0., -1.4, 0.3), Vec3::new(0., -4., 0.)] {
-        let (joint, end) = solve(Vec3::ZERO, -Vec3::Y, -2. * Vec3::Y, goal, Vec3::Z).unwrap();
+        let (joint, end) = solve_bend(Vec3::ZERO, -Vec3::Y, -2. * Vec3::Y, goal, Vec3::Z, -Vec3::Y).unwrap();
         assert!((joint.length() - 1.).abs() < 1e-5 && (joint.distance(end) - 1.).abs() < 1e-5);
         assert!(end.distance(goal.clamp_length_max(2.)) < 1e-5);
     }

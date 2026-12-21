@@ -121,7 +121,7 @@ Enable **Include -> Data -> Custom Properties** in the glTF 2.0 exporter:
 | **Garment rebinding** | Identical 17-joint IBMs (`IBM_TOLERANCE = 1e-3`) | `assembly.rs` (`IBM_TOLERANCE = 1e-3`) | N/A | Often mismatched IBMs |
 | **Proportion rebake** | Translation-only bone lengths, shear-free | `rebake.rs` (`M_j = newRest_j * oldRest_j^-1`) | N/A | Requires rebake |
 
-**Authoring recommendation:** Use `scripts/gen_canonical_v1.py` (Python 3 + NumPy) to deterministically generate the reference CC0 `il_teatrino_humanoid_v1.glb`, 16 additional body archetypes, refitted skinned garments, `prop_baton.glb`, and `catalog.json` in CI without requiring Blender, while artists author custom characters in Blender following §3.
+**Authoring recommendation:** Use `tools/generators/gen_canonical_v1.py` (Python 3 + NumPy) to deterministically generate the reference CC0 `il_teatrino_humanoid_v1.glb`, 16 additional body archetypes, refitted skinned garments, `prop_baton.glb`, and `catalog.json` in CI without requiring Blender, while artists author custom characters in Blender following §3.
 
 ---
 

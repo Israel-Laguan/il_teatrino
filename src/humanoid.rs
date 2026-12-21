@@ -90,8 +90,9 @@ pub struct RigBindings {
     pub primitives: Vec<Entity>,
     pub players: Vec<Entity>,
     pub faces: Vec<Entity>,
-    pub rest: HashMap<Entity,Quat>,
+    pub rest: HashMap<Entity, Quat>,
 }
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn index_rigs(
     mut commands: Commands,
     roots: Query<(Entity, Option<&RigBindings>, &IlTeatrinoCharacter)>,
@@ -116,7 +117,9 @@ pub fn index_rigs(
             if e != root && others.contains(e) {
                 continue;
             }
-            if source.is_none() && let Ok(handle) = sources.get(e) {
+            if source.is_none()
+                && let Ok(handle) = sources.get(e)
+            {
                 source = handle.0.path();
             }
             if let Ok(c) = children.get(e) {
@@ -133,7 +136,9 @@ pub fn index_rigs(
             }
             if let Ok(name) = names.get(e) {
                 rig.bones.insert(name.to_string(), e);
-                if let Ok(t)=transforms.get(e){rig.rest.insert(e,t.rotation);}
+                if let Ok(t) = transforms.get(e) {
+                    rig.rest.insert(e, t.rotation);
+                }
                 if let Ok(id) = targets.get(e) {
                     rig.targets.push((name.to_string(), *id));
                 }

@@ -50,7 +50,7 @@ Replace `mesh_id` arguments with `path`. Replace previous, next, reset and paire
 
 The repository includes two GLBs in [tests/assets/models](../tests/assets/models). They are available for tests and tutorials. The extension does not load either model automatically.
 
-- The [midground mannequin](../tests/assets/models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb) was generated with [gen_midground_v1.py](../scripts/gen_midground_v1.py). It declares top and bottom garment slots and embeds its skin texture.
+- The [midground mannequin](../tests/assets/models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb) was generated with [gen_midground_v1.py](../tools/generators/gen_midground_v1.py). It declares top and bottom garment slots and embeds its skin texture.
 - The [Rocketbox character](../tests/assets/models/rocketbox/v2/Female_Adult_01.low.glb) has its own face and clothes and declares no garment slots. Keep the seven KTX2 textures, [credits](../tests/assets/models/rocketbox/v2/CREDITS.md) and [MIT license](../tests/assets/models/rocketbox/v2/LICENSE-ROCKETBOX.md) beside the GLB.
 
 Run the fixture test from the repository root with `cargo test --locked --test model_assets`. To try the characters in Jackdaw, copy the contents of `tests/assets/` into your project’s `assets/` folder. Load either GLB in Jackdaw. Other detail levels, garment packs, animation libraries and demo scenes remain external.

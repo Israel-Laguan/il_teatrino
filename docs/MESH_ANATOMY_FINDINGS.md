@@ -2,7 +2,7 @@
 
 ## Changes made in this session
 
-- Both body generators had the torso width and depth radii assigned to the wrong axes. A `+Y` loft puts its first radius along Z and its second radius along X. Swapping those values widened the torso across the shoulders and reduced its front-to-back depth. The change is in `scripts/gen_canonical_v1.py` and `scripts/gen_highpoly_v1.py`.
+- Both body generators had the torso width and depth radii assigned to the wrong axes. A `+Y` loft puts its first radius along Z and its second radius along X. Swapping those values widened the torso across the shoulders and reduced its front-to-back depth. The change is in `tools/generators/gen_canonical_v1.py` and `tools/generators/gen_highpoly_v1.py`.
 - Highpoly eye meshes gained pupil and highlight layers at LOD0. The highpoly eye and mouth surfaces also gained curved contours.
 - Highpoly mouths now use two full-width lip forms instead of separate lip-corner pieces. Smile, sad, and smirk morphs curve the ends of the lips and cavity together. This addresses the detached corner blobs visible in the earlier happy-expression render.
 - Regenerated the canonical package and rendered the face comparison sheet at `renders/compare/il-teatrino/canonical_hair_face_lod_comparison.png`.

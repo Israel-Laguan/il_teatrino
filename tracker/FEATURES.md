@@ -149,3 +149,25 @@ Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 - [ ] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals
 - [ ] Finish regional slider UI, capability diagnostics, head coordination, alias coverage and cold reopen checks
 - [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling
+
+## Model tools
+
+### F-022 — Shared model inspection and CLI
+
+Extract a read-only Rust library that can run without Bevy or Jackdaw. Extend the [inspection example](../examples/inspect_model.rs) into a local command with human-readable and JSON reports. Distinguish metadata claims from verified capabilities. Report unsupported and unknown cases with reasons, including missing external resources.
+
+### F-023 — Jackdaw inspection and MCP
+
+Show the selected actor's capabilities, missing controls and suggested fixes in Il Teatrino. Expose the same report to MCP. File and editor reports should agree on shared facts and identify anything that needs a loaded scene to verify.
+
+### F-024 — Local canonicalization
+
+Provide a local command for mapping supported skinned humanoids to the [v1 contract](../docs/CANONICAL_SKELETON_V1.md). Allow explicit mapping corrections. Preserve the source and validate the exported rig, skinning, animations and facial controls. Report incompatible or unrigged inputs before writing a file.
+
+### F-025 — Local optimization
+
+Optimize an existing model independently of canonicalization. Report changes in geometry, textures and file size for each profile. Preserve rig compatibility, materials, animations and morph targets, and disclose any lossy changes before export.
+
+### F-026 — Browser application
+
+After the local workflow is proven, let users inspect, preview, adjust mappings and export models in a browser. Keep model data on the device. Reuse the local contracts and verify results against the same fixtures.

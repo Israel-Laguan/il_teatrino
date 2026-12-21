@@ -38,14 +38,7 @@ pub struct BaseSkinMaterial(pub Handle<StandardMaterial>);
 
 pub fn sheen_preset(name: &str) -> Option<MannequinSheen> {
     let make = |rim: [f32; 4], sss: [f32; 4], rim_power: f32| MannequinSheen {
-        uniform: MannequinSheenUniform {
-            rim_color: Vec4::from_array(rim),
-            sss_color: Vec4::from_array(sss),
-            rim_power,
-            _pad0: 0.0,
-            _pad1: 0.0,
-            _pad2: 0.0,
-        },
+        uniform: MannequinSheenUniform { rim_color: Vec4::from_array(rim), sss_color: Vec4::from_array(sss), rim_power, _pad0: 0.0, _pad1: 0.0, _pad2: 0.0 },
     };
     match name {
         "off" | "none" | "" => None,
@@ -56,6 +49,7 @@ pub fn sheen_preset(name: &str) -> Option<MannequinSheen> {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn sync_mannequin_sheen(
     mut commands: Commands,
     actors: Query<(Entity, Ref<canonical::IlTeatrinoWardrobe>), With<canonical::CanonicalHumanoidActor>>,
@@ -76,10 +70,7 @@ pub fn sync_mannequin_sheen(
                 continue;
             }
             if let Some(ref extension) = ext {
-                let base_h = base_saved
-                    .get(e)
-                    .map(|b| b.0.clone())
-                    .or_else(|_| std_handles.get(e).map(|h| h.0.clone()));
+                let base_h = base_saved.get(e).map(|b| b.0.clone()).or_else(|_| std_handles.get(e).map(|h| h.0.clone()));
                 let Ok(base_h) = base_h else { continue };
                 let Some(std_mat) = std_mats.get(&base_h).cloned() else { continue };
                 let ext_h = sheen_mats.add(ExtendedMaterial { base: std_mat, extension: extension.clone() });
@@ -108,18 +99,30 @@ fn set_sheen(world: &mut World, params: &OperatorParameters, preset: &str) -> Op
     OperatorResult::Finished
 }
 
-#[operator(id = "il_teatrino.canonical.set_sheen", label = "Set Skin Sheen", description = "Set rim light / matte subsurface sheen preset (off|studio_matte|warm_sss|rim_hero)")]
+#[operator(
+    id = "il_teatrino.canonical.set_sheen",
+    label = "Set Skin Sheen",
+    description = "Set rim light / matte subsurface sheen preset (off|studio_matte|warm_sss|rim_hero)"
+)]
 pub fn canonical_set_sheen(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_sheen(w, &p, p.as_str("preset").unwrap_or("off"))
 }
 #[operator(id = "il_teatrino.canonical.sheen_off", label = "Off", description = "Disable skin sheen/rim")]
-pub fn sheen_off(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_sheen(w, &p, "off") }
+pub fn sheen_off(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_sheen(w, &p, "off")
+}
 #[operator(id = "il_teatrino.canonical.sheen_studio", label = "Studio", description = "Studio matte sheen + subtle rim")]
-pub fn sheen_studio(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_sheen(w, &p, "studio_matte") }
+pub fn sheen_studio(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_sheen(w, &p, "studio_matte")
+}
 #[operator(id = "il_teatrino.canonical.sheen_sss", label = "Warm SSS", description = "Warm matte subsurface wrap sheen")]
-pub fn sheen_sss(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_sheen(w, &p, "warm_sss") }
+pub fn sheen_sss(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_sheen(w, &p, "warm_sss")
+}
 #[operator(id = "il_teatrino.canonical.sheen_rim", label = "Hero Rim", description = "Strong studio Fresnel rim highlight")]
-pub fn sheen_rim(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult { set_sheen(w, &p, "rim_hero") }
+pub fn sheen_rim(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    set_sheen(w, &p, "rim_hero")
+}
 
 #[cfg(test)]
 mod tests {

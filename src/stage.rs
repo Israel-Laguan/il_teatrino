@@ -58,6 +58,7 @@ fn seconds(t: f32, d: f32, once: bool) -> f32 {
     if once { t.clamp(0., d) } else { t.rem_euclid(d) }
 }
 
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn stage_tracks(
     mut commands: Commands,
     state: Res<ActiveCutState>,

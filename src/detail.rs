@@ -28,12 +28,10 @@ fn select(c: &Character, pixels: f32, current: &str, capture: bool) -> String {
     let thresholds = [c.far, c.medium, c.near];
     let mut rank = 0;
     for (i, limit) in thresholds.into_iter().enumerate() {
-        let h = if capture || prev.is_none() {
-            0.
-        } else if prev.unwrap() > i {
-            -c.hysteresis
-        } else {
-            c.hysteresis
+        let h = match (capture, prev) {
+            (true, _) | (_, None) => 0.,
+            (_, Some(level)) if level > i => -c.hysteresis,
+            _ => c.hysteresis,
         };
         if pixels >= limit * (1. + h) {
             rank = i + 1
@@ -42,6 +40,7 @@ fn select(c: &Character, pixels: f32, current: &str, capture: bool) -> String {
     LEVELS[rank].into()
 }
 
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn update(
     mut cmds: Commands,
     server: Res<AssetServer>,
@@ -94,7 +93,9 @@ pub fn update(
             _ => height * body / delta.length().max(0.01),
         };
         let mut wanted = select(&c, d.pixels, &d.current, capture.is_some());
-        if ["AU_","HB_","SR_"].iter().any(|prefix|c.performance.contains(prefix)) || c.face.split(';').any(|s| rocketbox::requires_full(s.split('=').next().unwrap_or(""))) {
+        if ["AU_", "HB_", "SR_"].iter().any(|prefix| c.performance.contains(prefix))
+            || c.face.split(';').any(|s| rocketbox::requires_full(s.split('=').next().unwrap_or("")))
+        {
             wanted = if wanted == "high" || wanted == "cinematic" { "cinematic" } else { "full" }.into();
         }
         d.tick = d.tick.wrapping_add(1);
@@ -212,6 +213,7 @@ pub fn expressions(
 #[test]
 fn capture_has_no_lod_history() {
     let c = Character::default();
+    assert_eq!(select(&c, 101., "", false), "mid");
     assert_eq!(select(&c, 101., "low", false), "low");
     assert_eq!(select(&c, 99., "mid", false), "mid");
     assert_eq!(select(&c, 101., "low", true), "mid");

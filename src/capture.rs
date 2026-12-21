@@ -76,6 +76,7 @@ pub fn capture(
     OperatorResult::Finished
 }
 
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn readback(
     mut commands: Commands,
     mut cameras: Query<(Entity, &mut Still)>,
@@ -93,14 +94,11 @@ pub fn readback(
             commands.entity(e).despawn();
             continue;
         }
-        let ready = actors
-            .iter()
-            .filter(|(t, ..)| t.cut == still.cut)
-            .all(|(_, b, c, d, score)| {
-                b.is_some()
-                    && (c.is_none_or(|c| c.avatar.is_empty()) || d.is_some_and(|d| d.ready))
-                    && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some())
-            });
+        let ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score)| {
+            b.is_some()
+                && (c.is_none_or(|c| c.avatar.is_empty()) || d.is_some_and(|d| d.ready))
+                && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some())
+        });
         if !ready || pipelines.0.load(Ordering::Relaxed) {
             still.stable = 0;
             continue;

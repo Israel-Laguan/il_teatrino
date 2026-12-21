@@ -15,8 +15,8 @@ With the existing il_teatrino Rocketbox pilot and both shared motion libraries p
 
 ```bash
 git clone --depth 1 --branch v0.17.1 https://github.com/ufbx/ufbx /tmp/cmu-ufbx
-cc -O2 -I/tmp/cmu-ufbx scripts/sample_cmu.c /tmp/cmu-ufbx/ufbx.c -lm -o /tmp/sample_cmu
-python3 scripts/import_cmu.py ../cmu-pilot /tmp/sample_cmu
+cc -O2 -I/tmp/cmu-ufbx tools/canonicalize/sample_cmu.c /tmp/cmu-ufbx/ufbx.c -lm -o /tmp/sample_cmu
+python3 -m tools.canonicalize.import_cmu ../cmu-pilot /tmp/sample_cmu
 ```
 
 The sampler evaluates the first stack near 30 Hz. The adapter removes the calibration sample, transfers rest-relative world rotations to canonical local controls, scales root travel by hip height and grounds the lowest skinned foot vertices. This last step assumes a planted foot. Disable or replace it for jumps. The limb checks measure joint directions at sampled frames. They do not verify axial twist, foot sliding, contact with a ball or interpolated frames. Fingers and facial expressions remain available for independent edits.

@@ -4,16 +4,16 @@ use bevy::prelude::*;
 mod asset_paths;
 pub mod canonical;
 mod capture;
-mod post_process;
-mod sheen;
-mod stage;
-mod rocketbox;
-mod metrics;
-mod performance;
+mod constraints;
+mod detail;
 mod hands;
 mod humanoid;
-mod detail;
-mod constraints;
+mod metrics;
+mod performance;
+mod post_process;
+mod rocketbox;
+mod sheen;
+mod stage;
 use jackdaw_extension::prelude::*;
 use jackdaw_extension::selection::Selected;
 use serde_json::json;
@@ -91,12 +91,12 @@ impl JackdawExtension for MyExtension {
                 .register_type::<humanoid::IlTeatrinoCharacter>()
                 .init_resource::<humanoid::Transport>()
                 .init_resource::<stage::GraphCache>()
-                .add_systems(PreUpdate,humanoid::advance)
-                .add_systems(Update,(humanoid::index_rigs,detail::update,performance::bind,hands::sync).chain().before(stage::stage_tracks))
-                .add_systems(PostUpdate,constraints::apply.after(bevy::app::AnimationSystems).before(stage::pose))
-                .add_systems(PostUpdate,constraints::restore.after(stage::restore).before(bevy::app::AnimationSystems))
-                .add_systems(PostUpdate,performance::restore.after(stage::restore).before(constraints::restore))
-                .add_systems(PostUpdate,(detail::expressions,performance::apply).chain().after(constraints::apply).before(stage::pose));
+                .add_systems(PreUpdate, humanoid::advance)
+                .add_systems(Update, (humanoid::index_rigs, detail::update, performance::bind, hands::sync).chain().before(stage::stage_tracks))
+                .add_systems(PostUpdate, constraints::apply.after(bevy::app::AnimationSystems).before(stage::pose))
+                .add_systems(PostUpdate, constraints::restore.after(stage::restore).before(bevy::app::AnimationSystems))
+                .add_systems(PostUpdate, performance::restore.after(stage::restore).before(constraints::restore))
+                .add_systems(PostUpdate, (detail::expressions, performance::apply).chain().after(constraints::apply).before(stage::pose));
             bevy::asset::embedded_asset!(app, "shaders/mannequin_sheen.wesl");
             app.add_plugins(MaterialPlugin::<sheen::SheenMaterial>::default())
                 .register_type::<IlTeatrinoCut>()
@@ -206,14 +206,15 @@ impl JackdawExtension for MyExtension {
                     .with_children(|sec| {
                         sec.spawn((Text::new("Canonical: none"), canonical::CanonicalStatusText));
                         sec.spawn((Text::new("LOD / Quality"), canonical::CanonicalControl::Package));
-                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Package)).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::Lod0Op>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::Lod1Op>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::Lod2Op>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::QualityLowpolyOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::QualityHighpolyOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::QualityMidgroundOp>()));
-                        });
+                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Package))
+                            .with_children(|row| {
+                                row.spawn(button(ButtonProps::from_operator::<canonical::Lod0Op>()));
+                                row.spawn(button(ButtonProps::from_operator::<canonical::Lod1Op>()));
+                                row.spawn(button(ButtonProps::from_operator::<canonical::Lod2Op>()));
+                                row.spawn(button(ButtonProps::from_operator::<canonical::QualityLowpolyOp>()));
+                                row.spawn(button(ButtonProps::from_operator::<canonical::QualityHighpolyOp>()));
+                                row.spawn(button(ButtonProps::from_operator::<canonical::QualityMidgroundOp>()));
+                            });
                         sec.spawn(Text::new("Canonical Poses"));
                         sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::PoseTposeOp>()));
@@ -222,13 +223,21 @@ impl JackdawExtension for MyExtension {
                             row.spawn(button(ButtonProps::from_operator::<canonical::PoseAimOp>()));
                         });
                         sec.spawn((Text::new("Top Slot"), canonical::CanonicalControl::Slot("top")));
-                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Slot("top"))).with_children(|row| {
+                        sec.spawn((
+                            Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() },
+                            canonical::CanonicalControl::Slot("top"),
+                        ))
+                        .with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::TopNoneOp>()));
                             row.spawn(button(ButtonProps::from_operator::<canonical::TopTunicOp>())).insert(canonical::CanonicalControl::Package);
                             row.spawn(button(ButtonProps::from_operator::<canonical::TopJacketOp>())).insert(canonical::CanonicalControl::Package);
                         });
                         sec.spawn((Text::new("Bottom Slot"), canonical::CanonicalControl::Slot("bottom")));
-                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Slot("bottom"))).with_children(|row| {
+                        sec.spawn((
+                            Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() },
+                            canonical::CanonicalControl::Slot("bottom"),
+                        ))
+                        .with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::BottomNoneOp>()));
                             row.spawn(button(ButtonProps::from_operator::<canonical::BottomTrousersOp>())).insert(canonical::CanonicalControl::Package);
                             row.spawn(button(ButtonProps::from_operator::<canonical::BottomShortsOp>())).insert(canonical::CanonicalControl::Package);
@@ -239,7 +248,11 @@ impl JackdawExtension for MyExtension {
                             row.spawn(button(ButtonProps::from_operator::<canonical::HandsFingersOp>()));
                         });
                         sec.spawn((Text::new("Hand R Prop"), canonical::CanonicalControl::Slot("hand_r")));
-                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Slot("hand_r"))).with_children(|row| {
+                        sec.spawn((
+                            Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() },
+                            canonical::CanonicalControl::Slot("hand_r"),
+                        ))
+                        .with_children(|row| {
                             row.spawn(button(ButtonProps::from_operator::<canonical::PropNoneOp>()));
                             row.spawn(button(ButtonProps::from_operator::<canonical::PropBatonOp>())).insert(canonical::CanonicalControl::Package);
                         });
@@ -544,14 +557,30 @@ impl JackdawExtension for MyExtension {
     }
 }
 
-fn update_panel_status(characters: Query<(&Name,&detail::Detail,&humanoid::IlTeatrinoCharacter),With<Selected>>, graphs:Res<Assets<bevy::animation::graph::AnimationGraph>>,time:Res<Time>,state: Res<ActiveCutState>, cuts: Query<&IlTeatrinoCut>, mut texts: Query<&mut Text, With<PanelStatusText>>) {
+fn update_panel_status(
+    characters: Query<(&Name, &detail::Detail, &humanoid::IlTeatrinoCharacter), With<Selected>>,
+    graphs: Res<Assets<bevy::animation::graph::AnimationGraph>>,
+    time: Res<Time>,
+    state: Res<ActiveCutState>,
+    cuts: Query<&IlTeatrinoCut>,
+    mut texts: Query<&mut Text, With<PanelStatusText>>,
+) {
     let count = cuts.iter().count();
     let mut msg = match &state.cut_name {
         Some(name) => format!("Active: {name} (t={:.2}) | {count} cut(s)", state.t),
         None => format!("Active: none | {count} cut(s) in scene"),
     };
-    if let Ok((name,d,c))=characters.single(){
-        msg.push_str(&format!("\n{} · {} · {} · {:.0}px\n{:.1} ms · {} graphs {}",name,c.clip,d.current,d.pixels,time.delta_secs()*1000.,graphs.len(),d.error));
+    if let Ok((name, d, c)) = characters.single() {
+        msg.push_str(&format!(
+            "\n{} · {} · {} · {:.0}px\n{:.1} ms · {} graphs {}",
+            name,
+            c.clip,
+            d.current,
+            d.pixels,
+            time.delta_secs() * 1000.,
+            graphs.len(),
+            d.error
+        ));
     }
     for mut text in &mut texts {
         if text.0 != msg {
@@ -799,13 +828,14 @@ fn goto_end(
     label = "Write Cut Provenance",
     description = "Write a <path>.provenance.json sidecar for the named IlTeatrinoCut and active IlTeatrinoPose"
 )]
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 fn write_provenance(
     In(params): In<OperatorParameters>,
     cuts: Query<(&IlTeatrinoCut, Option<&Name>)>,
     poses: Query<(&IlTeatrinoPose, Option<&Name>, Option<&IlTeatrinoTrack>, Option<&BoundTrack>, &Transform, Entity)>,
     children: Query<&Children>,
     names: Query<&Name, With<RestBoneRotation>>,
-    details: Query<(&humanoid::IlTeatrinoCharacter,Option<&detail::Detail>,Option<&humanoid::RigBindings>)>,
+    details: Query<(&humanoid::IlTeatrinoCharacter, Option<&detail::Detail>, Option<&humanoid::RigBindings>)>,
     joint_transforms: Query<&GlobalTransform>,
     state: Res<ActiveCutState>,
 ) -> OperatorResult {
@@ -836,11 +866,11 @@ fn write_provenance(
         }
         let mut matches: Vec<_> = children.iter_descendants(root).filter_map(|e| names.get(e).ok().map(Name::as_str)).collect();
         matches.sort();
-        let character=details.get(root).ok().map(|(c,d,rig)|{
-            let mut joints=std::collections::BTreeMap::new();
-            if let Some(rig)=rig{
-                for (bone,id) in &rig.bones{
-                    if let Ok(transform)=joint_transforms.get(*id){
+        let character = details.get(root).ok().map(|(c, d, rig)| {
+            let mut joints = std::collections::BTreeMap::new();
+            if let Some(rig) = rig {
+                for (bone, id) in &rig.bones {
+                    if let Ok(transform) = joint_transforms.get(*id) {
                         joints.insert(bone, transform.to_matrix().to_cols_array());
                     }
                 }
