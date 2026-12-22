@@ -41,7 +41,7 @@ This checks:
 
 ### 4. Check ABI Compatibility
 
-Run `jd extension abi --json` and compare the full `sdk_abi` and `target` with the bundle manifest or the generated metadata attached to the same release. If either differs, build from source with your editor's SDK.
+Run `jd extension abi --json` and compare the full `sdk_abi` and `target` with the bundle manifest or the generated metadata attached to the same release. If either differs, obtain a matching bundle or use a project revision with SDK pins matching your editor before building from source.
 
 ### 5. Install the Extension
 
@@ -67,7 +67,7 @@ il-teatrino    1.0.0    enabled    /Users/yourusername/Library/Application Suppo
 
 ## Option 2: Build from Source
 
-If you need to build for a different ABI or want to modify the code:
+To build from source or modify the code, first confirm the project SDK pins match your editor. See [ABI compatibility](../ABI_COMPATIBILITY.md).
 
 ### 1. Clone the Repository
 

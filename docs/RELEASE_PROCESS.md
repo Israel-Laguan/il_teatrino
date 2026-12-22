@@ -74,7 +74,7 @@ After that PR is merged to `main`, the release workflow derives `vX.Y.Z` from `C
 
 ### Automatic Tag and Release
 
-The release workflow runs only on pushes to `main` that touch source, build, or release files. It does not run for documentation-only pushes. After preflight and all three platform builds pass, `gh release create` creates the `vX.Y.Z` tag at the validated main commit and publishes the bundles, checksums, metadata, and changelog-derived notes together. Do not push the tag manually.
+The release workflow runs only on pushes to `main` that touch source, build, or release files. It does not run for documentation-only pushes. If the version tag already exists, publication is skipped. For a new version, after preflight and all three platform builds pass, `gh release create` creates the `vX.Y.Z` tag at the validated main commit and publishes the bundles, checksums, metadata, and changelog-derived notes together. Do not push the tag manually.
 
 ### CI/CD Workflow
 
@@ -228,7 +228,7 @@ The CI/CD pipeline generates `release-metadata.json` after successful platform b
       "file": "il-teatrino-X.Y.Z-x86_64-unknown-linux-gnu.jdext",
       "sha256": "...",
       "target": "x86_64-unknown-linux-gnu",
-      "sdk_abi": "0.20.2",
+      "sdk_abi": "jackdaw-0.20.2-bevy-0.20-rustc 1.99.0 (b940084d7 2026-09-28)",
       "publisher_key": "..."
     },
     "macos": { ... },

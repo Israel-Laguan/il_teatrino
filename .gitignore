@@ -7,4 +7,5 @@ __pycache__/
 /tools/target
 .env
 *.jdext
-checksum-*.txt
+checksums-*.txt
+release-metadata.json

@@ -28,6 +28,7 @@ jobs:
   preflight:
     outputs:
       release_tag: ${{ steps.validate.outputs.release_tag }}
+      publish: ${{ steps.validate.outputs.publish }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,10 +45,17 @@ jobs:
             exit 1
           fi
           release_tag="v$version"
-          cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- check-tag "$release_tag"
-          if [[ -n "$(git ls-remote --tags origin "refs/tags/$release_tag")" ]]; then
-            echo "Release tag $release_tag already exists" >&2
-            exit 1
+          if git ls-remote --exit-code --tags origin "refs/tags/$release_tag" >/dev/null; then
+            echo "Release tag $release_tag already exists; skipping publication."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [[ "$status" != 2 ]]; then
+              echo "Could not check release tags" >&2
+              exit "$status"
+            fi
+            cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- check-tag "$release_tag"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
       - name: Format release tools
@@ -59,18 +67,21 @@ jobs:
 
   linux:
     needs: preflight
+    if: needs.preflight.outputs.publish == 'true'
     uses: ./.github/workflows/build-linux.yml
     secrets:
       publisher_seed_base64: ${{ secrets.JACKDAW_PUBLISHER_SEED_BASE64 }}
 
   macos:
     needs: preflight
+    if: needs.preflight.outputs.publish == 'true'
     uses: ./.github/workflows/build-macos.yml
     secrets:
       publisher_seed_base64: ${{ secrets.JACKDAW_PUBLISHER_SEED_BASE64 }}
 
   windows:
     needs: preflight
+    if: needs.preflight.outputs.publish == 'true'
     uses: ./.github/workflows/build-windows.yml
     secrets:
       publisher_seed_base64: ${{ secrets.JACKDAW_PUBLISHER_SEED_BASE64 }}

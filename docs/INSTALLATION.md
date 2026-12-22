@@ -10,13 +10,13 @@ Start with a working Jackdaw editor. Run `jd --version` and `jd extension abi` f
 
 ## Use a prebuilt bundle
 
-1. Find v1.0.0 on the [project releases page](https://github.com/Israel-Laguan/il_teatrino/releases). If your target is missing, build from source with your editor's SDK.
+1. Find v1.0.0 on the [project releases page](https://github.com/Israel-Laguan/il_teatrino/releases). If your target is missing, a source build requires a compatible editor SDK and matching project dependency pins. See [ABI compatibility](ABI_COMPATIBILITY.md).
 2. Run `jd extension abi --json` and compare the complete `sdk_abi` and `target` with the bundle manifest. A release's generated `release-metadata.json` provides the same values. The project pins Jackdaw 0.20.2 and Bevy 0.20; macOS bundles target Apple Silicon. If the asset or its generated release metadata is unavailable, do not assume compatibility.
 3. Download the matching `.jdext` and `checksums-<platform>.txt` into an empty folder. Follow your platform guide to check the checksum and run `jd extension verify`. A changed file or mismatched ABI is a reason to stop.
 4. A bundle runs native code. A valid signature alone cannot tell you who owns the key. Before first install, confirm that the release is from the expected repository and publisher. Running `jd extension install` without the trust flag reports the fingerprint for an unknown publisher. Compare it with a trusted copy of the publisher fingerprint. Use `--trust-publisher` only when you accept the key for future updates. Stop and investigate any unexpected key change.
 5. Run `jd extension list`, then restart the editor and follow the [quick start](QUICK_START.md).
 
-For a publisher you already trust, `jd` can also install directly over HTTPS. For example, once the Linux release is available, run the following from a profile without that version installed.
+For a publisher you already trust, `jd` can also install directly over HTTPS. For example, run the following from a profile without the Linux version installed.
 
 ```bash
 jd extension install https://github.com/Israel-Laguan/il_teatrino/releases/download/v1.0.0/il-teatrino-1.0.0-x86_64-unknown-linux-gnu.jdext
@@ -29,7 +29,7 @@ Use the prerequisites for your platform above. Install the Rust version in your 
 ```bash
 git clone https://github.com/Israel-Laguan/il_teatrino.git
 cd il_teatrino
-# For the released source, run git checkout v1.0.0 once the tag exists.
+# For the released source, run git checkout v1.0.0.
 jd doctor
 jd extension keygen
 jd build
