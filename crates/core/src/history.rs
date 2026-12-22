@@ -69,8 +69,8 @@ impl History {
         check: impl FnOnce(&mut AppState) -> Result<(), E>,
     ) -> Result<Reconciled, E> {
         match diff {
-            Diff::Undo => Ok(Self::step(&mut self.undo, &mut self.redo, state)),
-            Diff::Redo => Ok(Self::step(&mut self.redo, &mut self.undo, state)),
+            Diff::Undo => Self::step(&mut self.undo, &mut self.redo, state, check),
+            Diff::Redo => Self::step(&mut self.redo, &mut self.undo, state, check),
             diff => {
                 let mut out = reconcile(state, diff)?;
                 check(&mut out.0)?;
@@ -84,15 +84,23 @@ impl History {
         }
     }
 
-    fn step(from: &mut Vec<Snapshot>, to: &mut Vec<Snapshot>, state: &AppState) -> Reconciled {
-        match from.pop() {
-            None => (state.clone(), vec![]),
+    fn step<E>(
+        from: &mut Vec<Snapshot>,
+        to: &mut Vec<Snapshot>,
+        state: &AppState,
+        check: impl FnOnce(&mut AppState) -> Result<(), E>,
+    ) -> Result<Reconciled, E> {
+        match from.last() {
+            None => Ok((state.clone(), vec![])),
             Some(prev) => {
+                let mut candidate = prev.state.clone();
+                check(&mut candidate)?;
+                let prev = from.pop().expect("entry checked above");
                 if let Some(undone) = prev.undone {
                     undone.store(true, Ordering::Release);
                 }
                 to.push(Snapshot { state: state.clone(), undone: None });
-                (prev.state, vec![SideEffect::RebuildProjection])
+                Ok((candidate, vec![SideEffect::RebuildProjection]))
             }
         }
     }

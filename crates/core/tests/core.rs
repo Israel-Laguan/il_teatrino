@@ -187,6 +187,37 @@ fn undo_redo_and_checkpoint() {
 }
 
 #[test]
+fn undo_redo_validate_before_changing_history() {
+    let before = loaded();
+    let mut history = History::default();
+    let edited = history.apply(&before, Diff::SetRenderPass { pass: RenderPassMode::Depth }).unwrap().0;
+    let watch = history.watch_undo().unwrap();
+    assert!(history.apply_checked(&edited, Diff::Undo, |_| Err(ReconcileError::Invalid("refused".into()))).is_err());
+    assert!(history.can_undo());
+    assert!(!history.can_redo());
+    assert!(!watch.was_undone());
+    let undone = history
+        .apply_checked(&edited, Diff::Undo, |s| {
+            s.render_pass = RenderPassMode::SemanticMask;
+            Ok::<_, ReconcileError>(())
+        })
+        .unwrap()
+        .0;
+    assert_eq!(undone.render_pass, RenderPassMode::SemanticMask);
+    assert!(watch.was_undone());
+    assert!(history.apply_checked(&undone, Diff::Redo, |_| Err(ReconcileError::Invalid("refused".into()))).is_err());
+    assert!(history.can_redo());
+    let redone = history
+        .apply_checked(&undone, Diff::Redo, |s| {
+            s.render_pass = RenderPassMode::CelOutline;
+            Ok::<_, ReconcileError>(())
+        })
+        .unwrap()
+        .0;
+    assert_eq!(redone.render_pass, RenderPassMode::CelOutline);
+}
+
+#[test]
 fn errors_serialize() {
     let v = serde_json::to_value(ReconcileError::UnknownPlacement("p".into())).unwrap();
     assert_eq!(v, serde_json::json!({ "error": "unknownPlacement", "detail": "p" }));
@@ -239,6 +270,34 @@ fn policy_gate() {
     big.memory_estimate.geometry_bytes = 200 * 1024 * 1024;
     let import = Diff::ImportAsset { asset: big };
     assert!(matches!(ResourcePolicy::can_accept_diff(&s, &import, &tight), Err(ResourceBlockReason::RamHeadroom { .. })));
+}
+
+#[test]
+fn batch_policy_counts_allocations_after_temporarily_missing_rig_target() {
+    let mut s = loaded();
+    s.library.get_mut("CHAR-STUDENT-B").unwrap().legacy_map.insert("head".into(), BoneTarget::Node("head".into()));
+    let rig = Diff::SetRigging {
+        scene_id: "classroom_demo".into(),
+        placement_id: "pl_subject".into(),
+        sockets: vec![serde_json::from_value(serde_json::json!({"joint":"head", "placementId":"new_prop"})).unwrap()],
+        look_at: None,
+        aim_at: None,
+        contacts: vec![],
+    };
+    let add = Diff::AddPlacement { scene_id: "classroom_demo".into(), placement: placement("new_prop", "ENV-BOX") };
+    let batch = Diff::Batch { diffs: vec![rig, add] };
+    let result = reconcile(&s, batch.clone());
+    assert!(result.is_ok(), "{result:?}");
+    let emergency = ResourceSnapshot { pressure_level: PressureLevel::Emergency, ..Default::default() };
+    assert_eq!(ResourcePolicy::can_accept_diff(&s, &batch, &emergency), Err(ResourceBlockReason::EmergencyFreeze));
+}
+
+#[test]
+fn node_rotation_names_are_literal_during_validation() {
+    let mut asset: AssetDef = serde_json::from_value(serde_json::json!({"id":"A", "name":"A", "sourceUri":"a.glb", "boneMap":{"a":"b"}, "poses":{"p":{"id":"p", "label":"p", "nodeRotations":{"a":[0,0,0,1], "b":[0,0,0,1]}}}})).unwrap();
+    assert!(asset.validate_rigging().is_ok());
+    asset.poses.get_mut("p").unwrap().legacy_euler.insert("a".into(), [0.; 3]);
+    assert!(asset.validate_rigging().is_err());
 }
 
 #[test]

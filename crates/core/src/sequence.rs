@@ -17,7 +17,7 @@ use crate::diff::ReconcileError;
 use crate::model::{AppState, CameraDef, CutAnchorMode, CutDef, Placement, SceneDoc, Transform3D};
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
+    (f64::from(a) + (f64::from(b) - f64::from(a)) * f64::from(t)) as f32
 }
 
 fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
@@ -32,7 +32,7 @@ fn camera_at(cut: &CutDef, t: f32) -> CameraDef {
         roll_deg: lerp(a.roll_deg, b.roll_deg, t),
         focal_length_mm: lerp(a.focal_length_mm, b.focal_length_mm, t),
         sensor_height_mm: lerp(a.sensor_height_mm, b.sensor_height_mm, t),
-        ..a.clone()
+        ..if t >= 1.0 { b.clone() } else { a.clone() }
     }
 }
 
@@ -69,15 +69,20 @@ fn placement_at(base: &Placement, cut: &CutDef, t: f32, samples: (Option<f32>, O
     let visible = if late { vb } else { va }.unwrap_or(base.visible);
     let raw_a = a.and_then(|o| o.morph_weights.as_ref()).unwrap_or(&base.morph_weights);
     let raw_b = b.and_then(|o| o.morph_weights.as_ref()).unwrap_or(&base.morph_weights);
-    let merge = |raw: &std::collections::BTreeMap<String, f32>| {
+    let merge = |raw: &std::collections::BTreeMap<String, f32>, explicitly_empty: bool| {
+        if explicitly_empty {
+            return Default::default();
+        }
         let mut values = if base.character_id.is_some() { canonical_morph_weights(&base.morph_weights, targets) } else { Default::default() };
         values.extend(canonical_morph_weights(raw, targets));
         values
     };
-    let morph_a = merge(raw_a);
-    let morph_b = merge(raw_b);
-    let morph_weights = if morph_a == morph_b {
+    let morph_a = merge(raw_a, a.and_then(|o| o.morph_weights.as_ref()).is_some_and(|m| m.is_empty()));
+    let morph_b = merge(raw_b, b.and_then(|o| o.morph_weights.as_ref()).is_some_and(|m| m.is_empty()));
+    let morph_weights = if t == 0.0 || morph_a == morph_b {
         morph_a
+    } else if t == 1.0 {
+        morph_b
     } else {
         morph_a
             .keys()
@@ -139,6 +144,7 @@ pub fn state_at(state: &AppState, cut_id: &str, frame: u32) -> Result<AppState, 
     }
     let t = if frames == 1 { 0.0 } else { frame as f32 / (frames - 1) as f32 };
     let mut s = state.clone();
+    s.sampled_scene = true;
     s.active_camera = camera_at(cut, t);
     s.active_cut_id = None;
     let scene_id = s.active_scene_id.clone().ok_or(ReconcileError::NoActiveScene)?;
@@ -186,7 +192,7 @@ pub fn state_at(state: &AppState, cut_id: &str, frame: u32) -> Result<AppState, 
             }
         }
         b.apply(frame, fps, cut.deterministic_seed, &mut s.active_camera, &mut scene.lights, &mut scene.placements);
-        b.emit(frame, fps, cut.deterministic_seed, &mut s.particles);
+        b.emit_limited(frame, fps, cut.deterministic_seed, &mut s.particles, crate::particles::MAX_LIVE as usize);
     }
     if let Some((pos, target)) = known().rev().find_map(|b| follow_at(scene, b, frame)) {
         s.active_camera.pos = pos;
@@ -196,6 +202,6 @@ pub fn state_at(state: &AppState, cut_id: &str, frame: u32) -> Result<AppState, 
         b.apply(frame, fps, cut.deterministic_seed, &mut s.active_camera, &mut scene.lights, &mut scene.placements);
     }
     // Each beat is capped on its own; this bounds overlapping beats too (deterministic: list order wins).
-    s.particles.truncate(crate::particles::MAX_LIVE as usize);
+    crate::diff::validate_camera(&s.active_camera)?;
     Ok(s)
 }

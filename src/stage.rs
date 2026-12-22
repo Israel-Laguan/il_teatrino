@@ -59,7 +59,14 @@ fn seconds(t: f32, d: f32, once: bool) -> f32 {
 }
 
 fn clothing_matches(material: &StandardMaterial, clothing: &str) -> bool {
-    Srgba::hex(clothing).ok().is_some_and(|color| material.base_color == Color::Srgba(color) && material.base_color_texture.is_none())
+    material.base_color_texture.is_some() || Srgba::hex(clothing).ok().is_some_and(|color| material.base_color == Color::Srgba(color))
+}
+
+fn clothing_override(material: &StandardMaterial, color: Srgba) -> Option<StandardMaterial> {
+    if material.base_color_texture.is_some() || material.base_color == Color::Srgba(color) {
+        return None;
+    }
+    Some(StandardMaterial { base_color: Color::Srgba(color), ..material.clone() })
 }
 
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
@@ -225,10 +232,8 @@ pub fn stage_tracks(
                 if let Ok((slot, mut material)) = slots.get_mut(e)
                     && slot.0 == "clothing"
                 {
-                    let Some(mut m) = materials.get(&material.0).cloned() else { continue };
-                    if m.base_color != Color::Srgba(color) || m.base_color_texture.is_some() {
-                        m.base_color = Color::Srgba(color);
-                        m.base_color_texture = None;
+                    let Some(current) = materials.get(&material.0) else { continue };
+                    if let Some(m) = clothing_override(current, color) {
                         material.0 = materials.add(m);
                     }
                     status.slots.push(e);
@@ -338,11 +343,15 @@ fn absolute_samples_and_transitions() {
 }
 
 #[test]
-fn clothing_override_requires_color_and_no_texture() {
+fn textured_clothing_is_treated_as_already_bound() {
     let mut material = StandardMaterial { base_color: Color::Srgba(Srgba::hex("#804020").unwrap()), ..default() };
     assert!(clothing_matches(&material, "#804020"));
     assert!(!clothing_matches(&material, "#ffffff"));
     assert!(!clothing_matches(&material, "invalid"));
     material.base_color_texture = Some(Handle::<Image>::default());
-    assert!(!clothing_matches(&material, "#804020"));
+    assert!(clothing_matches(&material, "#804020"));
+    assert!(clothing_matches(&material, "#ffffff"));
+    assert!(clothing_override(&material, Srgba::WHITE).is_none());
+    material.base_color_texture = None;
+    assert_eq!(clothing_override(&material, Srgba::WHITE).unwrap().base_color, Color::Srgba(Srgba::WHITE));
 }

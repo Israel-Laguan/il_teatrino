@@ -177,3 +177,41 @@ fn character_and_anchor_morph_aliases_resolve_per_layer() {
     s.scenes.get_mut("s").unwrap().cuts[0].start.placements.entry("a".into()).or_default().morph_weights = Some([("target0".into(), 0.)].into());
     assert_eq!(weights(&s), [("Smile".into(), 0.)].into());
 }
+
+#[test]
+fn empty_anchor_morphs_clear_character_weights_in_samples_and_projection() {
+    let mut s = state();
+    s.library.get_mut("WALKER").unwrap().morph_targets = vec!["Smile".into()];
+    let scene = s.scenes.get_mut("s").unwrap();
+    scene.character_overrides.insert(
+        "guest".into(),
+        CharacterDef { id: "guest".into(), asset_id: "WALKER".into(), morph_weights: [("Smile".into(), 0.8)].into(), ..Default::default() },
+    );
+    scene.placements.get_mut("a").unwrap().character_id = Some("guest".into());
+    scene.cuts[0].start.placements.entry("a".into()).or_default().morph_weights = Some(Default::default());
+    s.active_cut_id = Some("k".into());
+    let weights = |s: &AppState| s.effective_placements().into_iter().find(|p| p.id == "a").unwrap().morph_weights;
+    assert!(weights(&s).is_empty());
+    let start = state_at(&s, "k", 0).unwrap();
+    assert!(weights(&start).is_empty());
+    assert_eq!(weights(&state_at(&s, "k", 12).unwrap())["Smile"], 0.4);
+    assert_eq!(weights(&state_at(&s, "k", 24).unwrap())["Smile"], 0.8);
+}
+
+#[test]
+fn quaternion_pose_exports_using_inverse_legacy_axes_and_signs() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/assets/test/test-library.json");
+    let mut asset = load_library_file(std::path::Path::new(path)).unwrap().into_iter().find(|a| a.id == "TEST-RIGGEDFIGURE").unwrap();
+    let bone = CanonicalBone::LeftThigh;
+    let profile = asset.rig_profile.as_mut().unwrap().bones.get_mut(&bone).unwrap();
+    profile.corrected_rest_frame = [0., 0., 0., 1.];
+    asset.legacy_map.insert("thigh.L".into(), BoneTarget::Mapped { node: profile.node_name.clone(), axes: [2, 1, 0], sign: [-1., 1., 1.] });
+    let original = glam::Quat::from_euler(glam::EulerRot::XYZ, 30_f32.to_radians(), 10_f32.to_radians(), 20_f32.to_radians());
+    let mut original_pose = pose("p", json!({}));
+    original_pose.rotations.insert(bone, original.to_array());
+    let exported = original_pose.euler_overrides(&asset);
+    let mut imported = pose("p", json!({}));
+    imported.legacy_euler = exported;
+    imported.upgrade(&asset).unwrap();
+    assert!(glam::Quat::from_array(imported.rotations[&bone]).dot(original).abs() > 0.99999);
+}

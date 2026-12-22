@@ -1,7 +1,7 @@
 //! Resource telemetry snapshot, pressure ladder and the preventive `can_accept_diff()` gate.
 //! `ragatta-sysmon` fills `ResourceSnapshot`; this module stays pure so it is unit-testable.
 
-use crate::diff::{Diff, reconcile};
+use crate::diff::Diff;
 use crate::model::{AppState, AssetDef, InstancingMode};
 use serde::{Deserialize, Serialize};
 
@@ -190,7 +190,7 @@ impl ResourcePolicy {
                 total = Some((tr + r, tv + v));
             }
             // A member that does not apply is rejected by reconcile; the estimate so far still stands.
-            let Ok((next, _)) = reconcile(&state, d.clone()) else { break };
+            let Ok((next, _)) = crate::diff::apply(&state, d.clone()) else { break };
             state = next;
         }
         total

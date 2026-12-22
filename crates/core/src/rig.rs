@@ -258,7 +258,9 @@ pub fn order<'a>(placements: impl IntoIterator<Item = &'a Placement>) -> Result<
 fn has_joint(asset: &AssetDef, joint: &str) -> bool {
     asset.legacy_map.contains_key(joint)
         || asset.nodes.iter().any(|n| n.name == joint)
-        || asset.rig_profile.as_ref().is_some_and(|rp| crate::canonical::CanonicalBone::from_str_any(joint).is_some_and(|b| rp.bones.contains_key(&b)))
+        || asset.rig_profile.as_ref().is_some_and(|rp| {
+            crate::canonical::CanonicalBone::from_str_any(joint).is_some_and(|b| rp.bones.contains_key(&b)) || rp.bones.values().any(|b| b.node_name == joint)
+        })
 }
 
 /// Checks one placement set: every reference resolves, values are in range, and there is no cycle.
@@ -320,6 +322,9 @@ fn check(placements: &BTreeMap<&str, Placement>, library: &BTreeMap<AssetId, Ass
                 return Err(format!("placement `{}`{at}: aimAt axis `{}` must be one of +X -X +Y -Y +Z -Z", p.id, a.axis));
             }
             target(p, &a.target, "aimAt")?;
+        }
+        for contact in &p.contacts {
+            target(p, &contact.target, "contact")?;
         }
     }
     order(placements.values()).map(drop).map_err(|e| format!("{e}{at}"))
@@ -433,11 +438,26 @@ mod tests {
         assert!(bad("/b/lookAt", json!({ "target": [0, 1, 0], "weight": 1.5 })).contains("weight"));
         assert!(bad("/b/lookAt", json!({ "target": [0, 1, 0], "joints": [] })).contains("at least one"));
         assert!(bad("/b/aimAt", json!({ "joint": "upper_arm.R", "target": [0, 1, 0], "axis": "+W" })).contains("axis"));
+        assert!(bad("/b/contacts", json!([{ "limb":"leftFoot", "target":"missing:head" }])).contains("missing"));
         // A rig field on a placement of an unknown asset is not judged by joints.
         let mut v = cast();
         v["b"]["assetId"] = json!("GONE");
         v["b"]["aimAt"] = json!({ "joint": "anything", "target": [0, 1, 0] });
         validate(&scene(v), &lib()).unwrap();
+    }
+
+    #[test]
+    fn profile_node_names_are_valid_joints() {
+        let mut asset = lib().remove("RIG").unwrap();
+        let mut profile: crate::RigProfile = serde_json::from_value(
+            json!({"version":1,"modelToCanonicalRot":[0,0,0,1],"hipHeightM":1,"headSizeM":1,"soleOffsetLM":0,"soleOffsetRM":0,"bones":{}}),
+        )
+        .unwrap();
+        let bone: crate::BoneProfile = serde_json::from_value(json!({"nodeName":"arm_joint_L_3","nodeIndex":0,"restWorldRot":[0,0,0,1],"correctedRestFrame":[0,0,0,1],"correctedParentFrame":[0,0,0,1],"tposeCorrectionWorld":[0,0,0,1],"lengthM":1,"restDirectionLocal":[0,1,0]})).unwrap();
+        profile.bones.insert(crate::CanonicalBone::LeftUpperArm, bone);
+        asset.rig_profile = Some(profile);
+        assert!(has_joint(&asset, "arm_joint_L_3"));
+        assert!(!has_joint(&asset, "not_a_joint"));
     }
 
     #[test]
@@ -497,5 +517,7 @@ mod tests {
         // A cycle that exists only at one anchor is still rejected.
         s.cuts[0].end.placements.insert("a".into(), serde_json::from_value(json!({ "lookAt": { "target": "b:head" } })).unwrap());
         assert!(err(&s).contains("cut `c` end"));
+        s.cuts[0].end.placements.insert("a".into(), serde_json::from_value(json!({ "contacts": [{ "limb":"leftFoot", "target":"missing:head" }] })).unwrap());
+        assert!(err(&s).contains("missing"));
     }
 }

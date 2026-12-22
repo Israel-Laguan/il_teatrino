@@ -216,7 +216,15 @@ impl NamedPose {
         for (node, q) in local {
             let (x, y, z) = Quat::from_array(q).normalize().to_euler(EulerRot::XYZ);
             let key = asset.resolve_joint(&node).map_or(node, |b| b.crosswalk_name().to_string());
-            result.insert(key, [x, y, z].map(f32::to_degrees));
+            let mut angles = [x, y, z].map(f32::to_degrees);
+            if let Some(crate::BoneTarget::Mapped { axes, sign, .. }) = asset.legacy_map.get(&key) {
+                let mut unmapped = [0.; 3];
+                for i in 0..3 {
+                    unmapped[axes[i].min(2)] = angles[i] * sign[i];
+                }
+                angles = unmapped;
+            }
+            result.insert(key, angles);
         }
         result
     }

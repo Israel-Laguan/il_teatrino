@@ -202,15 +202,15 @@ fn smooth_noise(seed: u64, id: &str, axis: u64, x: f32) -> f32 {
 }
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
+    (f64::from(a) + (f64::from(b) - f64::from(a)) * f64::from(t)) as f32
 }
 
 /// Point at `dist` metres along the polyline (clamped to its ends).
-fn along(points: &[[f32; 3]], mut dist: f32) -> [f32; 3] {
+fn along(points: &[[f32; 3]], mut dist: f64) -> [f32; 3] {
     for w in points.windows(2) {
-        let len = (0..3).map(|i| (w[1][i] - w[0][i]).powi(2)).sum::<f32>().sqrt();
+        let len = (0..3).map(|i| (f64::from(w[1][i]) - f64::from(w[0][i])).powi(2)).sum::<f64>().sqrt();
         if dist <= len && len > 0.0 {
-            return std::array::from_fn(|i| lerp(w[0][i], w[1][i], dist / len));
+            return std::array::from_fn(|i| lerp(w[0][i], w[1][i], (dist / len) as f32));
         }
         dist -= len;
     }
@@ -348,7 +348,7 @@ impl KnownBeat {
             }
             KnownBeat::PlacementPath { placement_id, waypoints, speed_m_s, .. } => {
                 let Some(p) = placements.get_mut(placement_id) else { return };
-                p.transform.pos = along(waypoints, speed_m_s * local as f32 / fps);
+                p.transform.pos = along(waypoints, f64::from(*speed_m_s) * f64::from(local) / f64::from(fps));
             }
             // Particles: `emit` adds them. Follow and action refs need the scene (`sequence.rs`).
             KnownBeat::Particles { .. } | KnownBeat::CameraFollow { .. } | KnownBeat::ActionRef { .. } => {}
@@ -357,6 +357,10 @@ impl KnownBeat {
 
     /// Adds the particles of a `particles` beat live at `frame` (none outside its range or for other kinds).
     pub fn emit(&self, frame: u32, fps: f32, seed: u64, out: &mut Vec<Particle>) {
+        self.emit_limited(frame, fps, seed, out, usize::MAX);
+    }
+
+    pub(crate) fn emit_limited(&self, frame: u32, fps: f32, seed: u64, out: &mut Vec<Particle>, limit: usize) {
         let KnownBeat::Particles { id, origin, rate_per_sec, lifetime_sec, speed_m_s, gravity_m_s2, size_m, color_hex, .. } = self else { return };
         let (start, end) = self.range();
         let Some(color) = hex_rgb(color_hex).filter(|_| (start..=end).contains(&frame)) else { return };
@@ -369,7 +373,7 @@ impl KnownBeat {
             size_m: *size_m,
             color,
         };
-        e.sample(seed, id, (frame - start) as f32 / fps, (end - start) as f32 / fps, out);
+        e.sample_limited(seed, id, (frame - start) as f32 / fps, (end - start) as f32 / fps, out, limit);
     }
 }
 

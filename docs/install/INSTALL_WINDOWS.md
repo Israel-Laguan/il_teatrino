@@ -82,11 +82,15 @@ git clone https://github.com/Israel-Laguan/il_teatrino.git
 cd il_teatrino
 ```
 
-### 2. Check Out the Release Tag
+### 2. Select a compatible revision
+
+If your editor matches the v1.0.0 SDK pins, check out the release tag:
 
 ```powershell
 git checkout v1.0.0
 ```
+
+For a different SDK, keep or check out a project revision with matching pins instead.
 
 ### 3. Build the Extension
 

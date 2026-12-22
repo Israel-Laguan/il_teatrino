@@ -46,7 +46,10 @@ fn licenses_outside_the_allowlist_and_missing_provenance_are_rejected_without_mu
         provenance.author = " ".into();
     }
     assert!(reconcile(&s, Diff::ImportAsset { asset: a }).unwrap_err().to_string().contains("provenance"));
-    assert!(reconcile(&s, Diff::ImportAsset { asset: asset("MIT") }).is_ok(), "a library file with another licence still loads");
+    let mut unused = asset("MIT");
+    unused.id = "UNUSED".into();
+    assert!(reconcile(&s, Diff::ImportAsset { asset: unused }).is_ok(), "an unused library asset with another licence still loads");
+    assert!(reconcile(&s, Diff::ImportAsset { asset: asset("MIT") }).is_err(), "a used asset must follow its scene's allowlist");
 }
 
 #[test]
@@ -72,6 +75,27 @@ fn an_inherited_library_assembly_is_held_to_the_loading_scenes_allowlist() {
     };
     assert!(reconcile(&s, Diff::LoadScene { scene: scene(json!(["CC0-1.0", "CC-BY-4.0"])) }).is_ok());
     assert!(reconcile(&s, Diff::LoadScene { scene: scene(json!(["CC0-1.0"])) }).is_err(), "no override and no choices: still refused");
+}
+
+#[test]
+fn placed_assemblies_obey_allowlist_after_edits() {
+    let s = scene_state();
+    let mut other = asset("MIT");
+    other.id = "OTHER".into();
+    let s = reconcile(&s, Diff::ImportAsset { asset: other }).unwrap().0;
+    let p: Placement = serde_json::from_value(json!({"id":"new", "assetId":"OTHER"})).unwrap();
+    for diff in [Diff::AddPlacement { scene_id: "s".into(), placement: p.clone() }, Diff::UpsertPlacement { scene_id: "s".into(), placement: p }] {
+        assert!(reconcile(&s, diff).is_err());
+    }
+    let batch = Diff::Batch { diffs: vec![Diff::ImportAsset { asset: asset("MIT") }, Diff::ImportAsset { asset: asset("CC0-1.0") }] };
+    assert!(reconcile(&s, batch).is_ok(), "the final batch state is valid");
+    let batch = Diff::Batch {
+        diffs: vec![
+            Diff::UpsertAssembly { asset_id: "HERO".into(), assembly: def("MIT") },
+            Diff::SetLicenseAllowlist { scene_id: "s".into(), licenses: vec!["MIT".into(), "CC0-1.0".into(), "CC-BY-4.0".into()] },
+        ],
+    };
+    assert!(reconcile(&s, batch).is_ok(), "a later allowlist edit makes the assembly valid");
 }
 
 #[test]

@@ -57,6 +57,26 @@ fn a_path_beat_moves_a_placement_at_its_speed_and_holds_at_the_last_waypoint() {
 }
 
 #[test]
+fn large_finite_path_endpoints_do_not_overflow() {
+    let s = state_with(
+        json!([{ "kind":"placement_path", "id":"p", "startFrame":0, "endFrame":9, "placementId":"pl_subject", "waypoints":[[-3e38,0,0],[3e38,0,0]], "speedMetersPerSec": 3e38 }]),
+    );
+    assert_eq!(subject_x(&at(&s, 0)), -3e38_f32);
+    assert!(subject_x(&at(&s, 5)).is_finite());
+}
+
+#[test]
+fn overlapping_emitters_respect_global_budget() {
+    let beats: Vec<_> = (0..100)
+        .map(|i| json!({"kind":"particles", "id":format!("fx{i}"), "startFrame":0, "endFrame":9, "origin":[0,0,0], "ratePerSec":5000.0, "lifetimeSec":1.0}))
+        .collect();
+    let s = state_with(json!(beats));
+    let result = at(&s, 9);
+    assert_eq!(result.particles.len(), 5000);
+    assert!(result.particles.capacity() <= 10000);
+}
+
+#[test]
 fn beats_naming_a_missing_light_or_placement_are_ignored() {
     let s = state_with(json!([
         { "kind": "light", "id": "l", "startFrame": 0, "endFrame": 9, "lightId": "gone", "intensity": [0.0, 1.0] },
