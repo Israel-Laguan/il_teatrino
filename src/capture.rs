@@ -1,4 +1,14 @@
 //! Fixed-aspect offscreen PBR still, independent of dock geometry and viewport helpers.
+//!
+//! Readiness is strictly observable (no fixed tick waits): capture proceeds only when
+//! - all cut actors, LOD tiers, performance scores, and pending assets are ready,
+//! - the renderer has reported zero waiting pipelines after at least one real render tick,
+//! - the rendered epoch matches or exceeds the requested sample epoch, and
+//! - asynchronous dependency-complete asset digests have finished.
+//!
+//! Each PNG and its `<out>.sample.json` sidecar are bound to one immutable sample
+//! (`sample_id` = BLAKE3 over the canonical payload + PNG bytes) and published atomically.
+
 use super::*;
 use bevy::{
     camera::RenderTarget,
@@ -6,57 +16,303 @@ use bevy::{
         render_resource::TextureFormat,
         view::screenshot::{Screenshot, ScreenshotCaptured},
     },
+    tasks::IoTaskPool,
+};
+use std::collections::BTreeMap;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
 };
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
+/// Shared synchronization state between main world and `RenderApp`.
 #[derive(Resource, Clone)]
-pub struct PipelineStatus(Arc<AtomicBool>);
+pub struct PipelineStatus {
+    waiting_pipelines: Arc<AtomicU32>,
+    reported: Arc<AtomicBool>,
+    submitted_epoch: Arc<AtomicU64>,
+    rendered_epoch: Arc<AtomicU64>,
+}
+
 impl Default for PipelineStatus {
     fn default() -> Self {
-        // A renderer must report its pipeline state before capture can proceed.
-        Self(Arc::new(AtomicBool::new(true)))
+        // A renderer must explicitly report its pipeline state before capture can proceed.
+        Self {
+            waiting_pipelines: Arc::new(AtomicU32::new(1)),
+            reported: Arc::new(AtomicBool::new(false)),
+            submitted_epoch: Arc::new(AtomicU64::new(0)),
+            rendered_epoch: Arc::new(AtomicU64::new(0)),
+        }
     }
 }
+
+impl PipelineStatus {
+    pub fn record_report(&self, waiting: u32, epoch: u64) {
+        self.waiting_pipelines.store(waiting, Ordering::Relaxed);
+        self.rendered_epoch.fetch_max(epoch, Ordering::Release);
+        self.reported.store(true, Ordering::Release);
+    }
+
+    pub fn submit_epoch(&self, epoch: u64) {
+        self.submitted_epoch.fetch_max(epoch, Ordering::Release);
+    }
+
+    pub fn submitted_epoch(&self) -> u64 {
+        self.submitted_epoch.load(Ordering::Acquire)
+    }
+
+    pub fn rendered_epoch(&self) -> u64 {
+        self.rendered_epoch.load(Ordering::Acquire)
+    }
+
+    pub fn has_report(&self) -> bool {
+        self.reported.load(Ordering::Acquire)
+    }
+
+    pub fn waiting_count(&self) -> u32 {
+        self.waiting_pipelines.load(Ordering::Relaxed)
+    }
+
+    #[allow(dead_code)]
+    pub fn is_ready_for(&self, required_epoch: u64) -> bool {
+        self.has_report() && self.waiting_count() == 0 && self.rendered_epoch() >= required_epoch
+    }
+}
+
+/// Observable capture readiness snapshot exposed via [`readiness_op`] and diagnostics.
+#[derive(Resource, Default, Clone, Debug, serde::Serialize)]
+pub struct CaptureReadiness {
+    pub pending: bool,
+    pub cut: Option<String>,
+    pub t: f32,
+    pub actors_ready: bool,
+    pub assets_ready: bool,
+    pub digests_ready: bool,
+    pub digests_complete: bool,
+    pub pipeline_reported: bool,
+    pub waiting_pipelines: u32,
+    pub required_epoch: u64,
+    pub rendered_epoch: u64,
+    pub missing_assets: Vec<String>,
+    pub blockers: Vec<String>,
+}
+
 pub fn install(app: &mut App) {
     use bevy::render::{Render, RenderApp, RenderSystems, render_resource::PipelineCache};
     let status = PipelineStatus::default();
     app.insert_resource(status.clone());
+    app.init_resource::<CaptureReadiness>();
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
         render.insert_resource(status).add_systems(
             Render,
             (|cache: Res<PipelineCache>, status: Res<PipelineStatus>| {
-                status.0.store(cache.waiting_pipelines().next().is_some(), Ordering::Relaxed);
+                let waiting = cache.waiting_pipelines().count() as u32;
+                let epoch = status.submitted_epoch();
+                status.record_report(waiting, epoch);
             })
             .in_set(RenderSystems::Cleanup),
         );
     }
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+struct AssetDigest {
+    role: String,
+    blake3: Option<String>,
+    bytes: Option<usize>,
+    missing: bool,
+}
+
+#[derive(Clone, Debug)]
+struct DigestResult {
+    assets: BTreeMap<String, AssetDigest>,
+    missing: Vec<String>,
+    complete: bool,
+}
+
+#[derive(Clone)]
+struct PendingDigest {
+    key: Vec<(String, String)>,
+    slot: Arc<Mutex<Option<DigestResult>>>,
+}
+
 #[derive(Component)]
 pub struct Still {
     pub height: u32,
-    path: String,
-    stable: u8,
-    since: std::time::Instant,
-    cut: String,
-    sample: f32,
-    target: Handle<Image>,
+    pub path: String,
+    pub dispatched: bool,
+    pub since: std::time::Instant,
+    pub cut: String,
+    pub sample: f32,
+    pub required_epoch: u64,
+    pub target: Handle<Image>,
+    /// Renderer settings fixed when the request was accepted.
+    pub settings: serde_json::Value,
+    digest_job: Option<PendingDigest>,
+}
+
+impl Still {
+    pub fn new(cut: String, sample: f32, required_epoch: u64, height: u32, path: String, settings: serde_json::Value) -> Self {
+        Self {
+            height,
+            path,
+            dispatched: false,
+            since: std::time::Instant::now(),
+            cut,
+            sample,
+            required_epoch,
+            target: Handle::default(),
+            settings,
+            digest_job: None,
+        }
+    }
+}
+
+/// Collect glTF JSON chunk (from `.glb` binary container or raw `.gltf` text).
+fn gltf_json_chunk(path: &str, bytes: &[u8]) -> Option<serde_json::Value> {
+    if path.to_ascii_lowercase().ends_with(".glb") && bytes.len() >= 20 && &bytes[0..4] == b"glTF" {
+        let len = u32::from_le_bytes(bytes[12..16].try_into().ok()?) as usize;
+        let kind = &bytes[16..20];
+        if kind != b"JSON" || bytes.len() < 20 + len {
+            return None;
+        }
+        return serde_json::from_slice(&bytes[20..20 + len]).ok();
+    }
+    if path.to_ascii_lowercase().ends_with(".gltf") {
+        return serde_json::from_slice(bytes).ok();
+    }
+    None
+}
+
+/// Extract external relative URIs referenced by a glTF document's buffers and images.
+fn gltf_external_dependencies(asset_path: &str, bytes: &[u8]) -> Vec<(String, &'static str)> {
+    let Some(doc) = gltf_json_chunk(asset_path, bytes) else { return Vec::new() };
+    let clean = asset_path.split('#').next().unwrap_or(asset_path);
+    let base_dir = asset_paths::directory(clean);
+    let mut deps = Vec::new();
+    for (section, role) in [("buffers", "gltf_buffer"), ("images", "gltf_image")] {
+        let Some(items) = doc.get(section).and_then(|v| v.as_array()) else { continue };
+        for item in items {
+            let Some(uri) = item.get("uri").and_then(|v| v.as_str()) else { continue };
+            if uri.starts_with("data:") || uri.contains("://") {
+                continue;
+            }
+            let joined = normalize_relative(&format!("{base_dir}{uri}"));
+            deps.push((joined, role));
+        }
+    }
+    deps
+}
+
+fn normalize_relative(path: &str) -> String {
+    let mut parts = Vec::new();
+    for seg in path.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+async fn read_source_bytes(server_source: &bevy::asset::io::AssetSource, rel: &std::path::Path) -> Option<Vec<u8>> {
+    let mut reader = server_source.reader().read(rel).await.ok()?;
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).await.ok()?;
+    Some(bytes)
+}
+
+#[cfg(test)]
+fn asset_digest(server: &AssetServer, path: &str) -> Option<String> {
+    let clean = path.split('#').next().unwrap_or(path);
+    let parsed = bevy::asset::AssetPath::try_parse(clean).ok()?;
+    let source = server.get_source(parsed.source()).ok()?;
+    bevy::tasks::block_on(async {
+        let bytes = read_source_bytes(source, parsed.path()).await?;
+        Some(blake3::hash(&bytes).to_hex().to_string())
+    })
+}
+
+fn spawn_digest_job(server: Option<&AssetServer>, roots: Vec<(String, String)>) -> PendingDigest {
+    let slot = Arc::new(Mutex::new(None));
+    let key = roots.clone();
+    if roots.is_empty() {
+        *slot.lock().unwrap() = Some(DigestResult { assets: BTreeMap::new(), missing: Vec::new(), complete: true });
+        return PendingDigest { key, slot };
+    }
+    let Some(server) = server else {
+        let mut assets = BTreeMap::new();
+        let mut missing = Vec::new();
+        for (path, role) in &roots {
+            assets.insert(path.clone(), AssetDigest { role: role.clone(), blake3: None, bytes: None, missing: true });
+            missing.push(path.clone());
+        }
+        *slot.lock().unwrap() = Some(DigestResult { assets, missing, complete: false });
+        return PendingDigest { key, slot };
+    };
+
+    let server = server.clone();
+    let out_slot = slot.clone();
+    let task = IoTaskPool::get().spawn(async move {
+        let mut assets = BTreeMap::new();
+        let mut missing = Vec::new();
+        let mut queue: std::collections::VecDeque<(String, String)> = roots.into_iter().collect();
+        let mut visited = std::collections::HashSet::new();
+        while let Some((raw_path, role)) = queue.pop_front() {
+            let clean = raw_path.split('#').next().unwrap_or(&raw_path).to_owned();
+            if clean.is_empty() || !visited.insert(clean.clone()) {
+                continue;
+            }
+            let bytes = match bevy::asset::AssetPath::try_parse(&clean).ok().and_then(|p| server.get_source(p.source()).ok().map(|s| (p, s))) {
+                Some((parsed, source)) => read_source_bytes(source, parsed.path()).await,
+                None => None,
+            };
+            match bytes {
+                Some(data) => {
+                    if matches!(role.as_str(), "gltf" | "garment" | "prop") {
+                        for (dep, dep_role) in gltf_external_dependencies(&clean, &data) {
+                            if !visited.contains(&dep) {
+                                queue.push_back((dep, dep_role.to_owned()));
+                            }
+                        }
+                    }
+                    assets.insert(
+                        clean,
+                        AssetDigest { role, blake3: Some(blake3::hash(&data).to_hex().to_string()), bytes: Some(data.len()), missing: false },
+                    );
+                }
+                None => {
+                    missing.push(clean.clone());
+                    assets.insert(clean, AssetDigest { role, blake3: None, bytes: None, missing: true });
+                }
+            }
+        }
+        let complete = missing.is_empty();
+        *out_slot.lock().unwrap() = Some(DigestResult { assets, missing, complete });
+    });
+    task.detach();
+    PendingDigest { key, slot }
 }
 
 #[operator(id = "il_teatrino.cut.capture", label = "Capture Active Cut", description = "Capture the active cut offscreen at width x height to path (PNG)")]
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn capture(
     In(params): In<OperatorParameters>,
     mut commands: Commands,
     state: Res<ActiveCutState>,
-    cuts: Query<&IlTeatrinoCut>,
+    cuts: Query<(&IlTeatrinoCut, Option<&camera::IlTeatrinoLens>)>,
+    named: Query<(&Name, &GlobalTransform)>,
     post: Res<post_process::ActivePostProcess>,
     mut images: ResMut<Assets<Image>>,
+    mut preview: ResMut<stage::preview::PreviewLayer>,
     pending: Query<&Still>,
+    pipelines: Res<PipelineStatus>,
 ) -> OperatorResult {
-    let Some(cut) = cuts.iter().find(|c| Some(c.name.as_str()) == state.cut_name.as_deref()) else { return OperatorResult::Cancelled };
+    let Some((cut, lens)) = cuts.iter().find(|(c, _)| Some(c.name.as_str()) == state.cut_name.as_deref()) else {
+        return OperatorResult::Cancelled;
+    };
     let Some(path) = params.as_str("path") else { return OperatorResult::Cancelled };
     let w = params.as_int("width").unwrap_or(960);
     let h = params.as_int("height").unwrap_or(402);
@@ -64,7 +320,10 @@ pub fn capture(
         return OperatorResult::Cancelled;
     }
     let target = images.add(Image::new_target_texture(w as u32, h as u32, TextureFormat::Rgba8UnormSrgb, None));
-    let (eye, look, fov) = cut.sample(state.t);
+    let follow_pos = resolve_follow_pos(lens, &named);
+    let cam_sample = camera::sample_cut_camera(cut, lens, state.t, follow_pos);
+    let required_epoch = preview.bump_epoch();
+    pipelines.submit_epoch(required_epoch);
     let cam = commands
         .spawn((
             jackdaw_extension::EditorEntity,
@@ -73,82 +332,321 @@ pub fn capture(
             RenderTarget::from(target.clone()),
             Msaa::Off,
             AmbientLight { brightness: 400., ..default() },
-            Projection::Perspective(PerspectiveProjection { fov: fov.to_radians(), near: 0.05, far: 500., ..default() }),
-            Transform::from_translation(eye).looking_at(look, Vec3::Y),
-            Still { height: h as u32, path: path.into(), stable: 0, since: std::time::Instant::now(), cut: cut.name.clone(), sample: state.t, target },
+            Projection::Perspective(PerspectiveProjection { fov: cam_sample.fov_deg.to_radians(), near: 0.05, far: 500., ..default() }),
+            cam_sample.to_transform(),
+            Still {
+                height: h as u32,
+                path: path.into(),
+                dispatched: false,
+                since: std::time::Instant::now(),
+                cut: cut.name.clone(),
+                sample: state.t,
+                required_epoch,
+                target,
+                settings: json!({
+                    "width": w,
+                    "height": h,
+                    "format": "Rgba8UnormSrgb",
+                    "msaa": "off",
+                    "ambient": 400.,
+                    "clear": [0.62, 0.68, 0.74],
+                    "near": 0.05,
+                    "far": 500.,
+                    "eye": cam_sample.eye.to_array(),
+                    "target": cam_sample.target.to_array(),
+                    "fov_degrees": cam_sample.fov_deg,
+                    "roll_degrees": cam_sample.roll_deg,
+                    "focal_length_mm": cam_sample.focal_length_mm,
+                    "sensor_height_mm": cam_sample.sensor_height_mm,
+                    "post_process": format!("{:?}", post.0),
+                }),
+                digest_job: None,
+            },
         ))
         .id();
-    post_process::apply_post_to_camera(&mut commands, cam, &post.0, eye.distance(look));
+    post_process::apply_post_to_camera(&mut commands, cam, &post.0, cam_sample.eye.distance(cam_sample.target));
     OperatorResult::Finished
 }
 
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+#[operator(
+    id = "il_teatrino.cut.readiness",
+    label = "Capture Readiness",
+    description = "Report observable asset, digest, and GPU pipeline readiness status."
+)]
+pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>) -> OperatorResult {
+    let summary = serde_json::to_string(&*readiness).unwrap_or_default();
+    info!("il-teatrino readiness: {summary}");
+    OperatorResult::Finished
+}
+
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn readback(
     mut commands: Commands,
     mut cameras: Query<(Entity, &mut Still)>,
     state: Res<ActiveCutState>,
     pipelines: Res<PipelineStatus>,
-    actors: Query<(&IlTeatrinoTrack, Option<&BoundTrack>, Option<&humanoid::IlTeatrinoCharacter>, Option<&detail::Detail>, Option<&performance::Score>)>,
+    mut readiness_out: ResMut<CaptureReadiness>,
+    server: Option<Res<AssetServer>>,
+    sources: Query<&jackdaw_extension::scene::GltfSource>,
+    garments: Query<&canonical::GarmentSlotRoot>,
+    props: Query<&canonical::PropSocketRoot>,
+    wardrobes: Query<&canonical::IlTeatrinoWardrobe>,
+    pending_garments: Query<(), With<canonical::PendingGarmentRebind>>,
+    pending_clips: Query<(), With<stage::PendingClip>>,
+    actors: Query<(
+        &IlTeatrinoTrack,
+        Option<&BoundTrack>,
+        Option<&humanoid::IlTeatrinoCharacter>,
+        Option<&detail::Detail>,
+        Option<&performance::Score>,
+        Option<&constraints::ConstraintDiagnostics>,
+        Option<&canonical::diagnostics::FkDiagnostics>,
+    )>,
 ) {
+    if cameras.is_empty() {
+        *readiness_out = CaptureReadiness {
+            pending: false,
+            cut: state.cut_name.clone(),
+            t: state.t,
+            pipeline_reported: pipelines.has_report(),
+            waiting_pipelines: pipelines.waiting_count(),
+            rendered_epoch: pipelines.rendered_epoch(),
+            ..default()
+        };
+        return;
+    }
+
     for (e, mut still) in &mut cameras {
         if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample || still.since.elapsed().as_secs() > 30 {
-            error!("Capture cancelled after sample change or readiness timeout: {}", still.path);
+            let reason = if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample {
+                "sample changed"
+            } else {
+                "readiness timeout"
+            };
+            error!("Capture cancelled after {reason}: {}", still.path);
             commands.entity(e).despawn();
             continue;
         }
-        // Keep the pending camera until the screenshot callback finishes. This
-        // prevents another request from overwriting the same output mid-readback.
-        if still.stable == u8::MAX {
+        // Keep the pending camera until the screenshot callback completes.
+        if still.dispatched {
             continue;
         }
-        let ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score)| {
-            b.is_some()
+
+        let mut blockers = Vec::new();
+        let actors_ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score, _, _)| {
+            let ok = b.is_some()
                 && (c.is_none_or(|c| c.avatar.is_empty()) || d.is_some_and(|d| d.ready))
-                && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some())
+                && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some());
+            ok
         });
-        if !ready || pipelines.0.load(Ordering::Relaxed) {
-            still.stable = 0;
+        if !actors_ready {
+            blockers.push("actors_not_ready".to_owned());
+        }
+        let assets_ready = pending_garments.is_empty() && pending_clips.is_empty();
+        if !assets_ready {
+            blockers.push("assets_loading".to_owned());
+        }
+
+        // Gather all asset paths participating in the frame (glTF sources, garments, props, bound clips).
+        let mut asset_refs: Vec<(String, String)> = Vec::new();
+        for g in &sources {
+            asset_refs.push((g.path.clone(), "gltf".to_owned()));
+        }
+        for g in &garments {
+            asset_refs.push((g.path.clone(), "garment".to_owned()));
+        }
+        for p in &props {
+            asset_refs.push((p.path.clone(), "prop".to_owned()));
+        }
+        for w in &wardrobes {
+            if !w.skin_texture.is_empty() {
+                asset_refs.push((w.skin_texture.clone(), "texture".to_owned()));
+            }
+        }
+        for (t, b, ..) in &actors {
+            if t.cut == still.cut
+                && let Some(b) = b
+                && !b.clip.is_empty()
+            {
+                asset_refs.push((b.clip.clone(), "clip".to_owned()));
+            }
+        }
+        asset_refs.sort();
+        asset_refs.dedup();
+
+        // Start or refresh async digest computation without blocking the main thread.
+        if still.digest_job.as_ref().is_none_or(|job| job.key != asset_refs) {
+            still.digest_job = Some(spawn_digest_job(server.as_deref(), asset_refs));
+        }
+        let digest_result = still.digest_job.as_ref().and_then(|job| job.slot.lock().unwrap().clone());
+        let digests_ready = digest_result.is_some();
+        if !digests_ready {
+            blockers.push("digests_pending".to_owned());
+        }
+
+        let pipeline_reported = pipelines.has_report();
+        let waiting_pipelines = pipelines.waiting_count();
+        let rendered_epoch = pipelines.rendered_epoch();
+        if !pipeline_reported {
+            blockers.push("awaiting_pipeline_report".to_owned());
+        }
+        if waiting_pipelines > 0 {
+            blockers.push(format!("waiting_pipelines:{waiting_pipelines}"));
+        }
+        if rendered_epoch < still.required_epoch {
+            blockers.push(format!("awaiting_epoch:{}<{}", rendered_epoch, still.required_epoch));
+        }
+
+        let missing_assets = digest_result.as_ref().map(|d| d.missing.clone()).unwrap_or_default();
+        let digests_complete = digest_result.as_ref().is_some_and(|d| d.complete);
+        *readiness_out = CaptureReadiness {
+            pending: true,
+            cut: Some(still.cut.clone()),
+            t: still.sample,
+            actors_ready,
+            assets_ready,
+            digests_ready,
+            digests_complete,
+            pipeline_reported,
+            waiting_pipelines,
+            required_epoch: still.required_epoch,
+            rendered_epoch,
+            missing_assets,
+            blockers: blockers.clone(),
+        };
+
+        if !blockers.is_empty() {
             continue;
         }
-        // Allow extraction and render preparation after bindings have settled.
-        still.stable += 1;
-        if still.stable < 4 {
-            continue;
-        }
-        still.stable = u8::MAX;
+
+        still.dispatched = true;
         let out = still.path.clone();
         let levels: Vec<_> = actors
             .iter()
             .filter(|(t, ..)| t.cut == still.cut)
-            .filter_map(|(_, b, c, d, _)| {
+            .filter_map(|(_, b, c, d, _, _, _)| {
                 let d = d?;
-                Some(json!({"avatar":c?.avatar,"level":d.current,"pixels":d.pixels,"seconds":b?.seconds}))
+                Some(json!({"avatar": c?.avatar, "level": d.current, "pixels": d.pixels, "seconds": b?.seconds}))
             })
             .collect();
-        let sample = json!({"cut":still.cut,"t":still.sample,"levels":levels});
+        let constraint_report: Vec<_> = actors
+            .iter()
+            .filter(|(t, ..)| t.cut == still.cut)
+            .filter_map(|(_, _, _, _, _, diag, _)| diag.map(|d| json!({
+                "socket_gaps_m": d.socket_gaps_m,
+                "contact_residuals": d.contact_residuals,
+                "look_at_error_deg": d.look_at_error_deg,
+                "aim_at_error_deg": d.aim_at_error_deg,
+                "cycle_error": d.cycle_error,
+            })))
+            .collect();
+        let fk_report: Vec<_> = actors
+            .iter()
+            .filter(|(t, ..)| t.cut == still.cut)
+            .filter_map(|(_, _, _, _, _, _, fk)| fk.map(|f| json!({
+                "mapped_core": f.mapped_core,
+                "total_core": f.total_core,
+                "passed": f.passed,
+                "max_error_deg": f.max_error_deg,
+                "unmapped_pose_joints": f.unmapped_pose_joints,
+            })))
+            .collect();
+        let digest = digest_result.unwrap();
+        let sample = json!({
+            "extension": concat!("il-teatrino ", env!("CARGO_PKG_VERSION")),
+            "cut": still.cut,
+            "t": still.sample,
+            "sample_epoch": still.required_epoch,
+            "levels": levels,
+            "constraints": constraint_report,
+            "fk": fk_report,
+            "renderer": still.settings,
+            "assets": digest.assets,
+            "digest_status": if digest.complete { "complete" } else { "incomplete" },
+            "missing_assets": digest.missing,
+        });
+        let required_epoch = still.required_epoch;
         commands.spawn(Screenshot::image(still.target.clone())).observe(
             move |event: On<ScreenshotCaptured>, mut commands: Commands, pending: Query<&Still>, state: Res<ActiveCutState>| {
                 let Ok(still) = pending.get(e) else { return };
-                if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample || still.since.elapsed().as_secs() > 30 {
+                if state.cut_name.as_ref() != Some(&still.cut)
+                    || state.t != still.sample
+                    || still.required_epoch != required_epoch
+                    || still.since.elapsed().as_secs() > 30
+                {
                     error!("Capture cancelled after sample change or readiness timeout: {out}");
                     commands.entity(e).try_despawn();
                     return;
                 }
                 commands.entity(e).try_despawn();
-                let part = format!("{out}.partial.png");
                 let Ok(image) = event.image.clone().try_into_dynamic() else {
                     error!("Unsupported capture format");
                     return;
                 };
-                if image.to_rgb8().save(&part).is_err()
-                    || (!levels.is_empty() && std::fs::write(format!("{out}.sample.json"), sample.to_string()).is_err())
-                    || std::fs::rename(&part, &out).is_err()
-                {
-                    error!("Cannot publish {out}");
+                if let Err(err) = publish(&out, sample.clone(), |path| {
+                    let rgb = image.to_rgb8();
+                    rgb.save(path).map_err(std::io::Error::other)?;
+                    Ok((rgb.width(), rgb.height()))
+                }) {
+                    error!("Cannot publish {out}: {err}");
                 }
             },
         );
     }
+}
+
+/// Write the PNG and its `<out>.sample.json` atomically from the same immutable sample.
+fn publish(out: &str, mut sample: serde_json::Value, save: impl FnOnce(&str) -> std::io::Result<(u32, u32)>) -> std::io::Result<()> {
+    let pid = std::process::id();
+    let part = format!("{out}.{pid}.partial.png");
+    let record = format!("{out}.sample.json");
+    let record_part = format!("{record}.{pid}.partial");
+    let backup = format!("{out}.{pid}.backup.png");
+
+    let (width, height) = save(&part)?;
+    let png = std::fs::read(&part)?;
+    let png_hash = blake3::hash(&png).to_hex().to_string();
+    sample["png"] = json!({"blake3": png_hash, "bytes": png.len(), "width": width, "height": height});
+    let sample_id = blake3::hash(sample.to_string().as_bytes()).to_hex().to_string();
+    sample["sample_id"] = json!(sample_id);
+
+    let result = (|| -> std::io::Result<()> {
+        let mut record_file = std::fs::File::create(&record_part)?;
+        use std::io::Write;
+        record_file.write_all(sample.to_string().as_bytes())?;
+        record_file.sync_all()?;
+        if let Ok(png_file) = std::fs::OpenOptions::new().read(true).open(&part) {
+            let _ = png_file.sync_all();
+        }
+        let had_existing_png = std::path::Path::new(out).exists();
+        if had_existing_png {
+            std::fs::rename(out, &backup)?;
+        }
+        if let Err(err) = std::fs::rename(&part, out) {
+            if had_existing_png {
+                let _ = std::fs::rename(&backup, out);
+            }
+            return Err(err);
+        }
+        if let Err(err) = std::fs::rename(&record_part, &record) {
+            if had_existing_png {
+                let _ = std::fs::rename(&backup, out);
+            } else {
+                let _ = std::fs::remove_file(out);
+            }
+            return Err(err);
+        }
+        if had_existing_png {
+            let _ = std::fs::remove_file(&backup);
+        }
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
+        let _ = std::fs::remove_file(&record_part);
+    }
+    result
 }
 
 #[cfg(test)]
@@ -156,44 +654,84 @@ mod tests {
     use super::*;
 
     #[test]
-    fn capture_waits_for_first_pipeline_report() {
+    fn digest_reads_from_configured_asset_source_and_external_gltf_deps() {
         let mut app = App::new();
+        app.add_plugins((
+            bevy::app::TaskPoolPlugin::default(),
+            bevy::asset::AssetPlugin { file_path: env!("CARGO_MANIFEST_DIR").into(), watch_for_changes_override: Some(false), ..default() },
+        ));
+        let server = app.world().resource::<AssetServer>();
+        let bytes = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).unwrap();
+        assert_eq!(asset_digest(server, "Cargo.toml").as_deref(), Some(blake3::hash(&bytes).to_hex().as_str()));
+        assert!(asset_digest(server, "missing-file").is_none());
+
+        let gltf = br#"{"asset":{"version":"2.0"},"buffers":[{"uri":"mesh.bin"}],"images":[{"uri":"tex/albedo.png"},{"uri":"data:image/png;base64,AAAA"}]}"#;
+        let deps = gltf_external_dependencies("chars/hero.gltf", gltf);
+        assert_eq!(deps, vec![("chars/mesh.bin".into(), "gltf_buffer"), ("chars/tex/albedo.png".into(), "gltf_image")]);
+    }
+
+    #[test]
+    fn capture_waits_for_observable_pipeline_report_and_epoch() {
+        let mut app = App::new();
+        app.add_plugins(bevy::app::TaskPoolPlugin::default());
         app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
         app.init_resource::<PipelineStatus>();
+        app.init_resource::<CaptureReadiness>();
         app.add_systems(Update, readback);
         let camera = app
             .world_mut()
             .spawn(Still {
                 height: 1,
                 path: "unused.png".into(),
-                stable: 3,
+                dispatched: false,
                 since: std::time::Instant::now(),
                 cut: "cut".into(),
                 sample: 0.5,
+                required_epoch: 3,
                 target: Handle::default(),
+                settings: json!({}),
+                digest_job: None,
             })
             .id();
         app.update();
-        assert_eq!(app.world().get::<Still>(camera).unwrap().stable, 0);
+        assert!(!app.world().get::<Still>(camera).unwrap().dispatched);
+        assert!(!app.world().resource::<CaptureReadiness>().pipeline_reported);
         assert_eq!(app.world_mut().query_filtered::<Entity, With<Screenshot>>().iter(app.world()).count(), 0);
+
+        // Even with 0 waiting pipelines, capture waits until the required epoch has rendered.
+        app.world().resource::<PipelineStatus>().record_report(0, 2);
+        app.update();
+        assert!(!app.world().get::<Still>(camera).unwrap().dispatched);
+        assert!(app.world().resource::<CaptureReadiness>().blockers.iter().any(|b| b.starts_with("awaiting_epoch")));
+
+        // Once the required epoch renders, capture dispatches immediately with zero fixed waits.
+        app.world().resource::<PipelineStatus>().record_report(0, 3);
+        app.update();
+        assert!(app.world().get::<Still>(camera).unwrap().dispatched);
+        assert_eq!(app.world_mut().query_filtered::<Entity, With<Screenshot>>().iter(app.world()).count(), 1);
     }
 
     #[test]
     fn pending_readback_is_retained_and_cancelled_when_sample_changes() {
         let mut app = App::new();
+        app.add_plugins(bevy::app::TaskPoolPlugin::default());
         app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
         app.init_resource::<PipelineStatus>();
+        app.init_resource::<CaptureReadiness>();
         app.add_systems(Update, readback);
         let camera = app
             .world_mut()
             .spawn(Still {
                 height: 100,
                 path: "unused.png".into(),
-                stable: u8::MAX,
+                dispatched: true,
                 since: std::time::Instant::now(),
                 cut: "cut".into(),
                 sample: 0.5,
+                required_epoch: 1,
                 target: Handle::default(),
+                settings: json!({}),
+                digest_job: None,
             })
             .id();
         app.update();
@@ -204,7 +742,7 @@ mod tests {
     }
 
     #[test]
-    fn screenshot_callback_does_not_publish_after_sample_changes() {
+    fn screenshot_callback_publishes_atomic_png_and_sample_id_or_cancels() {
         use bevy::{
             asset::RenderAssetUsages,
             render::render_resource::{Extent3d, TextureDimension},
@@ -212,22 +750,30 @@ mod tests {
 
         for changed in [false, true] {
             let mut app = App::new();
+            app.add_plugins(bevy::app::TaskPoolPlugin::default());
             app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
-            app.init_resource::<PipelineStatus>();
-            app.world().resource::<PipelineStatus>().0.store(false, Ordering::Relaxed);
+            let status = PipelineStatus::default();
+            status.record_report(0, 1);
+            app.insert_resource(status);
+            app.init_resource::<CaptureReadiness>();
             app.add_systems(Update, readback);
             let path = std::env::temp_dir().join(format!("il-teatrino-capture-{}-{changed}.png", std::process::id()));
+            let record = path.with_extension("png.sample.json");
             let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(&record);
             let camera = app
                 .world_mut()
                 .spawn(Still {
                     height: 1,
                     path: path.to_string_lossy().into_owned(),
-                    stable: 3,
+                    dispatched: false,
                     since: std::time::Instant::now(),
                     cut: "cut".into(),
                     sample: 0.5,
+                    required_epoch: 1,
                     target: Handle::default(),
+                    settings: json!({}),
+                    digest_job: None,
                 })
                 .id();
             app.update();
@@ -246,8 +792,16 @@ mod tests {
             app.world_mut().flush();
             assert!(app.world().get_entity(camera).is_err());
             assert_eq!(path.exists(), !changed);
+            assert_eq!(record.exists(), !changed);
             if !changed {
+                let record_json: serde_json::Value = serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
+                assert_eq!(record_json["png"]["blake3"], blake3::hash(&std::fs::read(&path).unwrap()).to_hex().to_string());
+                assert!(record_json["sample_id"].as_str().is_some_and(|s| s.len() == 64));
+                assert_eq!(record_json["cut"], "cut");
+                assert_eq!(record_json["digest_status"], "complete");
+                assert!(record_json["renderer"].is_object() && record_json["assets"].is_object());
                 std::fs::remove_file(&path).unwrap();
+                std::fs::remove_file(&record).unwrap();
             }
         }
     }

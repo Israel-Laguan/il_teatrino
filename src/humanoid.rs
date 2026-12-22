@@ -96,7 +96,11 @@ pub struct RigBindings {
     pub primitives: Vec<Entity>,
     pub players: Vec<Entity>,
     pub faces: Vec<Entity>,
+    pub clothing_slots: Vec<Entity>,
+    pub body_regions: Vec<(String, Entity)>,
+    pub has_finger_node: bool,
     pub rest: HashMap<Entity, Quat>,
+    pub cache_builds: u64,
 }
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn index_rigs(
@@ -110,6 +114,7 @@ pub fn index_rigs(
     skins: Query<(), With<bevy::mesh::skinning::SkinnedMesh>>,
     players: Query<(), With<AnimationPlayer>>,
     faces: Query<(), With<bevy::mesh::morph::MorphWeights>>,
+    mat_names: Query<&bevy::gltf::GltfMaterialName>,
     pose_roots: Query<(), With<IlTeatrinoPose>>,
     others: Query<(), Or<(With<canonical::PropSocketRoot>, With<canonical::GarmentSlotRoot>, With<IlTeatrinoCharacter>)>>,
 ) {
@@ -118,6 +123,8 @@ pub fn index_rigs(
             o.players.iter().all(|e| players.contains(*e))
                 && o.primitives.iter().all(|e| skins.contains(*e))
                 && o.faces.iter().all(|e| faces.contains(*e))
+                && o.clothing_slots.iter().all(|e| mat_names.get(*e).is_ok_and(|m| m.0 == "clothing"))
+                && o.body_regions.iter().all(|(region, e)| names.get(*e).is_ok_and(|n| n.as_str().strip_prefix("body_") == Some(region.as_str())))
                 && o.named_bones.iter().all(|(name, e)| names.get(*e).is_ok_and(|current| current.as_str() == name))
                 && o.bones.iter().all(|(name, e)| names.get(*e).is_ok_and(|current| current.as_str() == name))
                 && o.target_entities.iter().all(|(e, id)| targets.get(*e).is_ok_and(|current| current == id))
@@ -131,7 +138,7 @@ pub fn index_rigs(
         }) {
             continue;
         }
-        let mut rig = RigBindings::default();
+        let mut rig = RigBindings { cache_builds: old.map_or(1, |o| o.cache_builds + 1), ..default() };
         let mut stack = vec![(root, true)];
         let mut source = None;
         while let Some((e, pose_owned)) = stack.pop() {
@@ -156,7 +163,16 @@ pub fn index_rigs(
             if faces.contains(e) {
                 rig.faces.push(e);
             }
+            if mat_names.get(e).is_ok_and(|m| m.0 == "clothing") {
+                rig.clothing_slots.push(e);
+            }
             if let Ok(name) = names.get(e) {
+                if name.as_str() == "body_hands_fingers" {
+                    rig.has_finger_node = true;
+                }
+                if let Some(region) = name.as_str().strip_prefix("body_") {
+                    rig.body_regions.push((region.to_owned(), e));
+                }
                 if pose_owned {
                     rig.named_bones.push((name.to_string(), e));
                 }

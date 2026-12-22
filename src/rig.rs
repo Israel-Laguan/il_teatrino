@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 #[derive(Component, Default, Deserialize, Serialize)]
 #[serde(default)]
-pub(crate) struct RigProfile {
+pub struct RigProfile {
     fingers: BTreeMap<String, [String; 3]>,
     pub eyes: Option<[String; 2]>,
     eye_bones: Vec<String>,
@@ -19,7 +19,7 @@ pub(crate) struct RigProfile {
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub(crate) enum Bone {
+pub enum Bone {
     Hand,
     Finger { left: bool, digit: usize, segment: usize },
     Eye,

@@ -8,6 +8,8 @@
 | Il Teatrino panel or controls are missing | Confirm the extension is enabled and loaded. Actor controls also require a compatible actor; see [Project models](../PROJECT_MODELS.md). |
 | Character asset does not load | Check the project-relative path, file dependencies, and scene metadata. A successful `inspect_model` result only confirms the metadata contract, not rendering or garment bind compatibility. |
 | MCP call cannot find an operator | Confirm the MCP client is connected to the same running project, then discover `il_teatrino.*` operators again. |
-| Capture call returns but no finished PNG exists | Capture is asynchronous. Wait for the output; a cut/frame change or readiness timeout can cancel a pending capture. |
+| Capture call returns but no finished PNG exists | Capture is asynchronous and waits for observable readiness (actors, assets, async BLAKE3 digests, GPU pipelines, and sample epoch). Call `il_teatrino.cut.readiness` to inspect blockers; a cut/frame change or 30-second readiness timeout cancels the pending capture without publishing output. |
+| Panel reports `Unmapped pose joints` or missing core bones | Check the selected actor's rig naming against `il_teatrino_humanoid_v1` crosswalk names or raw glTF joint names. Missing bones are ignored during pose application; FK coverage and max angular error appear in the dock status line and capture sidecar. |
+| `.sample.json` reports `digest_status: "incomplete"` | One or more glTF sources, external buffers/images, garments, props, or textures listed in `missing_assets` could not be read through Bevy's configured asset source. Restore the missing files before relying on capture parity. |
 
 For download or signature failures, use [installation errors](INSTALLATION_ERRORS.md). For system-specific setup, use the [platform guides](../TROUBLESHOOTING.md#troubleshooting).

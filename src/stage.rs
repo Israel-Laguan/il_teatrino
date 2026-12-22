@@ -1,9 +1,13 @@
 //! Preview a shot's actors in place. Each glTF tree owns its clip and pose.
+pub mod core_eval;
+pub mod preview;
+
 use super::*;
 use bevy::{
     animation::graph::{AnimationGraph, AnimationGraphHandle},
     gltf::GltfMaterialName,
 };
+use jackdaw_extension::scene::SceneNodeId;
 
 #[derive(Component, Reflect, Default, Clone)]
 #[reflect(Component, Default)]
@@ -76,8 +80,7 @@ pub fn stage_tracks(
     mut roots: Query<(
         Entity,
         Ref<IlTeatrinoTrack>,
-        &mut Transform,
-        &mut Visibility,
+        Option<&SceneNodeId>,
         Option<&mut BoundTrack>,
         Option<Ref<humanoid::IlTeatrinoCharacter>>,
         Option<Ref<humanoid::RigBindings>>,
@@ -98,11 +101,9 @@ pub fn stage_tracks(
     let Some(cut) = state.cut_name.as_deref() else { return };
     cache.0.retain(|_, (id, _)| graphs.contains(*id));
     let capturing = !still.is_empty();
-    for (root, track, mut tf, mut vis, mut bound, character, rig, detail, profile) in &mut roots {
+    for (root, track, node_id, mut bound, character, rig, detail, profile) in &mut roots {
         if track.cut != cut {
-            if *vis != Visibility::Hidden
-                && let Some(b) = bound.as_ref()
-            {
+            if let Some(b) = bound.as_ref() {
                 for &e in &b.players {
                     if let Ok(mut p) = players.get_mut(e) {
                         p.stop_all();
@@ -110,14 +111,27 @@ pub fn stage_tracks(
                 }
                 commands.entity(root).remove::<BoundTrack>().remove::<PendingClip>();
             }
-            vis.set_if_neq(Visibility::Hidden);
+            commands.entity(root).insert(preview::PreviewPose {
+                node_id: node_id.copied(),
+                cut: cut.to_owned(),
+                t: state.t,
+                translation: None,
+                rotation: None,
+                scale: None,
+                visible: Some(Visibility::Hidden),
+            });
             continue;
         }
-        vis.set_if_neq(Visibility::Inherited);
         let pos = track.sample(state.t);
-        if tf.translation != pos {
-            tf.translation = pos;
-        }
+        commands.entity(root).insert(preview::PreviewPose {
+            node_id: node_id.copied(),
+            cut: cut.to_owned(),
+            t: state.t,
+            translation: Some(pos),
+            rotation: None,
+            scale: None,
+            visible: Some(Visibility::Inherited),
+        });
         // Reveal, reload and undo can replace glTF descendants under the same document root.
         if let Some(b) = bound.as_mut()
             && !track.is_changed()
@@ -125,6 +139,7 @@ pub fn stage_tracks(
             && (character.is_none() || rig.is_some())
             && !profile.as_ref().is_some_and(|p| p.is_changed())
             && !character.as_ref().is_some_and(|c| c.is_changed())
+            && rig.as_ref().is_none_or(|r| b.players.iter().all(|e| r.players.contains(e)))
             && b.players.iter().all(|&e| players.get(e).is_ok_and(|p| p.playing_animations().next().is_some()))
             && b.slots.iter().all(|&e| slots.get(e).is_ok_and(|(_, m)| materials.get(&m.0).is_some_and(|m| clothing_matches(m, &track.clothing))))
         {
@@ -231,7 +246,14 @@ pub fn stage_tracks(
             status.graph = Some(graph);
         }
         if let Ok(color) = Srgba::hex(&track.clothing) {
-            for e in children.iter_descendants(root) {
+            let slot_entities: Vec<Entity> = if let Some(r) = rig.as_deref()
+                && !r.clothing_slots.is_empty()
+            {
+                r.clothing_slots.clone()
+            } else {
+                children.iter_descendants(root).collect()
+            };
+            for e in slot_entities {
                 if let Ok((slot, mut material)) = slots.get_mut(e)
                     && slot.0 == "clothing"
                 {
@@ -252,7 +274,7 @@ pub fn stage_tracks(
 
 // Hold a strong handle between the load request and graph construction.
 #[derive(Component)]
-struct PendingClip(#[allow(dead_code)] Vec<Handle<AnimationClip>>);
+pub struct PendingClip(#[allow(dead_code)] Vec<Handle<AnimationClip>>);
 
 // Restore the evaluated base before the next animation pass. Never compound deltas.
 pub fn restore(mut commands: Commands, mut bones: Query<(Entity, &mut Transform, &RestBoneRotation)>) {
@@ -262,20 +284,33 @@ pub fn restore(mut commands: Commands, mut bones: Query<(Entity, &mut Transform,
     }
 }
 
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn pose(
     mut commands: Commands,
     children: Query<&Children>,
-    roots: Query<(Entity, &IlTeatrinoPose, Option<&IlTeatrinoTrack>, Option<&humanoid::RigBindings>)>,
+    roots: Query<(Entity, &IlTeatrinoPose, Option<&Name>, Option<&IlTeatrinoTrack>, Option<&humanoid::RigBindings>, Option<&core_eval::IlTeatrinoPoseVariation>)>,
     garments: Query<(), With<super::canonical::GarmentSlotRoot>>,
     props: Query<(), With<super::canonical::PropSocketRoot>>,
     mut bones: Query<(&Name, &mut Transform)>,
     state: Res<ActiveCutState>,
 ) {
-    for (root, pose, track, rig) in &roots {
+    for (root, pose, root_name, track, rig, variation) in &roots {
         if track.is_some_and(|tr| Some(tr.cut.as_str()) != state.cut_name.as_deref()) {
             continue;
         }
-        let overrides = parse_bone_overrides(&pose.bone_overrides);
+        let mut overrides: Vec<(String, [f32; 3])> = parse_bone_overrides(&pose.bone_overrides).into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+        if let Some(var) = variation {
+            let fallback = root_name.map_or("", Name::as_str);
+            for (joint, delta) in var.offsets(fallback) {
+                if let Some((_, existing)) = overrides.iter_mut().find(|(k, _)| k == &joint) {
+                    for i in 0..3 {
+                        existing[i] += delta[i];
+                    }
+                } else {
+                    overrides.push((joint, delta));
+                }
+            }
+        }
         if overrides.is_empty() {
             continue;
         }
@@ -284,7 +319,7 @@ pub fn pose(
                 if *e == root {
                     continue;
                 }
-                if let Some((_, [x, y, z])) = overrides.iter().find(|(n, _)| *n == name.as_str())
+                if let Some((_, [x, y, z])) = overrides.iter().find(|(n, _)| n == name)
                     && let Ok((_, mut tf)) = bones.get_mut(*e)
                 {
                     commands.entity(*e).insert(RestBoneRotation(tf.rotation));
@@ -305,7 +340,7 @@ pub fn pose(
                 continue;
             }
             let Ok((name, mut tf)) = bones.get_mut(e) else { continue };
-            if let Some((_, [x, y, z])) = overrides.iter().find(|(n, _)| *n == name.as_str()) {
+            if let Some((_, [x, y, z])) = overrides.iter().find(|(n, _)| n == name.as_str()) {
                 commands.entity(e).insert(RestBoneRotation(tf.rotation));
                 tf.rotation = (tf.rotation * Quat::from_euler(EulerRot::XYZ, x.to_radians(), y.to_radians(), z.to_radians())).normalize();
             }
@@ -330,6 +365,76 @@ mod rig_cache_tests {
             let rotation = app.world().get::<Transform>(entity).unwrap().rotation;
             assert!(rotation.abs_diff_eq(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2), 1e-5));
         }
+    }
+
+    #[test]
+    fn respawn_rebinds_pose_clip_and_material_override() {
+        let mut app = App::new();
+        app.add_plugins((bevy::app::TaskPoolPlugin::default(), AssetPlugin::default()));
+        app.init_resource::<ActiveCutState>();
+        app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some("CUT-01".into());
+        app.world_mut().resource_mut::<ActiveCutState>().t = 0.5;
+        app.init_resource::<GraphCache>();
+        app.init_resource::<humanoid::Transport>();
+        app.init_resource::<Assets<AnimationClip>>();
+        app.init_resource::<Assets<AnimationGraph>>();
+        app.init_resource::<Assets<StandardMaterial>>();
+        app.add_systems(Update, (humanoid::index_rigs, stage_tracks, pose).chain());
+
+        let clip_handle = app.world_mut().resource_mut::<Assets<AnimationClip>>().add(AnimationClip::default());
+        let base_mat = app.world_mut().resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
+        let root = app
+            .world_mut()
+            .spawn((
+                Transform::IDENTITY,
+                Visibility::Inherited,
+                IlTeatrinoTrack { cut: "CUT-01".into(), start: Vec3::ZERO, end: Vec3::X * 2.0, clothing: "#ff0000".into(), ..default() },
+                IlTeatrinoPose { bone_overrides: "head=0,45,0".into(), ..default() },
+                humanoid::IlTeatrinoCharacter { ..default() },
+            ))
+            .id();
+
+        let spawn_tree = |world: &mut World, base_mat: Handle<StandardMaterial>| {
+            let skin = world.spawn(bevy::mesh::skinning::SkinnedMesh { inverse_bindposes: default(), joints: vec![] }).id();
+            let player = world.spawn(AnimationPlayer::default()).id();
+            let head = world.spawn((Name::new("head"), Transform::IDENTITY)).id();
+            let cloth = world.spawn((GltfMaterialName("clothing".into()), MeshMaterial3d(base_mat))).id();
+            world.entity_mut(root).add_children(&[skin, player, head, cloth]);
+            (skin, player, head, cloth)
+        };
+
+        let (skin1, player1, head1, cloth1) = spawn_tree(app.world_mut(), base_mat.clone());
+        let _ = clip_handle;
+        app.update();
+        // Material override applied to clothing slot and pose applied to head.
+        let m1_h = app.world().get::<MeshMaterial3d<StandardMaterial>>(cloth1).unwrap().0.clone();
+        assert_eq!(app.world().resource::<Assets<StandardMaterial>>().get(&m1_h).unwrap().base_color, Color::Srgba(Srgba::hex("#ff0000").unwrap()));
+        assert!(app.world().get::<Transform>(head1).unwrap().rotation.abs_diff_eq(Quat::from_rotation_y(45.0_f32.to_radians()), 1e-4));
+        let builds_after_first = app.world().get::<humanoid::RigBindings>(root).unwrap().cache_builds;
+
+        // Second tick hits cache without rebuilding.
+        app.update();
+        assert_eq!(app.world().get::<humanoid::RigBindings>(root).unwrap().cache_builds, builds_after_first);
+
+        // Simulate glTF respawn: despawn old tree and spawn brand-new entities under same root.
+        for e in [skin1, player1, head1, cloth1] {
+            app.world_mut().despawn(e);
+        }
+        let (_skin2, player2, head2, cloth2) = spawn_tree(app.world_mut(), base_mat);
+        app.update();
+
+        // RigBindings invalidated and rebuilt; BoundTrack rebound to new player & clothing slot; pose reapplied to new head!
+        let rig = app.world().get::<humanoid::RigBindings>(root).unwrap();
+        assert!(rig.cache_builds > builds_after_first);
+        assert!(rig.players.contains(&player2));
+        let bound = app.world().get::<BoundTrack>(root).unwrap();
+        assert_eq!(bound.slots, vec![cloth2]);
+        let m2_h = app.world().get::<MeshMaterial3d<StandardMaterial>>(cloth2).unwrap().0.clone();
+        assert_eq!(app.world().resource::<Assets<StandardMaterial>>().get(&m2_h).unwrap().base_color, Color::Srgba(Srgba::hex("#ff0000").unwrap()));
+        assert!(app.world().get::<Transform>(head2).unwrap().rotation.abs_diff_eq(Quat::from_rotation_y(45.0_f32.to_radians()), 1e-4));
+        // PreviewPose isolated: authored root Transform stays at ZERO.
+        assert_eq!(app.world().get::<Transform>(root).unwrap().translation, Vec3::ZERO);
+        assert_eq!(app.world().get::<preview::PreviewPose>(root).unwrap().translation, Some(Vec3::X));
     }
 }
 

@@ -28,6 +28,7 @@ jackdaw_extension = "=0.20.2"
 il_teatrino_core = { package = "core", path = "crates/core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+blake3 = "1"
 
 # Standalone Cargo builds. jd build manages its own SDK build profile.
 [profile.release]
