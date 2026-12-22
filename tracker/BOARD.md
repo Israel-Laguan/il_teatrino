@@ -203,7 +203,8 @@ PR-003 delivered the local evaluator and adapter. Editor integration and parity 
 - **T-057** `task` [M-031] [Files: 5] [PR-002] Complete release preparation helpers around the main-branch release workflow: changelog draft and version bump scripts
 - **T-058** `task` [M-031] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows
 - **T-059** `task` [M-031] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- **T-083** `task` [M-031] [Files: 16] [PR-004] Collect independent clean-runner checksum, signature, ABI, installation and editor-load evidence for the published Linux, Windows and Apple Silicon macOS release assets
+- **T-083** `task` [M-031] [PR-004] Record Linux release verification. Windows and macOS runner verification is not required for now.
+- **T-084** `task` [M-031] Follow up with a live Linux Jackdaw walkthrough, including extension loading, tutorials, respawn, save/reopen, undo/redo, and cold-vs-warm rendered capture.
 
 ## Blocked (3)
 
