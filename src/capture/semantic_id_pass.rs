@@ -2,7 +2,7 @@
 //! meshes reference live joints and never replace scene materials or shadow casters.
 use super::*;
 use bevy::{
-    camera::visibility::{RenderLayers, VisibilitySystems},
+    camera::visibility::{NoFrustumCulling, RenderLayers, VisibilitySystems},
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
     light::NotShadowCaster,
     mesh::{morph::MeshMorphWeights, skinning::SkinnedMesh},
@@ -23,6 +23,13 @@ pub struct AuxiliaryPasses {
     layers: [RenderLayers; 2],
     sources: BTreeMap<Entity, (AssetId<Mesh>, String)>,
     proxies: Vec<Entity>,
+}
+
+#[cfg(test)]
+impl AuxiliaryPasses {
+    pub(super) fn for_targets(targets: [Handle<Image>; 2]) -> Self {
+        Self { targets, layers: default(), sources: default(), proxies: vec![] }
+    }
 }
 
 #[derive(Component)]
@@ -140,7 +147,8 @@ fn prepare(
                 NotShadowCaster,
             ));
             if let Some(skin) = skin {
-                proxy.insert(skin.clone());
+                // The bounds of the mesh are those of its bind pose, which may lie outside the view.
+                proxy.insert((skin.clone(), NoFrustumCulling));
             }
             if let Some(morph) = morph {
                 proxy.insert(morph.clone());
@@ -217,6 +225,7 @@ mod tests {
         assert_eq!(proxies.len(), 2);
         for &proxy in proxies {
             assert_eq!(world.get::<SkinnedMesh>(proxy).unwrap().joints, [spine]);
+            assert!(world.get::<NoFrustumCulling>(proxy).is_some());
         }
     }
 }

@@ -1,3 +1,4 @@
+mod channels;
 pub mod material_slots;
 mod texture_replacement;
 use super::*;
@@ -157,6 +158,10 @@ fn sample(keys: &[(f32, f32)], f: f32) -> f32 {
     x + (y - x) * smooth((f - a) / (b - a))
 }
 impl Score {
+    /// Name of the actor or prop this performance looks at.
+    pub(crate) fn gaze_target(&self) -> Option<&str> {
+        self.gaze.as_ref()?.as_str().filter(|name| *name != "camera")
+    }
     pub fn get(&self, k: &str, f: f32) -> f32 {
         self.curves.get(k).map_or(0., |c| sample(c, f))
     }
@@ -236,10 +241,10 @@ pub fn restore(mut cmds: Commands, mut bones: Query<(Entity, &Before, &mut Trans
         cmds.entity(e).remove::<Before>();
     }
 }
-#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply(
     mut cmds: Commands,
-    actors: Query<(&Score, &Character, &IlTeatrinoTrack, &RigBindings, Option<&RigProfile>)>,
+    actors: Query<(&Score, &Character, &IlTeatrinoTrack, &RigBindings, Option<&RigProfile>), Without<stage::suspend::Suspended>>,
     targets: Query<(Entity, &Name, Option<&RigBindings>)>,
     parents: Query<&ChildOf>,
     cuts: Query<&IlTeatrinoCut>,
@@ -411,6 +416,7 @@ fn gx_active(s: &Score) -> bool {
 }
 #[operator(
     id = "il_teatrino.performance.load",
+    allows_undo = false,
     label = "Load performance",
     params(entity(String, doc = "Target name. Omit to use selection."), json(String, doc = "JSON document as a string")),
     description = "Replace silent tracks and viseme sequence with version 1 or 2 JSON. Empty object resets."
@@ -447,6 +453,7 @@ fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> Ope
 }
 #[operator(
     id = "il_teatrino.performance.set_keyframe",
+    allows_undo = false,
     label = "Key performance",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -462,27 +469,34 @@ pub fn set_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.face.inspect",
+    allows_undo = false,
     label = "Inspect rig",
     params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path")),
     writes_disk,
-    description = "Write named channels, bones, weights and performance JSON."
+    description = "Write named channels, bones, weights, performance JSON and the authored controls this model cannot play."
 )]
 pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(e) = character(w, &a) else { return OperatorResult::Cancelled };
     let (Some(r), Some(c), Some(path)) = (w.get::<RigBindings>(e), w.get::<Character>(e), a.as_str("path")) else { return OperatorResult::Cancelled };
+    let profile = RigProfile::or_empty(w.get(e));
+    let mut morphs = Vec::new();
     let faces: Vec<_> = r
         .faces
         .iter()
         .filter_map(|e| {
             let h = w.get::<MorphWeights>(*e)?;
             let m = w.resource::<Assets<Mesh>>().get(h.first_mesh()?)?;
-            Some(json!({"names":m.try_morph_target_names().ok()?,"weights":h.weights()}))
+            let names = m.try_morph_target_names().ok()?;
+            morphs.extend(names.iter().flat_map(|n| n.iter()).cloned());
+            Some(json!({"names":names,"weights":h.weights()}))
         })
         .collect();
     let data = json!({
         "bones": r.bones.keys().collect::<Vec<_>>(),
         "faces": faces,
         "rig": w.get::<RigProfile>(e),
+        "lod": w.get::<detail::Detail>(e).map(|d| &d.current),
+        "missing_channels": channels::missing(c, profile, r, &morphs),
         "performance": serde_json::from_str::<Value>(&c.performance).ok()
     });
     if path.ends_with(".json") && jackdaw_extension::document::write_atomic(std::path::Path::new(path), data.to_string().as_bytes()).is_ok() {
@@ -509,6 +523,7 @@ fn at_cursor(w: &mut World, a: &OperatorParameters, k: &str, x: f32) -> Operator
 }
 #[operator(
     id = "il_teatrino.face.set_channel",
+    allows_undo = false,
     label = "Key face",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -522,6 +537,7 @@ pub fn set_channel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.face.set_expression",
+    allows_undo = false,
     label = "Happy",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -539,6 +555,7 @@ pub fn set_expression(In(a): In<OperatorParameters>, w: &mut World) -> OperatorR
 }
 #[operator(
     id = "il_teatrino.face.set_viseme",
+    allows_undo = false,
     label = "Vowel aa",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -556,6 +573,7 @@ pub fn set_viseme(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.hand.gesture",
+    allows_undo = false,
     label = "Point",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -579,6 +597,7 @@ pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.performance.reset",
+    allows_undo = false,
     label = "Clear tracks",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Clear all performance tracks on this actor."
@@ -591,6 +610,7 @@ pub fn clear_tracks(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.performance.remove_keyframe",
+    allows_undo = false,
     label = "Remove key",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -619,6 +639,7 @@ pub fn remove_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> Operator
 }
 #[operator(
     id = "il_teatrino.performance.copy",
+    allows_undo = false,
     label = "Copy acting",
     params(entity(String, doc = "Target name. Omit to use selection."), source(String, doc = "Source actor name")),
     description = "Copy performance from a named character to a compatible actor."
@@ -640,6 +661,7 @@ pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.performance.export",
+    allows_undo = false,
     label = "Export acting",
     params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path")),
     writes_disk,

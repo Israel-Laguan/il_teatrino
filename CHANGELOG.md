@@ -9,12 +9,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - Maintain the cut evaluation crate in this repository instead of fetching it from Ragatta.
+- Capture publishes a complete batch or nothing. It refuses missing asset digests, cancels when the sample changes, and writes the sample record last.
+- Share material variants between actors, skip unchanged poses, and suspend actors that no camera or shadow has needed for 30 frames.
+- Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
+
+### Added
+
+- Live editor checks for the scene lifecycle, the tutorials, the 12 Matrix cuts and crowds. See [Verification](docs/VERIFICATION.md).
+- Rocketbox anatomy checks before fitting, contact target diagnostics, and a report of facial channels a model lacks.
 
 ### Fixed
 
 - Preserve textured clothing during cut staging and rebinding.
 - Validate scene assemblies and rig targets, and preserve checked undo and redo behavior.
 - Correct cut interpolation, camera validation, morph overrides, and particle limits.
+- Save cuts, recorded keyframes, lenses, light keys and pose variations made in the panel or through MCP. They were lost when the scene closed.
+- Keep character controls after an undo.
+- Remove the undo step that did nothing after each panel edit.
+- Apply poses authored while another cut was active.
+- Draw skinned characters in every depth and semantic-ID capture, and leave selection boxes out of captures.
 
 ## [v1.0.0] - 2026-12-21
 

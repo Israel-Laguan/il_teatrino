@@ -12,10 +12,10 @@ import zipfile
 
 import numpy as np
 
-from tools.canonicalize import import_rocketbox, retarget_to_canonical_v1, rocketbox_profile
+from tools.canonicalize import anatomy, import_rocketbox, retarget_to_canonical_v1, rocketbox_profile
 from tools.canonicalize.import_rocketbox import expand, metric_positions, add_controls, pad4
 from tools.canonicalize import import_rocketbox_motion as motion
-from tools.canonicalize.import_rocketbox_motion import load_asset, world_matrices, write_glb, pack, evaluate
+from tools.canonicalize.import_rocketbox_motion import load_asset, write_glb, pack, evaluate
 from tools.canonicalize.retarget_to_canonical_v1 import read_accessor
 
 OUT = motion.OUT/'v2'
@@ -28,17 +28,7 @@ def digest(data):
 
 
 def profile(doc):
-    world = world_matrices(doc)
-    joints = {node['name']:world[i][:3,3] for i,node in enumerate(doc['nodes'])}
-    pelvis = joints['Bip01 Pelvis']
-    length = float(np.linalg.norm(pelvis-joints['Bip01 L Foot']))
-    reference = dict(female=.8344, male=.8023, female_child=.7001, male_child=.6338)
-    matches = [k for k,v in reference.items() if abs(length/v-1)<.005]
-    if len(matches)!=1:
-        raise ValueError(f'Unrecognized native leg measure {length}')
-    return dict(family=matches[0], leg_m=length,
-                hip_m=float(pelvis[1]-joints['Bip01 L Toe0'][1]),
-                joints=[len(s['joints']) for s in doc['skins']])
+    return dict(**anatomy.detect_family(doc), joints=[len(s['joints']) for s in doc['skins']])
 
 
 def compact(doc, arrays):
@@ -199,7 +189,7 @@ def main():
     catalog=json.loads(zips['mid'].read('index.json'))
     assert catalog['version']=='0.1.5'
     decoder=ctypes.CDLL(str(args.decoder.resolve()))
-    files=[Path(__file__),Path(motion.__file__),Path(import_rocketbox.__file__),
+    files=[Path(__file__),Path(motion.__file__),Path(import_rocketbox.__file__),Path(anatomy.__file__),
            Path(retarget_to_canonical_v1.__file__),*rocketbox_profile.PROFILE_SOURCES,args.decoder,args.archives/'animations.zip']
     if args.toktx:
         files.append(args.toktx)

@@ -5,6 +5,7 @@ use bevy::gltf::GltfMaterialName;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
+use std::collections::HashMap;
 
 pub const SHADER_PATH: &str = "embedded://il_teatrino/shaders/mannequin_sheen.wesl";
 
@@ -49,7 +50,7 @@ pub fn sheen_preset(name: &str) -> Option<MannequinSheen> {
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn sync_mannequin_sheen(
     mut commands: Commands,
     actors: Query<(Entity, Ref<canonical::IlTeatrinoWardrobe>), With<canonical::CanonicalHumanoidActor>>,
@@ -59,7 +60,17 @@ pub fn sync_mannequin_sheen(
     base_saved: Query<Ref<BaseSkinMaterial>>,
     std_mats: Res<Assets<StandardMaterial>>,
     mut sheen_mats: ResMut<Assets<SheenMaterial>>,
+    mut events: MessageReader<AssetEvent<StandardMaterial>>,
+    mut variants: Local<HashMap<(AssetId<StandardMaterial>, String), AssetId<SheenMaterial>>>,
 ) {
+    let modified: Vec<_> = events
+        .read()
+        .filter_map(|event| match event {
+            AssetEvent::Modified { id } => Some(*id),
+            _ => None,
+        })
+        .collect();
+    variants.retain(|(base, _), id| !modified.contains(base) && sheen_mats.contains(*id));
     for (base, w) in &actors {
         let ext = sheen_preset(&w.sheen_preset);
         if ext.is_none() && !w.is_changed() {
@@ -69,14 +80,21 @@ pub fn sync_mannequin_sheen(
             if mat_names.get(e).ok().map(|m| m.0.as_str()) != Some("skin") {
                 continue;
             }
-            if !w.is_changed() && base_saved.get(e).is_ok_and(|saved| !saved.is_changed()) {
+            if !w.is_changed() && base_saved.get(e).is_ok_and(|saved| !saved.is_changed() && !modified.contains(&saved.0.id())) {
                 continue;
             }
             if let Some(ref extension) = ext {
                 let base_h = base_saved.get(e).map(|b| b.0.clone()).or_else(|_| std_handles.get(e).map(|h| h.0.clone()));
                 let Ok(base_h) = base_h else { continue };
-                let Some(std_mat) = std_mats.get(&base_h).cloned() else { continue };
-                let ext_h = sheen_mats.add(ExtendedMaterial { base: std_mat, extension: extension.clone() });
+                let key = (base_h.id(), w.sheen_preset.clone());
+                let ext_h = if let Some(shared) = variants.get(&key).and_then(|id| sheen_mats.get_strong_handle(*id)) {
+                    shared
+                } else {
+                    let Some(std_mat) = std_mats.get(&base_h).cloned() else { continue };
+                    let handle = sheen_mats.add(ExtendedMaterial { base: std_mat, extension: extension.clone() });
+                    variants.insert(key, handle.id());
+                    handle
+                };
                 if !base_saved.contains(e) {
                     commands.entity(e).insert(BaseSkinMaterial(base_h)).remove::<MeshMaterial3d<StandardMaterial>>();
                 }
@@ -107,6 +125,7 @@ fn set_sheen(world: &mut World, params: &OperatorParameters, preset: &str) -> Op
 
 #[operator(
     id = "il_teatrino.canonical.set_sheen",
+    allows_undo = false,
     label = "Set Skin Sheen",
     params(entity(String, doc = "Target name. Omit to use selection."), preset(String, default = "off", doc = "Preset name")),
     description = "Set rim light / matte subsurface sheen preset (off|studio_matte|warm_sss|rim_hero)"
@@ -116,6 +135,7 @@ pub fn canonical_set_sheen(In(p): In<OperatorParameters>, w: &mut World) -> Oper
 }
 #[operator(
     id = "il_teatrino.canonical.sheen_off",
+    allows_undo = false,
     label = "Off",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Disable skin sheen/rim"
@@ -125,6 +145,7 @@ pub fn sheen_off(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.sheen_studio",
+    allows_undo = false,
     label = "Studio",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Studio matte sheen + subtle rim"
@@ -134,6 +155,7 @@ pub fn sheen_studio(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.canonical.sheen_sss",
+    allows_undo = false,
     label = "Warm SSS",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Warm matte subsurface wrap sheen"
@@ -143,6 +165,7 @@ pub fn sheen_sss(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.sheen_rim",
+    allows_undo = false,
     label = "Hero Rim",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Strong studio Fresnel rim highlight"

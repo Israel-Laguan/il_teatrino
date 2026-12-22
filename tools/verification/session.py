@@ -1,0 +1,165 @@
+"""Run the real editor in a throwaway profile, so no existing project, tab, key or extension is touched."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import time
+
+from tools.paths import JACKDAW_HOME, REPO_ROOT, WORKSPACE
+
+clock = time.perf_counter
+
+
+def memory(pid):
+    """Process RSS and the GPU memory the kernel attributes to it, without double counting duplicated handles."""
+    proc = Path('/proc')/str(pid)
+    fields = dict(line.split(':', 1) for line in (proc/'status').read_text().splitlines())
+    shared, dedicated = {}, {}
+    for f in (proc/'fdinfo').iterdir():
+        try:
+            data = dict(l.split(':', 1) for l in f.read_text().splitlines() if l.startswith('drm-'))
+        except OSError:
+            continue
+        for key, clients in [('drm-resident-gtt', shared), ('drm-resident-vram0', dedicated)]:
+            if key in data:
+                n, *unit = data[key].split()
+                clients[data['drm-client-id']] = int(n)*dict(KiB=1024, MiB=1048576, GiB=1073741824, B=1)[unit[0] if unit else 'B']
+    total = lambda clients: sum(clients.values())/1048576 if clients else None
+    return dict(rss_mib=int(fields['VmRSS'].split()[0])/1024, gtt_mib=total(shared), vram_mib=total(dedicated))
+
+
+def environment(profile):
+    """Every path the editor and its CLI write to lives inside the profile."""
+    return dict(os.environ, PATH=f"{JACKDAW_HOME}:{os.environ['PATH']}", JACKDAW_CONFIG_DIR=str(profile/'config'), XDG_DATA_HOME=str(profile/'data'),
+                PKG_CONFIG_PATH=os.environ.get('PKG_CONFIG_PATH', str(WORKSPACE/'pkgconfig')), JACKDAW_PIE_PREBUILD='0', JACKDAW_SKIP_INITIAL_BUILD='1',
+                JACKDAW_SKIP_SETUP_CHECK='1', RUST_MIN_STACK='33554432', RUSTUP_TOOLCHAIN=(JACKDAW_HOME/'toolchain.txt').read_text().strip())
+
+
+def create_profile(profile):
+    """Make an empty project and a signing key that exists only here."""
+    project = profile/'project'
+    for folder in [profile/'config', profile/'data', project/'assets/scenes', project/'.jackdaw']:
+        folder.mkdir(parents=True)
+    (project/'jackdaw.toml').touch()
+    install_extension(profile)
+    return project
+
+
+def install_extension(profile):
+    """Pack and install the library that `jd build` left in the checkout, replacing an earlier one."""
+    env = environment(profile)
+    run = lambda *args: subprocess.run(['jd', 'extension', *args], cwd=REPO_ROOT, env=env, check=True, capture_output=True, text=True).stdout
+    key = profile/'config/publisher-key.pk8'
+    if not key.exists():
+        run('keygen', str(key))
+    packed = REPO_ROOT/re.search(r'\S+\.jdext', run('pack', '--key', str(key)))[0]
+    bundle = packed.replace(profile/packed.name)
+    run('verify', str(bundle))
+    # `jd extension uninstall` keeps the version folder until the next editor start, and refuses the same version until then.
+    shutil.rmtree(profile/'data/jackdaw/extensions', ignore_errors=True)
+    run('install', str(bundle), '--trust-publisher')
+
+
+class Session:
+    def __init__(self, profile, scene, *, size='1920x1080', port=15740, log='editor.log', env=()):
+        spec = importlib.util.spec_from_file_location('mcp', WORKSPACE/'matrix-lab/mcp.py')
+        mcp = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mcp)
+        self.profile, self.project = profile, profile/'project'
+        mcp.project = self.project
+        env = dict(environment(profile), JACKDAW_OPEN_PROJECT=str(self.project), JACKDAW_REMOTE_PORT=str(port), JACKDAW_WINDOW_SIZE=size, **dict(env))
+        # The client starts `jd` from the inherited PATH.
+        os.environ.update({k: env[k] for k in ('PATH', 'JACKDAW_CONFIG_DIR', 'XDG_DATA_HOME')})
+        ready = self.project/'.jackdaw/editor.json'
+        ready.unlink(missing_ok=True)
+        (self.project/'.jackdaw/project.json').write_text(json.dumps(dict(name='project', description='', last_open_tabs=[f'assets/scenes/{scene}'], last_active_tab=0)))
+        now = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        (profile/'config/recent.json').write_text(json.dumps(dict(projects=[dict(path=str(self.project), name='project', last_opened=now)])))
+        self.log = profile/log
+        start = clock()
+        with self.log.open('w') as out:
+            self.proc = subprocess.Popen(['jackdaw'], cwd=profile, env=env, stdout=out, stderr=subprocess.STDOUT)
+        try:
+            while not ready.exists():
+                if self.proc.poll() is not None:
+                    raise RuntimeError(f'Editor exited, inspect {self.log}')
+                if clock()-start > 60:
+                    raise TimeoutError('editor startup')
+                time.sleep(.1)
+            time.sleep(1)
+            self.client = mcp.Client()
+        except BaseException:
+            self.close()
+            raise
+        self.startup_ms = (clock()-start)*1000
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def close(self):
+        if hasattr(self, 'client'):
+            self.client.close()
+        self.proc.terminate()
+        try:
+            self.proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+
+    def op(self, name, /, **params):
+        return self.client.op(name, **params)
+
+    def editor_op(self, name, /, *, history=False, **params):
+        """Call one of Jackdaw's own operators."""
+        response = self.client.call('call_operator', id=name, params=params, history=history)
+        if 'finished' not in response.lower():
+            raise RuntimeError(f'{name}: {response}')
+        return response
+
+    def wait_file(self, path, seconds):
+        """Capture and probe files appear by rename, so an existing file is complete."""
+        deadline = clock()+seconds
+        while not path.exists():
+            if self.proc.poll() is not None:
+                raise RuntimeError(f'Editor exited, inspect {self.log}')
+            if clock() > deadline:
+                raise TimeoutError(path)
+            time.sleep(.005)
+
+    def measure(self, frames=1, warmup=0, advance=False):
+        path = self.profile/'probe.json'
+        path.unlink(missing_ok=True)
+        self.op('performance.sample', path=str(path), frames=frames, warmup=warmup, advance=advance)
+        self.wait_file(path, max(30, frames+warmup))
+        return json.loads(path.read_text())
+
+    def open(self, scene, cut, actors, seconds=45):
+        """Open a document and wait until every animated actor of the cut is bound. Returns the load time in ms."""
+        start = clock()
+        self.client.call('open_scene', path=f'scenes/{scene}')
+        while True:
+            try:
+                self.op('cut.apply', name=cut, t=0.)
+                state = self.measure()
+                if state['cut'] == cut and state['bound'] == actors and (not actors or state['visible_skinned_primitives']):
+                    return (clock()-start)*1000
+            except RuntimeError:
+                state = 'the cut is not loaded'
+            if clock()-start > seconds:
+                raise TimeoutError((scene, state))
+            time.sleep(.05)
+
+    def capture(self, path, width, height, cel=False):
+        """The manifest is renamed last, so its arrival means the whole batch is in place."""
+        manifest = Path(f'{path}.sample.json')
+        for old in [path, manifest]:
+            old.unlink(missing_ok=True)
+        self.op('cut.capture', path=str(path), width=width, height=height, cel=cel)
+        self.wait_file(manifest, 60)
+        return json.loads(manifest.read_text())

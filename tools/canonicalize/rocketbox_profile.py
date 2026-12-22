@@ -12,7 +12,7 @@ IN_PLACE_CLIPS = json.loads(RULES.read_text())['in_place_clips']
 
 def run(*args, document=None):
     return subprocess.run(
-        ['cargo', 'run', '--quiet', '--locked', '--manifest-path', MANIFEST, '--', *args],
+        ['cargo', 'run', '--quiet', '--locked', '--manifest-path', MANIFEST, '--bin', 'rocketbox-profile', '--', *args],
         input=json.dumps(document) if document is not None else None,
         text=True, stdout=subprocess.PIPE, check=True,
     ).stdout

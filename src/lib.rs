@@ -62,7 +62,13 @@ pub struct IlTeatrinoPose {
 }
 
 #[derive(Component, Copy, Clone)]
-pub struct RestBoneRotation(Quat);
+pub struct RestBoneRotation {
+    /// Rotation from animation and constraints, before the authored override.
+    base: Quat,
+    written: Quat,
+    /// Cleared by `stage::restore` until the override is applied again.
+    active: bool,
+}
 
 #[derive(Resource, Default)]
 pub struct ActiveCutState {
@@ -110,8 +116,13 @@ impl JackdawExtension for MyExtension {
                 .init_resource::<stage::core_eval::CoreSceneSource>()
                 .init_resource::<stage::core_eval::CoreFrameState>()
                 .add_systems(First, stage::preview::restore)
+                .add_systems(Update, canonical::redetect.before(humanoid::index_rigs))
                 .add_systems(PreUpdate, humanoid::advance)
-                .add_systems(Update, (humanoid::index_rigs, detail::update, performance::bind, hands::sync).chain().before(stage::stage_tracks))
+                .add_systems(
+                    Update,
+                    (humanoid::index_rigs, detail::update, performance::bind, hands::sync, stage::suspend::update).chain().before(stage::stage_tracks),
+                )
+                .add_systems(PostUpdate, stage::suspend::release_inactive.after(canonical::playback::restore).before(bevy::app::AnimationSystems))
                 .add_systems(PostUpdate, canonical::playback::restore.after(constraints::restore).before(bevy::app::AnimationSystems))
                 .add_systems(PostUpdate, canonical::playback::apply.after(bevy::app::AnimationSystems).before(constraints::apply))
                 .add_systems(PostUpdate, constraints::apply.after(bevy::app::AnimationSystems).before(stage::pose))
@@ -609,7 +620,10 @@ mod pose_diagnostics_tests {
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_panel_status(
     characters: Query<(&Name, &detail::Detail, &humanoid::IlTeatrinoCharacter), With<Selected>>,
-    poses: Query<(&IlTeatrinoPose, Option<&humanoid::RigBindings>, Option<&canonical::diagnostics::FkDiagnostics>), With<Selected>>,
+    poses: Query<
+        (&IlTeatrinoPose, Option<&humanoid::RigBindings>, Option<&canonical::diagnostics::FkDiagnostics>, Option<&constraints::ConstraintDiagnostics>),
+        With<Selected>,
+    >,
     graphs: Res<Assets<bevy::animation::graph::AnimationGraph>>,
     time: Res<Time>,
     state: Res<ActiveCutState>,
@@ -634,7 +648,7 @@ fn update_panel_status(
             d.error
         ));
     }
-    if let Ok((pose, rig, fk_diag)) = poses.single() {
+    if let Ok((pose, rig, fk_diag, contacts)) = poses.single() {
         if let Some(diag) = fk_diag {
             msg.push('\n');
             msg.push_str(&diag.summary_line());
@@ -645,6 +659,9 @@ fn update_panel_status(
             }
         } else if characters.single().is_ok() {
             msg.push_str("\nRig bindings are not ready");
+        }
+        if let Some(problems) = contacts.map(|d| &d.contact_problems).filter(|p| !p.is_empty()) {
+            msg.push_str(&format!("\nContacts not applied: {}", problems.join("; ")));
         }
     }
     if let Some(r) = readiness
@@ -670,72 +687,78 @@ fn param_bool(params: &OperatorParameters, key: &str, default: bool) -> bool {
 
 #[operator(
     id = "il_teatrino.cut.create_from_camera",
+    allows_undo = false,
     label = "Create Cut from Camera",
     params(name(String, doc = "Cut name")),
     description = "Spawn an IlTeatrinoCut initialized from the current viewport camera"
 )]
-fn create_cut_from_camera(
-    In(params): In<OperatorParameters>,
-    mut commands: Commands,
-    cuts: Query<&IlTeatrinoCut>,
-    cam: Query<(&Transform, &Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
-    mut state: ResMut<ActiveCutState>,
-) -> OperatorResult {
-    let Some((tf, proj)) = cam.iter().next() else {
+fn create_cut_from_camera(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let Some((eye, target, fov)) = viewport_view(world) else { return OperatorResult::Cancelled };
+    let idx = world.query::<&IlTeatrinoCut>().iter(world).count() + 1;
+    let name = params.as_str("name").map(str::to_string).unwrap_or_else(|| format!("CUT-{idx:02}"));
+    let mut names = world.query::<(Entity, &Name)>();
+    let existing: Vec<_> = names.iter(world).map(|(e, _)| e).collect();
+    let (yaw, pitch, roll) = Transform::from_translation(eye).looking_at(target, Vec3::Y).rotation.to_euler(EulerRot::YXZ);
+    let rot = Vec3::new(yaw, pitch, roll).map(f32::to_degrees);
+    // A plainly spawned entity has no node in the document, so saving would drop it.
+    // shortcut: undo takes two steps, the settings and then the node, until Jackdaw lets extensions group edits.
+    if !matches!(world.operator("entity.add.empty").param("name", name.clone()).param("pos", eye).param("rot", rot).call(), Ok(OperatorResult::Finished)) {
+        return OperatorResult::Cancelled;
+    }
+    let Some(entity) = names.iter(world).find(|(e, n)| n.as_str() == name && !existing.contains(e)).map(|(e, _)| e) else {
         return OperatorResult::Cancelled;
     };
-    let idx = cuts.iter().count() + 1;
-    let name = params.as_str("name").map(str::to_string).unwrap_or_else(|| format!("CUT-{idx:02}"));
-    let eye = tf.translation;
-    let target = eye + tf.forward().as_vec3() * 2.5;
-    let fov = match proj {
-        Projection::Perspective(p) => p.fov.to_degrees(),
-        _ => 45.0,
+    let cut = IlTeatrinoCut {
+        name: name.clone(),
+        beat: "shot".to_string(),
+        duration_frames: 120,
+        notes: String::new(),
+        start_eye: eye,
+        start_target: target,
+        start_fov: fov,
+        end_eye: eye,
+        end_target: target,
+        end_fov: fov,
     };
-
-    commands.spawn((
-        Name::new(name.clone()),
-        Transform::from_translation(eye).looking_at(target, Vec3::Y),
-        IlTeatrinoCut {
-            name: name.clone(),
-            beat: "shot".to_string(),
-            duration_frames: 120,
-            notes: String::new(),
-            start_eye: eye,
-            start_target: target,
-            start_fov: fov,
-            end_eye: eye,
-            end_target: target,
-            end_fov: fov,
-        },
-    ));
-    state.cut_name = Some(name);
-    state.t = 0.0;
+    if !set_component(world, entity, &cut).is_finished() {
+        return OperatorResult::Cancelled;
+    }
+    *world.resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some(name), t: 0.0 };
     OperatorResult::Finished
 }
 
-fn record_cut_key(
-    target_name: Option<&str>,
-    which: &str,
-    cuts: &mut Query<(&mut IlTeatrinoCut, Option<&Name>)>,
-    cam: &Query<(&Transform, &Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
-    state: &ActiveCutState,
-) -> OperatorResult {
-    let Some((tf, proj)) = cam.iter().next() else {
-        return OperatorResult::Cancelled;
-    };
-    let eye = tf.translation;
-    let target = eye + tf.forward().as_vec3() * 2.5;
+/// Eye, target and vertical field of view in degrees.
+fn viewport_view(world: &mut World) -> Option<(Vec3, Vec3, f32)> {
+    let (tf, proj) = world.query_filtered::<(&Transform, &Projection), With<jackdaw_extension::viewport::MainViewportCamera>>().iter(world).next()?;
     let fov = match proj {
         Projection::Perspective(p) => p.fov.to_degrees(),
         _ => 45.0,
     };
-    let lookup = target_name.or(state.cut_name.as_deref());
-    let found = cuts.iter_mut().find(|(c, n)| match lookup {
-        Some(name) => c.name == name || n.is_some_and(|n| n.as_str() == name),
-        None => true,
-    });
-    let Some((mut cut, _)) = found else {
+    Some((tf.translation, tf.translation + tf.forward().as_vec3() * 2.5, fov))
+}
+
+/// Replace or add a component through the document, so that undo, redo and saving see the edit.
+/// This records an undo step by itself. An operator that also allowed undo would record the same change again, so none does.
+pub(crate) fn set_component<T: Component + Reflect>(world: &mut World, entity: Entity, value: &T) -> OperatorResult {
+    let registry = world.resource::<AppTypeRegistry>().clone();
+    let data = serde_json::to_string(&bevy::reflect::serde::TypedReflectSerializer::new(value, &registry.read()));
+    let Ok(data) = data else { return OperatorResult::Cancelled };
+    world
+        .operator("component.set")
+        .param("entity", entity)
+        .param("type_path", std::any::type_name::<T>().to_string())
+        .param("field", String::new())
+        .param("value", data)
+        .call()
+        .unwrap_or(OperatorResult::Cancelled)
+}
+
+fn record_cut_key(world: &mut World, name: Option<&str>, which: &str) -> OperatorResult {
+    let Some((eye, target, fov)) = viewport_view(world) else { return OperatorResult::Cancelled };
+    let lookup = name.map(str::to_owned).or_else(|| world.resource::<ActiveCutState>().cut_name.clone());
+    let mut cuts = world.query::<(Entity, &IlTeatrinoCut, Option<&Name>)>();
+    let found = cuts.iter(world).find(|(_, c, n)| lookup.as_ref().is_none_or(|name| c.name == *name || n.is_some_and(|n| n.as_str() == name)));
+    let Some((entity, mut cut)) = found.map(|(e, c, _)| (e, c.clone())) else {
         return OperatorResult::Cancelled;
     };
     if which == "end" {
@@ -747,43 +770,40 @@ fn record_cut_key(
         cut.start_target = target;
         cut.start_fov = fov;
     }
-    OperatorResult::Finished
+    set_component(world, entity, &cut)
 }
 
 #[operator(
     id = "il_teatrino.cut.record_key",
+    allows_undo = false,
     label = "Record Cut Keyframe",
     params(name(String, doc = "Cut name"), which(String, default = "start", doc = "Start or end key")),
     description = "Record the current viewport camera into a cut's start or end keyframe"
 )]
-fn record_key(
-    In(params): In<OperatorParameters>,
-    mut cuts: Query<(&mut IlTeatrinoCut, Option<&Name>)>,
-    cam: Query<(&Transform, &Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
-    state: Res<ActiveCutState>,
-) -> OperatorResult {
-    let which = params.as_str("which").unwrap_or("start");
-    record_cut_key(params.as_str("name"), which, &mut cuts, &cam, &state)
+fn record_key(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    record_cut_key(world, params.as_str("name"), params.as_str("which").unwrap_or("start"))
 }
 
-#[operator(id = "il_teatrino.cut.record_start", label = "Record Start", params(), description = "Record current camera into active cut's start keyframe")]
-fn record_start(
-    _: In<OperatorParameters>,
-    mut cuts: Query<(&mut IlTeatrinoCut, Option<&Name>)>,
-    cam: Query<(&Transform, &Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
-    state: Res<ActiveCutState>,
-) -> OperatorResult {
-    record_cut_key(None, "start", &mut cuts, &cam, &state)
+#[operator(
+    id = "il_teatrino.cut.record_start",
+    allows_undo = false,
+    label = "Record Start",
+    params(),
+    description = "Record current camera into active cut's start keyframe"
+)]
+fn record_start(_: In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    record_cut_key(world, None, "start")
 }
 
-#[operator(id = "il_teatrino.cut.record_end", label = "Record End", params(), description = "Record current camera into active cut's end keyframe")]
-fn record_end(
-    _: In<OperatorParameters>,
-    mut cuts: Query<(&mut IlTeatrinoCut, Option<&Name>)>,
-    cam: Query<(&Transform, &Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
-    state: Res<ActiveCutState>,
-) -> OperatorResult {
-    record_cut_key(None, "end", &mut cuts, &cam, &state)
+#[operator(
+    id = "il_teatrino.cut.record_end",
+    allows_undo = false,
+    label = "Record End",
+    params(),
+    description = "Record current camera into active cut's end keyframe"
+)]
+fn record_end(_: In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    record_cut_key(world, None, "end")
 }
 
 fn resolve_follow_pos(lens: Option<&camera::IlTeatrinoLens>, named: &Query<(&Name, &GlobalTransform)>) -> Option<(Vec3, Option<Vec3>)> {
@@ -839,6 +859,7 @@ fn apply_cut_at(
 
 #[operator(
     id = "il_teatrino.cut.apply",
+    allows_undo = false,
     label = "Apply Cut",
     params(
         name(String, doc = "Cut name"),
@@ -881,7 +902,7 @@ fn apply_cut(
     apply_cut_at(target_name, t, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
-#[operator(id = "il_teatrino.cut.goto_start", label = "Start", params(), description = "Jump to cut start (t=0)")]
+#[operator(id = "il_teatrino.cut.goto_start", allows_undo = false, label = "Start", params(), description = "Jump to cut start (t=0)")]
 fn goto_start(
     _: In<OperatorParameters>,
     cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
@@ -893,7 +914,7 @@ fn goto_start(
     apply_cut_at(None, 0.0, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
-#[operator(id = "il_teatrino.cut.goto_mid", label = "Mid", params(), description = "Jump to cut midpoint (t=0.5)")]
+#[operator(id = "il_teatrino.cut.goto_mid", allows_undo = false, label = "Mid", params(), description = "Jump to cut midpoint (t=0.5)")]
 fn goto_mid(
     _: In<OperatorParameters>,
     cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
@@ -905,7 +926,7 @@ fn goto_mid(
     apply_cut_at(None, 0.5, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
-#[operator(id = "il_teatrino.cut.goto_end", label = "End", params(), description = "Jump to cut end (t=1)")]
+#[operator(id = "il_teatrino.cut.goto_end", allows_undo = false, label = "End", params(), description = "Jump to cut end (t=1)")]
 fn goto_end(
     _: In<OperatorParameters>,
     cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
@@ -919,6 +940,7 @@ fn goto_end(
 
 #[operator(
     id = "il_teatrino.cut.write_provenance",
+    allows_undo = false,
     label = "Write Cut Provenance",
     params(cut(String, doc = "Cut name or ID"), path(String, doc = "Output file path"), t(f64, doc = "Normalized cut time from 0 to 1")),
     writes_disk,
@@ -1055,21 +1077,13 @@ fn joint(world: &World, root: Entity, bone: &str) -> Option<Entity> {
     result
 }
 
-// Use Jackdaw's document edit path so undo, redo and serialization see a single change.
 fn commit_pose(world: &mut World, root: Entity, preset: &str, spec: &str) -> OperatorResult {
-    let value = json!({"preset":preset,"bone_overrides":spec}).to_string();
-    world
-        .operator("component.set")
-        .param("entity", root)
-        .param("type_path", std::any::type_name::<IlTeatrinoPose>().to_string())
-        .param("field", String::new())
-        .param("value", value)
-        .call()
-        .unwrap_or(OperatorResult::Cancelled)
+    set_component(world, root, &IlTeatrinoPose { preset: preset.into(), bone_overrides: spec.into() })
 }
 
 #[operator(
     id = "il_teatrino.pose.set_bone",
+    allows_undo = false,
     label = "Set Bone Rotation",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -1093,7 +1107,7 @@ fn set_bone(In(params): In<OperatorParameters>, world: &mut World) -> OperatorRe
     let preset = pose.preset.clone();
     let [x, y, z] = ["rx", "ry", "rz"].map(|k| param_f32(&params, k, 0.).to_radians());
     let delta = Quat::from_euler(EulerRot::XYZ, x, y, z);
-    let base = rest.map_or(tf.rotation, |v| v.0);
+    let base = rest.map_or(tf.rotation, |v| v.base);
     let desired = if param_bool(&params, "relative", true) { tf.rotation * delta } else { delta };
     let (x, y, z) = (base.inverse() * desired).normalize().to_euler(EulerRot::XYZ);
     commit_pose(world, root, &preset, &replace_joint(&pose.bone_overrides, bone, [x.to_degrees(), y.to_degrees(), z.to_degrees()]))
@@ -1121,6 +1135,7 @@ fn preset_for(params: &OperatorParameters, world: &mut World, preset: &str) -> O
 }
 #[operator(
     id = "il_teatrino.pose.apply_preset",
+    allows_undo = false,
     label = "Apply Pose Preset",
     params(entity(String, doc = "Target name. Omit to use selection."), preset(String, doc = "wave_left or seated_chin_on_right_palm")),
     description = "Apply raw-name preset to one pose entity"
@@ -1131,6 +1146,7 @@ fn apply_preset(In(params): In<OperatorParameters>, world: &mut World) -> Operat
 }
 #[operator(
     id = "il_teatrino.pose.preset_seated",
+    allows_undo = false,
     label = "Seated",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Seat selected character"
@@ -1140,6 +1156,7 @@ fn preset_seated(In(params): In<OperatorParameters>, world: &mut World) -> Opera
 }
 #[operator(
     id = "il_teatrino.pose.preset_wave",
+    allows_undo = false,
     label = "Wave L",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Wave with selected character"
@@ -1149,6 +1166,7 @@ fn preset_wave(In(params): In<OperatorParameters>, world: &mut World) -> Operato
 }
 #[operator(
     id = "il_teatrino.pose.reset",
+    allows_undo = false,
     label = "Reset Pose",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Clear overrides on selected character"

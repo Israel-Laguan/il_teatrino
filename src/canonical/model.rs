@@ -10,15 +10,42 @@ fn inspect(scene: &WorldAsset) -> Option<(IlTeatrinoTag, &'static str, serde_jso
     scene_tags.chain(node_tags).find_map(|(value, source)| Some((actor_tag(&value)?, source, value)))
 }
 
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+type ModelRoots<'w, 's> = Query<
+    'w,
+    's,
+    (&'static WorldAssetRoot, Option<&'static IlTeatrinoWardrobe>, Option<&'static CanonicalHumanoidActor>),
+    (Without<GarmentSlotRoot>, Without<PropSocketRoot>),
+>;
+
 pub fn detect_canonical_actors(
     ready: On<WorldInstanceReady>,
     scenes: Res<Assets<WorldAsset>>,
-    roots: Query<(&WorldAssetRoot, Option<&IlTeatrinoWardrobe>, Option<&CanonicalHumanoidActor>), (Without<GarmentSlotRoot>, Without<PropSocketRoot>)>,
+    roots: ModelRoots,
     garments: Query<(Entity, &GarmentSlotRoot)>,
     mut commands: Commands,
 ) {
-    let root = ready.entity;
+    detect(ready.entity, &scenes, &roots, &garments, &mut commands);
+}
+
+/// Undo rewrites an actor from the document, which drops the components detected on it but keeps the loaded model.
+#[expect(clippy::type_complexity, clippy::too_many_arguments, reason = "Bevy system parameters")]
+pub fn redetect(
+    mut actors: RemovedComponents<CanonicalHumanoidActor>,
+    mut wardrobes: RemovedComponents<IlTeatrinoWardrobe>,
+    mut poses: RemovedComponents<IlTeatrinoPose>,
+    complete: Query<(), (With<CanonicalHumanoidActor>, With<IlTeatrinoWardrobe>, With<IlTeatrinoPose>)>,
+    scenes: Res<Assets<WorldAsset>>,
+    roots: ModelRoots,
+    garments: Query<(Entity, &GarmentSlotRoot)>,
+    mut commands: Commands,
+) {
+    let lost: bevy::ecs::entity::EntityHashSet = actors.read().chain(wardrobes.read()).chain(poses.read()).collect();
+    for root in lost.into_iter().filter(|root| !complete.contains(*root)) {
+        detect(root, &scenes, &roots, &garments, &mut commands);
+    }
+}
+
+fn detect(root: Entity, scenes: &Assets<WorldAsset>, roots: &ModelRoots, garments: &Query<(Entity, &GarmentSlotRoot)>, commands: &mut Commands) {
     let Ok((handle, wardrobe, previous)) = roots.get(root) else {
         return;
     };
@@ -62,7 +89,7 @@ pub fn detect_canonical_actors(
             }
             commands.entity(root).remove::<CanonicalHumanoidActor>();
             // Garments are siblings of the spawned scene and survive asset replacement.
-            for (entity, garment) in &garments {
+            for (entity, garment) in garments {
                 if garment.base == root {
                     commands.entity(entity).despawn();
                 }
@@ -272,7 +299,8 @@ mod tests {
         let mut app = App::new();
         app.register_asset_source(AssetSourceId::Default, AssetSourceBuilder::new(move || Box::new(reader.clone())))
             .add_plugins((TaskPoolPlugin::default(), AssetPlugin::default(), WorldSerializationPlugin, MeshPlugin, GltfPlugin::default()))
-            .add_observer(detect_canonical_actors);
+            .add_observer(detect_canonical_actors)
+            .add_systems(Update, redetect);
         app.finish();
         app.cleanup();
         app
@@ -341,6 +369,13 @@ mod tests {
         until(&mut app, |world| world.get::<CanonicalHumanoidActor>(root).is_some());
         assert_eq!(app.world().get::<IlTeatrinoWardrobe>(root).unwrap().base_mesh, "a/actor.gltf");
         assert_eq!(app.world().get::<RigProfile>(root).unwrap().channel("custom"), "JawOpen");
+        // Undo removes whatever the document does not hold.
+        app.world_mut().entity_mut(root).remove::<(CanonicalHumanoidActor, IlTeatrinoWardrobe, IlTeatrinoPose, RigProfile)>();
+        app.update();
+        app.update();
+        let actor = app.world().entity(root);
+        assert!(actor.contains::<CanonicalHumanoidActor>() && actor.contains::<IlTeatrinoWardrobe>() && actor.contains::<IlTeatrinoPose>());
+        assert_eq!(actor.get::<RigProfile>().unwrap().channel("custom"), "JawOpen");
         app.world_mut().get_mut::<IlTeatrinoWardrobe>(root).unwrap().top = "custom/shirt.glb".into();
         let params = OperatorParameters::default();
         assert!(switch_model(app.world_mut(), &params, Target::Path("a/actor.gltf")).is_finished());

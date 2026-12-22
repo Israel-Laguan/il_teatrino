@@ -83,7 +83,10 @@ pub fn restore(mut commands: Commands, mut bones: Query<(Entity, &mut Transform,
 #[allow(clippy::type_complexity)]
 pub fn apply(
     mut commands: Commands,
-    actors: Query<(&CanonicalPlayback, &humanoid::RigBindings, Option<&CanonicalHumanoidActor>, Option<&CanonicalRigProfile>, Option<&IlTeatrinoTrack>)>,
+    actors: Query<
+        (&CanonicalPlayback, &humanoid::RigBindings, Option<&CanonicalHumanoidActor>, Option<&CanonicalRigProfile>, Option<&IlTeatrinoTrack>),
+        Without<stage::suspend::Suspended>,
+    >,
     state: Res<ActiveCutState>,
     mut bones: Query<&mut Transform>,
 ) {
@@ -129,6 +132,7 @@ pub fn apply(
 /// Apply a canonical pose JSON (supports both native `CanonicalPose` and S-013 Euler JSON).
 #[operator(
     id = "il_teatrino.canonical.apply_pose_json",
+    allows_undo = false,
     label = "Apply Canonical Pose JSON",
     params(entity(String, doc = "Target name. Omit to use selection."), json(String, doc = "JSON document as a string")),
     description = "Apply an absolute-quaternion + hip-unit CanonicalPose JSON or S-013 Euler pose JSON."
@@ -163,6 +167,7 @@ pub fn apply_pose_json(
 /// Load a `CanonicalClip` JSON onto a character for absolute-quaternion + hip-unit playback.
 #[operator(
     id = "il_teatrino.canonical.play_clip",
+    allows_undo = false,
     label = "Play Canonical Clip",
     params(
         entity(String, doc = "Target name. Omit to use selection."),

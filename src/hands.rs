@@ -118,6 +118,7 @@ fn grip_alignment() {
 // Local deltas after clip evaluation, persisted with the pose.
 #[operator(
     id = "il_teatrino.hand.finger",
+    allows_undo = false,
     label = "Finger",
     params(
         entity(String, doc = "Target name. Omit to use selection."),

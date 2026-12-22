@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from tools.canonicalize.anatomy import fit_motion
 from tools.canonicalize.import_rocketbox import (CANON_JOINTS, expand, load_asset, node_mat,
                               pack, world_matrices, write_glb)
 from tools.canonicalize.rocketbox_profile import IN_PLACE_CLIPS
@@ -103,25 +104,7 @@ def bake(folder, decoder, rig, *, output=OUT, fit=None):
     source, data, _ = load_asset(folder / f'rocketbox-anims-{rig}.glb')
     values, _ = expand(source, data, decoder)
     if fit is not None:
-        # Keep target segment lengths in the native hierarchy, before adding controls.
-        native = {n['name']: n for n in fit['nodes']}
-        def hips(doc):
-            w = world_matrices(doc)
-            y = {n['name']: w[i][1, 3] for i, n in enumerate(doc['nodes'])}
-            return y['Bip01 Pelvis'] - y['Bip01 L Toe0']
-        ratio = hips(fit) / hips(source)
-        for n in source['nodes']:
-            if n['name'] in native:
-                n['translation'] = node_mat(native[n['name']])[:3, 3].tolist()
-        changed = set()
-        for a in source['animations']:
-            for c in a['channels']:
-                if c['target']['path'] == 'translation':
-                    assert source['nodes'][c['target']['node']]['name'] == 'Bip01 Pelvis'
-                    i = a['samplers'][c['sampler']]['output']
-                    if i not in changed:
-                        values[i] *= ratio
-                        changed.add(i)
+        fit_motion(source, values, fit)
     path = output / f'{rig.title()}_Adult_01.mid.canonical.glb'
     avatar, blob, _ = load_asset(path)
     nodes = [{k:v for k,v in n.items() if k in ('name','translation','rotation','children','matrix')}

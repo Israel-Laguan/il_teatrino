@@ -1,9 +1,10 @@
-//! Resolve authored overrides afresh for each primitive. Only runtime bindings own cloned handles.
+//! Resolve authored overrides afresh for each primitive. Primitives with one source and one
+//! replacement share a material variant, which only their runtime bindings keep alive.
 use super::texture_replacement::Replacement;
 use super::*;
 use bevy::gltf::GltfMaterialName;
 use stage::core_eval::{CoreFrameState, CorePlacementBinding};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Component, Reflect, Clone, Default)]
 #[reflect(Component, Default)]
@@ -18,6 +19,12 @@ pub struct AppliedSlot {
     clone_id: AssetId<StandardMaterial>,
     replacement: Replacement,
     pub(crate) texture: Option<Handle<Image>>,
+}
+
+impl AppliedSlot {
+    pub(crate) fn describe(&self) -> String {
+        self.replacement.describe()
+    }
 }
 
 fn core_value<'a>(frame: &'a CoreFrameState, binding: &CorePlacementBinding, slot: &str) -> Option<&'a String> {
@@ -72,6 +79,7 @@ pub fn apply(
     mut materials: ResMut<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
     mut events: MessageReader<AssetEvent<StandardMaterial>>,
+    mut variants: Local<HashMap<(AssetId<StandardMaterial>, String), AssetId<StandardMaterial>>>,
 ) {
     let modified: HashSet<_> = events
         .read()
@@ -80,6 +88,8 @@ pub fn apply(
             _ => None,
         })
         .collect();
+    // Meshes own the variants. An id whose last mesh is gone, or whose source changed, is never reused.
+    variants.retain(|(source, _), id| !modified.contains(source) && materials.contains(*id));
     let cut = active.cut_name.as_deref();
     for (entity, name, standard, saved, previous) in &mut meshes {
         let Some(mut handle) = standard.map(|m| m.map_unchanged(|m| &mut m.0)).or_else(|| saved.map(|m| m.map_unchanged(|m| &mut m.0))) else { continue };
@@ -128,9 +138,17 @@ pub fn apply(
         if previous.is_some_and(|old| old.replacement == replacement && !modified.contains(&old.source.id())) {
             continue;
         }
-        let mut edited = base.clone();
-        let texture = replacement.apply(&mut edited, &server);
-        let clone = materials.add(edited);
+        let key = (source.id(), replacement.describe());
+        let (clone, texture) = if let Some(shared) = variants.get(&key).and_then(|id| materials.get_strong_handle(*id)) {
+            let texture = replacement.is_texture().then(|| materials.get(&shared)?.base_color_texture.clone()).flatten();
+            (shared, texture)
+        } else {
+            let Some(mut edited) = materials.get(source).cloned() else { continue };
+            let texture = replacement.apply(&mut edited, &server);
+            let clone = materials.add(edited);
+            variants.insert(key, clone.id());
+            (clone, texture)
+        };
         commands.entity(entity).insert(AppliedSlot { source: source.clone(), clone_id: clone.id(), replacement, texture });
         *handle = clone;
     }
@@ -138,6 +156,7 @@ pub fn apply(
 
 #[operator(
     id = "il_teatrino.material.set_slot",
+    allows_undo = false,
     label = "Set Material Slot",
     params(
         entity(String, doc = "Name of a MaterialSlots root. Omit to use selection."),

@@ -61,8 +61,9 @@ pub fn update(
     )>,
     views: Query<(&Transform, &Projection, &Camera), With<jackdaw_extension::viewport::MainViewportCamera>>,
     still: Query<(&Transform, &Projection, &capture::Still)>,
-    mut primitives: Query<(&mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &ViewVisibility, &ChildOf, Option<&material_slots::AppliedSlot>)>,
+    mut primitives: Query<(&mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &ChildOf, Option<&material_slots::AppliedSlot>)>,
     mut faces: Query<&mut MorphWeights>,
+    view: stage::suspend::InView,
     state: Res<ActiveCutState>,
     mut tints: Local<HashMap<(AssetId<StandardMaterial>, String), AssetId<StandardMaterial>>>,
 ) {
@@ -74,6 +75,7 @@ pub fn update(
         return;
     };
     tints.retain(|_, v| materials.contains(*v));
+    let seen = view.meshes();
     for (root, c, rig, tf, old, track, selected, profile) in &mut actors {
         if c.avatar.is_empty() || track.is_some_and(|t| Some(&t.cut) != state.cut_name.as_ref()) {
             continue;
@@ -81,7 +83,7 @@ pub fn update(
         if old.is_none() || rig.is_changed() {
             let mut d = Detail::default();
             for &e in &rig.primitives {
-                if let Ok((m, mat, _, _, slot)) = primitives.get(e)
+                if let Ok((m, mat, _, slot)) = primitives.get(e)
                     && let Some(ml) = m.0.path().and_then(|p| p.label())
                     && let Some(al) = slot.map_or(&mat.0, |s| &s.source).path().and_then(|p| p.label())
                 {
@@ -116,7 +118,7 @@ pub fn update(
             wanted = if wanted == "high" || wanted == "cinematic" { "cinematic" } else { "full" }.into();
         }
         d.tick = d.tick.wrapping_add(1);
-        let visible = rig.primitives.iter().any(|e| primitives.get(*e).is_ok_and(|(_, _, v, _, _)| v.get()));
+        let visible = rig.primitives.iter().any(|e| seen.contains(e));
         let period = if !visible {
             12
         } else if d.pixels < c.far {
@@ -160,7 +162,7 @@ pub fn update(
             continue;
         }
         for (e, mesh, base) in &d.pending {
-            let Ok((mut m, mut mat, _, parent, _)) = primitives.get_mut(*e) else { continue };
+            let Ok((mut m, mut mat, parent, _)) = primitives.get_mut(*e) else { continue };
             m.0 = mesh.clone();
             mat.0 = if let Ok(tint) = Srgba::hex(&c.tint) {
                 let key = (base.id(), c.tint.clone());
@@ -168,7 +170,7 @@ pub fn update(
                     h
                 } else {
                     let mut material = materials.get(base).unwrap().clone();
-                    material.base_color = Color::Srgba(tint);
+                    material.base_color = Color::Srgba(tint.with_alpha(tint.alpha * material.base_color.alpha()));
                     let h = materials.add(material);
                     tints.insert(key, h.id());
                     h
@@ -190,8 +192,9 @@ pub fn update(
     }
 }
 
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn expressions(
-    actors: Query<(&Character, &RigBindings, Option<&IlTeatrinoTrack>, Option<&RigProfile>)>,
+    actors: Query<(&Character, &RigBindings, Option<&IlTeatrinoTrack>, Option<&RigProfile>), Without<stage::suspend::Suspended>>,
     state: Res<ActiveCutState>,
     mut faces: Query<&mut MorphWeights>,
     meshes: Res<Assets<Mesh>>,

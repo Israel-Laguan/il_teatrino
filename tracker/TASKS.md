@@ -10,8 +10,8 @@
 - [ ] **T-001** `[F-001]` [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
 - [ ] **T-002** `[F-001]` [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
 - [ ] **T-003** `[F-002]` [Files: 7] [PR-004] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
-- [ ] **T-004** `[F-002]` [Files: 8] [PR-004] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
-- [ ] **T-005** `[F-002]` [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts
+- [x] **T-004** `[F-002]` [Files: 8] [PR-004] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
+- [ ] **T-005** `[F-002]` [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts [PR-006: only cold capture is open, see [Verification](../docs/VERIFICATION.md#determinism)]
 
 ### M-002: Canonical Rigs & Constraints
 - [ ] **T-006** `[F-003]` [Files: 6] [PR-004] Cache per-root joint entity indices instead of walking descendants every update
@@ -30,16 +30,16 @@
 - [ ] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
 - [ ] **T-012** `[F-006]` [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
 - [ ] **T-013** `[F-005]` [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
-- [ ] **T-014** `[F-005]` [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts
+- [ ] **T-014** `[F-005]` [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [PR-006: compared, manual review open]
 
 ### M-004: Crowd Scale & Performance
-- [ ] **T-015** `[F-007]` [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors
-- [ ] **T-016** `[F-008]` [Files: 5] [PR-006] Update only dirty poses and release inactive/off-screen rigs
-- [ ] **T-017** `[F-008]` [Files: 4] [PR-006] Benchmark p50/p95 frame time, VRAM, load time, and draw calls at 92 and 336 visible roots
+- [x] **T-015** `[F-007]` [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors
+- [x] **T-016** `[F-008]` [Files: 5] [PR-006] Update only dirty poses and release inactive/off-screen rigs
+- [x] **T-017** `[F-008]` [Files: 4] [PR-006] Benchmark p50/p95 frame time, VRAM, load time, and draw calls at 92 and 336 visible roots
 
 ### M-005: Appearance & Cel Parity
 - [x] **T-018** `[F-009]` [Files: 4] [PR-005] Generalize material slot cloning and texture replacement beyond clothing/facade
-- [x] **T-019** `[F-010]` [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes with local cel compositing
+- [x] **T-019** `[F-010]` [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes with local cel compositing [PR-006: Ragatta comparison awaits manual review]
 
 ### M-006: Packaging, Repo Split & Distribution
 - [x] **T-020** `[F-011]` [Files: 8] [PR-005] Complete standalone packaging using the local `core` crate and the capture integration
@@ -59,10 +59,10 @@
 - [x] **T-030** `[F-017]` [Files: 3] Share graphs, support layered absolute-time playback and verify FK after reduction.
 
 ### M-011: Skeleton-aware fitting
-- [ ] **T-031** `[F-018]` [Files: 5] [PR-006] Detect anatomy, scale travel, validate contacts and preserve native controls.
+- [x] **T-031** `[F-018]` [Files: 5] [PR-006] Detect anatomy, scale travel, validate contacts and preserve native controls.
 
 ### M-012: Materials and facial direction
-- [ ] **T-032** `[F-019]` [Files: 4] [PR-006] Preserve texture semantics and expose named morph, gaze and blink controls.
+- [x] **T-032** `[F-019]` [Files: 4] [PR-006] Preserve texture semantics and expose named morph, gaze and blink controls.
 
 ### M-013: Resources and crowds
 - [ ] **T-033** `[F-020]` [Files: 4] [PR-008] Bound resource ownership, vary crowds deterministically and test repeated unloads.
@@ -108,10 +108,10 @@
 - [x] **T-055** [F-028] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
 - [x] **T-056** [F-028] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
 - [x] **T-057** [F-029] [Files: 5] [PR-002] Complete release preparation helpers around the main-branch release workflow: changelog draft and version bump scripts
-- [ ] **T-058** [F-029] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows
+- [x] **T-058** [F-029] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows
 - [x] **T-059** [F-029] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- [ ] **T-083** [F-027] [PR-004] Record Linux v1.0.0 release verification. Isolated-profile CLI verification passed; live editor loading is deferred to T-084. Windows and macOS runner verification is not required for now.
-- [ ] **T-084** [F-029] Follow up with a live Linux Jackdaw walkthrough covering extension loading, cut and character tutorials, glTF respawn, `.bsn` save/reopen, undo/redo, and cold-vs-warm rendered capture.
+- [ ] **T-083** [F-027] [PR-004] Record Linux v1.0.0 release verification. Isolated-profile CLI verification passed; live editor loading is deferred to T-084. Windows and macOS runner verification is not required for now. [PR-006: live loading verified, hosted release check deferred]
+- [ ] **T-084** [F-029] Follow up with a live Linux Jackdaw walkthrough covering extension loading, cut and character tutorials, glTF respawn, `.bsn` save/reopen, undo/redo, and cold-vs-warm rendered capture. [PR-006: walkthrough passes, cold capture is open under T-005]
 
 ---
 

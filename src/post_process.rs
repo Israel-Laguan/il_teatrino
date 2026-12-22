@@ -180,6 +180,7 @@ fn set_preset(world: &mut World, preset: &str) -> OperatorResult {
 
 #[operator(
     id = "il_teatrino.post.set_preset",
+    allows_undo = false,
     label = "Set Post-Process Preset",
     params(preset(String, default = "none", doc = "Preset name")),
     description = "Set Bevy post-processing preset (none|studio_portrait|cinematic|action|stylized)"
@@ -190,6 +191,7 @@ pub fn post_set_preset(In(params): In<OperatorParameters>, world: &mut World) ->
 
 #[operator(
     id = "il_teatrino.post.set_params",
+    allows_undo = false,
     label = "Set Post-Process Params",
     params(
         dof_focal_distance(f64, doc = "Focus distance in metres. Zero enables autofocus."),
@@ -231,23 +233,41 @@ pub fn post_set_params(In(params): In<OperatorParameters>, world: &mut World) ->
     OperatorResult::Finished
 }
 
-#[operator(id = "il_teatrino.post.off", label = "Off", params(), description = "Disable post-processing")]
+#[operator(id = "il_teatrino.post.off", allows_undo = false, label = "Off", params(), description = "Disable post-processing")]
 pub fn post_off(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "none")
 }
-#[operator(id = "il_teatrino.post.portrait", label = "Portrait", params(), description = "Apply studio portrait post-processing (DoF + subtle Bloom/Vignette)")]
+#[operator(
+    id = "il_teatrino.post.portrait",
+    allows_undo = false,
+    label = "Portrait",
+    params(),
+    description = "Apply studio portrait post-processing (DoF + subtle Bloom/Vignette)"
+)]
 pub fn post_portrait(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "studio_portrait")
 }
-#[operator(id = "il_teatrino.post.cinematic", label = "Cinematic", params(), description = "Apply cinematic post-processing")]
+#[operator(id = "il_teatrino.post.cinematic", allows_undo = false, label = "Cinematic", params(), description = "Apply cinematic post-processing")]
 pub fn post_cinematic(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "cinematic")
 }
-#[operator(id = "il_teatrino.post.action", label = "Action", params(), description = "Apply action post-processing (MotionBlur + Bloom/CA)")]
+#[operator(
+    id = "il_teatrino.post.action",
+    allows_undo = false,
+    label = "Action",
+    params(),
+    description = "Apply action post-processing (MotionBlur + Bloom/CA)"
+)]
 pub fn post_action(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "action")
 }
-#[operator(id = "il_teatrino.post.stylized", label = "Stylized", params(), description = "Apply stylized post-processing (Bloom + Vignette + CA)")]
+#[operator(
+    id = "il_teatrino.post.stylized",
+    allows_undo = false,
+    label = "Stylized",
+    params(),
+    description = "Apply stylized post-processing (Bloom + Vignette + CA)"
+)]
 pub fn post_stylized(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "stylized")
 }

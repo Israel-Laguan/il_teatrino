@@ -22,8 +22,8 @@ pub mod playback;
 pub(crate) mod poses;
 mod presets;
 
-pub use model::detect_canonical_actors;
 use model::{Target, cancel_switch, switch_model};
+pub use model::{detect_canonical_actors, redetect};
 pub use poses::canonical_pose_spec;
 use presets::*;
 
@@ -836,21 +836,21 @@ fn commit_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> O
         .unwrap_or(OperatorResult::Cancelled)
 }
 
-#[operator(id = "il_teatrino.canonical.set_quality", label = "Set Quality", params(entity(String, doc = "Target name. Omit to use selection."), quality(String, default = "lowpoly", doc = "lowpoly, highpoly or midground")), description = "Switch the current model between generated quality packages", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.set_quality", allows_undo = false, label = "Set Quality", params(entity(String, doc = "Target name. Omit to use selection."), quality(String, default = "lowpoly", doc = "lowpoly, highpoly or midground")), description = "Switch the current model between generated quality packages", modal, cancel = cancel_switch)]
 pub fn canonical_set_quality(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let quality = params.as_str("quality").unwrap_or("lowpoly");
     switch_model(world, &params, Target::Quality(quality))
 }
 
-#[operator(id = "il_teatrino.canonical.quality_lowpoly", label = "LowPoly", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to lowpoly package", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.quality_lowpoly", allows_undo = false, label = "LowPoly", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to lowpoly package", modal, cancel = cancel_switch)]
 pub fn quality_lowpoly(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     switch_model(w, &p, Target::Quality("lowpoly"))
 }
-#[operator(id = "il_teatrino.canonical.quality_highpoly", label = "HighPoly", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to highpoly polished matte mannequin package", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.quality_highpoly", allows_undo = false, label = "HighPoly", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to highpoly polished matte mannequin package", modal, cancel = cancel_switch)]
 pub fn quality_highpoly(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     switch_model(w, &p, Target::Quality("highpoly"))
 }
-#[operator(id = "il_teatrino.canonical.quality_midground", label = "Midground", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to midground 5-20m stylized human package", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.quality_midground", allows_undo = false, label = "Midground", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to midground 5-20m stylized human package", modal, cancel = cancel_switch)]
 pub fn quality_midground(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     switch_model(w, &p, Target::Quality("midground"))
 }
@@ -864,6 +864,7 @@ fn set_has_fingers(world: &mut World, params: &OperatorParameters, has_fingers: 
 
 #[operator(
     id = "il_teatrino.canonical.set_hands",
+    allows_undo = false,
     label = "Set Hands",
     params(entity(String, doc = "Target name. Omit to use selection."), has_fingers(bool, default = false, doc = "Use articulated fingers")),
     description = "Toggle mannequin hands between ovoid (false) and 5-finger (true)"
@@ -874,6 +875,7 @@ pub fn canonical_set_hands(In(p): In<OperatorParameters>, w: &mut World) -> Oper
 }
 #[operator(
     id = "il_teatrino.canonical.hands_ovoid",
+    allows_undo = false,
     label = "Ovoid",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Use smooth ovoid mannequin hands"
@@ -883,6 +885,7 @@ pub fn hands_ovoid(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.hands_fingers",
+    allows_undo = false,
     label = "Fingers",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Use sculpted 5-finger mannequin hands"
@@ -892,6 +895,7 @@ pub fn hands_fingers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
 }
 #[operator(
     id = "il_teatrino.canonical.toggle_fingers",
+    allows_undo = false,
     label = "Toggle Fingers",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Toggle between ovoid and 5-finger mannequin hands"
@@ -902,7 +906,7 @@ pub fn toggle_fingers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorR
     set_has_fingers(w, &p, !cur)
 }
 
-#[operator(id = "il_teatrino.canonical.set_lod", label = "Set LOD", params(entity(String, doc = "Target name. Omit to use selection."), lod(String, default = "lod0", doc = "lod0, lod1 or lod2")), description = "Switch a CanonicalHumanoidActor between LOD0 (high), LOD1 (low), and LOD2 (billboard)", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.set_lod", allows_undo = false, label = "Set LOD", params(entity(String, doc = "Target name. Omit to use selection."), lod(String, default = "lod0", doc = "lod0, lod1 or lod2")), description = "Switch a CanonicalHumanoidActor between LOD0 (high), LOD1 (low), and LOD2 (billboard)", modal, cancel = cancel_switch)]
 pub fn canonical_set_lod(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let lod = if let Some(s) = params.as_str("lod") {
         match s {
@@ -919,26 +923,27 @@ pub fn canonical_set_lod(In(params): In<OperatorParameters>, world: &mut World) 
     switch_model(world, &params, Target::Lod(lod))
 }
 
-#[operator(id = "il_teatrino.canonical.lod_0", label = "LOD0", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to smooth high-poly LOD0", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.lod_0", allows_undo = false, label = "LOD0", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to smooth high-poly LOD0", modal, cancel = cancel_switch)]
 pub fn lod_0(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     switch_model(w, &p, Target::Lod(0))
 }
-#[operator(id = "il_teatrino.canonical.lod_1", label = "LOD1", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to low-poly LOD1", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.lod_1", allows_undo = false, label = "LOD1", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to low-poly LOD1", modal, cancel = cancel_switch)]
 pub fn lod_1(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     switch_model(w, &p, Target::Lod(1))
 }
-#[operator(id = "il_teatrino.canonical.lod_2", label = "LOD2", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to 4-vert billboard LOD2", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.lod_2", allows_undo = false, label = "LOD2", params(entity(String, doc = "Target name. Omit to use selection.")), description = "Switch actor to 4-vert billboard LOD2", modal, cancel = cancel_switch)]
 pub fn lod_2(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     switch_model(w, &p, Target::Lod(2))
 }
 
-#[operator(id = "il_teatrino.canonical.set_base_mesh", label = "Set Base Mesh", params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Asset path")), description = "Load a compatible humanoid from a project GLB or glTF path", modal, cancel = cancel_switch)]
+#[operator(id = "il_teatrino.canonical.set_base_mesh", allows_undo = false, label = "Set Base Mesh", params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Asset path")), description = "Load a compatible humanoid from a project GLB or glTF path", modal, cancel = cancel_switch)]
 pub fn canonical_set_base_mesh(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     switch_model(world, &params, Target::Path(params.as_str("path").unwrap_or_default()))
 }
 
 #[operator(
     id = "il_teatrino.canonical.apply_pose",
+    allows_undo = false,
     label = "Canonical Pose",
     params(entity(String, doc = "Target name. Omit to use selection."), preset(String, doc = "Preset name")),
     description = "Apply a canonical pose preset to a CanonicalHumanoidActor"
@@ -951,6 +956,7 @@ pub fn canonical_apply_pose(In(params): In<OperatorParameters>, world: &mut Worl
 
 #[operator(
     id = "il_teatrino.canonical.set_slot",
+    allows_undo = false,
     label = "Set Garment Slot",
     params(entity(String, doc = "Target name. Omit to use selection."), slot(String, doc = "Garment slot"), path(String, doc = "Asset path")),
     description = "Set top or bottom garment GLB path on a CanonicalHumanoidActor"
@@ -981,6 +987,7 @@ fn set_slot_path(world: &mut World, root: Entity, slot: &str, path: &str) -> Ope
 
 #[operator(
     id = "il_teatrino.canonical.set_prop",
+    allows_undo = false,
     label = "Set Socket Prop",
     params(entity(String, doc = "Target name. Omit to use selection."), socket(String, doc = "Prop socket"), path(String, doc = "Asset path")),
     description = "Attach or clear a rigid prop on a CanonicalHumanoidActor socket"
@@ -997,6 +1004,7 @@ pub fn canonical_set_prop(In(params): In<OperatorParameters>, world: &mut World)
 
 #[operator(
     id = "il_teatrino.canonical.set_proportions",
+    allows_undo = false,
     label = "Set Proportions",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -1024,6 +1032,7 @@ pub fn canonical_set_proportions(In(params): In<OperatorParameters>, world: &mut
 // Panel button operators
 #[operator(
     id = "il_teatrino.canonical.pose_tpose",
+    allows_undo = false,
     label = "T-Pose",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Reset canonical character to T-Pose"
@@ -1035,6 +1044,7 @@ pub fn pose_tpose(In(params): In<OperatorParameters>, world: &mut World) -> Oper
 
 #[operator(
     id = "il_teatrino.canonical.pose_idle",
+    allows_undo = false,
     label = "Idle",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Apply canonical stand_idle pose"
@@ -1046,6 +1056,7 @@ pub fn pose_idle(In(params): In<OperatorParameters>, world: &mut World) -> Opera
 
 #[operator(
     id = "il_teatrino.canonical.pose_seated",
+    allows_undo = false,
     label = "Seated",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Apply canonical seated pose"
@@ -1057,6 +1068,7 @@ pub fn pose_seated(In(params): In<OperatorParameters>, world: &mut World) -> Ope
 
 #[operator(
     id = "il_teatrino.canonical.pose_aim",
+    allows_undo = false,
     label = "Aim",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Apply canonical aim_pistol pose"
@@ -1080,6 +1092,7 @@ fn equip_variant(world: &mut World, params: &OperatorParameters, slot: &str, var
 
 #[operator(
     id = "il_teatrino.canonical.top_none",
+    allows_undo = false,
     label = "None",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Remove top garment"
@@ -1089,6 +1102,7 @@ pub fn top_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult 
 }
 #[operator(
     id = "il_teatrino.canonical.top_tunic",
+    allows_undo = false,
     label = "Tunic",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Equip tunic top"
@@ -1098,6 +1112,7 @@ pub fn top_tunic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.top_jacket",
+    allows_undo = false,
     label = "Jacket",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Equip jacket top"
@@ -1108,6 +1123,7 @@ pub fn top_jacket(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 
 #[operator(
     id = "il_teatrino.canonical.bottom_none",
+    allows_undo = false,
     label = "None",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Remove bottom garment"
@@ -1117,6 +1133,7 @@ pub fn bottom_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.bottom_trousers",
+    allows_undo = false,
     label = "Trousers",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Equip trousers"
@@ -1126,6 +1143,7 @@ pub fn bottom_trousers(In(p): In<OperatorParameters>, w: &mut World) -> Operator
 }
 #[operator(
     id = "il_teatrino.canonical.bottom_shorts",
+    allows_undo = false,
     label = "Shorts",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Equip shorts"
@@ -1136,6 +1154,7 @@ pub fn bottom_shorts(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
 
 #[operator(
     id = "il_teatrino.canonical.prop_none",
+    allows_undo = false,
     label = "None",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Clear hand_r prop"
@@ -1145,6 +1164,7 @@ pub fn prop_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.prop_baton",
+    allows_undo = false,
     label = "Baton",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Attach baton to hand_r"
@@ -1163,6 +1183,7 @@ fn set_height_btn(world: &mut World, params: &OperatorParameters, h: f32) -> Ope
 }
 #[operator(
     id = "il_teatrino.canonical.height_child",
+    allows_undo = false,
     label = "Short",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Set canonical height scale to 0.88x"
@@ -1172,6 +1193,7 @@ pub fn height_child(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.canonical.height_std",
+    allows_undo = false,
     label = "Avg",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Set canonical height scale to 1.0x"
@@ -1181,6 +1203,7 @@ pub fn height_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.height_tall",
+    allows_undo = false,
     label = "Tall",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Set canonical height scale to 1.15x"
@@ -1212,6 +1235,7 @@ fn set_weight_preset(world: &mut World, params: &OperatorParameters, preset: &st
 
 #[operator(
     id = "il_teatrino.canonical.set_weight",
+    allows_undo = false,
     label = "Set Weight",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -1243,6 +1267,7 @@ pub fn canonical_set_weight(In(params): In<OperatorParameters>, world: &mut Worl
 
 #[operator(
     id = "il_teatrino.canonical.weight_slim",
+    allows_undo = false,
     label = "Slim",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Apply slim body morph"
@@ -1252,6 +1277,7 @@ pub fn weight_slim(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.weight_avg",
+    allows_undo = false,
     label = "Avg",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Reset body build morphs"
@@ -1261,6 +1287,7 @@ pub fn weight_avg(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.weight_heavy",
+    allows_undo = false,
     label = "Heavy",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Apply heavy body morph"
@@ -1270,6 +1297,7 @@ pub fn weight_heavy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.canonical.weight_muscular",
+    allows_undo = false,
     label = "Muscular",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Apply muscular body morph"
@@ -1297,6 +1325,7 @@ fn set_bust_val(world: &mut World, params: &OperatorParameters, v: f32) -> Opera
 
 #[operator(
     id = "il_teatrino.canonical.set_bust",
+    allows_undo = false,
     label = "Set Bust",
     params(entity(String, doc = "Target name. Omit to use selection."), value(f64, default = 0.5, doc = "Morph weight from 0 to 1")),
     description = "Set female bust morph weight (0.0..1.0)"
@@ -1306,6 +1335,7 @@ pub fn canonical_set_bust(In(p): In<OperatorParameters>, w: &mut World) -> Opera
 }
 #[operator(
     id = "il_teatrino.canonical.bust_s",
+    allows_undo = false,
     label = "Bust S",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Set bust to 0.0"
@@ -1315,6 +1345,7 @@ pub fn bust_s(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.canonical.bust_m",
+    allows_undo = false,
     label = "Bust M",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Set bust to 0.5"
@@ -1324,6 +1355,7 @@ pub fn bust_m(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.canonical.bust_l",
+    allows_undo = false,
     label = "Bust L",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Set bust to 1.0"
@@ -1341,6 +1373,7 @@ fn set_waist_val(world: &mut World, params: &OperatorParameters, v: f32) -> Oper
 
 #[operator(
     id = "il_teatrino.canonical.set_waist",
+    allows_undo = false,
     label = "Set Waist",
     params(entity(String, doc = "Target name. Omit to use selection."), value(f64, default = 0.0, doc = "Morph weight from 0 to 1")),
     description = "Set waist_narrow morph weight (0.0..1.0)"
@@ -1350,6 +1383,7 @@ pub fn canonical_set_waist(In(p): In<OperatorParameters>, w: &mut World) -> Oper
 }
 #[operator(
     id = "il_teatrino.canonical.waist_std",
+    allows_undo = false,
     label = "Waist Std",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Reset waist_narrow to 0.0"
@@ -1359,6 +1393,7 @@ pub fn waist_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.waist_cinch",
+    allows_undo = false,
     label = "Cinch",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Set waist_narrow to 0.85"
@@ -1376,6 +1411,7 @@ fn set_hair_val(world: &mut World, params: &OperatorParameters, v: f32) -> Opera
 
 #[operator(
     id = "il_teatrino.canonical.set_hair",
+    allows_undo = false,
     label = "Set Hair Length",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -1393,6 +1429,7 @@ pub fn canonical_set_hair(In(p): In<OperatorParameters>, w: &mut World) -> Opera
 }
 #[operator(
     id = "il_teatrino.canonical.hair_bald",
+    allows_undo = false,
     label = "Bald",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Hide body_hair"
@@ -1402,6 +1439,7 @@ pub fn hair_bald(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.hair_short",
+    allows_undo = false,
     label = "Short",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Short hair (0.0)"
@@ -1411,6 +1449,7 @@ pub fn hair_short(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.hair_med",
+    allows_undo = false,
     label = "Med",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Medium hair (0.5)"
@@ -1420,6 +1459,7 @@ pub fn hair_med(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult 
 }
 #[operator(
     id = "il_teatrino.canonical.hair_long",
+    allows_undo = false,
     label = "Long",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Long hair (1.0)"
@@ -1437,6 +1477,7 @@ fn set_hair_style_val(world: &mut World, params: &OperatorParameters, style: &st
 
 #[operator(
     id = "il_teatrino.canonical.set_hair_style",
+    allows_undo = false,
     label = "Set Hair Style",
     params(entity(String, doc = "Target name. Omit to use selection."), style(String, default = "bald", doc = "Style name")),
     description = "Set hair style (bald|straight|semibald|ponytail|twintails|afro|curly)"
@@ -1446,6 +1487,7 @@ pub fn canonical_set_hair_style(In(p): In<OperatorParameters>, w: &mut World) ->
 }
 #[operator(
     id = "il_teatrino.canonical.hstyle_bald",
+    allows_undo = false,
     label = "Bald",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Remove hair"
@@ -1455,6 +1497,7 @@ pub fn hstyle_bald(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.hstyle_straight",
+    allows_undo = false,
     label = "Straight",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Straight hair"
@@ -1464,6 +1507,7 @@ pub fn hstyle_straight(In(p): In<OperatorParameters>, w: &mut World) -> Operator
 }
 #[operator(
     id = "il_teatrino.canonical.hstyle_semibald",
+    allows_undo = false,
     label = "Semibald",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Semibald hair"
@@ -1473,6 +1517,7 @@ pub fn hstyle_semibald(In(p): In<OperatorParameters>, w: &mut World) -> Operator
 }
 #[operator(
     id = "il_teatrino.canonical.hstyle_ponytail",
+    allows_undo = false,
     label = "Ponytail",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Ponytail hair"
@@ -1482,6 +1527,7 @@ pub fn hstyle_ponytail(In(p): In<OperatorParameters>, w: &mut World) -> Operator
 }
 #[operator(
     id = "il_teatrino.canonical.hstyle_twintails",
+    allows_undo = false,
     label = "Twintails",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Twintails hair"
@@ -1491,6 +1537,7 @@ pub fn hstyle_twintails(In(p): In<OperatorParameters>, w: &mut World) -> Operato
 }
 #[operator(
     id = "il_teatrino.canonical.hstyle_afro",
+    allows_undo = false,
     label = "Afro",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Afro hair"
@@ -1500,6 +1547,7 @@ pub fn hstyle_afro(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.hstyle_curly",
+    allows_undo = false,
     label = "Curly",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Curly hair"
@@ -1517,6 +1565,7 @@ fn set_facial_hair_val(world: &mut World, params: &OperatorParameters, style: &s
 
 #[operator(
     id = "il_teatrino.canonical.set_facial_hair",
+    allows_undo = false,
     label = "Set Facial Hair",
     params(entity(String, doc = "Target name. Omit to use selection."), style(String, default = "none", doc = "Style name")),
     description = "Set male facial hair (none|light_stubble|mustache|goatee|chin)"
@@ -1526,6 +1575,7 @@ pub fn canonical_set_facial_hair(In(p): In<OperatorParameters>, w: &mut World) -
 }
 #[operator(
     id = "il_teatrino.canonical.fhair_none",
+    allows_undo = false,
     label = "None",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Remove facial hair"
@@ -1535,6 +1585,7 @@ pub fn fhair_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.fhair_stubble",
+    allows_undo = false,
     label = "Stubble",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Light stubble"
@@ -1544,6 +1595,7 @@ pub fn fhair_stubble(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
 }
 #[operator(
     id = "il_teatrino.canonical.fhair_mustache",
+    allows_undo = false,
     label = "Mustache",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Mustache"
@@ -1553,6 +1605,7 @@ pub fn fhair_mustache(In(p): In<OperatorParameters>, w: &mut World) -> OperatorR
 }
 #[operator(
     id = "il_teatrino.canonical.fhair_goatee",
+    allows_undo = false,
     label = "Goatee",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Goatee"
@@ -1562,6 +1615,7 @@ pub fn fhair_goatee(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.canonical.fhair_chin",
+    allows_undo = false,
     label = "Chin",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Chin beard"
@@ -1579,6 +1633,7 @@ fn set_face_shape_val(world: &mut World, params: &OperatorParameters, shape: &st
 
 #[operator(
     id = "il_teatrino.canonical.set_face_shape",
+    allows_undo = false,
     label = "Set Face Shape",
     params(entity(String, doc = "Target name. Omit to use selection."), shape(String, default = "default", doc = "Face shape name")),
     description = "Set face shape (default|round|pointy_chin|double_chin|wide|square)"
@@ -1588,6 +1643,7 @@ pub fn canonical_set_face_shape(In(p): In<OperatorParameters>, w: &mut World) ->
 }
 #[operator(
     id = "il_teatrino.canonical.face_default",
+    allows_undo = false,
     label = "Default",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Default face shape"
@@ -1597,6 +1653,7 @@ pub fn face_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.canonical.face_round",
+    allows_undo = false,
     label = "Round",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Round face shape"
@@ -1606,6 +1663,7 @@ pub fn face_round(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.face_pointy",
+    allows_undo = false,
     label = "Pointy",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Pointy chin face shape"
@@ -1615,6 +1673,7 @@ pub fn face_pointy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.face_double_chin",
+    allows_undo = false,
     label = "DblChin",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Double chin face shape"
@@ -1624,6 +1683,7 @@ pub fn face_double_chin(In(p): In<OperatorParameters>, w: &mut World) -> Operato
 }
 #[operator(
     id = "il_teatrino.canonical.face_wide",
+    allows_undo = false,
     label = "Wide",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Wide face shape"
@@ -1633,6 +1693,7 @@ pub fn face_wide(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.face_square",
+    allows_undo = false,
     label = "Square",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Square face shape"
@@ -1650,6 +1711,7 @@ fn set_nose_style_val(world: &mut World, params: &OperatorParameters, style: &st
 
 #[operator(
     id = "il_teatrino.canonical.set_nose_style",
+    allows_undo = false,
     label = "Set Nose",
     params(entity(String, doc = "Target name. Omit to use selection."), style(String, default = "straight", doc = "Style name")),
     description = "Set nose style (none|straight|button|wide|long|aquiline|flat)"
@@ -1659,6 +1721,7 @@ pub fn canonical_set_nose_style(In(p): In<OperatorParameters>, w: &mut World) ->
 }
 #[operator(
     id = "il_teatrino.canonical.nose_none",
+    allows_undo = false,
     label = "None",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Hide nose"
@@ -1668,6 +1731,7 @@ pub fn nose_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.nose_straight",
+    allows_undo = false,
     label = "Straight",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Straight nose"
@@ -1677,6 +1741,7 @@ pub fn nose_straight(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
 }
 #[operator(
     id = "il_teatrino.canonical.nose_button",
+    allows_undo = false,
     label = "Button",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Button nose"
@@ -1686,6 +1751,7 @@ pub fn nose_button(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.nose_wide",
+    allows_undo = false,
     label = "Wide",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Wide nose"
@@ -1695,6 +1761,7 @@ pub fn nose_wide(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.nose_long",
+    allows_undo = false,
     label = "Long",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Long nose"
@@ -1704,6 +1771,7 @@ pub fn nose_long(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.nose_aquiline",
+    allows_undo = false,
     label = "Aquiline",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Aquiline nose"
@@ -1713,6 +1781,7 @@ pub fn nose_aquiline(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
 }
 #[operator(
     id = "il_teatrino.canonical.nose_flat",
+    allows_undo = false,
     label = "Flat",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Flat nose"
@@ -1736,6 +1805,7 @@ fn set_expr_preset(world: &mut World, params: &OperatorParameters, preset: &str)
 
 #[operator(
     id = "il_teatrino.canonical.set_expression",
+    allows_undo = false,
     label = "Set Expression",
     params(entity(String, doc = "Target name. Omit to use selection."), preset(String, default = "neutral", doc = "Preset name")),
     description = "Set linked eye/mouth/eyebrow/FX expression preset"
@@ -1745,6 +1815,7 @@ pub fn canonical_set_expression(In(p): In<OperatorParameters>, w: &mut World) ->
 }
 #[operator(
     id = "il_teatrino.canonical.expr_neutral",
+    allows_undo = false,
     label = "Neutral",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Neutral expression"
@@ -1754,6 +1825,7 @@ pub fn expr_neutral(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.canonical.expr_happy",
+    allows_undo = false,
     label = "Happy",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Happy expression"
@@ -1763,6 +1835,7 @@ pub fn expr_happy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.expr_sad",
+    allows_undo = false,
     label = "Sad",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Sad expression"
@@ -1772,6 +1845,7 @@ pub fn expr_sad(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult 
 }
 #[operator(
     id = "il_teatrino.canonical.expr_angry",
+    allows_undo = false,
     label = "Angry",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Angry expression"
@@ -1781,6 +1855,7 @@ pub fn expr_angry(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.expr_sleepy",
+    allows_undo = false,
     label = "Sleepy",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Sleepy expression"
@@ -1790,6 +1865,7 @@ pub fn expr_sleepy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.expr_crying",
+    allows_undo = false,
     label = "Crying",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Crying expression with tears"
@@ -1799,6 +1875,7 @@ pub fn expr_crying(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.expr_embarrassed",
+    allows_undo = false,
     label = "Embarrassed",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Embarrassed expression with blush and sweat"
@@ -1815,6 +1892,7 @@ fn set_eye_style_val(world: &mut World, params: &OperatorParameters, style: &str
 }
 #[operator(
     id = "il_teatrino.canonical.set_eye_style",
+    allows_undo = false,
     label = "Set Eye Style",
     params(entity(String, doc = "Target name. Omit to use selection."), style(String, default = "standard", doc = "Style name")),
     description = "Set eye style (standard|anime_big|almond_asian|comic|bored|round)"
@@ -1824,6 +1902,7 @@ pub fn canonical_set_eye_style(In(p): In<OperatorParameters>, w: &mut World) -> 
 }
 #[operator(
     id = "il_teatrino.canonical.eye_std",
+    allows_undo = false,
     label = "Std",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Standard eyes"
@@ -1833,6 +1912,7 @@ pub fn eye_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.canonical.eye_anime",
+    allows_undo = false,
     label = "Anime",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Anime big eyes"
@@ -1842,6 +1922,7 @@ pub fn eye_anime(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.eye_almond",
+    allows_undo = false,
     label = "Almond",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Almond/Asian eyes"
@@ -1851,6 +1932,7 @@ pub fn eye_almond(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.eye_comic",
+    allows_undo = false,
     label = "Comic",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Comic eyes"
@@ -1860,6 +1942,7 @@ pub fn eye_comic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.eye_bored",
+    allows_undo = false,
     label = "Bored",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Bored eyes"
@@ -1869,6 +1952,7 @@ pub fn eye_bored(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.eye_round",
+    allows_undo = false,
     label = "Round",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Round eyes"
@@ -1885,6 +1969,7 @@ fn set_mouth_style_val(world: &mut World, params: &OperatorParameters, style: &s
 }
 #[operator(
     id = "il_teatrino.canonical.set_mouth_style",
+    allows_undo = false,
     label = "Set Mouth Style",
     params(entity(String, doc = "Target name. Omit to use selection."), style(String, default = "standard", doc = "Style name")),
     description = "Set mouth style (standard|full|thin|small_anime|comic)"
@@ -1894,6 +1979,7 @@ pub fn canonical_set_mouth_style(In(p): In<OperatorParameters>, w: &mut World) -
 }
 #[operator(
     id = "il_teatrino.canonical.mouth_std",
+    allows_undo = false,
     label = "Std",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Standard mouth"
@@ -1903,6 +1989,7 @@ pub fn mouth_std(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.mouth_full",
+    allows_undo = false,
     label = "Full",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Full lips"
@@ -1912,6 +1999,7 @@ pub fn mouth_full(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.mouth_thin",
+    allows_undo = false,
     label = "Thin",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Thin lips"
@@ -1921,6 +2009,7 @@ pub fn mouth_thin(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 }
 #[operator(
     id = "il_teatrino.canonical.mouth_anime",
+    allows_undo = false,
     label = "Anime",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Small anime mouth"
@@ -1930,6 +2019,7 @@ pub fn mouth_anime(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 }
 #[operator(
     id = "il_teatrino.canonical.mouth_comic",
+    allows_undo = false,
     label = "Comic",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Comic mouth"
@@ -1940,6 +2030,7 @@ pub fn mouth_comic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 
 #[operator(
     id = "il_teatrino.canonical.set_face_fx",
+    allows_undo = false,
     label = "Set Face FX",
     params(entity(String, doc = "Target name. Omit to use selection."), blush(bool, doc = "Blush"), tears(bool, doc = "Tears"), sweat(bool, doc = "Sweat")),
     description = "Set blush/tears/sweat FX toggles"
@@ -1960,6 +2051,7 @@ pub fn canonical_set_face_fx(In(p): In<OperatorParameters>, w: &mut World) -> Op
 }
 #[operator(
     id = "il_teatrino.canonical.fx_toggle_blush",
+    allows_undo = false,
     label = "Blush",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Toggle blush FX"
@@ -1972,6 +2064,7 @@ pub fn fx_toggle_blush(In(p): In<OperatorParameters>, w: &mut World) -> Operator
 }
 #[operator(
     id = "il_teatrino.canonical.fx_toggle_tears",
+    allows_undo = false,
     label = "Tears",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Toggle tears FX"
@@ -1984,6 +2077,7 @@ pub fn fx_toggle_tears(In(p): In<OperatorParameters>, w: &mut World) -> Operator
 }
 #[operator(
     id = "il_teatrino.canonical.fx_toggle_sweat",
+    allows_undo = false,
     label = "Sweat",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Toggle sweat FX"
@@ -2012,6 +2106,7 @@ fn set_skin_tex(world: &mut World, params: &OperatorParameters, preset: Option<&
 
 #[operator(
     id = "il_teatrino.canonical.set_skin_texture",
+    allows_undo = false,
     label = "Set Skin Texture",
     params(entity(String, doc = "Target name. Omit to use selection."), preset(String, doc = "Preset name"), path(String, doc = "Asset path")),
     description = "Set PNG skin texture by preset or asset path"
@@ -2021,6 +2116,7 @@ pub fn canonical_set_skin_texture(In(p): In<OperatorParameters>, w: &mut World) 
 }
 #[operator(
     id = "il_teatrino.canonical.skin_default",
+    allows_undo = false,
     label = "Default",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Default skin PNG"
@@ -2030,6 +2126,7 @@ pub fn skin_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.canonical.skin_fair",
+    allows_undo = false,
     label = "Fair",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Fair skin PNG"
@@ -2039,6 +2136,7 @@ pub fn skin_fair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.skin_tan",
+    allows_undo = false,
     label = "Tan",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Tan skin PNG"
@@ -2048,6 +2146,7 @@ pub fn skin_tan(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult 
 }
 #[operator(
     id = "il_teatrino.canonical.skin_dark",
+    allows_undo = false,
     label = "Dark",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Dark skin PNG"
@@ -2057,6 +2156,7 @@ pub fn skin_dark(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 }
 #[operator(
     id = "il_teatrino.canonical.skin_freckles",
+    allows_undo = false,
     label = "Freckles",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Freckles skin PNG"
@@ -2066,6 +2166,7 @@ pub fn skin_freckles(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
 }
 #[operator(
     id = "il_teatrino.canonical.skin_tattoos",
+    allows_undo = false,
     label = "Tattoos",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Tattoos skin PNG"
@@ -2075,6 +2176,7 @@ pub fn skin_tattoos(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 }
 #[operator(
     id = "il_teatrino.canonical.skin_cyber",
+    allows_undo = false,
     label = "Cyber",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Cyber skin PNG"
@@ -2085,6 +2187,7 @@ pub fn skin_cyber(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 
 #[operator(
     id = "il_teatrino.canonical.set_colors",
+    allows_undo = false,
     label = "Set Colors",
     params(
         entity(String, doc = "Target name. Omit to use selection."),

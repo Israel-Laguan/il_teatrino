@@ -170,6 +170,8 @@ fn mannequin_onboarding_smoke_cut_character_and_capture() {
     );
     app.world_mut().trigger(ScreenshotCaptured { entity: screenshot, image: img });
     app.world_mut().flush();
+    // The asset digests are confirmed once more before the batch is published.
+    until(&mut app, |w| w.get_entity(still_cam).is_err(), "digest recheck + publication");
 
     assert!(out_png.is_file());
     assert!(out_sample.is_file());
