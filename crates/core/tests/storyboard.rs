@@ -48,3 +48,38 @@ fn sparse_anchor_lights_interpolate_and_inherit_without_creating_lights() {
     let no_key = reconcile(&base, Diff::RemoveLight { scene_id: "duet".into(), light_id: "key".into() }).unwrap().0;
     assert!(state_at(&no_key, "close", 12).unwrap().active_scene().unwrap().lights.is_empty());
 }
+
+#[test]
+fn intermediate_camera_is_validated_and_end_identity_is_preserved() {
+    let mut scene = load_scene_file(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs/schemas/storyboard.example.json"))).unwrap();
+    let cut = &mut scene.cuts[0];
+    cut.duration_frames = 3;
+    cut.start.camera.pos = [0., 0., 1.];
+    cut.end.camera.pos = [0., 0., -1.];
+    cut.start.camera.target = [0.; 3];
+    cut.end.camera.target = [0.; 3];
+    cut.start.camera.id = "first".into();
+    cut.end.camera.id = "last".into();
+    let id = cut.id.clone();
+    let s = reconcile(&AppState::default(), Diff::LoadScene { scene }).unwrap().0;
+    assert!(matches!(state_at(&s, &id, 1), Err(ReconcileError::InvalidCamera(_))));
+    assert_eq!(state_at_anchor(&s, &id, CutAnchorMode::End).unwrap().active_camera.id, "last");
+    let mut single = s.clone();
+    single.scenes.get_mut("duet").unwrap().cuts.iter_mut().find(|cut| cut.id == id).unwrap().duration_frames = 1;
+    assert_eq!(state_at_anchor(&single, &id, CutAnchorMode::End).unwrap().active_camera.id, "first");
+}
+
+#[test]
+fn large_finite_camera_coordinates_interpolate_without_overflow() {
+    let mut scene = load_scene_file(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/docs/schemas/storyboard.example.json"))).unwrap();
+    let cut = &mut scene.cuts[0];
+    cut.duration_frames = 3;
+    cut.start.camera.pos = [-3e38, 0., 1.];
+    cut.end.camera.pos = [3e38, 0., 1.];
+    cut.start.camera.target = [0.; 3];
+    cut.end.camera.target = [0.; 3];
+    let id = cut.id.clone();
+    let s = reconcile(&AppState::default(), Diff::LoadScene { scene }).unwrap().0;
+    assert_eq!(state_at(&s, &id, 0).unwrap().active_camera.pos[0], -3e38);
+    assert_eq!(state_at(&s, &id, 1).unwrap().active_camera.pos[0], 0.);
+}

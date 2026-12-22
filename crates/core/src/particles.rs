@@ -31,10 +31,17 @@ pub const MAX_LIVE: f32 = 5000.0;
 impl Emitter {
     /// Appends the particles alive `t` seconds after the beat started; emission stops after `emit_secs`.
     pub fn sample(&self, seed: u64, id: &str, t: f32, emit_secs: f32, out: &mut Vec<Particle>) {
+        self.sample_limited(seed, id, t, emit_secs, out, usize::MAX);
+    }
+
+    pub(crate) fn sample_limited(&self, seed: u64, id: &str, t: f32, emit_secs: f32, out: &mut Vec<Particle>, limit: usize) {
         let (rate, life) = (f64::from(self.rate_per_sec), f64::from(self.lifetime_sec));
         let first = ((f64::from(t) - life) * rate).ceil().max(0.0) as u64;
         let last = (f64::from(t.min(emit_secs)) * rate).floor() as u64;
         for i in first..=last {
+            if out.len() >= limit {
+                break;
+            }
             let age = (f64::from(t) - i as f64 / rate) as f32;
             if !(0.0..self.lifetime_sec).contains(&age) {
                 continue;

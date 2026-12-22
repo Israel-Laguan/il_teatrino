@@ -217,10 +217,15 @@ impl AssetDef {
                     return Err(format!("pose {}: {other} and {} drive {}", pose.id, bone.crosswalk_name(), bp.node_name));
                 }
             }
-            for bone in pose.legacy_euler.keys().chain(pose.node_rotations.keys()) {
+            for bone in pose.legacy_euler.keys() {
                 let node = self.legacy_map.get(bone).map_or(bone.as_str(), BoneTarget::node);
                 if let Some(other) = seen.insert(node, bone) {
                     return Err(format!("pose `{}`: bones `{other}` and `{bone}` resolve to the same node `{node}`", pose.id));
+                }
+            }
+            for node in pose.node_rotations.keys() {
+                if let Some(other) = seen.insert(node, node) {
+                    return Err(format!("pose `{}`: bones `{other}` and `{node}` resolve to the same node `{node}`", pose.id));
                 }
             }
         }
@@ -650,6 +655,9 @@ pub struct AppState {
     /// Particles live at the rendered frame; filled by `state_at` from `particles` beats, never saved.
     #[serde(skip)]
     pub particles: Vec<crate::particles::Particle>,
+    /// The active scene already contains character defaults sampled by `state_at`.
+    #[serde(skip)]
+    pub sampled_scene: bool,
 }
 
 impl AppState {
@@ -671,7 +679,9 @@ impl AppState {
             .values()
             .map(|p| {
                 let mut p = p.clone();
-                self.apply_character(scene, &mut p);
+                if !self.sampled_scene {
+                    self.apply_character(scene, &mut p);
+                }
                 if let Some(o) = anchor.and_then(|a| a.placements.get(&p.id)) {
                     if let Some(v) = o.visible {
                         p.visible = v;
@@ -686,7 +696,9 @@ impl AppState {
                         p.anim_time_sec = Some(time);
                     }
                     if let Some(m) = &o.morph_weights {
-                        if p.character_id.is_some() {
+                        if m.is_empty() {
+                            p.morph_weights.clear();
+                        } else if p.character_id.is_some() {
                             if let Some(asset) = self.library.get(&p.asset_id) {
                                 p.morph_weights.extend(crate::sequence::canonical_morph_weights(m, &asset.morph_targets));
                             }
