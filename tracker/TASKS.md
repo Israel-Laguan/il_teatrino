@@ -110,7 +110,8 @@
 - [x] **T-057** [F-029] [Files: 5] [PR-002] Complete release preparation helpers around the main-branch release workflow: changelog draft and version bump scripts
 - [ ] **T-058** [F-029] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows
 - [x] **T-059** [F-029] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- [ ] **T-083** [F-027] [Files: 16] [PR-004] Collect independent clean-runner checksum, signature, ABI, installation and editor-load evidence for the published Linux, Windows and Apple Silicon macOS release assets
+- [ ] **T-083** [F-027] [PR-004] Record Linux v1.0.0 release verification. Isolated-profile CLI verification passed; live editor loading is deferred to T-084. Windows and macOS runner verification is not required for now.
+- [ ] **T-084** [F-029] Follow up with a live Linux Jackdaw walkthrough covering extension loading, cut and character tutorials, glTF respawn, `.bsn` save/reopen, undo/redo, and cold-vs-warm rendered capture.
 
 ---
 
