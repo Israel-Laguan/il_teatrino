@@ -375,7 +375,7 @@ mod rig_cache_tests {
         app.init_resource::<humanoid::Transport>();
         app.init_resource::<Assets<AnimationClip>>();
         app.init_resource::<Assets<AnimationGraph>>();
-        app.init_resource::<Assets<StandardMaterial>>();
+        app.init_asset::<StandardMaterial>();
         app.init_resource::<core_eval::CoreFrameState>();
         app.add_systems(Update, (humanoid::index_rigs, stage_tracks, material_slots::apply, pose).chain());
 

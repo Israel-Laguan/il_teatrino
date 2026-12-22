@@ -14,7 +14,7 @@ fn app() -> App {
     app.add_plugins((bevy::app::TaskPoolPlugin::default(), AssetPlugin::default(), ImagePlugin::default()))
         .init_resource::<ActiveCutState>()
         .init_resource::<CoreFrameState>()
-        .init_resource::<Assets<StandardMaterial>>()
+        .init_asset::<StandardMaterial>()
         .add_systems(Update, material_slots::apply);
     app
 }
@@ -109,4 +109,24 @@ fn core_props_and_textured_legacy_clothing_share_a_source_safely() {
     app.world_mut().resource_mut::<CoreFrameState>().state = None;
     app.update();
     assert_eq!(handle(&app, prop), source);
+}
+
+#[test]
+fn placement_overrides_nested_wardrobe_and_tracks_reloaded_source() {
+    let mut app = app();
+    let source = app.world_mut().resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
+    let placement = app.world_mut().spawn(MaterialSlots { slots: BTreeMap::from([("skin".into(), "#00ff00".into())]), ..default() }).id();
+    let actor = app.world_mut().spawn((ChildOf(placement), il_teatrino::canonical::IlTeatrinoWardrobe { skin_color: "#ff0000".into(), ..default() })).id();
+    let mesh = app.world_mut().spawn((ChildOf(actor), GltfMaterialName("skin".into()), MeshMaterial3d(source.clone()))).id();
+    app.update();
+    assert_eq!(material(&app, mesh).base_color, Color::srgb(0., 1., 0.));
+    app.world_mut().resource_mut::<Assets<StandardMaterial>>().get_mut(&source).unwrap().metallic = 0.8;
+    // Bevy publishes asset changes in PostUpdate. The next Update consumes them.
+    app.update();
+    app.update();
+    assert_eq!(material(&app, mesh).metallic, 0.8);
+    assert_eq!(material(&app, mesh).base_color, Color::srgb(0., 1., 0.));
+    app.world_mut().entity_mut(placement).remove::<MaterialSlots>();
+    app.update();
+    assert_eq!(material(&app, mesh).base_color, Color::srgb(1., 0., 0.));
 }

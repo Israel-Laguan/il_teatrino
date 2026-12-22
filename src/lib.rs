@@ -100,6 +100,7 @@ impl JackdawExtension for MyExtension {
                 .register_type::<humanoid::IlTeatrinoCharacter>()
                 .register_type::<camera::IlTeatrinoLens>()
                 .register_type::<stage::core_eval::CorePlacementBinding>()
+                .register_type::<stage::core_eval::ImportedCut>()
                 .register_type::<stage::core_eval::CoreLightBinding>()
                 .register_type::<stage::core_eval::IlTeatrinoLightKey>()
                 .register_type::<stage::core_eval::IlTeatrinoPoseVariation>()
@@ -141,7 +142,7 @@ impl JackdawExtension for MyExtension {
                         post_process::sync_viewport_post_process,
                         update_panel_status,
                         canonical::sync_garment_slots,
-                        canonical::rebind_pending_garments,
+                        canonical::rebind_pending_garments.after(canonical::sync_garment_slots),
                         canonical::sync_body_region_masks,
                         canonical::sync_prop_sockets,
                         canonical::apply_proportions,

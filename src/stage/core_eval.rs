@@ -285,7 +285,9 @@ pub fn cut_components_from_core(cut: &CutDef) -> (IlTeatrinoCut, crate::camera::
     (il_cut, lens)
 }
 
-#[derive(Component)]
+/// Keep the ownership marker with the camera if an editor serializes imported cuts.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component, Default)]
 pub struct ImportedCut;
 
 /// Load a Ragatta/core `scene.json` manifest into [`CoreSceneSource`].
@@ -301,6 +303,7 @@ pub fn load_core_scene(
     mut active: ResMut<ActiveCutState>,
     mut commands: Commands,
     cuts: Query<(Entity, &IlTeatrinoCut, Has<ImportedCut>)>,
+    pending: Query<Entity, With<capture::Still>>,
 ) -> OperatorResult {
     let Some(path) = params.as_str("path") else { return OperatorResult::Cancelled };
     let Ok(scene) = il_teatrino_core::load_scene_file(std::path::Path::new(path)) else {
@@ -314,6 +317,11 @@ pub fn load_core_scene(
         }
         None => scene.cuts.first().map(|c| c.id.clone()),
     };
+    // Invalidate the request entity checked by every screenshot callback, even when
+    // the replacement scene has the same cut and frame. Failed loads leave it intact.
+    for still in &pending {
+        commands.entity(still).try_despawn();
+    }
     // Expose core cameras to the same selector, scrubber and capture path as document cuts.
     for (entity, _, imported) in &cuts {
         if imported {
@@ -337,7 +345,7 @@ pub fn load_core_scene(
     id = "il_teatrino.cut.set_light_key",
     label = "Set Light Key",
     params(
-        entity(String, doc = "Target name. Omit to use selection."),
+        entity(String, doc = "Unique light name. Omit to use the single selected light."),
         cut(String, doc = "Cut name or ID"),
         light_id(String, doc = "Scene light ID"),
         start_intensity(f64, doc = "Start intensity"),
@@ -351,11 +359,13 @@ pub fn load_core_scene(
 pub fn set_light_key(
     In(params): In<OperatorParameters>,
     mut commands: Commands,
-    lights: Query<(Entity, Option<&Name>, Option<&IlTeatrinoLightKey>), Or<(With<DirectionalLight>, With<PointLight>, With<SpotLight>)>>,
+    lights: Query<(Entity, Option<&Name>, Has<Selected>, Option<&IlTeatrinoLightKey>), Or<(With<DirectionalLight>, With<PointLight>, With<SpotLight>)>>,
     active: Res<ActiveCutState>,
 ) -> OperatorResult {
     let target = params.as_str("entity");
-    let Some((entity, _, existing)) = lights.iter().find(|(_, n, _)| target.is_none_or(|t| n.is_some_and(|n| n.as_str() == t))) else {
+    let mut matches = lights.iter().filter(|(_, name, selected, _)| target.map_or(*selected, |t| name.is_some_and(|n| n.as_str() == t)));
+    let Some((entity, _, _, existing)) = matches.next() else { return OperatorResult::Cancelled };
+    if matches.next().is_some() {
         return OperatorResult::Cancelled;
     };
     let Some(cut) = params.as_str("cut").or(active.cut_name.as_deref()) else {
@@ -432,6 +442,61 @@ pub fn light_def<'a>(frame: &'a CoreFrameState, id: &str) -> Option<&'a LightDef
 mod tests {
     use super::*;
     use il_teatrino_core::{CameraDef, CutAnchor, LightOverride, PlacementOverride, SceneDoc, Transform3D};
+
+    #[test]
+    fn light_key_requires_an_unambiguous_selection_or_name() {
+        let mut world = World::new();
+        world.insert_resource(ActiveCutState { cut_name: Some("shot".into()), t: 0. });
+        let first = world.spawn((Name::new("fill"), PointLight::default())).id();
+        let second = world.spawn((Name::new("key"), PointLight::default())).id();
+        let op = SetLightKeyOp::register_execute(&mut world.commands());
+        world.flush();
+        assert!(!world.run_system_with(op, OperatorParameters::default()).unwrap().is_finished());
+        world.entity_mut(second).insert(Selected);
+        assert!(world.run_system_with(op, OperatorParameters::default()).unwrap().is_finished());
+        assert!(world.get::<IlTeatrinoLightKey>(first).is_none());
+        assert_eq!(world.get::<IlTeatrinoLightKey>(second).unwrap().cut, "shot");
+        world.entity_mut(first).insert(Selected);
+        assert!(!world.run_system_with(op, OperatorParameters::default()).unwrap().is_finished());
+        let mut params = OperatorParameters::default();
+        params.0.insert("entity".into(), "fill".to_string().into());
+        assert!(world.run_system_with(op, params).unwrap().is_finished());
+        assert!(world.get::<IlTeatrinoLightKey>(first).is_some());
+    }
+
+    #[test]
+    fn successful_scene_reload_cancels_stills_even_at_the_same_cut_and_frame() {
+        let mut world = World::new();
+        world.init_resource::<CoreSceneSource>();
+        world.init_resource::<ActiveCutState>();
+        let op = LoadCoreSceneOp::register_execute(&mut world.commands());
+        world.flush();
+        let path = std::env::temp_dir().join(format!("teatrino-reload-{}.json", std::process::id()));
+        let anchor = json!({"camera":CameraDef::default()});
+        let scene = json!({"schemaVersion":1,"id":"s","name":"s","cuts":[{
+            "id":"shot","name":"shot","durationFrames":10,"order":0,"deterministicSeed":0,"start":anchor,"end":anchor
+        }]});
+        std::fs::write(&path, scene.to_string()).unwrap();
+        let mut params = OperatorParameters::default();
+        params.0.insert("path".into(), path.to_string_lossy().into_owned().into());
+        assert!(world.run_system_with(op, params.clone()).unwrap().is_finished());
+        for dispatched in [false, true] {
+            let old_cut = world.query_filtered::<Entity, With<ImportedCut>>().single(&world).unwrap();
+            let mut still = capture::Still::new("shot".into(), 0., 1, 1, "unused.png".into(), json!({}));
+            still.dispatched = dispatched;
+            let camera = world.spawn(still).id();
+            let mut invalid = params.clone();
+            invalid.0.insert("cut".into(), "missing".to_string().into());
+            assert!(!world.run_system_with(op, invalid).unwrap().is_finished());
+            assert!(world.get::<capture::Still>(camera).is_some());
+            assert!(world.run_system_with(op, params.clone()).unwrap().is_finished());
+            assert!(world.get_entity(camera).is_err());
+            assert!(world.get_entity(old_cut).is_err());
+            assert_eq!(world.resource::<ActiveCutState>().cut_name.as_deref(), Some("shot"));
+            assert_eq!(world.resource::<ActiveCutState>().t, 0.);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn sparse_overrides_keyed_lights_and_seeded_variations_match_core() {

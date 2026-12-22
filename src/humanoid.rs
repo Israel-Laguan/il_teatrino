@@ -479,7 +479,7 @@ pub fn travel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 #[operator(
     id = "il_teatrino.character.select",
     label = "Next actor",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(entity(String, doc = "Target name. Omit to cycle through the active cast.")),
     description = "Select a named actor, or cycle through the active cast."
 )]
 pub fn select(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {

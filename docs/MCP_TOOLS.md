@@ -37,6 +37,8 @@ The extension does **not** run its own MCP server or register each operation as 
 | Change a material | `il_teatrino.material.set_slot` | Override a [named material slot](MATERIAL_SLOTS.md) on a placement or cut. |
 | Tune presentation and measure | `il_teatrino.post.set_preset`, `post.set_params`, `lod.set`, `lod.cinematic`, `performance.sample` | Select post-processing, adjust character detail and collect frame timing data for a shot or population. |
 
+Omitting `entity` in `il_teatrino.character.select` cycles through the active cast. For `il_teatrino.cut.set_light_key`, specify a unique light name or select exactly one light before omitting `entity`. The operator cancels if the target is missing or ambiguous.
+
 In the table, names after the first fully qualified ID in a cell also start with `il_teatrino.`. There are additional convenience operators for the panel's individual presets and appearance choices. Discover them with the prefix search; the registered list is in [src/lib.rs](../src/lib.rs).
 
 ## Example: apply and capture a cut

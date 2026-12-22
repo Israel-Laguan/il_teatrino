@@ -3,7 +3,7 @@ use super::texture_replacement::Replacement;
 use super::*;
 use bevy::gltf::GltfMaterialName;
 use stage::core_eval::{CoreFrameState, CorePlacementBinding};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 #[derive(Component, Reflect, Clone, Default)]
 #[reflect(Component, Default)]
@@ -71,7 +71,15 @@ pub fn apply(
     >,
     mut materials: ResMut<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
+    mut events: MessageReader<AssetEvent<StandardMaterial>>,
 ) {
+    let modified: HashSet<_> = events
+        .read()
+        .filter_map(|event| match event {
+            AssetEvent::Modified { id } => Some(*id),
+            _ => None,
+        })
+        .collect();
     let cut = active.cut_name.as_deref();
     for (entity, name, standard, saved, previous) in &mut meshes {
         let Some(mut handle) = standard.map(|m| m.map_unchanged(|m| &mut m.0)).or_else(|| saved.map(|m| m.map_unchanged(|m| &mut m.0))) else { continue };
@@ -82,6 +90,7 @@ pub fn apply(
         let Some(base) = materials.get(source) else { continue };
         let replacement = name.and_then(|name| {
             let slot = name.0.as_str();
+            let mut fallback = None;
             for root in std::iter::once(entity).chain(parents.iter_ancestors(entity)) {
                 let Ok((local, binding, wardrobe, track)) = roots.get(root) else { continue };
                 let value = local
@@ -90,21 +99,22 @@ pub fn apply(
                 if let Some(value) = value {
                     return Replacement::parse(value);
                 }
-                if let Some(edit) = wardrobe.and_then(|w| wardrobe_value(w, slot)) {
-                    return Some(edit);
-                }
-                if let Some(track) = track
+                // Remember the nearest legacy edit, but give the owning placement
+                // a chance to override it even when the wardrobe is a child.
+                fallback = fallback.or_else(|| wardrobe.and_then(|w| wardrobe_value(w, slot)));
+                if fallback.is_none()
+                    && let Some(track) = track
                     && cut == Some(&track.cut)
                     && slot == "clothing"
                     && base.base_color_texture.is_none()
                 {
-                    return Srgba::hex(&track.clothing).ok().map(|color| Replacement::Tint(Color::Srgba(color)));
+                    fallback = Srgba::hex(&track.clothing).ok().map(|color| Replacement::Tint(Color::Srgba(color)));
                 }
                 if binding.is_some() || local.is_some() {
                     break;
                 }
             }
-            None
+            fallback
         });
         let Some(replacement) = replacement else {
             if let Some(old) = previous {
@@ -115,7 +125,7 @@ pub fn apply(
             }
             continue;
         };
-        if previous.is_some_and(|old| old.replacement == replacement) {
+        if previous.is_some_and(|old| old.replacement == replacement && !modified.contains(&old.source.id())) {
             continue;
         }
         let mut edited = base.clone();

@@ -31,7 +31,7 @@ struct Proxy(Entity);
 pub(crate) struct DataCamera;
 
 pub(super) fn install(app: &mut App) {
-    app.add_systems(Update, prepare.after(material_slots::apply).before(readback)).add_systems(
+    app.add_systems(Update, prepare.after(material_slots::apply).after(canonical::rebind_pending_garments).before(readback)).add_systems(
         PostUpdate,
         sync.after(TransformSystems::Propagate).after(VisibilitySystems::VisibilityPropagate).before(VisibilitySystems::CheckVisibility),
     );
@@ -68,26 +68,28 @@ pub(super) fn spawn(commands: &mut Commands, still: Entity, images: &mut Assets<
 fn prepare(
     mut commands: Commands,
     mut pending: Query<(Entity, &mut Still, &mut AuxiliaryPasses)>,
-    meshes: Query<(Entity, &Mesh3d, Option<&RenderLayers>, Option<&SkinnedMesh>, Option<&MeshMorphWeights>), Without<Proxy>>,
+    meshes: Query<(Entity, &Mesh3d, Option<&SkinnedMesh>, Option<&MeshMorphWeights>), Without<Proxy>>,
     ids: Query<(Option<&CorePlacementBinding>, Option<&SceneNodeId>)>,
-    parents: Query<&ChildOf>,
+    scope: CaptureScope,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut preview: ResMut<stage::preview::PreviewLayer>,
     pipelines: Res<PipelineStatus>,
 ) {
     let Ok((owner, mut still, mut passes)) = pending.single_mut() else { return };
-    if still.dispatched {
+    // A garment can wait several frames for its base skin. Never cache the
+    // temporary joints that rebind_pending_garments will despawn.
+    if still.dispatched || scope.waiting_for_garments(&still.cut) {
         return;
     }
     let mut sources = BTreeMap::new();
     let mut colors = BTreeMap::new();
-    for (entity, mesh, layers, ..) in &meshes {
-        if layers.is_some_and(|l| !l.intersects(&RenderLayers::default())) {
+    for (entity, mesh, ..) in &meshes {
+        if !scope.includes(entity, &still.cut) {
             continue;
         }
         let mut id = None;
         let mut root = entity;
-        for e in std::iter::once(entity).chain(parents.iter_ancestors(entity)) {
+        for e in std::iter::once(entity).chain(scope.parents.iter_ancestors(entity)) {
             root = e;
             let Ok((binding, node)) = ids.get(e) else { continue };
             if let Some(binding) = binding.filter(|b| !b.placement_id.is_empty()) {
@@ -126,7 +128,7 @@ fn prepare(
         legend.insert(id, [r, g, b]);
     }
     for (&entity, (_, id)) in &sources {
-        let (_, mesh, _, skin, morph) = meshes.get(entity).unwrap();
+        let (_, mesh, skin, morph) = meshes.get(entity).unwrap();
         for (i, material) in [&white, &palette[id]].into_iter().enumerate() {
             let mut proxy = commands.spawn((
                 EditorEntity,
@@ -167,6 +169,54 @@ fn sync(
         *visible = *visibility;
         if let (Some(mut dest), Some(src)) = (morph, weights) {
             *dest = src.clone();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
+
+    #[test]
+    fn garment_proxies_wait_for_rebind_and_use_the_base_joints() {
+        let mut app = App::new();
+        install(&mut app);
+        app.init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<Assets<SkinnedMeshInverseBindposes>>()
+            .init_resource::<stage::preview::PreviewLayer>()
+            .init_resource::<PipelineStatus>()
+            .add_systems(Update, canonical::rebind_pending_garments);
+        let world = app.world_mut();
+        let ibms = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>().add(SkinnedMeshInverseBindposes::from(vec![Mat4::IDENTITY]));
+        let base = world.spawn_empty().id();
+        let garment = world
+            .spawn((
+                ChildOf(base),
+                canonical::GarmentSlotRoot { base, slot: "top".into(), path: "shirt.glb".into(), hide_body_regions: vec![] },
+                canonical::PendingGarmentRebind { base },
+            ))
+            .id();
+        let old = world.spawn((Name::new("spine"), ChildOf(garment))).id();
+        world.spawn((Mesh3d::default(), ChildOf(garment), SkinnedMesh { inverse_bindposes: ibms.clone(), joints: vec![old] }));
+        let owner = world
+            .spawn((
+                Still::new("shot".into(), 0., 1, 1, "unused.png".into(), json!({})),
+                AuxiliaryPasses { targets: default(), layers: [RenderLayers::layer(1), RenderLayers::layer(2)], sources: default(), proxies: vec![] },
+            ))
+            .id();
+        app.update();
+        let world = app.world_mut();
+        assert!(world.get::<AuxiliaryPasses>(owner).unwrap().proxies.is_empty());
+        let spine = world.spawn((Name::new("spine"), ChildOf(base))).id();
+        world.spawn((ChildOf(base), SkinnedMesh { inverse_bindposes: ibms, joints: vec![spine] }));
+        app.update();
+        let world = app.world();
+        assert!(world.get_entity(old).is_err());
+        let proxies = &world.get::<AuxiliaryPasses>(owner).unwrap().proxies;
+        assert_eq!(proxies.len(), 2);
+        for &proxy in proxies {
+            assert_eq!(world.get::<SkinnedMesh>(proxy).unwrap().joints, [spine]);
         }
     }
 }

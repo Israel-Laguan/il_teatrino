@@ -14,7 +14,7 @@ pub mod depth_pass;
 pub mod semantic_id_pass;
 use super::*;
 use bevy::{
-    camera::RenderTarget,
+    camera::{RenderTarget, visibility::RenderLayers},
     render::{
         render_resource::TextureFormat,
         view::screenshot::{Screenshot, ScreenshotCaptured},
@@ -341,6 +341,11 @@ pub fn capture(
     if !pending.is_empty() || !(1..=4096).contains(&w) || !(1..=4096).contains(&h) || !path.ends_with(".png") {
         return OperatorResult::Cancelled;
     }
+    let cel = param_bool(&params, "cel", false);
+    if let Err(err) = check_output_ownership(path, cel) {
+        error!("Cannot capture {path}: {err}");
+        return OperatorResult::Cancelled;
+    }
     let target = images.add(Image::new_target_texture(w as u32, h as u32, TextureFormat::Rgba8UnormSrgb, None));
     let follow_pos = resolve_follow_pos(lens, &named);
     let cam_sample = camera::sample_cut_camera(cut, lens, state.t, follow_pos);
@@ -387,7 +392,7 @@ pub fn capture(
             },
         ))
         .id();
-    if param_bool(&params, "cel", false) {
+    if cel {
         semantic_id_pass::spawn(&mut commands, cam, &mut images, UVec2::new(w as u32, h as u32), projection, &layers);
     }
     post_process::apply_post_to_camera(&mut commands, cam, &post.0, cam_sample.eye.distance(cam_sample.target));
@@ -406,20 +411,56 @@ pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>
     OperatorResult::Finished
 }
 
+/// Update runs before preview writes and visibility propagation. Resolve the
+/// requested cut directly instead of reading last frame's InheritedVisibility.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct CaptureScope<'w, 's> {
+    parents: Query<'w, 's, &'static ChildOf>,
+    visibility: Query<'w, 's, (Option<&'static Visibility>, Option<&'static stage::preview::PreviewPose>, Option<&'static IlTeatrinoTrack>)>,
+    layers: Query<'w, 's, &'static RenderLayers>,
+    garments: Query<'w, 's, Entity, With<canonical::PendingGarmentRebind>>,
+}
+
+impl CaptureScope<'_, '_> {
+    fn includes(&self, entity: Entity, cut: &str) -> bool {
+        if self.layers.get(entity).is_ok_and(|layers| !layers.intersects(&RenderLayers::default())) {
+            return false;
+        }
+        let mut inherited = true;
+        for node in std::iter::once(entity).chain(self.parents.iter_ancestors(entity)) {
+            let Ok((authored, pose, track)) = self.visibility.get(node) else { continue };
+            if track.is_some_and(|t| t.cut != cut) {
+                return false;
+            }
+            if inherited {
+                match pose.filter(|p| p.cut == cut).and_then(|p| p.visible).or(authored.copied()) {
+                    Some(Visibility::Hidden) => return false,
+                    Some(Visibility::Visible) => inherited = false,
+                    _ => {}
+                }
+            }
+        }
+        true
+    }
+
+    fn waiting_for_garments(&self, cut: &str) -> bool {
+        self.garments.iter().any(|root| self.includes(root, cut))
+    }
+}
+
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn readback(
     mut commands: Commands,
     mut cameras: Query<(Entity, &mut Still, Option<&AuxiliaryPasses>)>,
-    slots: Query<&material_slots::AppliedSlot>,
+    scope: CaptureScope,
+    slots: Query<(Entity, &material_slots::AppliedSlot)>,
     state: Res<ActiveCutState>,
     pipelines: Res<PipelineStatus>,
     mut readiness_out: ResMut<CaptureReadiness>,
     server: Option<Res<AssetServer>>,
-    sources: Query<&jackdaw_extension::scene::GltfSource>,
-    garments: Query<&canonical::GarmentSlotRoot>,
-    props: Query<&canonical::PropSocketRoot>,
-    wardrobes: Query<&canonical::IlTeatrinoWardrobe>,
-    pending_garments: Query<(), With<canonical::PendingGarmentRebind>>,
+    sources: Query<(Entity, &jackdaw_extension::scene::GltfSource)>,
+    garments: Query<(Entity, &canonical::GarmentSlotRoot)>,
+    props: Query<(Entity, &canonical::PropSocketRoot)>,
     pending_clips: Query<&IlTeatrinoTrack, With<stage::PendingClip>>,
     resolved_actors: Query<(&IlTeatrinoTrack, &humanoid::IlTeatrinoCharacter, &humanoid::RigBindings, Option<&RigProfile>, Option<&detail::Detail>)>,
     actors: Query<(
@@ -466,9 +507,10 @@ pub fn readback(
         if !actors_ready {
             blockers.push("actors_not_ready".to_owned());
         }
-        let textures = slots.iter().filter_map(|s| s.texture.as_ref());
+        // AppliedSlot includes the effective wardrobe texture after override resolution.
+        let textures = slots.iter().filter(|(e, _)| scope.includes(*e, &still.cut)).filter_map(|(_, s)| s.texture.as_ref());
         let assets_ready = textures.clone().all(|h| server.as_ref().is_some_and(|s| s.is_loaded_with_dependencies(h.id())))
-            && pending_garments.is_empty()
+            && !scope.waiting_for_garments(&still.cut)
             && !pending_clips.iter().any(|track| track.cut == still.cut);
         if !assets_ready {
             blockers.push("assets_loading".to_owned());
@@ -479,19 +521,14 @@ pub fn readback(
         for path in textures.filter_map(Handle::path) {
             asset_refs.push((path.to_string(), "texture".to_owned()));
         }
-        for g in &sources {
+        for (_, g) in sources.iter().filter(|(e, _)| scope.includes(*e, &still.cut)) {
             asset_refs.push((g.path.clone(), "gltf".to_owned()));
         }
-        for g in &garments {
+        for (_, g) in garments.iter().filter(|(e, _)| scope.includes(*e, &still.cut)) {
             asset_refs.push((g.path.clone(), "garment".to_owned()));
         }
-        for p in &props {
+        for (_, p) in props.iter().filter(|(e, _)| scope.includes(*e, &still.cut)) {
             asset_refs.push((p.path.clone(), "prop".to_owned()));
-        }
-        for w in &wardrobes {
-            if !w.skin_texture.is_empty() {
-                asset_refs.push((w.skin_texture.clone(), "texture".to_owned()));
-            }
         }
         for (t, b, ..) in &actors {
             if t.cut == still.cut
@@ -664,6 +701,35 @@ pub fn readback(
     }
 }
 
+/// An auxiliary PNG can also be a standalone capture name. Check both directions
+/// before queuing a request and again before replacing any published files.
+fn check_output_ownership(out: &str, cel: bool) -> std::io::Result<()> {
+    use std::{
+        fs,
+        io::{Error, ErrorKind},
+        path::Path,
+    };
+    for (suffix, key) in [(".depth.png", "depth"), (".semantic.png", "semantic_id"), (".cel.png", "cel")] {
+        if cel && Path::new(&format!("{out}{suffix}.sample.json")).try_exists()? {
+            return Err(Error::new(ErrorKind::AlreadyExists, format!("{out}{suffix} has its own capture record")));
+        }
+        if let Some(parent) = out.strip_suffix(suffix).filter(|name| name.ends_with(".png")) {
+            let record = format!("{parent}.sample.json");
+            match fs::read(&record) {
+                Ok(bytes) => {
+                    let sample: serde_json::Value = serde_json::from_slice(&bytes)?;
+                    if sample.get(key).is_some() {
+                        return Err(Error::new(ErrorKind::AlreadyExists, format!("{out} belongs to {record}")));
+                    }
+                }
+                Err(err) if err.kind() == ErrorKind::NotFound => {}
+                Err(err) => return Err(err),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Stage the full batch before replacing any output. Publish the manifest last.
 fn publish(out: &str, mut sample: serde_json::Value, images: Vec<image::DynamicImage>) -> std::io::Result<()> {
     use image::DynamicImage;
@@ -711,6 +777,7 @@ fn publish(out: &str, mut sample: serde_json::Value, images: Vec<image::DynamicI
         }
         sample["sample_id"] = json!(blake3::hash(sample.to_string().as_bytes()).to_hex().to_string());
         stage(format!("{out}.sample.json"), sample.to_string().as_bytes())?;
+        check_output_ownership(out, sample.get("cel").is_some())?;
         for (index, (path, part, ..)) in files.iter().enumerate() {
             if let Err(err) = fs::rename(part, path) {
                 for (old, _, backup, existed) in &files[..index] {
@@ -735,6 +802,78 @@ fn publish(out: &str, mut sample: serde_json::Value, images: Vec<image::DynamicI
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_participating_meshes_wait_for_and_digest_slot_textures() {
+        use bevy::gltf::GltfMaterialName;
+        let mut app = App::new();
+        app.add_plugins((bevy::app::TaskPoolPlugin::default(), AssetPlugin::default(), ImagePlugin::default()))
+            .init_asset::<StandardMaterial>()
+            .init_resource::<stage::core_eval::CoreFrameState>()
+            .insert_resource(ActiveCutState { cut_name: Some("shot".into()), t: 0. })
+            .init_resource::<PipelineStatus>()
+            .init_resource::<CaptureReadiness>()
+            .add_systems(Update, (material_slots::apply, readback).chain());
+        let world = app.world_mut();
+        let camera = world.spawn(Still::new("shot".into(), 0., 1, 1, "unused.png".into(), json!({}))).id();
+        let material = world.resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
+        let root = world
+            .spawn((
+                IlTeatrinoTrack { cut: "other".into(), ..default() },
+                material_slots::MaterialSlots { slots: BTreeMap::from([("paint".into(), "missing.png".into())]), ..default() },
+            ))
+            .id();
+        let mesh = world.spawn((ChildOf(root), Mesh3d::default(), MeshMaterial3d(material), GltfMaterialName("paint".into()))).id();
+        let check = |app: &mut App, visible: bool| {
+            app.update();
+            let world = app.world();
+            assert!(world.get::<material_slots::AppliedSlot>(mesh).unwrap().texture.is_some());
+            assert_eq!(world.resource::<CaptureReadiness>().assets_ready, !visible);
+            let paths = &world.get::<Still>(camera).unwrap().digest_job.as_ref().unwrap().key;
+            assert_eq!(paths.contains(&("missing.png".to_owned(), "texture".to_owned())), visible);
+        };
+        check(&mut app, false);
+        app.world_mut().entity_mut(root).remove::<IlTeatrinoTrack>().insert(Visibility::Hidden);
+        check(&mut app, false);
+        app.world_mut().entity_mut(root).insert(Visibility::Inherited);
+        app.world_mut().entity_mut(mesh).insert(RenderLayers::layer(2));
+        check(&mut app, false);
+        app.world_mut().entity_mut(mesh).remove::<RenderLayers>();
+        check(&mut app, true);
+    }
+
+    #[test]
+    fn independent_captures_cannot_replace_each_others_images() {
+        use image::DynamicImage;
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("teatrino-ownership-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("shot.png").to_string_lossy().into_owned();
+        let still = || vec![DynamicImage::new_rgb8(1, 1)];
+        let batch = || vec![DynamicImage::new_rgb8(2, 1), DynamicImage::new_rgba32f(2, 1), DynamicImage::new_rgb8(2, 1)];
+        for suffix in [".depth.png", ".semantic.png", ".cel.png"] {
+            let aux = format!("{out}{suffix}");
+            publish(&aux, json!({}), still()).unwrap();
+            let bytes = fs::read(&aux).unwrap();
+            assert_eq!(publish(&out, json!({}), batch()).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+            assert_eq!(fs::read(&aux).unwrap(), bytes);
+            assert!(!std::path::Path::new(&out).exists());
+            fs::remove_file(&aux).unwrap();
+            fs::remove_file(format!("{aux}.sample.json")).unwrap();
+        }
+        publish(&out, json!({}), batch()).unwrap();
+        publish(&out, json!({}), batch()).unwrap();
+        for suffix in [".depth.png", ".semantic.png", ".cel.png"] {
+            let aux = format!("{out}{suffix}");
+            let bytes = fs::read(&aux).unwrap();
+            assert_eq!(publish(&aux, json!({}), still()).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+            assert_eq!(fs::read(&aux).unwrap(), bytes);
+            fs::remove_file(aux).unwrap();
+        }
+        fs::remove_file(format!("{out}.sample.json")).unwrap();
+        fs::remove_file(out).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
 
     #[test]
     fn digest_reads_from_configured_asset_source_and_external_gltf_deps() {
