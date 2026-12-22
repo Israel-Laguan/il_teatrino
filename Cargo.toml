@@ -23,6 +23,7 @@ label = "Il Teatrino"
 [dependencies]
 bevy = { version = "0.20", default-features = false, features = ["bevy_post_process"] }
 jackdaw_extension = "=0.20.2"
+ragatta-core = { git = "https://github.com/Israel-Laguan/ragatta.git", rev = "f666b628d51b9b792b28e7348810a399f2c8e4fe" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

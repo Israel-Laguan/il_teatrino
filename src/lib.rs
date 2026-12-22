@@ -11,6 +11,7 @@ mod humanoid;
 mod metrics;
 mod performance;
 mod post_process;
+pub mod ragatta;
 mod rig;
 mod sheen;
 mod stage;
