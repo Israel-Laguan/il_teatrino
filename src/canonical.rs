@@ -16,7 +16,9 @@ use std::collections::{HashMap, HashSet};
 pub const IBM_TOLERANCE: f32 = 1e-3;
 pub const CANONICAL_SKELETON_V1: &str = "il_teatrino_humanoid_v1";
 
+pub mod diagnostics;
 mod model;
+pub mod playback;
 pub(crate) mod poses;
 mod presets;
 
@@ -506,13 +508,13 @@ pub fn rebind_pending_garments(
 /// Hides base body-region mesh nodes (`body_torso`, `body_upper_arms`, etc.) covered by active garments,
 /// and hides `body_hair` when `wardrobe.hair_length < 0.0`.
 pub fn sync_body_region_masks(
-    actors: Query<(Entity, Option<&IlTeatrinoWardrobe>), With<CanonicalHumanoidActor>>,
+    actors: Query<(Entity, Option<&IlTeatrinoWardrobe>, Option<&humanoid::RigBindings>), With<CanonicalHumanoidActor>>,
     garment_slots: Query<&GarmentSlotRoot>,
     children: Query<&Children>,
     names: Query<&Name>,
     mut vis: Query<&mut Visibility>,
 ) {
-    for (base, wardrobe) in &actors {
+    for (base, wardrobe, rig) in &actors {
         let mut hidden: HashSet<&str> = HashSet::new();
         for g in &garment_slots {
             if g.base == base {
@@ -523,6 +525,26 @@ pub fn sync_body_region_masks(
         }
         if wardrobe.is_some_and(|w| w.hair_length < 0.0) {
             hidden.insert("hair");
+        }
+        if let Some(rig) = rig
+            && !rig.body_regions.is_empty()
+        {
+            if rig.has_finger_node {
+                if wardrobe.is_some_and(|w| w.has_fingers) {
+                    hidden.insert("hands");
+                } else {
+                    hidden.insert("hands_fingers");
+                }
+            }
+            for (region, e) in &rig.body_regions {
+                let desired = if hidden.contains(region.as_str()) { Visibility::Hidden } else { Visibility::Inherited };
+                if let Ok(mut v) = vis.get_mut(*e)
+                    && *v != desired
+                {
+                    *v = desired;
+                }
+            }
+            continue;
         }
         // Gather descendants once (excluding garment subtrees) so we can safely toggle `body_hands` vs `body_hands_fingers`.
         let mut nodes = Vec::new();
@@ -566,14 +588,14 @@ pub fn sync_body_region_masks(
 
 pub fn sync_prop_sockets(
     mut commands: Commands,
-    actors: Query<(Entity, &CanonicalHumanoidActor, &IlTeatrinoWardrobe)>,
+    actors: Query<(Entity, &CanonicalHumanoidActor, &IlTeatrinoWardrobe, Option<&humanoid::RigBindings>)>,
     existing_props: Query<(Entity, &PropSocketRoot)>,
     children: Query<&Children>,
     names: Query<&Name>,
     garment_roots: Query<(), With<GarmentSlotRoot>>,
     server: Res<AssetServer>,
 ) {
-    for (base, actor, wardrobe) in &actors {
+    for (base, actor, wardrobe, rig) in &actors {
         let head = actor.supports("head_top");
         if wardrobe.lod >= 2 || (!head && !actor.supports("hand_r")) {
             for (prop_e, p) in &existing_props {
@@ -635,20 +657,21 @@ pub fn sync_prop_sockets(
             if already || desired.is_empty() {
                 continue;
             }
-            let mut stack = vec![base];
-            let mut target_joint = None;
-            while let Some(e) = stack.pop() {
-                if e != base && garment_roots.contains(e) {
-                    continue;
+            let target_joint = rig.and_then(|r| r.bones.get(joint_name).copied()).or_else(|| {
+                let mut stack = vec![base];
+                while let Some(e) = stack.pop() {
+                    if e != base && garment_roots.contains(e) {
+                        continue;
+                    }
+                    if e != base && names.get(e).is_ok_and(|n| n.as_str() == joint_name) {
+                        return Some(e);
+                    }
+                    if let Ok(ch) = children.get(e) {
+                        stack.extend(ch.iter());
+                    }
                 }
-                if e != base && names.get(e).is_ok_and(|n| n.as_str() == joint_name) {
-                    target_joint = Some(e);
-                    break;
-                }
-                if let Ok(ch) = children.get(e) {
-                    stack.extend(ch.iter());
-                }
-            }
+                None
+            });
             if let Some(joint) = target_joint {
                 let handle: Handle<WorldAsset> = server.load(format!("{desired}#Scene0"));
                 commands.spawn((

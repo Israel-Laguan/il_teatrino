@@ -2,19 +2,20 @@
 
 use bevy::prelude::*;
 mod asset_paths;
+pub mod camera;
 pub mod canonical;
-mod capture;
-mod constraints;
+pub mod capture;
+pub mod constraints;
 mod detail;
 mod hands;
-mod humanoid;
+pub mod humanoid;
 mod metrics;
 mod performance;
 mod post_process;
 pub mod ragatta;
 mod rig;
 mod sheen;
-mod stage;
+pub mod stage;
 use canonical::poses::parse_bone_overrides;
 use jackdaw_extension::prelude::*;
 use jackdaw_extension::selection::Selected;
@@ -59,12 +60,12 @@ pub struct IlTeatrinoPose {
 }
 
 #[derive(Component, Copy, Clone)]
-struct RestBoneRotation(Quat);
+pub struct RestBoneRotation(Quat);
 
 #[derive(Resource, Default)]
-struct ActiveCutState {
-    cut_name: Option<String>,
-    t: f32,
+pub struct ActiveCutState {
+    pub cut_name: Option<String>,
+    pub t: f32,
 }
 
 #[derive(Component)]
@@ -91,15 +92,29 @@ impl JackdawExtension for MyExtension {
             metrics::install(app);
             capture::install(app);
             app.add_observer(canonical::detect_canonical_actors)
+                .add_observer(stage::preview::on_scene_opened)
+                .add_observer(stage::preview::on_scene_saved)
                 .register_type::<humanoid::IlTeatrinoCharacter>()
+                .register_type::<camera::IlTeatrinoLens>()
+                .register_type::<stage::core_eval::CorePlacementBinding>()
+                .register_type::<stage::core_eval::CoreLightBinding>()
+                .register_type::<stage::core_eval::IlTeatrinoLightKey>()
+                .register_type::<stage::core_eval::IlTeatrinoPoseVariation>()
                 .init_resource::<humanoid::Transport>()
                 .init_resource::<stage::GraphCache>()
+                .init_resource::<stage::preview::PreviewLayer>()
+                .init_resource::<stage::core_eval::CoreSceneSource>()
+                .init_resource::<stage::core_eval::CoreFrameState>()
+                .add_systems(First, stage::preview::restore)
                 .add_systems(PreUpdate, humanoid::advance)
-                .add_systems(Update, (humanoid::index_rigs, detail::update, performance::bind, hands::sync).chain().before(stage::stage_tracks))
+                .add_systems(Update, (humanoid::index_rigs, detail::update, performance::bind, hands::sync, canonical::diagnostics::update).chain().before(stage::stage_tracks))
+                .add_systems(PostUpdate, canonical::playback::restore.after(stage::restore).before(bevy::app::AnimationSystems))
+                .add_systems(PostUpdate, canonical::playback::apply.after(bevy::app::AnimationSystems).before(constraints::apply))
                 .add_systems(PostUpdate, constraints::apply.after(bevy::app::AnimationSystems).before(stage::pose))
                 .add_systems(PostUpdate, constraints::restore.after(stage::restore).before(bevy::app::AnimationSystems))
                 .add_systems(PostUpdate, performance::restore.after(stage::restore).before(constraints::restore))
-                .add_systems(PostUpdate, (detail::expressions, performance::apply).chain().after(constraints::apply).before(stage::pose));
+                .add_systems(PostUpdate, (detail::expressions, performance::apply).chain().after(constraints::apply).before(stage::pose))
+                .add_systems(PostUpdate, stage::preview::apply.after(stage::pose).before(TransformSystems::Propagate));
             bevy::asset::embedded_asset!(app, "shaders/mannequin_sheen.wesl");
             app.add_plugins(MaterialPlugin::<sheen::SheenMaterial>::default())
                 .register_type::<IlTeatrinoCut>()
@@ -113,7 +128,10 @@ impl JackdawExtension for MyExtension {
                 .add_systems(
                     Update,
                     (
-                        stage::stage_tracks,
+                        stage::core_eval::evaluate_active_cut,
+                        stage::core_eval::sync_core_placements.after(stage::core_eval::evaluate_active_cut),
+                        stage::core_eval::apply_keyed_lights.after(stage::core_eval::evaluate_active_cut),
+                        stage::stage_tracks.after(stage::core_eval::sync_core_placements),
                         capture::readback.after(stage::stage_tracks),
                         post_process::sync_viewport_post_process,
                         update_panel_status,
@@ -398,6 +416,13 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<GotoEndOp>();
         registrar.register_operator::<WriteProvenanceOp>();
         registrar.register_operator::<capture::CaptureOp>();
+        registrar.register_operator::<capture::ReadinessOp>();
+        registrar.register_operator::<camera::SetLensOp>();
+        registrar.register_operator::<stage::core_eval::LoadCoreSceneOp>();
+        registrar.register_operator::<stage::core_eval::SetLightKeyOp>();
+        registrar.register_operator::<stage::core_eval::SetVariationOp>();
+        registrar.register_operator::<canonical::playback::ApplyPoseJsonOp>();
+        registrar.register_operator::<canonical::playback::PlayClipOp>();
         registrar.register_operator::<post_process::PostSetPresetOp>();
         registrar.register_operator::<post_process::PostSetParamsOp>();
         registrar.register_operator::<post_process::PostOffOp>();
@@ -560,12 +585,35 @@ impl JackdawExtension for MyExtension {
     }
 }
 
+fn unmapped_pose_joints<'a>(pose: &'a IlTeatrinoPose, rig: &humanoid::RigBindings) -> Vec<&'a str> {
+    let overrides = parse_bone_overrides(&pose.bone_overrides);
+    let mut unmapped: Vec<_> = overrides.into_iter().map(|(name, _)| name).filter(|name| !rig.bones.contains_key(*name)).collect();
+    unmapped.sort_unstable();
+    unmapped.dedup();
+    unmapped
+}
+
+#[cfg(test)]
+mod pose_diagnostics_tests {
+    use super::*;
+
+    #[test]
+    fn reports_unmapped_pose_joints_once_in_sorted_order() {
+        let pose = IlTeatrinoPose { bone_overrides: "wrist=0,0,0;head=1,2,3;ankle=0,0,0;wrist=1,2,3".into(), ..default() };
+        let mut rig = humanoid::RigBindings::default();
+        rig.bones.insert("head".into(), Entity::PLACEHOLDER);
+        assert_eq!(unmapped_pose_joints(&pose, &rig), ["ankle", "wrist"]);
+    }
+}
+
 fn update_panel_status(
     characters: Query<(&Name, &detail::Detail, &humanoid::IlTeatrinoCharacter), With<Selected>>,
+    poses: Query<(&IlTeatrinoPose, Option<&humanoid::RigBindings>, Option<&canonical::diagnostics::FkDiagnostics>), With<Selected>>,
     graphs: Res<Assets<bevy::animation::graph::AnimationGraph>>,
     time: Res<Time>,
     state: Res<ActiveCutState>,
     cuts: Query<&IlTeatrinoCut>,
+    readiness: Option<Res<capture::CaptureReadiness>>,
     mut texts: Query<&mut Text, With<PanelStatusText>>,
 ) {
     let count = cuts.iter().count();
@@ -584,6 +632,25 @@ fn update_panel_status(
             graphs.len(),
             d.error
         ));
+    }
+    if let Ok((pose, rig, fk_diag)) = poses.single() {
+        if let Some(diag) = fk_diag {
+            msg.push('\n');
+            msg.push_str(&diag.summary_line());
+        } else if let Some(rig) = rig {
+            let unmapped = unmapped_pose_joints(pose, rig);
+            if !unmapped.is_empty() {
+                msg.push_str(&format!("\nUnmapped pose joints: {}", unmapped.join(", ")));
+            }
+        } else if characters.single().is_ok() {
+            msg.push_str("\nRig bindings are not ready");
+        }
+    }
+    if let Some(r) = readiness
+        && r.pending
+        && !r.blockers.is_empty()
+    {
+        msg.push_str(&format!("\nCapture waiting: {}", r.blockers.join(", ")));
     }
     for mut text in &mut texts {
         if text.0 != msg {
@@ -626,6 +693,7 @@ fn create_cut_from_camera(
 
     commands.spawn((
         Name::new(name.clone()),
+        Transform::from_translation(eye).looking_at(target, Vec3::Y),
         IlTeatrinoCut {
             name: name.clone(),
             beat: "shot".to_string(),
@@ -715,31 +783,54 @@ fn record_end(
     record_cut_key(None, "end", &mut cuts, &cam, &state)
 }
 
+fn resolve_follow_pos(
+    lens: Option<&camera::IlTeatrinoLens>,
+    named: &Query<(&Name, &GlobalTransform)>,
+) -> Option<(Vec3, Option<Vec3>)> {
+    let lens = lens?;
+    if lens.follow_entity.is_empty() {
+        return None;
+    }
+    let pos = named.iter().find(|(n, _)| n.as_str() == lens.follow_entity).map(|(_, gt)| gt.translation())?;
+    let look_pos = if lens.follow_look_entity.is_empty() {
+        None
+    } else {
+        named.iter().find(|(n, _)| n.as_str() == lens.follow_look_entity).map(|(_, gt)| gt.translation())
+    };
+    Some((pos, look_pos))
+}
+
 fn apply_cut_at(
     target_name: Option<&str>,
     t: f32,
-    cuts: &Query<(&IlTeatrinoCut, Option<&Name>)>,
+    cuts: &Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
     cam: &mut Query<(&mut Transform, &mut Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
+    named: &Query<(&Name, &GlobalTransform)>,
     state: &mut ActiveCutState,
+    preview: &mut stage::preview::PreviewLayer,
 ) -> OperatorResult {
     let lookup = target_name.or(state.cut_name.as_deref());
-    let found = cuts.iter().find(|(c, n)| match lookup {
+    let found = cuts.iter().find(|(c, n, _)| match lookup {
         Some(name) => c.name == name || n.is_some_and(|n| n.as_str() == name),
         None => true,
     });
-    let Some((cut, _)) = found else {
+    let Some((cut, _, lens)) = found else {
         warn!("il_teatrino.cut.apply: no matching IlTeatrinoCut found");
         return OperatorResult::Cancelled;
     };
     let t = t.clamp(0.0, 1.0);
-    let (eye, target, fov) = cut.sample(t);
+    let follow_pos = resolve_follow_pos(lens, named);
+    let sample = camera::sample_cut_camera(cut, lens, t, follow_pos);
     for (mut tf, mut proj) in cam.iter_mut() {
-        *tf = Transform::from_translation(eye).looking_at(target, Vec3::Y);
-        if fov > 1.0
+        *tf = sample.to_transform();
+        if sample.fov_deg > 1.0
             && let Projection::Perspective(p) = &mut *proj
         {
-            p.fov = fov.to_radians();
+            p.fov = sample.fov_deg.to_radians();
         }
+    }
+    if state.cut_name.as_deref() != Some(cut.name.as_str()) || (state.t - t).abs() > f32::EPSILON {
+        preview.bump_epoch();
     }
     state.cut_name = Some(cut.name.clone());
     state.t = t;
@@ -753,19 +844,21 @@ fn apply_cut_at(
 )]
 fn apply_cut(
     In(params): In<OperatorParameters>,
-    cuts: Query<(&IlTeatrinoCut, Option<&Name>)>,
+    cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
     mut cam: Query<(&mut Transform, &mut Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
+    named: Query<(&Name, &GlobalTransform)>,
     mut state: ResMut<ActiveCutState>,
+    mut preview: ResMut<stage::preview::PreviewLayer>,
 ) -> OperatorResult {
     let target_name = params.as_str("name");
     let lookup = target_name.or(state.cut_name.as_deref());
     let dur = cuts
         .iter()
-        .find(|(c, n)| match lookup {
+        .find(|(c, n, _)| match lookup {
             Some(name) => c.name == name || n.is_some_and(|n| n.as_str() == name),
             None => true,
         })
-        .map(|(c, _)| c.duration_frames.saturating_sub(1) as f32)
+        .map(|(c, _, _)| c.duration_frames.saturating_sub(1) as f32)
         .unwrap_or(120.0);
 
     let t = if let Some(which) = params.as_str("which") {
@@ -779,37 +872,43 @@ fn apply_cut(
     } else {
         param_f32(&params, "t", 0.0)
     };
-    apply_cut_at(target_name, t, &cuts, &mut cam, &mut state)
+    apply_cut_at(target_name, t, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
 #[operator(id = "il_teatrino.cut.goto_start", label = "Start", description = "Jump to cut start (t=0)")]
 fn goto_start(
     _: In<OperatorParameters>,
-    cuts: Query<(&IlTeatrinoCut, Option<&Name>)>,
+    cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
     mut cam: Query<(&mut Transform, &mut Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
+    named: Query<(&Name, &GlobalTransform)>,
     mut state: ResMut<ActiveCutState>,
+    mut preview: ResMut<stage::preview::PreviewLayer>,
 ) -> OperatorResult {
-    apply_cut_at(None, 0.0, &cuts, &mut cam, &mut state)
+    apply_cut_at(None, 0.0, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
 #[operator(id = "il_teatrino.cut.goto_mid", label = "Mid", description = "Jump to cut midpoint (t=0.5)")]
 fn goto_mid(
     _: In<OperatorParameters>,
-    cuts: Query<(&IlTeatrinoCut, Option<&Name>)>,
+    cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
     mut cam: Query<(&mut Transform, &mut Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
+    named: Query<(&Name, &GlobalTransform)>,
     mut state: ResMut<ActiveCutState>,
+    mut preview: ResMut<stage::preview::PreviewLayer>,
 ) -> OperatorResult {
-    apply_cut_at(None, 0.5, &cuts, &mut cam, &mut state)
+    apply_cut_at(None, 0.5, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
 #[operator(id = "il_teatrino.cut.goto_end", label = "End", description = "Jump to cut end (t=1)")]
 fn goto_end(
     _: In<OperatorParameters>,
-    cuts: Query<(&IlTeatrinoCut, Option<&Name>)>,
+    cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
     mut cam: Query<(&mut Transform, &mut Projection), With<jackdaw_extension::viewport::MainViewportCamera>>,
+    named: Query<(&Name, &GlobalTransform)>,
     mut state: ResMut<ActiveCutState>,
+    mut preview: ResMut<stage::preview::PreviewLayer>,
 ) -> OperatorResult {
-    apply_cut_at(None, 1.0, &cuts, &mut cam, &mut state)
+    apply_cut_at(None, 1.0, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
 #[operator(
@@ -820,8 +919,18 @@ fn goto_end(
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 fn write_provenance(
     In(params): In<OperatorParameters>,
-    cuts: Query<(&IlTeatrinoCut, Option<&Name>)>,
-    poses: Query<(&IlTeatrinoPose, Option<&Name>, Option<&IlTeatrinoTrack>, Option<&BoundTrack>, &Transform, Entity)>,
+    cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
+    poses: Query<(
+        &IlTeatrinoPose,
+        Option<&Name>,
+        Option<&IlTeatrinoTrack>,
+        Option<&BoundTrack>,
+        Option<&stage::preview::PreviewPose>,
+        &Transform,
+        Option<&constraints::ConstraintDiagnostics>,
+        Option<&canonical::diagnostics::FkDiagnostics>,
+        Entity,
+    )>,
     children: Query<&Children>,
     names: Query<&Name, With<RestBoneRotation>>,
     details: Query<(&humanoid::IlTeatrinoCharacter, Option<&detail::Detail>, Option<&humanoid::RigBindings>)>,
@@ -833,7 +942,7 @@ fn write_provenance(
         warn!("il_teatrino.cut.write_provenance: missing `path` parameter");
         return OperatorResult::Cancelled;
     };
-    let Some((cut, _)) = cuts.iter().find(|(c, n)| match cut_name {
+    let Some((cut, _, lens)) = cuts.iter().find(|(c, n, _)| match cut_name {
         Some(name) => c.name == name || n.is_some_and(|n| n.as_str() == name),
         None => true,
     }) else {
@@ -846,14 +955,18 @@ fn write_provenance(
         warn!("Apply the cut before recording staged provenance");
         return OperatorResult::Cancelled;
     }
-    let (eye, target, fov) = cut.sample(t);
+    let cam_sample = camera::sample_cut_camera(cut, lens, t, None);
     let frame = (t * cut.duration_frames.saturating_sub(1) as f32).round() as u32;
     let mut actors = vec![];
-    for (p, name, track, bound, tf, root) in &poses {
+    for (p, name, track, bound, preview, tf, c_diag, fk_diag, root) in &poses {
         if track.is_some_and(|track| track.cut != cut.name) {
             continue;
         }
-        let mut matches: Vec<_> = children.iter_descendants(root).filter_map(|e| names.get(e).ok().map(Name::as_str)).collect();
+        let mut matches: Vec<_> = if let Ok((_, _, Some(rig))) = details.get(root) {
+            rig.named_bones.iter().filter_map(|(n, e)| names.contains(*e).then_some(n.as_str())).collect()
+        } else {
+            children.iter_descendants(root).filter_map(|e| names.get(e).ok().map(Name::as_str)).collect()
+        };
         matches.sort();
         let character = details.get(root).ok().map(|(c, d, rig)| {
             let mut joints = std::collections::BTreeMap::new();
@@ -867,19 +980,28 @@ fn write_provenance(
             json!({"avatar":c.avatar,"family":c.family,"lod":d.map(|d|&d.current),"face":c.face,
             "layer":c.layer,"contacts":c.contacts,"world_matrices":joints})
         });
+        let pos = preview.and_then(|pv| pv.translation).unwrap_or(tf.translation);
+        let scale = preview.and_then(|pv| pv.scale).unwrap_or(tf.scale);
+        let rot = preview.and_then(|pv| pv.rotation).unwrap_or(tf.rotation);
         actors.push(json!({"character":character,"entity":name.map(Name::as_str),"preset":p.preset,"bone_overrides":p.bone_overrides,
-            "applied_bones":matches,"pos":tf.translation.to_array(),"scale":tf.scale.to_array(),"rotation":tf.rotation.to_array(),
+            "applied_bones":matches,"pos":pos.to_array(),"scale":scale.to_array(),"rotation":rot.to_array(),
             "clip":bound.map(|v|&v.clip).or_else(||track.map(|v|&v.clip)),"clothing":track.map(|v|&v.clothing),
-            "sample_sec":bound.map(|v|v.seconds),"players":bound.map(|v|v.players.len()),"slots":bound.map(|v|v.slots.len())}));
+            "sample_sec":bound.map(|v|v.seconds),"players":bound.map(|v|v.players.len()),"slots":bound.map(|v|v.slots.len()),
+            "constraints":c_diag,"fk":fk_diag.map(|f| json!({
+                "mapped_core": f.mapped_core, "total_core": f.total_core, "passed": f.passed,
+                "max_error_deg": f.max_error_deg, "unmapped_pose_joints": f.unmapped_pose_joints
+            }))}));
     }
     actors.sort_by_key(|p| p["entity"].to_string());
     let json = json!({"extension":concat!("il-teatrino ",env!("CARGO_PKG_VERSION")),"jackdaw":"0.20.2",
         "cut":{"name":cut.name,"beat":cut.beat,"t":t,"frame":frame,"duration_frames":cut.duration_frames,
-        "eye":eye.to_array(),"target":target.to_array(),"fov_degrees":fov,"notes":cut.notes},"poses":actors})
+        "eye":cam_sample.eye.to_array(),"target":cam_sample.target.to_array(),"fov_degrees":cam_sample.fov_deg,
+        "roll_degrees":cam_sample.roll_deg,"focal_length_mm":cam_sample.focal_length_mm,"sensor_height_mm":cam_sample.sensor_height_mm,
+        "notes":cut.notes},"poses":actors})
     .to_string();
 
     let out_path = format!("{path}.provenance.json");
-    if let Err(e) = std::fs::write(&out_path, json) {
+    if let Err(e) = jackdaw_extension::document::write_atomic(std::path::Path::new(&out_path), json.as_bytes()) {
         warn!("il_teatrino.cut.write_provenance: failed to write `{out_path}`: {e}");
         return OperatorResult::Cancelled;
     }
@@ -898,6 +1020,11 @@ fn character(world: &mut World, params: &OperatorParameters) -> Option<Entity> {
 }
 
 fn joint(world: &World, root: Entity, bone: &str) -> Option<Entity> {
+    if let Some(rig) = world.get::<humanoid::RigBindings>(root) {
+        let mut matches = rig.named_bones.iter().filter(|(n, e)| n == bone && world.get::<Transform>(*e).is_some());
+        let (_, first) = matches.next()?;
+        return matches.next().is_none().then_some(*first);
+    }
     let mut result = None;
     let mut stack = vec![root];
     while let Some(e) = stack.pop() {

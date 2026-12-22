@@ -3473,6 +3473,7 @@ name = "il-teatrino"
 version = "1.0.0"
 dependencies = [
  "bevy",
+ "blake3",
  "core",
  "jackdaw_extension",
  "serde",
