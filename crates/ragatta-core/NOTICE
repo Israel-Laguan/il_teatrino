@@ -1,0 +1,13 @@
+Ragatta
+Copyright (c) Ragatta contributors. Licensed under MIT OR Apache-2.0.
+
+This crate was ported from https://github.com/Israel-Laguan/ragatta at
+commit f666b628d51b9b792b28e7348810a399f2c8e4fe. It includes code adapted
+from Create3D (https://github.com/rsasaki0109/Create3D), Copyright (c)
+Create3D Contributors, licensed under MIT OR Apache-2.0:
+
+  - src/history.rs, adapted from scene/c3d-scene-ops/src/manager.rs
+    (undo/redo stack semantics; inverse operations replaced with state snapshots).
+
+The upstream Ragatta repository declares its license in Cargo metadata and
+its NOTICE. The Apache-2.0 license text is in the repository-root LICENSE.
