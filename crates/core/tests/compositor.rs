@@ -1,6 +1,6 @@
 //! F-015: the Diffs the desktop Scene Compositor needs (placement upsert, lights, cuts).
 
-use ragatta_core::*;
+use il_teatrino_core::*;
 use std::path::Path;
 
 fn loaded() -> AppState {
@@ -336,7 +336,7 @@ fn a_non_finite_cut_override_rebase_rejects_the_whole_move() {
     let scene = s.scenes.get_mut(&sid).unwrap();
     let cut = scene.cuts.first_mut().expect("the example scene has a cut");
     let huge = Transform3D { pos: [1e35, 0.0, 0.0], ..Default::default() };
-    cut.start.placements.insert("pl_subject".into(), ragatta_core::PlacementOverride { transform: Some(huge), ..Default::default() });
+    cut.start.placements.insert("pl_subject".into(), il_teatrino_core::PlacementOverride { transform: Some(huge), ..Default::default() });
     // Dividing by a 1e-6 group scale pushes the override past f32::MAX.
     let tiny = Transform3D { scale: [1e-6; 3], ..Default::default() };
     let s = apply(&s, Diff::UpsertGroup { scene_id: sid.clone(), group: grp("g", tiny) }).unwrap();

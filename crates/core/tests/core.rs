@@ -1,4 +1,4 @@
-use ragatta_core::*;
+use il_teatrino_core::*;
 use std::path::Path;
 
 fn root() -> &'static Path {
@@ -243,7 +243,7 @@ fn policy_gate() {
 
 #[test]
 fn bone_map_accepts_plain_names_and_signed_entries() {
-    use ragatta_core::model::BoneTarget;
+    use il_teatrino_core::model::BoneTarget;
     let m: std::collections::BTreeMap<String, BoneTarget> =
         serde_json::from_value(serde_json::json!({ "a": "node_a", "b": { "node": "node_b", "sign": [-1, -1, 1] } })).unwrap();
     assert_eq!((m["a"].node(), m["a"].apply([1.0, 2.0, 3.0])), ("node_a", [1.0, 2.0, 3.0]));

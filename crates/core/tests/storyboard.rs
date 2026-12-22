@@ -1,4 +1,4 @@
-use ragatta_core::*;
+use il_teatrino_core::*;
 use std::path::Path;
 
 #[test]

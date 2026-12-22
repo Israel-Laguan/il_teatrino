@@ -1,6 +1,6 @@
 //! T-065 scene-local poses and T-063 seeded pose variation, through `reconcile` and `state_at`.
 
-use ragatta_core::*;
+use il_teatrino_core::*;
 use serde_json::json;
 
 /// A walker with a clip, a rig map, and one library pose; a scene with a group of three members and a one-second cut.

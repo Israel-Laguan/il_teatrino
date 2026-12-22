@@ -1,9 +1,12 @@
 [package]
-name = "ragatta-core"
+name = "core"
 description = "Pure, GPU-free authoritative state, Diff, reconcile and resource policy"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
+
+[lib]
+name = "il_teatrino_core"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -8,7 +8,7 @@ _See [prs/](prs/) for PR groupings with file estimates._
 
 - **M-001** Transactional Preview & Capture (preview isolation, observable readiness, atomic PNG + provenance)
 - **M-002** Canonical Rigs & Constraints (`RigProfile`, canonical pose playback, sockets, `LookAt`/`AimAt`)
-- **M-003** Shared `ragatta-core` Cut Evaluation (`state_at`, sparse cut overrides, optical lens, camera paths)
+- **M-003** Shared `core` Cut Evaluation (`state_at`, sparse cut overrides, optical lens, camera paths)
 - **M-004** Crowd Scale & Performance (shared graphs/materials, dirty-only pose updates, LOD & benchmarks)
 - **M-005** Appearance & Cel Parity (material slots, depth/semantic-ID passes, shared cel compositor)
 - **M-006** Packaging, Repo Split & Distribution (standalone repo, multi-OS `.jdext` CI, dock UI & `ParamSpec` polish)
@@ -61,10 +61,10 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-025** `task` [M-002] Build reference `il_teatrino_humanoid_v1.glb` base skeleton + 2 swappable skinned garment slots and test live swapping
 - **T-026** `task` [M-002] Expose slot picker & proportion controls in `"Il Teatrino"` dock window for `CanonicalHumanoidActor`
 
-### M-003: Shared `ragatta-core` Cut Evaluation
+### M-003: Shared `core` Cut Evaluation
 - **F-005** `feature` Sparse per-cut overrides (placement, visibility, pose, lights) via `state_at`
 - **F-006** `feature` Optical lens (focal length + sensor height) & full camera motion (roll, paths, follow, shake)
-- **T-011** `task` [M-003] [Files: 5] [PR-003] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `ragatta-core::state_at`
+- **T-011** `task` [M-003] [Files: 5] [PR-003] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
 - **T-012** `task` [M-003] [Files: 5] [PR-003] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
 - **T-013** `task` [M-003] [Files: 3] [PR-003] Support keyed lights and seeded pose variations per cut
 - **T-014** `task` [M-003] [Files: 4] [PR-003] Validate intermediate frame parity across all 12 Matrix cuts
@@ -85,7 +85,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 ### M-006: Packaging, Repo Split & Distribution
 - **F-011** `feature` Standalone repo & CI `.jdext` builds (Linux/macOS/Windows per Jackdaw ABI)
 - **F-012** `feature` Dock window polish (cut selector, frame scrubber, pose sliders, `ParamSpec` metadata)
-- **T-020** `task` [M-006] [Files: 8] [PR-005] Split `il-teatrino` into its own repository with `ragatta-core`/`ragatta-capture` path/git deps
+- **T-020** `task` [M-006] [Files: 8] [PR-005] Complete standalone packaging using the local `core` crate and the capture integration
 - **T-021** `task` [M-006] [Files: 5] [PR-005] Add GitHub Actions workflow to build, sign, and release `.jdext` bundles per target & Jackdaw ABI
 - **T-022** `task` [M-006] [Files: 3] [PR-005] Add cut list selector, frame scrubber, pose sliders, and full `ParamSpec` metadata for `jd mcp`
 
