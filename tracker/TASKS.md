@@ -5,11 +5,13 @@
 ## v1.0.0 Tasks
 
 ### M-001: Transactional Preview & Capture
-- [ ] **T-001** `[F-001]` [Files: 6] [PR-003] Bind preview writes to stable scene node IDs on an isolated preview layer
-- [ ] **T-002** `[F-001]` [Files: 5] [PR-003] Invalidate and rebind pose/clip/material state on glTF respawn
-- [ ] **T-003** `[F-002]` [Files: 7] [PR-003] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
-- [ ] **T-004** `[F-002]` [Files: 8] [PR-003] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
-- [ ] **T-005** `[F-002]` [Files: 5] [PR-003] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts
+> PR-003 merged as [#9](https://github.com/Israel-Laguan/il_teatrino/pull/9). These open tasks are assigned to PR-004.
+
+- [ ] **T-001** `[F-001]` [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
+- [ ] **T-002** `[F-001]` [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
+- [ ] **T-003** `[F-002]` [Files: 7] [PR-004] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
+- [ ] **T-004** `[F-002]` [Files: 8] [PR-004] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
+- [ ] **T-005** `[F-002]` [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts
 
 ### M-002: Canonical Rigs & Constraints
 - [ ] **T-006** `[F-003]` [Files: 6] [PR-004] Cache per-root joint entity indices instead of walking descendants every update
@@ -23,10 +25,12 @@
 - [x] **T-026** `[F-013]` Expose slot picker & proportion controls in the `"Il Teatrino"` dock window only when a `CanonicalHumanoidActor` is selected
 
 ### M-003: Shared `core` Cut Evaluation
-- [ ] **T-011** `[F-005]` [Files: 5] [PR-003] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
-- [ ] **T-012** `[F-006]` [Files: 5] [PR-003] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
-- [ ] **T-013** `[F-005]` [Files: 3] [PR-003] Support keyed lights and seeded pose variations per cut
-- [ ] **T-014** `[F-005]` [Files: 4] [PR-003] Validate intermediate frame parity across all 12 Matrix cuts
+> PR-003 delivered the local evaluator and adapter. Editor integration and parity are assigned to PR-004.
+
+- [ ] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
+- [ ] **T-012** `[F-006]` [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
+- [ ] **T-013** `[F-005]` [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
+- [ ] **T-014** `[F-005]` [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts
 
 ### M-004: Crowd Scale & Performance
 - [ ] **T-015** `[F-007]` [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors
@@ -95,18 +99,18 @@
 - [ ] **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
 
 ### M-031: Distribution & Documentation Improvements
-> **PR Groupings:** See [PR-001](prs/PR-001.md) (merged) and [PR-002](prs/PR-002.md) (merged; independent installation evidence pending under T-083)
+> **PR Groupings:** See [PR-001](prs/PR-001.md) (merged) and [PR-002](prs/PR-002.md) (merged; T-058 and T-083 continue in PR-004)
 
-- [ ] **T-051** [F-027] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
-- [ ] **T-052** [F-027] [Files: 8] [PR-001] Create and publish GitHub Release with CI-generated bundles, checksums, changelog-derived notes, and metadata
-- [ ] **T-053** [F-027] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
-- [ ] **T-054** [F-028] [Files: 9] [PR-001] Add platform-specific installation guides: Windows guide, macOS guide, Linux guide, each with prerequisites, steps, and verification
-- [ ] **T-055** [F-028] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
-- [ ] **T-056** [F-028] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
-- [ ] **T-057** [F-029] [Files: 5] [PR-002] Complete release preparation helpers around the main-branch release workflow: changelog draft and version bump scripts
-- [ ] **T-058** [F-029] [Files: 6] [PR-002] Add getting-started, first cut, first character, capture, MCP and best-practices guides
-- [ ] **T-059** [F-029] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- [ ] **T-083** [F-027] [Files: 16] [PR-002] Generate and publish Linux, Windows and Apple Silicon macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures and ABI targets, then collect separate fresh-runner install evidence
+- [x] **T-051** [F-027] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
+- [x] **T-052** [F-027] [Files: 8] [PR-001] Create and publish GitHub Release with CI-generated bundles, checksums, changelog-derived notes, and metadata
+- [x] **T-053** [F-027] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
+- [x] **T-054** [F-028] [Files: 9] [PR-001] Add platform-specific installation guides: Windows guide, macOS guide, Linux guide, each with prerequisites, steps, and verification
+- [x] **T-055** [F-028] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
+- [x] **T-056** [F-028] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
+- [x] **T-057** [F-029] [Files: 5] [PR-002] Complete release preparation helpers around the main-branch release workflow: changelog draft and version bump scripts
+- [ ] **T-058** [F-029] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows
+- [x] **T-059** [F-029] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
+- [ ] **T-083** [F-027] [Files: 16] [PR-004] Collect independent clean-runner checksum, signature, ABI, installation and editor-load evidence for the published Linux, Windows and Apple Silicon macOS release assets
 
 ---
 

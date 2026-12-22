@@ -89,7 +89,9 @@ impl IlTeatrinoCharacter {
 pub struct RigBindings {
     pub asset_dir: String,
     pub bones: HashMap<String, Entity>,
+    pub named_bones: Vec<(String, Entity)>,
     pub targets: Vec<(String, bevy::animation::AnimationTargetId)>,
+    pub target_entities: Vec<(Entity, bevy::animation::AnimationTargetId)>,
     pub primitives: Vec<Entity>,
     pub players: Vec<Entity>,
     pub faces: Vec<Entity>,
@@ -110,7 +112,14 @@ pub fn index_rigs(
     others: Query<(), Or<(With<canonical::PropSocketRoot>, With<canonical::GarmentSlotRoot>, With<IlTeatrinoCharacter>)>>,
 ) {
     for (root, old, c) in &roots {
-        if old.is_some_and(|o| o.players.iter().all(|e| players.contains(*e)) && o.primitives.iter().all(|e| skins.contains(*e))) {
+        if old.is_some_and(|o| {
+            o.players.iter().all(|e| players.contains(*e))
+                && o.primitives.iter().all(|e| skins.contains(*e))
+                && o.faces.iter().all(|e| faces.contains(*e))
+                && o.named_bones.iter().all(|(name, e)| names.get(*e).is_ok_and(|current| current.as_str() == name))
+                && o.bones.iter().all(|(name, e)| names.get(*e).is_ok_and(|current| current.as_str() == name))
+                && o.target_entities.iter().all(|(e, id)| targets.get(*e).is_ok_and(|current| current == id))
+        }) {
             continue;
         }
         let mut rig = RigBindings::default();
@@ -138,12 +147,14 @@ pub fn index_rigs(
                 rig.faces.push(e);
             }
             if let Ok(name) = names.get(e) {
+                rig.named_bones.push((name.to_string(), e));
                 rig.bones.insert(name.to_string(), e);
                 if let Ok(t) = transforms.get(e) {
                     rig.rest.insert(e, t.rotation);
                 }
                 if let Ok(id) = targets.get(e) {
                     rig.targets.push((name.to_string(), *id));
+                    rig.target_entities.push((e, *id));
                 }
             }
         }
@@ -159,6 +170,26 @@ pub fn index_rigs(
         } else if old.is_some() {
             commands.entity(root).remove::<RigBindings>();
         }
+    }
+}
+
+#[cfg(test)]
+mod rig_cache_tests {
+    use super::*;
+
+    #[test]
+    fn stale_joint_invalidates_cached_rig() {
+        let mut app = App::new();
+        app.add_systems(Update, index_rigs);
+        let joint = app.world_mut().spawn(Name::new("head")).id();
+        let mut bindings = RigBindings::default();
+        bindings.bones.insert("head".into(), joint);
+        let root = app.world_mut().spawn((IlTeatrinoCharacter::default(), bindings)).id();
+        app.update();
+        assert!(app.world().get::<RigBindings>(root).is_some());
+        app.world_mut().despawn(joint);
+        app.update();
+        assert!(app.world().get::<RigBindings>(root).is_none());
     }
 }
 

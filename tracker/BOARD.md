@@ -39,13 +39,15 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 ## Backlog
 
 ### M-001: Transactional Preview & Capture
+PR-003 merged as [#9](https://github.com/Israel-Laguan/il_teatrino/pull/9). The open tasks below are assigned to PR-004.
+
 - **F-001** `feature` Isolated preview layer (keep `.bsn` clean on save while scrubbing cuts)
 - **F-002** `feature` Observable asset/GPU readiness & atomic capture + provenance
-- **T-001** `task` [M-001] [Files: 6] [PR-003] Bind preview writes to stable scene node IDs on an isolated preview layer
-- **T-002** `task` [M-001] [Files: 5] [PR-003] Invalidate and rebind pose/clip/material state on glTF respawn
-- **T-003** `task` [M-001] [Files: 7] [PR-003] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
-- **T-004** `task` [M-001] [Files: 8] [PR-003] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
-- **T-005** `task` [M-001] [Files: 5] [PR-003] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts
+- **T-001** `task` [M-001] [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
+- **T-002** `task` [M-001] [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
+- **T-003** `task` [M-001] [Files: 7] [PR-004] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
+- **T-004** `task` [M-001] [Files: 8] [PR-004] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
+- **T-005** `task` [M-001] [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts
 
 ### M-002: Canonical Rigs & Constraints
 - **F-003** `feature` Shared `RigProfile` / canonical pose playback & FK diagnostics
@@ -62,12 +64,14 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-026** `task` [M-002] Expose slot picker & proportion controls in `"Il Teatrino"` dock window for `CanonicalHumanoidActor`
 
 ### M-003: Shared `core` Cut Evaluation
+PR-003 delivered the local evaluator and adapter. Editor integration and parity are assigned to PR-004.
+
 - **F-005** `feature` Sparse per-cut overrides (placement, visibility, pose, lights) via `state_at`
 - **F-006** `feature` Optical lens (focal length + sensor height) & full camera motion (roll, paths, follow, shake)
-- **T-011** `task` [M-003] [Files: 5] [PR-003] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
-- **T-012** `task` [M-003] [Files: 5] [PR-003] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
-- **T-013** `task` [M-003] [Files: 3] [PR-003] Support keyed lights and seeded pose variations per cut
-- **T-014** `task` [M-003] [Files: 4] [PR-003] Validate intermediate frame parity across all 12 Matrix cuts
+- **T-011** `task` [M-003] [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
+- **T-012** `task` [M-003] [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
+- **T-013** `task` [M-003] [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
+- **T-014** `task` [M-003] [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts
 
 ### M-004: Crowd Scale & Performance
 - **F-007** `feature` Shared animation graphs / material variants & dirty-only pose updates
@@ -189,7 +193,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 ## Distribution & Documentation
 
 ### M-031: Distribution & Documentation Improvements
-- **PRs:** [PR-001](prs/PR-001.md) (merged; T-051-T-054), [PR-002](prs/PR-002.md) (merged; T-055-T-059, T-083; independent installation evidence pending)
+- **PRs:** [PR-001](prs/PR-001.md) (merged; T-051-T-054), [PR-002](prs/PR-002.md) (merged; T-058 and T-083 continue in PR-004)
 - **T-051** `task` [M-031] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
 - **T-052** `task` [M-031] [Files: 8] [PR-001] Create and publish GitHub Release with CI-generated bundles, checksums, changelog-derived notes, and metadata
 - **T-053** `task` [M-031] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
@@ -197,9 +201,9 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 - **T-055** `task` [M-031] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
 - **T-056** `task` [M-031] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
 - **T-057** `task` [M-031] [Files: 5] [PR-002] Complete release preparation helpers around the main-branch release workflow: changelog draft and version bump scripts
-- **T-058** `task` [M-031] [Files: 6] [PR-002] Add getting-started, first cut, first character, capture, MCP and best-practices guides
+- **T-058** `task` [M-031] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows
 - **T-059** `task` [M-031] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- **T-083** `task` [M-031] [Files: 16] [PR-002] Generate and publish Linux, Windows and Apple Silicon macOS release assets from CI (keep them out of source control); verify checksums, metadata, signatures and ABI targets, then collect separate fresh-runner install evidence
+- **T-083** `task` [M-031] [Files: 16] [PR-004] Collect independent clean-runner checksum, signature, ABI, installation and editor-load evidence for the published Linux, Windows and Apple Silicon macOS release assets
 
 ## Blocked (3)
 
