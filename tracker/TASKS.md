@@ -22,8 +22,8 @@
 - [x] **T-025** `[F-013]` Build one reference `il_teatrino_humanoid_v1.glb` base skeleton + 2 swappable skinned garment slots and test live slot/mesh/pose swapping in Jackdaw
 - [x] **T-026** `[F-013]` Expose slot picker & proportion controls in the `"Il Teatrino"` dock window only when a `CanonicalHumanoidActor` is selected
 
-### M-003: Shared `ragatta-core` Cut Evaluation
-- [ ] **T-011** `[F-005]` [Files: 5] [PR-003] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `ragatta-core::state_at`
+### M-003: Shared `core` Cut Evaluation
+- [ ] **T-011** `[F-005]` [Files: 5] [PR-003] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
 - [ ] **T-012** `[F-006]` [Files: 5] [PR-003] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
 - [ ] **T-013** `[F-005]` [Files: 3] [PR-003] Support keyed lights and seeded pose variations per cut
 - [ ] **T-014** `[F-005]` [Files: 4] [PR-003] Validate intermediate frame parity across all 12 Matrix cuts
@@ -38,7 +38,7 @@
 - [ ] **T-019** `[F-010]` [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes wired to `ragatta-runtime` cel compositor
 
 ### M-006: Packaging, Repo Split & Distribution
-- [ ] **T-020** `[F-011]` [Files: 8] [PR-005] Split `il-teatrino` into its own repository with `ragatta-core`/`ragatta-capture` path/git deps
+- [ ] **T-020** `[F-011]` [Files: 8] [PR-005] Complete standalone packaging using the local `core` crate and the capture integration
 - [ ] **T-021** `[F-011]` [Files: 5] [PR-005] Add GitHub Actions workflow to build, sign, and release `.jdext` bundles per target & Jackdaw ABI
 - [ ] **T-022** `[F-012]` [Files: 3] [PR-005] Add cut list selector, frame scrubber, pose sliders, and full `ParamSpec` metadata for `jd mcp`
 

@@ -1,6 +1,6 @@
 //! Shared fixtures for the beat tests.
 #![allow(dead_code)]
-use ragatta_core::*;
+use il_teatrino_core::*;
 use serde_json::json;
 use std::path::Path;
 

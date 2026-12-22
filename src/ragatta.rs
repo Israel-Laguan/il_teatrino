@@ -3,17 +3,17 @@
 //! The caller owns the authored state. Evaluating a frame returns a separate
 //! state and never modifies the input scene.
 
-use ragatta_core::{AppState, ReconcileError};
+use il_teatrino_core::{AppState, ReconcileError};
 
 /// Evaluate an absolute, zero-based frame of a cut in the active scene.
 pub fn evaluate_cut(state: &AppState, cut_id: &str, frame: u32) -> Result<AppState, ReconcileError> {
-    ragatta_core::state_at(state, cut_id, frame)
+    il_teatrino_core::state_at(state, cut_id, frame)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ragatta_core::{CameraDef, CutAnchor, CutDef, Placement, PlacementOverride, SceneDoc, Transform3D};
+    use il_teatrino_core::{CameraDef, CutAnchor, CutDef, Placement, PlacementOverride, SceneDoc, Transform3D};
     use std::collections::BTreeMap;
 
     #[test]
@@ -45,7 +45,7 @@ mod tests {
         let root = std::path::PathBuf::from(std::env::var_os("RAGATTA_MATRIX_DIR").expect("RAGATTA_MATRIX_DIR is required"));
         let mut count = 0;
         for file in ["scene-1-walk.json", "scene-2-bump.json", "scene-3-red.json", "scene-4-agent.json"] {
-            let scene = ragatta_core::load_scene_file(&root.join(file)).unwrap();
+            let scene = il_teatrino_core::load_scene_file(&root.join(file)).unwrap();
             let mut source = AppState { active_scene_id: Some(scene.id.clone()), ..Default::default() };
             source.scenes.insert(scene.id.clone(), scene);
             let cuts = source.active_scene().unwrap().cuts.clone();

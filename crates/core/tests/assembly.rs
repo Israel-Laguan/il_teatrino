@@ -1,5 +1,5 @@
-use ragatta_core::assembly::Component;
-use ragatta_core::*;
+use il_teatrino_core::assembly::Component;
+use il_teatrino_core::*;
 use serde_json::json;
 
 fn comp(license: &str) -> serde_json::Value {
@@ -24,11 +24,11 @@ fn scene_state() -> AppState {
     reconcile(&s, Diff::LoadScene { scene }).unwrap().0
 }
 
-fn def(license: &str) -> ragatta_core::assembly::CharacterAssemblyDef {
+fn def(license: &str) -> il_teatrino_core::assembly::CharacterAssemblyDef {
     asset(license).assembly.unwrap()
 }
 
-fn upsert_def(s: &AppState, d: ragatta_core::assembly::CharacterAssemblyDef) -> Result<AppState, ReconcileError> {
+fn upsert_def(s: &AppState, d: il_teatrino_core::assembly::CharacterAssemblyDef) -> Result<AppState, ReconcileError> {
     reconcile(s, Diff::UpsertAssembly { asset_id: "HERO".into(), assembly: d }).map(|r| r.0)
 }
 
@@ -133,7 +133,7 @@ fn placements_choose_variants_independently_and_bad_choices_change_nothing() {
 }
 
 fn upsert(s: &AppState, license: &str) -> Result<AppState, ReconcileError> {
-    let a: ragatta_core::assembly::CharacterAssemblyDef = serde_json::from_value(json!({ "skeleton": "mpfb", "slots": {
+    let a: il_teatrino_core::assembly::CharacterAssemblyDef = serde_json::from_value(json!({ "skeleton": "mpfb", "slots": {
         "top": { "variants": { "cape": comp(license) } } } }))
     .unwrap();
     reconcile(s, Diff::UpsertAssembly { asset_id: "HERO".into(), assembly: a }).map(|r| r.0)

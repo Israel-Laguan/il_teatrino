@@ -3,7 +3,8 @@
 > **Ownership boundary:**
 > - **Jackdaw** owns: scene hierarchy, selection, transform/light inspectors, `GltfSource`, `.bsn` storage, `component.set`, `history.undo`/`redo`, `jd mcp`, dock windows.
 > - **il-teatrino** owns: reflected cut/pose/actor/track components, scoped operators, preview isolation, readiness checks, offscreen capture + provenance, dock UI.
-> - **Ragatta (`ragatta-core`, `ragatta-capture`, Bevy-free)** owns: authoritative `state_at` evaluation, `RigProfile` / canonical pose math, `LookAt`/`AimAt`/socket/IK math, cel compositor.
+> - **core** owns: authoritative `state_at` evaluation, `RigProfile` / canonical pose math, and `LookAt`/`AimAt`/socket/IK math. It was ported from Ragatta and remains Bevy-free.
+> - **Ragatta capture** provides the reference cel compositor.
 
 ---
 
@@ -27,7 +28,7 @@
 
 <a id="f-004"></a>
 ### F-004 — Sockets, `LookAt`, `AimAt`, and contact residuals
-- **Goal:** Evaluate sockets, gaze, aim, and two-bone IK contacts in `ragatta_core::rig::order` after clip/pose evaluation.
+- **Goal:** Evaluate sockets, gaze, aim, and two-bone IK contacts in `il_teatrino_core::rig::order` after clip/pose evaluation.
 - **Acceptance criteria:** `AGENT-3SHOT` gun proxy attaches to the wrist socket with zero visible gap; contact residuals are reported in provenance.
 
 <a id="f-013"></a>
@@ -42,10 +43,10 @@
 
 ---
 
-## M-003: Shared `ragatta-core` Cut Evaluation
+## M-003: Shared `core` Cut Evaluation
 
 ### F-005 — Sparse per-cut overrides via `state_at`
-- **Goal:** Keep a single cast in `.bsn` and evaluate sparse per-cut placement, visibility, pose, and light overrides via `ragatta-core::state_at`.
+- **Goal:** Keep a single cast in `.bsn` and evaluate sparse per-cut placement, visibility, pose, and light overrides via `il_teatrino_core::state_at`.
 - **Acceptance criteria:** 4-cut Matrix scene no longer duplicates 996 actor roots per cut; intermediate frames match Ragatta across all 12 cuts.
 
 ### F-006 — Optical lens & full camera motion

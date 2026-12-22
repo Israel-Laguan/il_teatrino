@@ -1,0 +1,41 @@
+{
+    "files.watcherExclude": {
+        "**/.git/objects/**": true,
+        "**/.git/subtree-cache/**": true,
+        "**/node_modules/**": true,
+        "**/target/**": true,
+        "**/.jackdaw/**": true,
+        "**/dist/**": true,
+        "**/__pycache__/**": true,
+        "**/.venv/**": true
+    },
+    "search.exclude": {
+        "**/target": true,
+        "**/.jackdaw": true,
+        "**/.git": true,
+        "**/node_modules": true,
+        "**/dist": true,
+        "**/__pycache__": true,
+        "**/.venv": true
+    },
+    "rust-analyzer.check.command": "clippy",
+    "rust-analyzer.check.extraArgs": [
+        "--all-targets"
+    ],
+    "rust-analyzer.linkedProjects": [
+        "Cargo.toml",
+        "crates/core/Cargo.toml"
+    ],
+    "rust-analyzer.cargo.buildScripts.enable": true,
+    "rust-analyzer.procMacro.enable": true,
+    "rust-analyzer.inlayHints.typeHints.enable": true,
+    "rust-analyzer.inlayHints.chainingHints.enable": true,
+    "rust-analyzer.inlayHints.parameterHints.enable": true,
+    "[rust]": {
+        "editor.defaultFormatter": "rust-lang.rust-analyzer",
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+            "source.organizeImports": "explicit"
+        }
+    }
+}

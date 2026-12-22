@@ -1,5 +1,5 @@
 //! Timeline beats through `state_at` and the beat diffs.
-use ragatta_core::*;
+use il_teatrino_core::*;
 use serde_json::json;
 
 mod common;

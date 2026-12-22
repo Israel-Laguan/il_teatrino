@@ -1,4 +1,4 @@
-use ragatta_core::{
+use il_teatrino_core::{
     AppState, Diff, OperationKind, OperationStatus, OperationStatusMap, SceneDoc, can_capture, can_edit, can_load_scene, can_reload_session, can_start,
     reconcile,
 };
