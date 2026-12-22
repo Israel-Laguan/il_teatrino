@@ -10,7 +10,7 @@ _See [prs/](prs/) for PR groupings with file estimates._
 - **M-002** Canonical Rigs & Constraints (`RigProfile`, canonical pose playback, sockets, `LookAt`/`AimAt`)
 - **M-003** Shared `core` Cut Evaluation (`state_at`, sparse cut overrides, optical lens, camera paths)
 - **M-004** Crowd Scale & Performance (shared graphs/materials, dirty-only pose updates, LOD & benchmarks)
-- **M-005** Appearance & Cel Parity (material slots, depth/semantic-ID passes, shared cel compositor)
+- **M-005** Appearance & Cel Parity (material slots, depth/semantic-ID passes, local cel compositor)
 - **M-006** Packaging, Repo Split & Distribution (standalone repo, multi-OS `.jdext` CI, dock UI & `ParamSpec` polish)
 - **M-015** Rig discovery, expressions, silent mouth cues
 - **M-019** Eyes and hand foundations
@@ -82,9 +82,9 @@ PR-003 delivered the local evaluator and adapter. Editor integration and parity 
 
 ### M-005: Appearance & Cel Parity
 - **F-009** `feature` Generalized material slots & texture replacement
-- **F-010** `feature` Depth + semantic-ID passes and shared cel compositor
+- **F-010** `feature` Depth + semantic-ID passes and local cel compositor
 - **T-018** `task` [M-005] [Files: 4] [PR-005] Generalize material slot cloning and texture replacement beyond clothing/facade
-- **T-019** `task` [M-005] [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes wired to `ragatta-runtime` cel compositor
+- **T-019** `task` [M-005] [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes with local cel compositing
 
 ### M-006: Packaging, Repo Split & Distribution
 - **F-011** `feature` Standalone repo & CI `.jdext` builds (Linux/macOS/Windows per Jackdaw ABI)

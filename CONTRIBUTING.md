@@ -12,7 +12,9 @@ Thank you for your interest in contributing to Il Teatrino! This document outlin
 
 ## Development Environment
 
-### Prerequisites
+For Cargo-only development, follow [development setup](docs/DEVELOPMENT.md) and run `bash scripts/setup.sh`. Include the workspace tests for changes to core or capture. Use [native bundle checks](docs/EXTENSION_BUILD.md) with a disposable key for packaging changes.
+
+### Prerequisites for SDK builds
 
 - Jackdaw 0.20.2 with matching SDK
 - Rust 1.99.0 (or the version specified in your SDK's `toolchain.txt`)

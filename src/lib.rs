@@ -11,11 +11,13 @@ mod hands;
 pub mod humanoid;
 mod metrics;
 mod performance;
-mod post_process;
+pub use performance::material_slots;
+pub mod post_process;
 pub mod ragatta;
 mod rig;
 mod sheen;
 pub mod stage;
+mod ui;
 use canonical::poses::parse_bone_overrides;
 use jackdaw_extension::prelude::*;
 use jackdaw_extension::selection::Selected;
@@ -89,6 +91,7 @@ impl JackdawExtension for MyExtension {
 
     fn app_plugin(&self) -> Option<Box<dyn Plugin>> {
         Some(Box::new(|app: &mut App| {
+            ui::install(app);
             metrics::install(app);
             capture::install(app);
             app.add_observer(canonical::detect_canonical_actors)
@@ -120,6 +123,7 @@ impl JackdawExtension for MyExtension {
             app.add_plugins(MaterialPlugin::<sheen::SheenMaterial>::default())
                 .register_type::<IlTeatrinoCut>()
                 .register_type::<IlTeatrinoPose>()
+                .register_type::<material_slots::MaterialSlots>()
                 .register_type::<IlTeatrinoTrack>()
                 .register_type::<canonical::CanonicalHumanoidActor>()
                 .register_type::<canonical::IlTeatrinoWardrobe>()
@@ -133,7 +137,7 @@ impl JackdawExtension for MyExtension {
                         stage::core_eval::sync_core_placements.after(stage::core_eval::evaluate_active_cut),
                         stage::core_eval::apply_keyed_lights.after(stage::core_eval::evaluate_active_cut),
                         stage::stage_tracks.after(stage::core_eval::sync_core_placements),
-                        capture::readback.after(stage::stage_tracks),
+                        capture::readback.after(material_slots::apply),
                         post_process::sync_viewport_post_process,
                         update_panel_status,
                         canonical::sync_garment_slots,
@@ -142,8 +146,8 @@ impl JackdawExtension for MyExtension {
                         canonical::sync_prop_sockets,
                         canonical::apply_proportions,
                         canonical::apply_morph_weights,
-                        canonical::apply_material_appearance,
-                        sheen::sync_mannequin_sheen,
+                        material_slots::apply.after(stage::stage_tracks),
+                        sheen::sync_mannequin_sheen.after(material_slots::apply),
                         canonical::update_canonical_panel,
                     ),
                 )
@@ -157,15 +161,6 @@ impl JackdawExtension for MyExtension {
             window.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), padding: UiRect::all(Val::Px(8.0)), ..default() }).with_children(
                 |col| {
                     col.spawn(Text::new("Il Teatrino — Cuts & Poses"));
-                    col.spawn(Text::new("Post-Process"));
-                    col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostOffOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostPortraitOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostCinematicOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostActionOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostStylizedOp>()));
-                    });
-
                     col.spawn((Text::new("No active cut"), PanelStatusText));
 
                     col.spawn(Text::new("Performance · key current frame"));
@@ -194,6 +189,7 @@ impl JackdawExtension for MyExtension {
                         row.spawn(button(ButtonProps::from_operator::<humanoid::CloseUpOp>()));
                     });
                     col.spawn(Text::new("Cuts"));
+                    ui::cuts(col);
                     col.spawn(button(ButtonProps::from_operator::<CreateCutFromCameraOp>()));
                     col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
                         row.spawn(button(ButtonProps::from_operator::<RecordStartOp>()));
@@ -206,6 +202,7 @@ impl JackdawExtension for MyExtension {
                     });
 
                     col.spawn(Text::new("Poses"));
+                    ui::poses(col);
                     col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
                         row.spawn(button(ButtonProps::from_operator::<PresetSeatedOp>()));
                         row.spawn(button(ButtonProps::from_operator::<PresetWaveOp>()));
@@ -417,6 +414,7 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<GotoEndOp>();
         registrar.register_operator::<WriteProvenanceOp>();
         registrar.register_operator::<capture::CaptureOp>();
+        registrar.register_operator::<material_slots::SetSlotOp>();
         registrar.register_operator::<capture::ReadinessOp>();
         registrar.register_operator::<camera::SetLensOp>();
         registrar.register_operator::<stage::core_eval::LoadCoreSceneOp>();
@@ -672,6 +670,7 @@ fn param_bool(params: &OperatorParameters, key: &str, default: bool) -> bool {
 #[operator(
     id = "il_teatrino.cut.create_from_camera",
     label = "Create Cut from Camera",
+    params(name(String, doc = "Cut name")),
     description = "Spawn an IlTeatrinoCut initialized from the current viewport camera"
 )]
 fn create_cut_from_camera(
@@ -753,6 +752,7 @@ fn record_cut_key(
 #[operator(
     id = "il_teatrino.cut.record_key",
     label = "Record Cut Keyframe",
+    params(name(String, doc = "Cut name"), which(String, default = "start", doc = "Start or end key")),
     description = "Record the current viewport camera into a cut's start or end keyframe"
 )]
 fn record_key(
@@ -765,7 +765,7 @@ fn record_key(
     record_cut_key(params.as_str("name"), which, &mut cuts, &cam, &state)
 }
 
-#[operator(id = "il_teatrino.cut.record_start", label = "Record Start", description = "Record current camera into active cut's start keyframe")]
+#[operator(id = "il_teatrino.cut.record_start", label = "Record Start", params(), description = "Record current camera into active cut's start keyframe")]
 fn record_start(
     _: In<OperatorParameters>,
     mut cuts: Query<(&mut IlTeatrinoCut, Option<&Name>)>,
@@ -775,7 +775,7 @@ fn record_start(
     record_cut_key(None, "start", &mut cuts, &cam, &state)
 }
 
-#[operator(id = "il_teatrino.cut.record_end", label = "Record End", description = "Record current camera into active cut's end keyframe")]
+#[operator(id = "il_teatrino.cut.record_end", label = "Record End", params(), description = "Record current camera into active cut's end keyframe")]
 fn record_end(
     _: In<OperatorParameters>,
     mut cuts: Query<(&mut IlTeatrinoCut, Option<&Name>)>,
@@ -839,6 +839,12 @@ fn apply_cut_at(
 #[operator(
     id = "il_teatrino.cut.apply",
     label = "Apply Cut",
+    params(
+        name(String, doc = "Cut name"),
+        which(String, doc = "start, mid or end. Overrides frame and t."),
+        frame(f64, doc = "Zero-based frame"),
+        t(f64, default = 0.0, doc = "Normalized cut time from 0 to 1")
+    ),
     description = "Aim the main viewport camera to an IlTeatrinoCut at t (0..1), frame, or which (start|mid|end)"
 )]
 fn apply_cut(
@@ -874,7 +880,7 @@ fn apply_cut(
     apply_cut_at(target_name, t, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
-#[operator(id = "il_teatrino.cut.goto_start", label = "Start", description = "Jump to cut start (t=0)")]
+#[operator(id = "il_teatrino.cut.goto_start", label = "Start", params(), description = "Jump to cut start (t=0)")]
 fn goto_start(
     _: In<OperatorParameters>,
     cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
@@ -886,7 +892,7 @@ fn goto_start(
     apply_cut_at(None, 0.0, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
-#[operator(id = "il_teatrino.cut.goto_mid", label = "Mid", description = "Jump to cut midpoint (t=0.5)")]
+#[operator(id = "il_teatrino.cut.goto_mid", label = "Mid", params(), description = "Jump to cut midpoint (t=0.5)")]
 fn goto_mid(
     _: In<OperatorParameters>,
     cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
@@ -898,7 +904,7 @@ fn goto_mid(
     apply_cut_at(None, 0.5, &cuts, &mut cam, &named, &mut state, &mut preview)
 }
 
-#[operator(id = "il_teatrino.cut.goto_end", label = "End", description = "Jump to cut end (t=1)")]
+#[operator(id = "il_teatrino.cut.goto_end", label = "End", params(), description = "Jump to cut end (t=1)")]
 fn goto_end(
     _: In<OperatorParameters>,
     cuts: Query<(&IlTeatrinoCut, Option<&Name>, Option<&camera::IlTeatrinoLens>)>,
@@ -913,6 +919,8 @@ fn goto_end(
 #[operator(
     id = "il_teatrino.cut.write_provenance",
     label = "Write Cut Provenance",
+    params(cut(String, doc = "Cut name or ID"), path(String, doc = "Output file path"), t(f64, doc = "Normalized cut time from 0 to 1")),
+    writes_disk,
     description = "Write a <path>.provenance.json sidecar for the named IlTeatrinoCut and active IlTeatrinoPose"
 )]
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
@@ -1062,6 +1070,14 @@ fn commit_pose(world: &mut World, root: Entity, preset: &str, spec: &str) -> Ope
 #[operator(
     id = "il_teatrino.pose.set_bone",
     label = "Set Bone Rotation",
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        bone(String, doc = "Exact joint name"),
+        rx(f64, default = 0.0, doc = "RX rotation in degrees"),
+        ry(f64, default = 0.0, doc = "RY rotation in degrees"),
+        rz(f64, default = 0.0, doc = "RZ rotation in degrees"),
+        relative(bool, default = true, doc = "Add to current rotation. False sets the absolute local rotation.")
+    ),
     description = "Set bone on a named pose entity. XYZ degrees added to the current rotation, or absolute local rotation if relative=false."
 )]
 fn set_bone(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
@@ -1079,10 +1095,14 @@ fn set_bone(In(params): In<OperatorParameters>, world: &mut World) -> OperatorRe
     let base = rest.map_or(tf.rotation, |v| v.0);
     let desired = if param_bool(&params, "relative", true) { tf.rotation * delta } else { delta };
     let (x, y, z) = (base.inverse() * desired).normalize().to_euler(EulerRot::XYZ);
+    commit_pose(world, root, &preset, &replace_joint(&pose.bone_overrides, bone, [x.to_degrees(), y.to_degrees(), z.to_degrees()]))
+}
+
+fn replace_joint(spec: &str, bone: &str, [x, y, z]: [f32; 3]) -> String {
     let mut entries: Vec<_> =
-        pose.bone_overrides.split(';').filter(|s| !s.is_empty() && !s.split_once('=').is_some_and(|(k, _)| k.trim() == bone)).map(str::to_owned).collect();
-    entries.push(format!("{bone}={},{},{}", x.to_degrees(), y.to_degrees(), z.to_degrees()));
-    commit_pose(world, root, &preset, &entries.join(";"))
+        spec.split(';').filter(|s| !s.is_empty() && !s.split_once('=').is_some_and(|(k, _)| k.trim() == bone)).map(str::to_owned).collect();
+    entries.push(format!("{bone}={x},{y},{z}"));
+    entries.join(";")
 }
 
 fn preset_for(params: &OperatorParameters, world: &mut World, preset: &str) -> OperatorResult {
@@ -1098,20 +1118,40 @@ fn preset_for(params: &OperatorParameters, world: &mut World, preset: &str) -> O
     }
     commit_pose(world, root, preset, spec)
 }
-#[operator(id = "il_teatrino.pose.apply_preset", label = "Apply Pose Preset", description = "Apply raw-name preset to one pose entity")]
+#[operator(
+    id = "il_teatrino.pose.apply_preset",
+    label = "Apply Pose Preset",
+    params(entity(String, doc = "Target name. Omit to use selection."), preset(String, doc = "wave_left or seated_chin_on_right_palm")),
+    description = "Apply raw-name preset to one pose entity"
+)]
 fn apply_preset(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let Some(key) = params.as_str("preset") else { return OperatorResult::Cancelled };
     preset_for(&params, world, key)
 }
-#[operator(id = "il_teatrino.pose.preset_seated", label = "Seated", description = "Seat selected character")]
+#[operator(
+    id = "il_teatrino.pose.preset_seated",
+    label = "Seated",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Seat selected character"
+)]
 fn preset_seated(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     preset_for(&params, world, "seated_chin_on_right_palm")
 }
-#[operator(id = "il_teatrino.pose.preset_wave", label = "Wave L", description = "Wave with selected character")]
+#[operator(
+    id = "il_teatrino.pose.preset_wave",
+    label = "Wave L",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Wave with selected character"
+)]
 fn preset_wave(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     preset_for(&params, world, "wave_left")
 }
-#[operator(id = "il_teatrino.pose.reset", label = "Reset Pose", description = "Clear overrides on selected character")]
+#[operator(
+    id = "il_teatrino.pose.reset",
+    label = "Reset Pose",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Clear overrides on selected character"
+)]
 fn reset_pose(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     preset_for(&params, world, "")
 }

@@ -1,18 +1,5 @@
-# Rust toolchain configuration for il-teatrino
-# This file is read by rustup to determine which toolchain to use
-
+# Standalone development. jd build selects the compiler pinned by the editor SDK.
 [toolchain]
-# Use the stable channel
 channel = "stable"
-
-# Profile: minimal includes only rustc, cargo, and rust-std
 profile = "minimal"
-
-# Components to install
 components = ["rustfmt", "clippy"]
-
-# This project uses:
-# - edition = "2024" (requires Rust 1.95.0+)
-# - No unstable features (no #![feature(...)] attributes)
-# - No unsafe code blocks in project source files
-# - Stable channel only

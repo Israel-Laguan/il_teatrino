@@ -40,9 +40,9 @@ runs:
         JACKDAW_PUBLISHER_SEED_BASE64: ${{ inputs.publisher-seed-base64 }}
       run: |
         if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-          bash scripts/package.sh "$PLATFORM"
+          bash scripts/sign-bundle.sh "$PLATFORM"
         else
-          bash scripts/package.sh "$PLATFORM" --test-key
+          bash scripts/sign-bundle.sh "$PLATFORM" --test-key
         fi
     - name: Install on a fresh runner
       shell: bash

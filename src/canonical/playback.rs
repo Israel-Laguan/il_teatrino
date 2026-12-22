@@ -130,7 +130,7 @@ pub fn apply(
 #[operator(
     id = "il_teatrino.canonical.apply_pose_json",
     label = "Apply Canonical Pose JSON",
-    params(entity(String), json(String)),
+    params(entity(String, doc = "Target name. Omit to use selection."), json(String, doc = "JSON document as a string")),
     description = "Apply an absolute-quaternion + hip-unit CanonicalPose JSON or S-013 Euler pose JSON."
 )]
 #[allow(clippy::type_complexity)]
@@ -164,7 +164,11 @@ pub fn apply_pose_json(
 #[operator(
     id = "il_teatrino.canonical.play_clip",
     label = "Play Canonical Clip",
-    params(entity(String), json(String), time_sec(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        json(String, doc = "JSON document as a string"),
+        time_sec(f64, default = 0.0, doc = "Absolute clip time in seconds")
+    ),
     description = "Load and sample a CanonicalClip JSON (shortest-path slerp + hip-unit root translation)."
 )]
 #[allow(clippy::type_complexity)]

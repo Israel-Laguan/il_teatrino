@@ -56,17 +56,20 @@ pub fn sync_mannequin_sheen(
     children: Query<&Children>,
     mat_names: Query<&GltfMaterialName>,
     std_handles: Query<&MeshMaterial3d<StandardMaterial>>,
-    base_saved: Query<&BaseSkinMaterial>,
+    base_saved: Query<Ref<BaseSkinMaterial>>,
     std_mats: Res<Assets<StandardMaterial>>,
     mut sheen_mats: ResMut<Assets<SheenMaterial>>,
 ) {
     for (base, w) in &actors {
-        if !w.is_changed() {
+        let ext = sheen_preset(&w.sheen_preset);
+        if ext.is_none() && !w.is_changed() {
             continue;
         }
-        let ext = sheen_preset(&w.sheen_preset);
         for e in children.iter_descendants(base) {
             if mat_names.get(e).ok().map(|m| m.0.as_str()) != Some("skin") {
+                continue;
+            }
+            if !w.is_changed() && base_saved.get(e).is_ok_and(|saved| !saved.is_changed()) {
                 continue;
             }
             if let Some(ref extension) = ext {
@@ -74,7 +77,10 @@ pub fn sync_mannequin_sheen(
                 let Ok(base_h) = base_h else { continue };
                 let Some(std_mat) = std_mats.get(&base_h).cloned() else { continue };
                 let ext_h = sheen_mats.add(ExtendedMaterial { base: std_mat, extension: extension.clone() });
-                commands.entity(e).insert((BaseSkinMaterial(base_h), MeshMaterial3d(ext_h))).remove::<MeshMaterial3d<StandardMaterial>>();
+                if !base_saved.contains(e) {
+                    commands.entity(e).insert(BaseSkinMaterial(base_h)).remove::<MeshMaterial3d<StandardMaterial>>();
+                }
+                commands.entity(e).insert(MeshMaterial3d(ext_h));
             } else if let Ok(saved) = base_saved.get(e) {
                 commands.entity(e).insert(MeshMaterial3d(saved.0.clone())).remove::<(MeshMaterial3d<SheenMaterial>, BaseSkinMaterial)>();
             }
@@ -102,24 +108,45 @@ fn set_sheen(world: &mut World, params: &OperatorParameters, preset: &str) -> Op
 #[operator(
     id = "il_teatrino.canonical.set_sheen",
     label = "Set Skin Sheen",
+    params(entity(String, doc = "Target name. Omit to use selection."), preset(String, default = "off", doc = "Preset name")),
     description = "Set rim light / matte subsurface sheen preset (off|studio_matte|warm_sss|rim_hero)"
 )]
 pub fn canonical_set_sheen(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_sheen(w, &p, p.as_str("preset").unwrap_or("off"))
 }
-#[operator(id = "il_teatrino.canonical.sheen_off", label = "Off", description = "Disable skin sheen/rim")]
+#[operator(
+    id = "il_teatrino.canonical.sheen_off",
+    label = "Off",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Disable skin sheen/rim"
+)]
 pub fn sheen_off(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_sheen(w, &p, "off")
 }
-#[operator(id = "il_teatrino.canonical.sheen_studio", label = "Studio", description = "Studio matte sheen + subtle rim")]
+#[operator(
+    id = "il_teatrino.canonical.sheen_studio",
+    label = "Studio",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Studio matte sheen + subtle rim"
+)]
 pub fn sheen_studio(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_sheen(w, &p, "studio_matte")
 }
-#[operator(id = "il_teatrino.canonical.sheen_sss", label = "Warm SSS", description = "Warm matte subsurface wrap sheen")]
+#[operator(
+    id = "il_teatrino.canonical.sheen_sss",
+    label = "Warm SSS",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Warm matte subsurface wrap sheen"
+)]
 pub fn sheen_sss(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_sheen(w, &p, "warm_sss")
 }
-#[operator(id = "il_teatrino.canonical.sheen_rim", label = "Hero Rim", description = "Strong studio Fresnel rim highlight")]
+#[operator(
+    id = "il_teatrino.canonical.sheen_rim",
+    label = "Hero Rim",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Strong studio Fresnel rim highlight"
+)]
 pub fn sheen_rim(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_sheen(w, &p, "rim_hero")
 }

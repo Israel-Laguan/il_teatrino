@@ -61,7 +61,7 @@ pub fn update(
     )>,
     views: Query<(&Transform, &Projection, &Camera), With<jackdaw_extension::viewport::MainViewportCamera>>,
     still: Query<(&Transform, &Projection, &capture::Still)>,
-    mut primitives: Query<(&mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &ViewVisibility, &ChildOf)>,
+    mut primitives: Query<(&mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &ViewVisibility, &ChildOf, Option<&material_slots::AppliedSlot>)>,
     mut faces: Query<&mut MorphWeights>,
     state: Res<ActiveCutState>,
     mut tints: Local<HashMap<(AssetId<StandardMaterial>, String), AssetId<StandardMaterial>>>,
@@ -81,9 +81,9 @@ pub fn update(
         if old.is_none() || rig.is_changed() {
             let mut d = Detail::default();
             for &e in &rig.primitives {
-                if let Ok((m, mat, ..)) = primitives.get(e)
+                if let Ok((m, mat, _, _, slot)) = primitives.get(e)
                     && let Some(ml) = m.0.path().and_then(|p| p.label())
-                    && let Some(al) = mat.0.path().and_then(|p| p.label())
+                    && let Some(al) = slot.map_or(&mat.0, |s| &s.source).path().and_then(|p| p.label())
                 {
                     d.labels.push((e, ml.into(), al.into()));
                 }
@@ -116,7 +116,7 @@ pub fn update(
             wanted = if wanted == "high" || wanted == "cinematic" { "cinematic" } else { "full" }.into();
         }
         d.tick = d.tick.wrapping_add(1);
-        let visible = rig.primitives.iter().any(|e| primitives.get(*e).is_ok_and(|(_, _, v, _)| v.get()));
+        let visible = rig.primitives.iter().any(|e| primitives.get(*e).is_ok_and(|(_, _, v, _, _)| v.get()));
         let period = if !visible {
             12
         } else if d.pixels < c.far {
@@ -160,7 +160,7 @@ pub fn update(
             continue;
         }
         for (e, mesh, base) in &d.pending {
-            let Ok((mut m, mut mat, _, parent)) = primitives.get_mut(*e) else { continue };
+            let Ok((mut m, mut mat, _, parent, _)) = primitives.get_mut(*e) else { continue };
             m.0 = mesh.clone();
             mat.0 = if let Ok(tint) = Srgba::hex(&c.tint) {
                 let key = (base.id(), c.tint.clone());

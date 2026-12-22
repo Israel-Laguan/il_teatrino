@@ -295,7 +295,14 @@ pub(crate) fn edit_with_profile(
 
 #[operator(
     id = "il_teatrino.lod.set",
-    params(entity(String), mode(String), near(f64), medium(f64), far(f64), hysteresis(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        mode(String, default = "auto", doc = "auto, cinematic, full, high, mid or low"),
+        near(f64, doc = "Near threshold in pixels"),
+        medium(f64, doc = "Medium threshold in pixels"),
+        far(f64, doc = "Far threshold in pixels"),
+        hysteresis(f64, doc = "Fractional LOD hysteresis")
+    ),
     label = "Auto LOD",
     description = "Set mode (auto/cinematic/full/high/mid/low), near, medium, far in pixels and hysteresis."
 )]
@@ -314,7 +321,12 @@ pub fn set_lod(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
             && (0.0..0.5).contains(&c.hysteresis)
     })
 }
-#[operator(id = "il_teatrino.lod.cinematic", label = "Close-up", description = "Use full facial geometry and high textures.")]
+#[operator(
+    id = "il_teatrino.lod.cinematic",
+    label = "Close-up",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Use full facial geometry and high textures."
+)]
 pub fn close_up(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     edit(w, &a, |c| {
         c.lod = "cinematic".into();
@@ -323,7 +335,16 @@ pub fn close_up(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult 
 }
 #[operator(
     id = "il_teatrino.animation.set",
-    params(entity(String), clip(String), previous(String), transition(f64), fade(f64), speed(f64), once(bool), in_place(bool)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        clip(String, doc = "Animation clip path"),
+        previous(String, doc = "Previous clip path"),
+        transition(f64, doc = "Transition start in seconds"),
+        fade(f64, doc = "Crossfade duration in seconds"),
+        speed(f64, doc = "Playback multiplier"),
+        once(bool, doc = "Stop at the last sample"),
+        in_place(bool, doc = "Suppress root motion")
+    ),
     label = "Animation",
     description = "Set clip, speed, once, in_place, previous clip, transition and fade in seconds."
 )]
@@ -348,7 +369,12 @@ pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRe
 }
 #[operator(
     id = "il_teatrino.animation.layer",
-    params(entity(String), clip(String), mask(String), weight(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        clip(String, default = "", doc = "Animation clip path"),
+        mask(String, default = "", doc = "Bone mask"),
+        weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
+    ),
     label = "Body layer",
     description = "Set layer clip, comma-separated mask of exact bone names, and weight 0..1. Empty clip clears."
 )]
@@ -362,7 +388,14 @@ pub fn layer(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.face.set",
-    params(entity(String), weights(String), gaze_x(f64), gaze_y(f64), blink(bool), tint(String)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        weights(String, doc = "Morph target weights"),
+        gaze_x(f64, doc = "Gaze x"),
+        gaze_y(f64, doc = "Gaze y"),
+        blink(bool, doc = "Enable blinking"),
+        tint(String, doc = "Hex tint")
+    ),
     label = "Expression",
     description = "Set weights as name=value;name=value, blink, gaze_x, gaze_y (-1..1), or tint (#RRGGBB)."
 )]
@@ -392,7 +425,7 @@ pub fn face(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.contact.set",
-    params(entity(String), targets(String)),
+    params(entity(String, doc = "Target name. Omit to use selection."), targets(String, doc = "Contact target bindings")),
     label = "Contacts",
     description = "Set targets as foot.L=x,y,z;hand.R=x,y,z in actor-local metres. Empty releases."
 )]
@@ -404,7 +437,7 @@ pub fn contact(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
             && parsed.iter().all(|(name, p)| constraints::window(name).is_some() && p.iter().all(|v| v.is_finite()))
     })
 }
-#[operator(id = "il_teatrino.animation.play", label = "Play", description = "Play active cut at 30 authored frames per second.")]
+#[operator(id = "il_teatrino.animation.play", label = "Play", params(), description = "Play active cut at 30 authored frames per second.")]
 pub fn play(_: In<OperatorParameters>, mut t: ResMut<Transport>, mut state: ResMut<ActiveCutState>) -> OperatorResult {
     if state.t >= 1. {
         state.t = 0.
@@ -412,20 +445,30 @@ pub fn play(_: In<OperatorParameters>, mut t: ResMut<Transport>, mut state: ResM
     t.0 = true;
     OperatorResult::Finished
 }
-#[operator(id = "il_teatrino.animation.pause", label = "Pause", description = "Hold the active cut at its current sample.")]
+#[operator(id = "il_teatrino.animation.pause", label = "Pause", params(), description = "Hold the active cut at its current sample.")]
 pub fn pause(_: In<OperatorParameters>, mut t: ResMut<Transport>) -> OperatorResult {
     t.0 = false;
     OperatorResult::Finished
 }
 
-#[operator(id = "il_teatrino.face.blink", label = "Blink", description = "Toggle deterministic blinking on the selected actor.")]
+#[operator(
+    id = "il_teatrino.face.blink",
+    label = "Blink",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Toggle deterministic blinking on the selected actor."
+)]
 pub fn blink(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     edit(w, &a, |c| {
         c.blink = !c.blink;
         true
     })
 }
-#[operator(id = "il_teatrino.animation.travel", label = "Travel", description = "Toggle root motion for locomotion clips.")]
+#[operator(
+    id = "il_teatrino.animation.travel",
+    label = "Travel",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Toggle root motion for locomotion clips."
+)]
 pub fn travel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     edit(w, &a, |c| {
         c.in_place = !c.in_place;
@@ -436,7 +479,7 @@ pub fn travel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 #[operator(
     id = "il_teatrino.character.select",
     label = "Next actor",
-    params(entity(String)),
+    params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Select a named actor, or cycle through the active cast."
 )]
 pub fn select(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -460,7 +503,12 @@ pub fn select(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     w.operator("selection.select").param("entity", cast[index].0).call().unwrap_or(OperatorResult::Cancelled)
 }
 
-#[operator(id = "il_teatrino.animation.wave", label = "Wave", description = "Crossfade from the current motion to wave at the cut cursor.")]
+#[operator(
+    id = "il_teatrino.animation.wave",
+    label = "Wave",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Crossfade from the current motion to wave at the cut cursor."
+)]
 pub fn wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = character(w, &a) else { return OperatorResult::Cancelled };
     let Some(track) = w.get::<IlTeatrinoTrack>(root) else { return OperatorResult::Cancelled };
@@ -473,14 +521,24 @@ pub fn wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
         true
     })
 }
-#[operator(id = "il_teatrino.face.smile", label = "Smile", description = "Toggle a bilateral smile.")]
+#[operator(
+    id = "il_teatrino.face.smile",
+    label = "Smile",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Toggle a bilateral smile."
+)]
 pub fn smile(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     edit(w, &a, |c| {
         c.face = if c.face.is_empty() { "MouthSmileLeft=0.9;MouthSmileRight=0.9".into() } else { String::new() };
         true
     })
 }
-#[operator(id = "il_teatrino.animation.upper_wave", label = "Arm layer", description = "Toggle a wave on the right arm.")]
+#[operator(
+    id = "il_teatrino.animation.upper_wave",
+    label = "Arm layer",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Toggle a wave on the right arm."
+)]
 pub fn upper_wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     edit(w, &a, |c| {
         if c.layer.is_empty() {

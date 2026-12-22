@@ -285,34 +285,66 @@ pub fn cut_components_from_core(cut: &CutDef) -> (IlTeatrinoCut, crate::camera::
     (il_cut, lens)
 }
 
+#[derive(Component)]
+pub struct ImportedCut;
+
 /// Load a Ragatta/core `scene.json` manifest into [`CoreSceneSource`].
 #[operator(
     id = "il_teatrino.core.load_scene",
     label = "Load Core Scene Manifest",
-    params(path(String), cut(String)),
+    params(path(String, doc = "Scene manifest path"), cut(String, doc = "Cut name or ID")),
     description = "Load a core scene.json manifest with one cast and sparse per-cut overrides for state_at evaluation."
 )]
-pub fn load_core_scene(In(params): In<OperatorParameters>, mut source: ResMut<CoreSceneSource>, mut active: ResMut<ActiveCutState>) -> OperatorResult {
+pub fn load_core_scene(
+    In(params): In<OperatorParameters>,
+    mut source: ResMut<CoreSceneSource>,
+    mut active: ResMut<ActiveCutState>,
+    mut commands: Commands,
+    cuts: Query<(Entity, &IlTeatrinoCut, Has<ImportedCut>)>,
+) -> OperatorResult {
     let Some(path) = params.as_str("path") else { return OperatorResult::Cancelled };
     let Ok(scene) = il_teatrino_core::load_scene_file(std::path::Path::new(path)) else {
         return OperatorResult::Cancelled;
     };
     let scene_id = scene.id.clone();
-    let first_cut = params.as_str("cut").map(str::to_owned).or_else(|| scene.cuts.first().map(|c| c.id.clone()));
+    let first_cut = match params.as_str("cut") {
+        Some(name) => {
+            let Some(cut) = scene.cuts.iter().find(|c| c.id == name || c.name == name) else { return OperatorResult::Cancelled };
+            Some(cut.id.clone())
+        }
+        None => scene.cuts.first().map(|c| c.id.clone()),
+    };
+    // Expose core cameras to the same selector, scrubber and capture path as document cuts.
+    for (entity, _, imported) in &cuts {
+        if imported {
+            commands.entity(entity).despawn();
+        }
+    }
+    for cut in &scene.cuts {
+        if !cuts.iter().any(|(_, c, imported)| !imported && c.name == cut.id) {
+            commands.spawn((jackdaw_extension::EditorEntity, ImportedCut, cut_components_from_core(cut)));
+        }
+    }
     let mut state = AppState { active_scene_id: Some(scene_id.clone()), ..Default::default() };
     state.scenes.insert(scene_id, scene);
     source.state = Some(state);
-    if let Some(c) = first_cut {
-        active.cut_name = Some(c);
-        active.t = 0.0;
-    }
+    active.cut_name = first_cut;
+    active.t = 0.0;
     OperatorResult::Finished
 }
 
 #[operator(
     id = "il_teatrino.cut.set_light_key",
     label = "Set Light Key",
-    params(entity(String), cut(String), light_id(String), start_intensity(f64), end_intensity(f64), start_color(String), end_color(String)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Cut name or ID"),
+        light_id(String, doc = "Scene light ID"),
+        start_intensity(f64, doc = "Start intensity"),
+        end_intensity(f64, doc = "End intensity"),
+        start_color(String, doc = "Starting light colour in hex"),
+        end_color(String, doc = "Ending light colour in hex")
+    ),
     description = "Attach or update a per-cut keyed light intensity and color ramp on a light entity."
 )]
 #[allow(clippy::type_complexity)]
@@ -353,7 +385,14 @@ pub fn set_light_key(
 #[operator(
     id = "il_teatrino.pose.set_variation",
     label = "Set Pose Variation",
-    params(entity(String), seed(i64), max_deg(f64), joints(String), group_seed(i64), group_max_deg(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        seed(i64, default = 0, doc = "Deterministic seed"),
+        max_deg(f64, default = 0.0, doc = "Maximum joint offset in degrees"),
+        joints(String, default = "neck,head", doc = "Comma-separated joint names"),
+        group_seed(i64, default = 0, doc = "Shared variation seed"),
+        group_max_deg(f64, default = 0.0, doc = "Maximum group offset in degrees")
+    ),
     description = "Attach deterministic seeded joint offsets to a character root."
 )]
 #[allow(clippy::type_complexity)]

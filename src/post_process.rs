@@ -154,10 +154,10 @@ pub fn apply_post_to_camera(commands: &mut Commands, cam: Entity, cfg: &IlTeatri
 }
 
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
-pub fn sync_viewport_post_process(
+pub(crate) fn sync_viewport_post_process(
     mut commands: Commands,
     active: Res<ActivePostProcess>,
-    cameras: Query<(Entity, &GlobalTransform), (With<Camera3d>, Without<capture::Still>)>,
+    cameras: Query<(Entity, &GlobalTransform), (With<Camera3d>, Without<capture::Still>, Without<capture::semantic_id_pass::DataCamera>)>,
     selected: Query<&GlobalTransform, (With<Selected>, With<canonical::CanonicalHumanoidActor>)>,
 ) {
     if !active.is_changed() {
@@ -181,6 +181,7 @@ fn set_preset(world: &mut World, preset: &str) -> OperatorResult {
 #[operator(
     id = "il_teatrino.post.set_preset",
     label = "Set Post-Process Preset",
+    params(preset(String, default = "none", doc = "Preset name")),
     description = "Set Bevy post-processing preset (none|studio_portrait|cinematic|action|stylized)"
 )]
 pub fn post_set_preset(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
@@ -190,6 +191,14 @@ pub fn post_set_preset(In(params): In<OperatorParameters>, world: &mut World) ->
 #[operator(
     id = "il_teatrino.post.set_params",
     label = "Set Post-Process Params",
+    params(
+        dof_focal_distance(f64, doc = "Focus distance in metres. Zero enables autofocus."),
+        dof_aperture(f64, doc = "Aperture in f-stops"),
+        bloom(f64, doc = "Bloom intensity"),
+        vignette(f64, doc = "Vignette intensity"),
+        chromatic_aberration(f64, doc = "Intensity from 0 to 0.05"),
+        motion_blur(f64, doc = "Shutter angle from 0 to 1")
+    ),
     description = "Tune DepthOfField, Bloom, Vignette, ChromaticAberration, and MotionBlur"
 )]
 pub fn post_set_params(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
@@ -222,23 +231,23 @@ pub fn post_set_params(In(params): In<OperatorParameters>, world: &mut World) ->
     OperatorResult::Finished
 }
 
-#[operator(id = "il_teatrino.post.off", label = "Off", description = "Disable post-processing")]
+#[operator(id = "il_teatrino.post.off", label = "Off", params(), description = "Disable post-processing")]
 pub fn post_off(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "none")
 }
-#[operator(id = "il_teatrino.post.portrait", label = "Portrait", description = "Apply studio portrait post-processing (DoF + subtle Bloom/Vignette)")]
+#[operator(id = "il_teatrino.post.portrait", label = "Portrait", params(), description = "Apply studio portrait post-processing (DoF + subtle Bloom/Vignette)")]
 pub fn post_portrait(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "studio_portrait")
 }
-#[operator(id = "il_teatrino.post.cinematic", label = "Cinematic", description = "Apply cinematic post-processing")]
+#[operator(id = "il_teatrino.post.cinematic", label = "Cinematic", params(), description = "Apply cinematic post-processing")]
 pub fn post_cinematic(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "cinematic")
 }
-#[operator(id = "il_teatrino.post.action", label = "Action", description = "Apply action post-processing (MotionBlur + Bloom/CA)")]
+#[operator(id = "il_teatrino.post.action", label = "Action", params(), description = "Apply action post-processing (MotionBlur + Bloom/CA)")]
 pub fn post_action(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "action")
 }
-#[operator(id = "il_teatrino.post.stylized", label = "Stylized", description = "Apply stylized post-processing (Bloom + Vignette + CA)")]
+#[operator(id = "il_teatrino.post.stylized", label = "Stylized", params(), description = "Apply stylized post-processing (Bloom + Vignette + CA)")]
 pub fn post_stylized(In(_): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     set_preset(w, "stylized")
 }

@@ -274,17 +274,17 @@ fn lerp_camera(state: &AppState, cut_name: &str, t: f32) -> CameraDef {
     id = "il_teatrino.cut.set_lens",
     label = "Set Cut Lens",
     params(
-        name(String),
-        start_focal_mm(f64),
-        end_focal_mm(f64),
-        sensor_height_mm(f64),
-        start_roll_deg(f64),
-        end_roll_deg(f64),
-        follow_entity(String),
-        shake_amplitude_m(f64),
-        shake_roll_deg(f64),
-        shake_frequency_hz(f64),
-        seed(i64)
+        name(String, doc = "Cut name"),
+        start_focal_mm(f64, doc = "Starting focal length in millimetres"),
+        end_focal_mm(f64, doc = "Ending focal length in millimetres"),
+        sensor_height_mm(f64, doc = "Sensor height in millimetres"),
+        start_roll_deg(f64, doc = "Starting roll in degrees"),
+        end_roll_deg(f64, doc = "Ending roll in degrees"),
+        follow_entity(String, doc = "Name of the camera follow target"),
+        shake_amplitude_m(f64, doc = "Shake amplitude in metres"),
+        shake_roll_deg(f64, doc = "Shake roll in degrees"),
+        shake_frequency_hz(f64, doc = "Shake frequency in Hz"),
+        seed(i64, doc = "Deterministic seed")
     ),
     description = "Configure optical focal length, sensor height, roll, follow target, and deterministic shake on a cut."
 )]

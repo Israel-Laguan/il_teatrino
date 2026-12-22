@@ -9,6 +9,9 @@
 //! Each PNG and its `<out>.sample.json` sidecar are bound to one immutable sample
 //! (`sample_id` = BLAKE3 over the canonical payload + PNG bytes) and published atomically.
 
+mod cel;
+pub mod depth_pass;
+pub mod semantic_id_pass;
 use super::*;
 use bevy::{
     camera::RenderTarget,
@@ -18,6 +21,7 @@ use bevy::{
     },
     tasks::IoTaskPool,
 };
+use semantic_id_pass::AuxiliaryPasses;
 use std::collections::BTreeMap;
 use std::sync::{
     Arc, Mutex,
@@ -101,6 +105,7 @@ struct ExtractedEpoch(u64);
 
 pub fn install(app: &mut App) {
     use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems, render_resource::PipelineCache};
+    semantic_id_pass::install(app);
     let status = PipelineStatus::default();
     app.insert_resource(status.clone());
     app.init_resource::<CaptureReadiness>();
@@ -301,7 +306,18 @@ fn spawn_digest_job(server: Option<&AssetServer>, roots: Vec<(String, String)>) 
     PendingDigest { key, slot }
 }
 
-#[operator(id = "il_teatrino.cut.capture", label = "Capture Active Cut", description = "Capture the active cut offscreen at width x height to path (PNG)")]
+#[operator(
+    id = "il_teatrino.cut.capture",
+    label = "Capture Active Cut",
+    writes_disk,
+    params(
+        path(String, doc = "Output PNG path"),
+        width(i64, default = 960, doc = "Pixels, 1 to 4096"),
+        height(i64, default = 402, doc = "Pixels, 1 to 4096"),
+        cel(bool, default = false, doc = "Also write depth, semantic ID and CelOutline PNGs")
+    ),
+    description = "Capture the active cut offscreen at width x height to path (PNG)"
+)]
 #[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn capture(
     In(params): In<OperatorParameters>,
@@ -313,6 +329,7 @@ pub fn capture(
     mut images: ResMut<Assets<Image>>,
     mut preview: ResMut<stage::preview::PreviewLayer>,
     pending: Query<&Still>,
+    layers: Query<&bevy::camera::visibility::RenderLayers>,
     pipelines: Res<PipelineStatus>,
 ) -> OperatorResult {
     let Some((cut, lens)) = cuts.iter().find(|(c, _)| Some(c.name.as_str()) == state.cut_name.as_deref()) else {
@@ -329,6 +346,7 @@ pub fn capture(
     let cam_sample = camera::sample_cut_camera(cut, lens, state.t, follow_pos);
     let required_epoch = preview.bump_epoch();
     pipelines.submit_epoch(required_epoch);
+    let projection = Projection::Perspective(PerspectiveProjection { fov: cam_sample.fov_deg.to_radians(), near: 0.05, far: 500., ..default() });
     let cam = commands
         .spawn((
             jackdaw_extension::EditorEntity,
@@ -337,7 +355,7 @@ pub fn capture(
             RenderTarget::from(target.clone()),
             Msaa::Off,
             AmbientLight { brightness: 400., ..default() },
-            Projection::Perspective(PerspectiveProjection { fov: cam_sample.fov_deg.to_radians(), near: 0.05, far: 500., ..default() }),
+            projection.clone(),
             cam_sample.to_transform(),
             Still {
                 height: h as u32,
@@ -369,11 +387,19 @@ pub fn capture(
             },
         ))
         .id();
+    if param_bool(&params, "cel", false) {
+        semantic_id_pass::spawn(&mut commands, cam, &mut images, UVec2::new(w as u32, h as u32), projection, &layers);
+    }
     post_process::apply_post_to_camera(&mut commands, cam, &post.0, cam_sample.eye.distance(cam_sample.target));
     OperatorResult::Finished
 }
 
-#[operator(id = "il_teatrino.cut.readiness", label = "Capture Readiness", description = "Report observable asset, digest, and GPU pipeline readiness status.")]
+#[operator(
+    id = "il_teatrino.cut.readiness",
+    label = "Capture Readiness",
+    params(),
+    description = "Report observable asset, digest, and GPU pipeline readiness status."
+)]
 pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>) -> OperatorResult {
     let summary = serde_json::to_string(&*readiness).unwrap_or_default();
     info!("il-teatrino readiness: {summary}");
@@ -383,7 +409,8 @@ pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn readback(
     mut commands: Commands,
-    mut cameras: Query<(Entity, &mut Still)>,
+    mut cameras: Query<(Entity, &mut Still, Option<&AuxiliaryPasses>)>,
+    slots: Query<&material_slots::AppliedSlot>,
     state: Res<ActiveCutState>,
     pipelines: Res<PipelineStatus>,
     mut readiness_out: ResMut<CaptureReadiness>,
@@ -418,7 +445,7 @@ pub fn readback(
         return;
     }
 
-    for (e, mut still) in &mut cameras {
+    for (e, mut still, passes) in &mut cameras {
         if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample || still.since.elapsed().as_secs() > 30 {
             let reason = if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample { "sample changed" } else { "readiness timeout" };
             error!("Capture cancelled after {reason}: {}", still.path);
@@ -439,13 +466,19 @@ pub fn readback(
         if !actors_ready {
             blockers.push("actors_not_ready".to_owned());
         }
-        let assets_ready = pending_garments.is_empty() && !pending_clips.iter().any(|track| track.cut == still.cut);
+        let textures = slots.iter().filter_map(|s| s.texture.as_ref());
+        let assets_ready = textures.clone().all(|h| server.as_ref().is_some_and(|s| s.is_loaded_with_dependencies(h.id())))
+            && pending_garments.is_empty()
+            && !pending_clips.iter().any(|track| track.cut == still.cut);
         if !assets_ready {
             blockers.push("assets_loading".to_owned());
         }
 
         // Gather all asset paths participating in the frame (glTF sources, garments, props, bound clips).
         let mut asset_refs: Vec<(String, String)> = Vec::new();
+        for path in textures.filter_map(Handle::path) {
+            asset_refs.push((path.to_string(), "texture".to_owned()));
+        }
         for g in &sources {
             asset_refs.push((g.path.clone(), "gltf".to_owned()));
         }
@@ -590,85 +623,111 @@ pub fn readback(
             "missing_assets": digest.missing,
         });
         let required_epoch = still.required_epoch;
-        commands.spawn(Screenshot::image(still.target.clone())).observe(
-            move |event: On<ScreenshotCaptured>, mut commands: Commands, pending: Query<&Still>, state: Res<ActiveCutState>| {
-                let Ok(still) = pending.get(e) else { return };
-                if state.cut_name.as_ref() != Some(&still.cut)
-                    || state.t != still.sample
-                    || still.required_epoch != required_epoch
-                    || still.since.elapsed().as_secs() > 30
-                {
-                    error!("Capture cancelled after sample change or readiness timeout: {out}");
+        let mut targets = vec![still.target.clone()];
+        if let Some(passes) = passes {
+            targets.extend(passes.targets.clone());
+        }
+        // GPU callbacks may arrive in any order. Keep each batch scoped to this request.
+        let batch = Arc::new(Mutex::new(vec![None; targets.len()]));
+        for (index, target) in targets.into_iter().enumerate() {
+            let (batch, out, sample) = (batch.clone(), out.clone(), sample.clone());
+            commands.spawn(Screenshot::image(target)).observe(
+                move |event: On<ScreenshotCaptured>, mut commands: Commands, pending: Query<&Still>, state: Res<ActiveCutState>| {
+                    let Ok(still) = pending.get(e) else { return };
+                    if state.cut_name.as_ref() != Some(&still.cut)
+                        || state.t != still.sample
+                        || still.required_epoch != required_epoch
+                        || still.since.elapsed().as_secs() > 30
+                    {
+                        error!("Capture cancelled after sample change or readiness timeout: {out}");
+                        commands.entity(e).try_despawn();
+                        return;
+                    }
+                    let Ok(image) = event.image.clone().try_into_dynamic() else {
+                        error!("Unsupported capture format");
+                        commands.entity(e).try_despawn();
+                        return;
+                    };
+                    let mut batch = batch.lock().unwrap();
+                    batch[index] = Some(image);
+                    if batch.iter().any(Option::is_none) {
+                        return;
+                    }
                     commands.entity(e).try_despawn();
-                    return;
-                }
-                commands.entity(e).try_despawn();
-                let Ok(image) = event.image.clone().try_into_dynamic() else {
-                    error!("Unsupported capture format");
-                    return;
-                };
-                if let Err(err) = publish(&out, sample.clone(), |path| {
-                    let rgb = image.to_rgb8();
-                    rgb.save(path).map_err(std::io::Error::other)?;
-                    Ok((rgb.width(), rgb.height()))
-                }) {
-                    error!("Cannot publish {out}: {err}");
-                }
-            },
-        );
+                    let images = batch.iter_mut().filter_map(Option::take).collect();
+                    if let Err(err) = publish(&out, sample.clone(), images) {
+                        error!("Cannot publish {out}: {err}");
+                    }
+                },
+            );
+        }
     }
 }
 
-/// Write the PNG and its `<out>.sample.json` atomically from the same immutable sample.
-fn publish(out: &str, mut sample: serde_json::Value, save: impl FnOnce(&str) -> std::io::Result<(u32, u32)>) -> std::io::Result<()> {
+/// Stage the full batch before replacing any output. Publish the manifest last.
+fn publish(out: &str, mut sample: serde_json::Value, images: Vec<image::DynamicImage>) -> std::io::Result<()> {
+    use image::DynamicImage;
+    use std::{
+        fs,
+        io::{Error, Write},
+        path::Path,
+    };
+    let mut inputs = images.into_iter();
+    let rgb = inputs.next().unwrap().into_rgb8();
+    let mut outputs = vec![("png", out.to_owned(), DynamicImage::ImageRgb8(rgb))];
+    if let (Some(depth), Some(ids)) = (inputs.next(), inputs.next()) {
+        let depth = depth_pass::quantize(depth.as_rgba32f().ok_or_else(|| Error::other("expected float depth"))?);
+        let ids = ids.into_rgb8();
+        let pbr = outputs[0].2.as_rgb8().unwrap();
+        let cel = cel::compose(pbr, &depth, &ids)?;
+        outputs.extend([
+            ("depth", format!("{out}.depth.png"), DynamicImage::ImageLuma16(depth)),
+            ("semantic_id", format!("{out}.semantic.png"), DynamicImage::ImageRgb8(ids)),
+            ("cel", format!("{out}.cel.png"), DynamicImage::ImageRgb8(cel)),
+        ]);
+    }
     let pid = std::process::id();
-    let part = format!("{out}.{pid}.partial.png");
-    let record = format!("{out}.sample.json");
-    let record_part = format!("{record}.{pid}.partial");
-    let backup = format!("{out}.{pid}.backup.png");
-
-    let (width, height) = save(&part)?;
-    let png = std::fs::read(&part)?;
-    let png_hash = blake3::hash(&png).to_hex().to_string();
-    sample["png"] = json!({"blake3": png_hash, "bytes": png.len(), "width": width, "height": height});
-    let sample_id = blake3::hash(sample.to_string().as_bytes()).to_hex().to_string();
-    sample["sample_id"] = json!(sample_id);
-
-    let result = (|| -> std::io::Result<()> {
-        let mut record_file = std::fs::File::create(&record_part)?;
-        use std::io::Write;
-        record_file.write_all(sample.to_string().as_bytes())?;
-        record_file.sync_all()?;
-        if let Ok(png_file) = std::fs::OpenOptions::new().read(true).open(&part) {
-            let _ = png_file.sync_all();
-        }
-        let had_existing_png = std::path::Path::new(out).exists();
-        if had_existing_png {
-            std::fs::copy(out, &backup)?;
-        }
-        if let Err(err) = std::fs::rename(&part, out) {
-            if had_existing_png {
-                let _ = std::fs::remove_file(&backup);
+    let mut files = Vec::new();
+    let result = (|| {
+        let mut stage = |path: String, bytes: &[u8]| -> std::io::Result<()> {
+            let part = format!("{path}.{pid}.partial");
+            let backup = format!("{path}.{pid}.backup");
+            let existed = Path::new(&path).exists();
+            files.push((path.clone(), part.clone(), backup.clone(), existed));
+            let mut file = fs::File::create(part)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            if existed {
+                fs::copy(path, backup)?;
             }
-            return Err(err);
+            Ok(())
+        };
+        for (name, path, image) in outputs {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image.write_to(&mut bytes, image::ImageFormat::Png).map_err(Error::other)?;
+            let png = bytes.into_inner();
+            sample[name] = json!({"blake3": blake3::hash(&png).to_hex().to_string(), "bytes": png.len(), "width": image.width(), "height": image.height()});
+            stage(path, &png)?;
         }
-        if let Err(err) = std::fs::rename(&record_part, &record) {
-            if had_existing_png {
-                let _ = std::fs::rename(&backup, out);
-            } else {
-                let _ = std::fs::remove_file(out);
+        sample["sample_id"] = json!(blake3::hash(sample.to_string().as_bytes()).to_hex().to_string());
+        stage(format!("{out}.sample.json"), sample.to_string().as_bytes())?;
+        for (index, (path, part, ..)) in files.iter().enumerate() {
+            if let Err(err) = fs::rename(part, path) {
+                for (old, _, backup, existed) in &files[..index] {
+                    if *existed {
+                        let _ = fs::rename(backup, old);
+                    } else {
+                        let _ = fs::remove_file(old);
+                    }
+                }
+                return Err(err);
             }
-            return Err(err);
-        }
-        if had_existing_png {
-            let _ = std::fs::remove_file(&backup);
         }
         Ok(())
     })();
-
-    if result.is_err() {
-        let _ = std::fs::remove_file(&part);
-        let _ = std::fs::remove_file(&record_part);
+    for (_, part, backup, _) in files {
+        let _ = fs::remove_file(part);
+        let _ = fs::remove_file(backup);
     }
     result
 }
