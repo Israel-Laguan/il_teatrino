@@ -92,6 +92,7 @@ pub struct RigBindings {
     pub named_bones: Vec<(String, Entity)>,
     pub targets: Vec<(String, bevy::animation::AnimationTargetId)>,
     pub target_entities: Vec<(Entity, bevy::animation::AnimationTargetId)>,
+    pub hierarchy: Vec<(Entity, Vec<Entity>, bool)>,
     pub primitives: Vec<Entity>,
     pub players: Vec<Entity>,
     pub faces: Vec<Entity>,
@@ -109,6 +110,7 @@ pub fn index_rigs(
     skins: Query<(), With<bevy::mesh::skinning::SkinnedMesh>>,
     players: Query<(), With<AnimationPlayer>>,
     faces: Query<(), With<bevy::mesh::morph::MorphWeights>>,
+    pose_roots: Query<(), With<IlTeatrinoPose>>,
     others: Query<(), Or<(With<canonical::PropSocketRoot>, With<canonical::GarmentSlotRoot>, With<IlTeatrinoCharacter>)>>,
 ) {
     for (root, old, c) in &roots {
@@ -119,24 +121,32 @@ pub fn index_rigs(
                 && o.named_bones.iter().all(|(name, e)| names.get(*e).is_ok_and(|current| current.as_str() == name))
                 && o.bones.iter().all(|(name, e)| names.get(*e).is_ok_and(|current| current.as_str() == name))
                 && o.target_entities.iter().all(|(e, id)| targets.get(*e).is_ok_and(|current| current == id))
+                && o.hierarchy.iter().all(|(e, expected, pose_root)| {
+                    pose_roots.contains(*e) == *pose_root
+                        && match children.get(*e) {
+                            Ok(current) => current.iter().eq(expected.iter().copied()),
+                            Err(_) => expected.is_empty(),
+                        }
+                })
         }) {
             continue;
         }
         let mut rig = RigBindings::default();
-        let mut stack = vec![root];
+        let mut stack = vec![(root, true)];
         let mut source = None;
-        while let Some(e) = stack.pop() {
+        while let Some((e, pose_owned)) = stack.pop() {
             if e != root && others.contains(e) {
                 continue;
             }
+            let pose_owned = pose_owned && (e == root || !pose_roots.contains(e));
             if source.is_none()
                 && let Ok(handle) = sources.get(e)
             {
                 source = handle.0.path();
             }
-            if let Ok(c) = children.get(e) {
-                stack.extend(c.iter())
-            }
+            let descendants = children.get(e).map(|c| c.iter().collect::<Vec<_>>()).unwrap_or_default();
+            stack.extend(descendants.iter().map(|&child| (child, pose_owned)));
+            rig.hierarchy.push((e, descendants, pose_roots.contains(e)));
             if players.contains(e) {
                 rig.players.push(e);
             }
@@ -147,7 +157,9 @@ pub fn index_rigs(
                 rig.faces.push(e);
             }
             if let Ok(name) = names.get(e) {
-                rig.named_bones.push((name.to_string(), e));
+                if pose_owned {
+                    rig.named_bones.push((name.to_string(), e));
+                }
                 rig.bones.insert(name.to_string(), e);
                 if let Ok(t) = transforms.get(e) {
                     rig.rest.insert(e, t.rotation);
@@ -190,6 +202,39 @@ mod rig_cache_tests {
         app.world_mut().despawn(joint);
         app.update();
         assert!(app.world().get::<RigBindings>(root).is_none());
+    }
+
+    #[test]
+    fn hierarchy_change_invalidates_cached_rig() {
+        let mut app = App::new();
+        app.add_systems(Update, index_rigs);
+        let root = app.world_mut().spawn(IlTeatrinoCharacter::default()).id();
+        app.world_mut().entity_mut(root).insert(RigBindings { hierarchy: vec![(root, vec![], false)], ..default() });
+        app.update();
+        assert!(app.world().get::<RigBindings>(root).is_some());
+        let child = app.world_mut().spawn_empty().id();
+        app.world_mut().entity_mut(root).add_child(child);
+        app.update();
+        assert!(app.world().get::<RigBindings>(root).is_none());
+    }
+
+    #[test]
+    fn pose_index_excludes_nested_pose_roots() {
+        let mut app = App::new();
+        app.add_systems(Update, index_rigs);
+        let root = app.world_mut().spawn((IlTeatrinoCharacter::default(), IlTeatrinoPose::default())).id();
+        let mesh = app.world_mut().spawn(bevy::mesh::skinning::SkinnedMesh { inverse_bindposes: default(), joints: vec![] }).id();
+        let player = app.world_mut().spawn(AnimationPlayer::default()).id();
+        let joint = app.world_mut().spawn(Name::new("outer")).id();
+        let nested = app.world_mut().spawn(IlTeatrinoPose::default()).id();
+        let nested_joint = app.world_mut().spawn(Name::new("inner")).id();
+        app.world_mut().entity_mut(root).add_children(&[mesh, player, joint, nested]);
+        app.world_mut().entity_mut(nested).add_child(nested_joint);
+        app.update();
+        let rig = app.world().get::<RigBindings>(root).unwrap();
+        assert!(rig.named_bones.iter().any(|(_, e)| *e == joint));
+        assert!(!rig.named_bones.iter().any(|(_, e)| *e == nested_joint));
+        assert!(rig.bones.contains_key("inner"));
     }
 }
 

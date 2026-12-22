@@ -80,7 +80,7 @@ pub fn stage_tracks(
         &mut Visibility,
         Option<&mut BoundTrack>,
         Option<Ref<humanoid::IlTeatrinoCharacter>>,
-        Option<&humanoid::RigBindings>,
+        Option<Ref<humanoid::RigBindings>>,
         Option<&detail::Detail>,
         Option<Ref<RigProfile>>,
     )>,
@@ -121,6 +121,8 @@ pub fn stage_tracks(
         // Reveal, reload and undo can replace glTF descendants under the same document root.
         if let Some(b) = bound.as_mut()
             && !track.is_changed()
+            && !rig.as_ref().is_some_and(|r| r.is_changed())
+            && (character.is_none() || rig.is_some())
             && !profile.as_ref().is_some_and(|p| p.is_changed())
             && !character.as_ref().is_some_and(|c| c.is_changed())
             && b.players.iter().all(|&e| players.get(e).is_ok_and(|p| p.playing_animations().next().is_some()))
@@ -151,7 +153,7 @@ pub fn stage_tracks(
         }
         let controls = character.as_deref();
         let profile = RigProfile::or_empty(profile.as_deref());
-        let asset_dir = rig.map_or("", |r| r.asset_dir.as_str());
+        let asset_dir = rig.as_ref().map_or("", |r| r.asset_dir.as_str());
         let key = controls.filter(|c| !c.clip.is_empty()).map(|c| c.path(asset_dir, profile, &c.clip)).unwrap_or_else(|| track.clip.clone());
         let mut status = BoundTrack { players: vec![], slots: vec![], seconds: 0., clip: key.clone(), graph: None, samples: vec![] };
         if !key.is_empty() {
@@ -171,7 +173,7 @@ pub fn stage_tracks(
             }
             let mut masked = vec![];
             if layer
-                && let (Some(c), Some(rig)) = (controls, rig)
+                && let (Some(c), Some(rig)) = (controls, rig.as_deref())
                 && !c.mask.is_empty()
             {
                 for (name, id) in &rig.targets {
@@ -210,7 +212,8 @@ pub fn stage_tracks(
             };
             let elapsed = track.seconds(state.t);
             status.samples = nodes.into_iter().zip(durations).collect();
-            let entities = if let Some(r) = rig { r.players.clone() } else { children.iter_descendants(root).filter(|e| players.contains(*e)).collect() };
+            let entities =
+                if let Some(r) = rig.as_deref() { r.players.clone() } else { children.iter_descendants(root).filter(|e| players.contains(*e)).collect() };
             for e in entities {
                 let Ok(mut player) = players.get_mut(e) else { continue };
                 if !bound.as_ref().is_some_and(|b| b.graph.as_ref() == Some(&graph) && b.players.contains(&e)) {

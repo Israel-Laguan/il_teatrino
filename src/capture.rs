@@ -12,8 +12,14 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
-#[derive(Resource, Clone, Default)]
+#[derive(Resource, Clone)]
 pub struct PipelineStatus(Arc<AtomicBool>);
+impl Default for PipelineStatus {
+    fn default() -> Self {
+        // A renderer must report its pipeline state before capture can proceed.
+        Self(Arc::new(AtomicBool::new(true)))
+    }
+}
 pub fn install(app: &mut App) {
     use bevy::render::{Render, RenderApp, RenderSystems, render_resource::PipelineCache};
     let status = PipelineStatus::default();
@@ -150,6 +156,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn capture_waits_for_first_pipeline_report() {
+        let mut app = App::new();
+        app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
+        app.init_resource::<PipelineStatus>();
+        app.add_systems(Update, readback);
+        let camera = app
+            .world_mut()
+            .spawn(Still {
+                height: 1,
+                path: "unused.png".into(),
+                stable: 3,
+                since: std::time::Instant::now(),
+                cut: "cut".into(),
+                sample: 0.5,
+                target: Handle::default(),
+            })
+            .id();
+        app.update();
+        assert_eq!(app.world().get::<Still>(camera).unwrap().stable, 0);
+        assert_eq!(app.world_mut().query_filtered::<Entity, With<Screenshot>>().iter(app.world()).count(), 0);
+    }
+
+    #[test]
     fn pending_readback_is_retained_and_cancelled_when_sample_changes() {
         let mut app = App::new();
         app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
@@ -185,6 +214,7 @@ mod tests {
             let mut app = App::new();
             app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
             app.init_resource::<PipelineStatus>();
+            app.world().resource::<PipelineStatus>().0.store(false, Ordering::Relaxed);
             app.add_systems(Update, readback);
             let path = std::env::temp_dir().join(format!("il-teatrino-capture-{}-{changed}.png", std::process::id()));
             let _ = std::fs::remove_file(&path);
