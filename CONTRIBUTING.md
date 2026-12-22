@@ -121,11 +121,11 @@ See [RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) for detailed release instructi
 2. Update `Cargo.lock` with `cargo check`
 3. Update `jackdaw.toml` and SDK pins only if upgrading Jackdaw
 4. Add the release notes under a dated `## [vX.Y.Z] - YYYY-MM-DD` heading in `CHANGELOG.md`
-5. Open a pull request targeting `main`; merge after review and CI pass, then push the matching `vX.Y.Z` tag
+5. Open a pull request targeting `main` and merge after review and CI pass. The release workflow creates the matching `vX.Y.Z` tag.
 
 ### GitHub Releases
 
-Releases are automatically created by the CI/CD pipeline when pushing a tag. The workflow:
+Releases are automatically created when a release-relevant change reaches `main` with a new version. Existing version tags skip publication. The workflow:
 
 1. Validates the tag matches Cargo.toml and a dated changelog section
 2. Builds, signs, verifies, and install-checks bundles for all configured platforms
