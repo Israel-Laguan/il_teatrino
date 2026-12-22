@@ -7,14 +7,14 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 ### v1.0.0 — Distribution & Documentation (M-031)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-001](./PR-001.md) | CI/CD Pipeline & Installation Foundation | 33 | Merged; installation evidence tracked in PR-002 | T-051-T-054 | M-031 |
-| [PR-002](./PR-002.md) | User Guides, Onboarding & Release Follow-through | 45 | Merged; follow-up and platform evidence pending | T-055-T-059, T-083 | M-031 |
+| [PR-001](./PR-001.md) | CI/CD Pipeline & Installation Foundation | 33 | Merged; installation evidence moved to PR-004 | T-051-T-054 | M-031 |
+| [PR-002](./PR-002.md) | User Guides, Onboarding & Release Follow-through | 45 | Merged; T-058 and T-083 moved to PR-004 | T-055-T-059, T-083 | M-031 |
 
 ### v1.0.0 — Core Features (M-001-M-006)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-003](./PR-003.md) | Preview & Capture Foundation | 48 | In Progress | T-001-T-005, T-011-T-014 | M-001, M-003 |
-| [PR-004](./PR-004.md) | Canonical Rigs & Constraints | 34 | Not Started | T-006-T-010 | M-002 |
+| [PR-003](./PR-003.md) | Preview & Capture Foundation | 48 | Merged as [#9](https://github.com/Israel-Laguan/il_teatrino/pull/9); remaining work moved to PR-004 | T-001-T-005, T-011-T-014 | M-001, M-003 |
+| [PR-004](./PR-004.md) | Preview, Capture & Canonical Rigs | 34 original; follow-up unestimated | Not Started | T-001-T-005, T-006-T-014, T-058, T-083 | M-001, M-002, M-003, M-031 |
 | [PR-005](./PR-005.md) | Appearance & Distribution | 26 | Not Started | T-018-T-022 | M-005, M-006 |
 | [PR-006](./PR-006.md) | Performance & Validation | 38 | Not Started; T-027-T-030 complete | T-015-T-017, T-027-T-032 | M-004, M-007-M-012 |
 
@@ -34,6 +34,8 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 | [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 25 | Not Started | T-079-T-082 | M-023, M-025 |
 
 ## Summary Statistics
+
+File estimates are historical and may overlap across PRs. PR-004's carried-forward work has not been re-estimated.
 
 | Metric | Count |
 |--------|-------|

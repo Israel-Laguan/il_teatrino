@@ -262,18 +262,32 @@ pub fn restore(mut commands: Commands, mut bones: Query<(Entity, &mut Transform,
 pub fn pose(
     mut commands: Commands,
     children: Query<&Children>,
-    roots: Query<(Entity, &IlTeatrinoPose, Option<&IlTeatrinoTrack>)>,
+    roots: Query<(Entity, &IlTeatrinoPose, Option<&IlTeatrinoTrack>, Option<&humanoid::RigBindings>)>,
     garments: Query<(), With<super::canonical::GarmentSlotRoot>>,
     props: Query<(), With<super::canonical::PropSocketRoot>>,
     mut bones: Query<(&Name, &mut Transform)>,
     state: Res<ActiveCutState>,
 ) {
-    for (root, pose, track) in &roots {
+    for (root, pose, track, rig) in &roots {
         if track.is_some_and(|tr| Some(tr.cut.as_str()) != state.cut_name.as_deref()) {
             continue;
         }
         let overrides = parse_bone_overrides(&pose.bone_overrides);
         if overrides.is_empty() {
+            continue;
+        }
+        if let Some(rig) = rig {
+            for (name, e) in &rig.named_bones {
+                if *e == root {
+                    continue;
+                }
+                if let Some((_, [x, y, z])) = overrides.iter().find(|(n, _)| *n == name.as_str())
+                    && let Ok((_, mut tf)) = bones.get_mut(*e)
+                {
+                    commands.entity(*e).insert(RestBoneRotation(tf.rotation));
+                    tf.rotation = (tf.rotation * Quat::from_euler(EulerRot::XYZ, x.to_radians(), y.to_radians(), z.to_radians())).normalize();
+                }
+            }
             continue;
         }
         let mut stack = vec![root];
@@ -292,6 +306,26 @@ pub fn pose(
                 commands.entity(e).insert(RestBoneRotation(tf.rotation));
                 tf.rotation = (tf.rotation * Quat::from_euler(EulerRot::XYZ, x.to_radians(), y.to_radians(), z.to_radians())).normalize();
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod rig_cache_tests {
+    use super::*;
+
+    #[test]
+    fn cached_pose_applies_to_duplicate_joint_names() {
+        let mut app = App::new();
+        app.init_resource::<ActiveCutState>().add_systems(Update, pose);
+        let first = app.world_mut().spawn((Name::new("head"), Transform::default())).id();
+        let second = app.world_mut().spawn((Name::new("head"), Transform::default())).id();
+        let rig = humanoid::RigBindings { named_bones: vec![("head".into(), first), ("head".into(), second)], ..default() };
+        app.world_mut().spawn((IlTeatrinoPose { bone_overrides: "head=0,90,0".into(), ..default() }, rig));
+        app.update();
+        for entity in [first, second] {
+            let rotation = app.world().get::<Transform>(entity).unwrap().rotation;
+            assert!(rotation.abs_diff_eq(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2), 1e-5));
         }
     }
 }
