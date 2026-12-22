@@ -95,7 +95,7 @@
 - [ ] **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
 
 ### M-031: Distribution & Documentation Improvements
-> **PR Groupings:** See [PR-001](prs/PR-001.md) (33 files; release evidence pending) and [PR-002](prs/PR-002.md) (45 files: T-055-T-059, T-083)
+> **PR Groupings:** See [PR-001](prs/PR-001.md) (merged) and [PR-002](prs/PR-002.md) (merged; independent installation evidence pending under T-083)
 
 - [ ] **T-051** [F-027] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
 - [ ] **T-052** [F-027] [Files: 8] [PR-001] Create and publish GitHub Release with CI-generated bundles, checksums, changelog-derived notes, and metadata
