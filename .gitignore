@@ -1,9 +1,10 @@
 /target
 /.jackdaw
-/!il-teatrino-*.jdext
 /dist/
 *.pk8
 __pycache__/
 *.py[cod]
 /tools/target
 .env
+*.jdext
+checksum-*.txt
