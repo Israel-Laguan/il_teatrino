@@ -96,21 +96,29 @@ pub struct CaptureReadiness {
     pub blockers: Vec<String>,
 }
 
+#[derive(Resource, Default)]
+struct ExtractedEpoch(u64);
+
 pub fn install(app: &mut App) {
-    use bevy::render::{Render, RenderApp, RenderSystems, render_resource::PipelineCache};
+    use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems, render_resource::PipelineCache};
     let status = PipelineStatus::default();
     app.insert_resource(status.clone());
     app.init_resource::<CaptureReadiness>();
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
-        render.insert_resource(status).add_systems(
-            Render,
-            (|cache: Res<PipelineCache>, status: Res<PipelineStatus>| {
-                let waiting = cache.waiting_pipelines().count() as u32;
-                let epoch = status.submitted_epoch();
-                status.record_report(waiting, epoch);
+        render
+            .insert_resource(status)
+            .init_resource::<ExtractedEpoch>()
+            .add_systems(ExtractSchedule, |mut commands: Commands, status: Extract<Res<PipelineStatus>>| {
+                commands.insert_resource(ExtractedEpoch(status.submitted_epoch()));
             })
-            .in_set(RenderSystems::Cleanup),
-        );
+            .add_systems(
+                Render,
+                (|cache: Res<PipelineCache>, status: Res<PipelineStatus>, epoch: Res<ExtractedEpoch>| {
+                    let waiting = cache.waiting_pipelines().count() as u32;
+                    status.record_report(waiting, epoch.0);
+                })
+                .in_set(RenderSystems::Cleanup),
+            );
     }
 }
 
@@ -271,17 +279,14 @@ fn spawn_digest_job(server: Option<&AssetServer>, roots: Vec<(String, String)>) 
             };
             match bytes {
                 Some(data) => {
-                    if matches!(role.as_str(), "gltf" | "garment" | "prop") {
+                    if matches!(role.as_str(), "gltf" | "garment" | "prop" | "clip") {
                         for (dep, dep_role) in gltf_external_dependencies(&clean, &data) {
                             if !visited.contains(&dep) {
                                 queue.push_back((dep, dep_role.to_owned()));
                             }
                         }
                     }
-                    assets.insert(
-                        clean,
-                        AssetDigest { role, blake3: Some(blake3::hash(&data).to_hex().to_string()), bytes: Some(data.len()), missing: false },
-                    );
+                    assets.insert(clean, AssetDigest { role, blake3: Some(blake3::hash(&data).to_hex().to_string()), bytes: Some(data.len()), missing: false });
                 }
                 None => {
                     missing.push(clean.clone());
@@ -368,11 +373,7 @@ pub fn capture(
     OperatorResult::Finished
 }
 
-#[operator(
-    id = "il_teatrino.cut.readiness",
-    label = "Capture Readiness",
-    description = "Report observable asset, digest, and GPU pipeline readiness status."
-)]
+#[operator(id = "il_teatrino.cut.readiness", label = "Capture Readiness", description = "Report observable asset, digest, and GPU pipeline readiness status.")]
 pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>) -> OperatorResult {
     let summary = serde_json::to_string(&*readiness).unwrap_or_default();
     info!("il-teatrino readiness: {summary}");
@@ -392,7 +393,8 @@ pub fn readback(
     props: Query<&canonical::PropSocketRoot>,
     wardrobes: Query<&canonical::IlTeatrinoWardrobe>,
     pending_garments: Query<(), With<canonical::PendingGarmentRebind>>,
-    pending_clips: Query<(), With<stage::PendingClip>>,
+    pending_clips: Query<&IlTeatrinoTrack, With<stage::PendingClip>>,
+    resolved_actors: Query<(&IlTeatrinoTrack, &humanoid::IlTeatrinoCharacter, &humanoid::RigBindings, Option<&RigProfile>, Option<&detail::Detail>)>,
     actors: Query<(
         &IlTeatrinoTrack,
         Option<&BoundTrack>,
@@ -418,11 +420,7 @@ pub fn readback(
 
     for (e, mut still) in &mut cameras {
         if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample || still.since.elapsed().as_secs() > 30 {
-            let reason = if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample {
-                "sample changed"
-            } else {
-                "readiness timeout"
-            };
+            let reason = if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample { "sample changed" } else { "readiness timeout" };
             error!("Capture cancelled after {reason}: {}", still.path);
             commands.entity(e).despawn();
             continue;
@@ -434,15 +432,14 @@ pub fn readback(
 
         let mut blockers = Vec::new();
         let actors_ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score, _, _)| {
-            let ok = b.is_some()
+            b.is_some()
                 && (c.is_none_or(|c| c.avatar.is_empty()) || d.is_some_and(|d| d.ready))
-                && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some());
-            ok
+                && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some())
         });
         if !actors_ready {
             blockers.push("actors_not_ready".to_owned());
         }
-        let assets_ready = pending_garments.is_empty() && pending_clips.is_empty();
+        let assets_ready = pending_garments.is_empty() && !pending_clips.iter().any(|track| track.cut == still.cut);
         if !assets_ready {
             blockers.push("assets_loading".to_owned());
         }
@@ -469,6 +466,25 @@ pub fn readback(
                 && !b.clip.is_empty()
             {
                 asset_refs.push((b.clip.clone(), "clip".to_owned()));
+            }
+        }
+        for (track, character, rig, profile, detail) in &resolved_actors {
+            if track.cut != still.cut {
+                continue;
+            }
+            let profile = RigProfile::or_empty(profile);
+            for clip in [&character.previous, &character.layer] {
+                if !clip.is_empty() {
+                    asset_refs.push((character.path(&rig.asset_dir, profile, clip), "clip".to_owned()));
+                }
+            }
+            if !character.avatar.is_empty()
+                && let Some(detail) = detail
+                && !detail.current.is_empty()
+            {
+                let (geometry, materials) = asset_paths::tier_paths(&rig.asset_dir, &character.avatar, &detail.current);
+                asset_refs.push((geometry, "gltf".to_owned()));
+                asset_refs.push((materials, "gltf".to_owned()));
             }
         }
         asset_refs.sort();
@@ -532,24 +548,32 @@ pub fn readback(
         let constraint_report: Vec<_> = actors
             .iter()
             .filter(|(t, ..)| t.cut == still.cut)
-            .filter_map(|(_, _, _, _, _, diag, _)| diag.map(|d| json!({
-                "socket_gaps_m": d.socket_gaps_m,
-                "contact_residuals": d.contact_residuals,
-                "look_at_error_deg": d.look_at_error_deg,
-                "aim_at_error_deg": d.aim_at_error_deg,
-                "cycle_error": d.cycle_error,
-            })))
+            .filter_map(|(_, _, _, _, _, diag, _)| {
+                diag.map(|d| {
+                    json!({
+                        "socket_gaps_m": d.socket_gaps_m,
+                        "contact_residuals": d.contact_residuals,
+                        "look_at_error_deg": d.look_at_error_deg,
+                        "aim_at_error_deg": d.aim_at_error_deg,
+                        "cycle_error": d.cycle_error,
+                    })
+                })
+            })
             .collect();
         let fk_report: Vec<_> = actors
             .iter()
             .filter(|(t, ..)| t.cut == still.cut)
-            .filter_map(|(_, _, _, _, _, _, fk)| fk.map(|f| json!({
-                "mapped_core": f.mapped_core,
-                "total_core": f.total_core,
-                "passed": f.passed,
-                "max_error_deg": f.max_error_deg,
-                "unmapped_pose_joints": f.unmapped_pose_joints,
-            })))
+            .filter_map(|(_, _, _, _, _, _, fk)| {
+                fk.map(|f| {
+                    json!({
+                        "mapped_core": f.mapped_core,
+                        "total_core": f.total_core,
+                        "passed": f.passed,
+                        "max_error_deg": f.max_error_deg,
+                        "unmapped_pose_joints": f.unmapped_pose_joints,
+                    })
+                })
+            })
             .collect();
         let digest = digest_result.unwrap();
         let sample = json!({
@@ -620,11 +644,11 @@ fn publish(out: &str, mut sample: serde_json::Value, save: impl FnOnce(&str) -> 
         }
         let had_existing_png = std::path::Path::new(out).exists();
         if had_existing_png {
-            std::fs::rename(out, &backup)?;
+            std::fs::copy(out, &backup)?;
         }
         if let Err(err) = std::fs::rename(&part, out) {
             if had_existing_png {
-                let _ = std::fs::rename(&backup, out);
+                let _ = std::fs::remove_file(&backup);
             }
             return Err(err);
         }

@@ -14,34 +14,32 @@ use il_teatrino::{
     capture::{self, CaptureReadiness, PipelineStatus, Still},
     stage::{core_eval, preview},
 };
-use il_teatrino_core::{
-    AppState, CameraDef, CutAnchor, CutDef, Diff, History, Placement, PlacementOverride, SceneDoc, Transform3D,
-};
+use il_teatrino_core::{AppState, CameraDef, CutAnchor, CutDef, Diff, History, Placement, PlacementOverride, SceneDoc, Transform3D};
 use jackdaw_extension::scene::SceneNodeId;
 use std::collections::BTreeMap;
 
 fn four_cut_scene() -> AppState {
     let mut scene: SceneDoc = serde_json::from_str(r#"{"schemaVersion":1,"id":"matrix4","name":"Matrix 4-cut"}"#).unwrap();
-    let actor: Placement =
-        serde_json::from_str(r#"{"id":"neo","assetId":"actor","transform":{"pos":[0,0,0],"rot":[0,0,0],"scale":[1,1,1]}}"#).unwrap();
+    let actor: Placement = serde_json::from_str(r#"{"id":"neo","assetId":"actor","transform":{"pos":[0,0,0],"rot":[0,0,0],"scale":[1,1,1]}}"#).unwrap();
     scene.placements.insert("neo".into(), actor);
 
-    for (i, (id, end_x, fl)) in [
-        ("CROSSWALK", 4.0, 35.0),
-        ("BUMP-OTS", -2.0, 50.0),
-        ("RED-LOOK", 6.0, 85.0),
-        ("AGENT-3SHOT", -5.0, 28.0),
-    ]
-    .into_iter()
-    .enumerate()
+    for (i, (id, end_x, fl)) in
+        [("CROSSWALK", 4.0, 35.0), ("BUMP-OTS", -2.0, 50.0), ("RED-LOOK", 6.0, 85.0), ("AGENT-3SHOT", -5.0, 28.0)].into_iter().enumerate()
     {
         let start = CutAnchor { camera: CameraDef { focal_length_mm: 50.0, ..Default::default() }, placements: BTreeMap::new(), lights: BTreeMap::new() };
         let mut end = CutAnchor { camera: CameraDef { focal_length_mm: fl, ..Default::default() }, placements: BTreeMap::new(), lights: BTreeMap::new() };
-        end.placements.insert(
-            "neo".into(),
-            PlacementOverride { transform: Some(Transform3D { pos: [end_x, 0.0, 0.0], ..Default::default() }), ..Default::default() },
-        );
-        scene.cuts.push(CutDef { id: id.into(), name: id.into(), order: i as u32, duration_frames: 25, deterministic_seed: 100 + i as u64, start, end, beats: vec![] });
+        end.placements
+            .insert("neo".into(), PlacementOverride { transform: Some(Transform3D { pos: [end_x, 0.0, 0.0], ..Default::default() }), ..Default::default() });
+        scene.cuts.push(CutDef {
+            id: id.into(),
+            name: id.into(),
+            order: i as u32,
+            duration_frames: 25,
+            deterministic_seed: 100 + i as u64,
+            start,
+            end,
+            beats: vec![],
+        });
     }
     let mut state = AppState { active_scene_id: Some(scene.id.clone()), ..Default::default() };
     let asset: il_teatrino_core::AssetDef = serde_json::from_str(r#"{"id":"actor","name":"actor","sourceUri":"builtin:box"}"#).unwrap();
@@ -69,10 +67,7 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
     app.add_systems(PostUpdate, preview::apply.before(TransformSystems::Propagate));
 
     let node_id = SceneNodeId(0x3_0000_0001);
-    let neo = app
-        .world_mut()
-        .spawn((node_id, Transform::IDENTITY, Visibility::Inherited, core_eval::CorePlacementBinding { placement_id: "neo".into() }))
-        .id();
+    let neo = app.world_mut().spawn((node_id, Transform::IDENTITY, Visibility::Inherited, core_eval::CorePlacementBinding { placement_id: "neo".into() })).id();
 
     let mut cold_hashes = BTreeMap::new();
     for cut in ["CROSSWALK", "BUMP-OTS", "RED-LOOK", "AGENT-3SHOT"] {
@@ -103,7 +98,13 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
         let pixel = [10, 20, 30, 255];
         app.world_mut().trigger(ScreenshotCaptured {
             entity: ss,
-            image: Image::new_fill(Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, TextureDimension::D2, &pixel, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default()),
+            image: Image::new_fill(
+                Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                TextureDimension::D2,
+                &pixel,
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::default(),
+            ),
         });
         app.world_mut().despawn(ss);
         app.world_mut().flush();
@@ -133,7 +134,13 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
         let pixel = [10, 20, 30, 255];
         app.world_mut().trigger(ScreenshotCaptured {
             entity: ss,
-            image: Image::new_fill(Extent3d { width: 1, height: 1, depth_or_array_layers: 1 }, TextureDimension::D2, &pixel, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default()),
+            image: Image::new_fill(
+                Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                TextureDimension::D2,
+                &pixel,
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::default(),
+            ),
         });
         app.world_mut().despawn(ss);
         app.world_mut().flush();

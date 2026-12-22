@@ -51,7 +51,14 @@ pub struct IlTeatrinoLightKey {
 
 impl Default for IlTeatrinoLightKey {
     fn default() -> Self {
-        Self { cut: String::new(), light_id: String::new(), start_intensity: 1000.0, end_intensity: 1000.0, start_color: "#ffffff".into(), end_color: "#ffffff".into() }
+        Self {
+            cut: String::new(),
+            light_id: String::new(),
+            start_intensity: 1000.0,
+            end_intensity: 1000.0,
+            start_color: "#ffffff".into(),
+            end_color: "#ffffff".into(),
+        }
     }
 }
 
@@ -78,7 +85,8 @@ impl IlTeatrinoPoseVariation {
         }
         let mut out = BTreeMap::new();
         if self.group_max_deg > 0.0 && self.group_max_deg.is_finite() {
-            let group_var = PoseVariation { seed: self.group_seed, max_deg: self.group_max_deg.min(il_teatrino_core::pose::MAX_VARIATION_DEG), joints: joints.clone() };
+            let group_var =
+                PoseVariation { seed: self.group_seed, max_deg: self.group_max_deg.min(il_teatrino_core::pose::MAX_VARIATION_DEG), joints: joints.clone() };
             for (k, v) in group_var.offsets("group", id) {
                 out.insert(k, v);
             }
@@ -97,11 +105,7 @@ impl IlTeatrinoPoseVariation {
 }
 
 /// Evaluate the active cut through `il_teatrino_core::state_at` whenever [`CoreSceneSource`] is populated.
-pub fn evaluate_active_cut(
-    source: Res<CoreSceneSource>,
-    active: Res<ActiveCutState>,
-    mut out: ResMut<CoreFrameState>,
-) {
+pub fn evaluate_active_cut(source: Res<CoreSceneSource>, active: Res<ActiveCutState>, mut out: ResMut<CoreFrameState>) {
     let Some(app_state) = source.state.as_ref() else {
         if out.state.is_some() || out.cut_id.is_some() {
             *out = CoreFrameState::default();
@@ -122,7 +126,7 @@ pub fn evaluate_active_cut(
     };
     let last = cut.duration_frames.saturating_sub(1);
     let frame = (active.t.clamp(0.0, 1.0) * last as f32).round() as u32;
-    if out.cut_id.as_deref() == Some(cut.id.as_str()) && out.frame == frame && out.state.is_some() {
+    if !source.is_changed() && out.cut_id.as_deref() == Some(cut.id.as_str()) && out.frame == frame && out.state.is_some() {
         return;
     }
     match crate::ragatta::evaluate_cut(app_state, &cut.id, frame) {
@@ -142,29 +146,46 @@ pub fn evaluate_active_cut(
 }
 
 /// Apply evaluated core placements into [`super::preview::PreviewPose`] without modifying authored transforms.
+#[derive(Component)]
+pub struct CorePreview;
+
 pub fn sync_core_placements(
     mut commands: Commands,
     core_frame: Res<CoreFrameState>,
     active: Res<ActiveCutState>,
-    bindings: Query<(Entity, &CorePlacementBinding, Option<&jackdaw_extension::scene::SceneNodeId>)>,
+    bindings: Query<(Entity, &CorePlacementBinding, Option<&jackdaw_extension::scene::SceneNodeId>, Has<CorePreview>)>,
 ) {
-    let Some(cut_name) = active.cut_name.as_deref() else { return };
-    let Some(state) = core_frame.state.as_ref() else { return };
-    let Some(scene) = state.active_scene() else { return };
+    let scene = core_frame.state.as_ref().and_then(AppState::active_scene);
+    let (Some(cut_name), Some(scene)) = (active.cut_name.as_deref(), scene) else {
+        for (entity, _, _, owned) in &bindings {
+            if owned {
+                commands.entity(entity).remove::<(super::preview::PreviewPose, CorePreview)>();
+            }
+        }
+        return;
+    };
     let placements: BTreeMap<&str, &Placement> = scene.placements.iter().map(|(k, v)| (k.as_str(), v)).collect();
-    for (entity, binding, node_id) in &bindings {
-        let Some(p) = placements.get(binding.placement_id.as_str()) else { continue };
+    for (entity, binding, node_id, owned) in &bindings {
+        let Some(p) = placements.get(binding.placement_id.as_str()) else {
+            if owned {
+                commands.entity(entity).remove::<(super::preview::PreviewPose, CorePreview)>();
+            }
+            continue;
+        };
         let tf = scene.world_transform(&p.id).unwrap_or_else(|| p.transform.clone());
         let rot = Quat::from_euler(EulerRot::XYZ, tf.rot[0], tf.rot[1], tf.rot[2]).normalize();
-        commands.entity(entity).insert(super::preview::PreviewPose {
-            node_id: node_id.copied(),
-            cut: cut_name.to_owned(),
-            t: active.t,
-            translation: Some(Vec3::from_array(tf.pos)),
-            rotation: Some(rot),
-            scale: Some(Vec3::from_array(tf.scale)),
-            visible: Some(if p.visible { Visibility::Inherited } else { Visibility::Hidden }),
-        });
+        commands.entity(entity).insert((
+            CorePreview,
+            super::preview::PreviewPose {
+                node_id: node_id.copied(),
+                cut: cut_name.to_owned(),
+                t: active.t,
+                translation: Some(Vec3::from_array(tf.pos)),
+                rotation: Some(rot),
+                scale: Some(Vec3::from_array(tf.scale)),
+                visible: Some(if p.visible { Visibility::Inherited } else { Visibility::Hidden }),
+            },
+        ));
     }
 }
 
@@ -271,11 +292,7 @@ pub fn cut_components_from_core(cut: &CutDef) -> (IlTeatrinoCut, crate::camera::
     params(path(String), cut(String)),
     description = "Load a core scene.json manifest with one cast and sparse per-cut overrides for state_at evaluation."
 )]
-pub fn load_core_scene(
-    In(params): In<OperatorParameters>,
-    mut source: ResMut<CoreSceneSource>,
-    mut active: ResMut<ActiveCutState>,
-) -> OperatorResult {
+pub fn load_core_scene(In(params): In<OperatorParameters>, mut source: ResMut<CoreSceneSource>, mut active: ResMut<ActiveCutState>) -> OperatorResult {
     let Some(path) = params.as_str("path") else { return OperatorResult::Cancelled };
     let Ok(scene) = il_teatrino_core::load_scene_file(std::path::Path::new(path)) else {
         return OperatorResult::Cancelled;
@@ -298,6 +315,7 @@ pub fn load_core_scene(
     params(entity(String), cut(String), light_id(String), start_intensity(f64), end_intensity(f64), start_color(String), end_color(String)),
     description = "Attach or update a per-cut keyed light intensity and color ramp on a light entity."
 )]
+#[allow(clippy::type_complexity)]
 pub fn set_light_key(
     In(params): In<OperatorParameters>,
     mut commands: Commands,
@@ -338,6 +356,7 @@ pub fn set_light_key(
     params(entity(String), seed(i64), max_deg(f64), joints(String), group_seed(i64), group_max_deg(f64)),
     description = "Attach deterministic seeded joint offsets to a character root."
 )]
+#[allow(clippy::type_complexity)]
 pub fn set_variation(
     In(params): In<OperatorParameters>,
     mut commands: Commands,
@@ -378,12 +397,19 @@ mod tests {
     #[test]
     fn sparse_overrides_keyed_lights_and_seeded_variations_match_core() {
         let mut scene: SceneDoc = serde_json::from_str(r#"{"schemaVersion":1,"id":"s","name":"s"}"#).unwrap();
-        let placement: Placement =
-            serde_json::from_str(r#"{"id":"hero","assetId":"a","transform":{"pos":[0,0,0],"rot":[0,0,0],"scale":[1,1,1]}}"#).unwrap();
+        let placement: Placement = serde_json::from_str(r#"{"id":"hero","assetId":"a","transform":{"pos":[0,0,0],"rot":[0,0,0],"scale":[1,1,1]}}"#).unwrap();
         scene.placements.insert("hero".into(), placement);
         scene.lights.insert(
             "key".into(),
-            LightDef { id: "key".into(), kind: "directional".into(), color_hex: "#000000".into(), intensity: 100.0, pos: [0.0; 3], target: [0.0; 3], cast_shadow: false },
+            LightDef {
+                id: "key".into(),
+                kind: "directional".into(),
+                color_hex: "#000000".into(),
+                intensity: 100.0,
+                pos: [0.0; 3],
+                target: [0.0; 3],
+                cast_shadow: false,
+            },
         );
         let start = CutAnchor {
             camera: CameraDef::default(),
@@ -419,6 +445,18 @@ mod tests {
         assert_eq!(app.world().get::<Transform>(hero).unwrap().translation, Vec3::ZERO);
         let dir = app.world().get::<DirectionalLight>(light).unwrap();
         assert!((dir.illuminance - 300.0).abs() < 1e-3);
+
+        // Replacing the source at the same cut and frame invalidates cached data
+        // and removes a preview whose placement no longer exists.
+        let mut replacement = app.world().resource::<CoreSceneSource>().state.clone().unwrap();
+        replacement.scenes.get_mut("s").unwrap().placements.remove("hero");
+        for cut in &mut replacement.scenes.get_mut("s").unwrap().cuts {
+            cut.end.placements.remove("hero");
+        }
+        app.world_mut().resource_mut::<CoreSceneSource>().state = Some(replacement);
+        app.update();
+        assert!(!app.world().resource::<CoreFrameState>().state.as_ref().unwrap().active_scene().unwrap().placements.contains_key("hero"));
+        assert!(app.world().get::<super::super::preview::PreviewPose>(hero).is_none());
 
         // Seeded pose variations are deterministic and match core PoseVariation.
         let v = IlTeatrinoPoseVariation { seed: 9, max_deg: 12.0, joints: "neck,head".into(), placement_id: "hero".into(), group_seed: 0, group_max_deg: 0.0 };

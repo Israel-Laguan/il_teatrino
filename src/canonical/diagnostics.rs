@@ -57,10 +57,7 @@ pub fn compute_fk_report(
     let mut max_error_deg = 0.0_f32;
 
     for bone in CanonicalBone::CORE_BONES {
-        let node_name = profile
-            .and_then(|p| p.bones.get(&bone))
-            .map(|bp| bp.node_name.as_str())
-            .unwrap_or_else(|| bone.crosswalk_name());
+        let node_name = profile.and_then(|p| p.bones.get(&bone)).map(|bp| bp.node_name.as_str()).unwrap_or_else(|| bone.crosswalk_name());
         let Some(&entity) = rig.bones.get(node_name) else {
             missing_core_bones.push(bone);
             continue;
@@ -71,10 +68,7 @@ pub fn compute_fk_report(
         };
         let dir = bone.canonical_direction();
         let expected_dir = (expected_world.get(&bone).copied().unwrap_or(Quat::IDENTITY) * dir).normalize();
-        let rest_corr = profile
-            .and_then(|p| p.bones.get(&bone))
-            .map(|bp| Quat::from_array(bp.tpose_correction_world).normalize())
-            .unwrap_or(Quat::IDENTITY);
+        let rest_corr = profile.and_then(|p| p.bones.get(&bone)).map(|bp| Quat::from_array(bp.tpose_correction_world).normalize()).unwrap_or(Quat::IDENTITY);
         let actual_dir = ((actual_world * rest_corr) * dir).normalize();
         let dot = expected_dir.dot(actual_dir).clamp(-1.0, 1.0);
         let angular_error_deg = dot.acos().to_degrees();
@@ -111,17 +105,12 @@ pub fn update(
         let core_profile = profile.map(|p| &p.0);
         let mut missing_core = Vec::new();
         for bone in CanonicalBone::CORE_BONES {
-            let node_name = core_profile
-                .and_then(|p| p.bones.get(&bone))
-                .map(|bp| bp.node_name.as_str())
-                .unwrap_or_else(|| bone.crosswalk_name());
+            let node_name = core_profile.and_then(|p| p.bones.get(&bone)).map(|bp| bp.node_name.as_str()).unwrap_or_else(|| bone.crosswalk_name());
             if !rig.bones.contains_key(node_name) {
                 missing_core.push(bone);
             }
         }
-        let unmapped_pose_joints: Vec<String> = pose
-            .map(|p| unmapped_pose_joints(p, rig).into_iter().map(str::to_owned).collect())
-            .unwrap_or_default();
+        let unmapped_pose_joints: Vec<String> = pose.map(|p| unmapped_pose_joints(p, rig).into_iter().map(str::to_owned).collect()).unwrap_or_default();
 
         let report = playback.and_then(playback::CanonicalPlayback::sample_pose).map(|sample| {
             let world_rot = |mut e: Entity| -> Option<Quat> {
@@ -162,7 +151,7 @@ pub fn update(
                 || prev.unmapped_pose_joints != diag.unmapped_pose_joints
                 || (prev.max_error_deg - diag.max_error_deg).abs() > 1e-3
                 || prev.passed != diag.passed
-                || prev.report.is_some() != diag.report.is_some()
+                || prev.report != diag.report
         });
         if changed {
             commands.entity(root).insert(diag);

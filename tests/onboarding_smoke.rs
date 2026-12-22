@@ -3,7 +3,10 @@
 //! observable capture readiness + atomic PNG/sample publication.
 
 use bevy::{
-    asset::{RenderAssetUsages, io::{AssetSourceBuilder, AssetSourceId, file::FileAssetReader}},
+    asset::{
+        RenderAssetUsages,
+        io::{AssetSourceBuilder, AssetSourceId, file::FileAssetReader},
+    },
     gltf::GltfPlugin,
     mesh::MeshPlugin,
     prelude::*,
@@ -46,14 +49,7 @@ fn mannequin_onboarding_smoke_cut_character_and_capture() {
     let mut app = App::new();
     let root_for_reader = assets_root.clone();
     app.register_asset_source(AssetSourceId::Default, AssetSourceBuilder::new(move || Box::new(FileAssetReader::new(&root_for_reader))))
-        .add_plugins((
-            MinimalPlugins,
-            AssetPlugin::default(),
-            WorldSerializationPlugin,
-            MeshPlugin,
-            bevy::image::ImagePlugin::default(),
-            GltfPlugin::default(),
-        ))
+        .add_plugins((MinimalPlugins, AssetPlugin::default(), WorldSerializationPlugin, MeshPlugin, bevy::image::ImagePlugin::default(), GltfPlugin::default()))
         .init_resource::<ActiveCutState>()
         .init_resource::<preview::PreviewLayer>()
         .init_resource::<PipelineStatus>()
@@ -65,17 +61,7 @@ fn mannequin_onboarding_smoke_cut_character_and_capture() {
         .init_resource::<Assets<bevy::animation::graph::AnimationGraph>>()
         .add_observer(canonical::detect_canonical_actors)
         .add_systems(First, preview::restore)
-        .add_systems(
-            Update,
-            (
-                humanoid::index_rigs,
-                diagnostics::update,
-                stage::stage_tracks,
-                stage::pose,
-                capture::readback,
-            )
-                .chain(),
-        )
+        .add_systems(Update, (humanoid::index_rigs, diagnostics::update, stage::stage_tracks, stage::pose, capture::readback).chain())
         .add_systems(PostUpdate, preview::apply.before(TransformSystems::Propagate));
     app.finish();
     app.cleanup();
@@ -123,10 +109,9 @@ fn mannequin_onboarding_smoke_cut_character_and_capture() {
     let player1 = app.world_mut().spawn((AnimationPlayer::default(), ChildOf(actor))).id();
     let skin1 = app.world_mut().spawn((bevy::mesh::skinning::SkinnedMesh { inverse_bindposes: default(), joints: vec![] }, ChildOf(actor))).id();
     let head1 = app.world_mut().spawn((Name::new("head"), Transform::IDENTITY, ChildOf(actor))).id();
-    app.world_mut().entity_mut(actor).insert(playback::CanonicalPlayback {
-        pose: Some(il_teatrino_core::CanonicalPose { id: "t".into(), label: "T".into(), ..default() }),
-        ..default()
-    });
+    app.world_mut()
+        .entity_mut(actor)
+        .insert(playback::CanonicalPlayback { pose: Some(il_teatrino_core::CanonicalPose { id: "t".into(), label: "T".into(), ..default() }), ..default() });
     until(&mut app, |w| w.get::<RigBindings>(actor).is_some() && w.get::<diagnostics::FkDiagnostics>(actor).is_some(), "rig and FK diagnostics");
 
     let diag = app.world().get::<diagnostics::FkDiagnostics>(actor).unwrap();
@@ -174,11 +159,7 @@ fn mannequin_onboarding_smoke_cut_character_and_capture() {
 
     // Report rendered epoch and wait until async digest completes and Screenshot spawns.
     app.world().resource::<PipelineStatus>().record_report(0, required_epoch);
-    until(
-        &mut app,
-        |w| w.get::<Still>(still_cam).is_some_and(|s| s.dispatched),
-        "async digest + capture dispatch",
-    );
+    until(&mut app, |w| w.get::<Still>(still_cam).is_some_and(|s| s.dispatched), "async digest + capture dispatch");
     let screenshot = app.world_mut().query_filtered::<Entity, With<Screenshot>>().single(app.world()).unwrap();
     let img = Image::new_fill(
         Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },

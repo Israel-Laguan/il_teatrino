@@ -25,11 +25,7 @@ pub struct CanonicalPlayback {
 impl CanonicalPlayback {
     /// Sample the active pose (clip takes precedence when present).
     pub fn sample_pose(&self) -> Option<CanonicalPose> {
-        if let Some(clip) = &self.clip {
-            Some(clip.sample(self.time_sec))
-        } else {
-            self.pose.clone()
-        }
+        if let Some(clip) = &self.clip { Some(clip.sample(self.time_sec)) } else { self.pose.clone() }
     }
 }
 
@@ -84,15 +80,10 @@ pub fn restore(mut commands: Commands, mut bones: Query<(Entity, &mut Transform,
 }
 
 /// Apply absolute canonical quaternion rotations and hip-unit root translation.
+#[allow(clippy::type_complexity)]
 pub fn apply(
     mut commands: Commands,
-    actors: Query<(
-        &CanonicalPlayback,
-        &humanoid::RigBindings,
-        Option<&CanonicalHumanoidActor>,
-        Option<&CanonicalRigProfile>,
-        Option<&IlTeatrinoTrack>,
-    )>,
+    actors: Query<(&CanonicalPlayback, &humanoid::RigBindings, Option<&CanonicalHumanoidActor>, Option<&CanonicalRigProfile>, Option<&IlTeatrinoTrack>)>,
     state: Res<ActiveCutState>,
     mut bones: Query<&mut Transform>,
 ) {
@@ -142,6 +133,7 @@ pub fn apply(
     params(entity(String), json(String)),
     description = "Apply an absolute-quaternion + hip-unit CanonicalPose JSON or S-013 Euler pose JSON."
 )]
+#[allow(clippy::type_complexity)]
 pub fn apply_pose_json(
     In(params): In<OperatorParameters>,
     mut commands: Commands,
@@ -175,6 +167,7 @@ pub fn apply_pose_json(
     params(entity(String), json(String), time_sec(f64)),
     description = "Load and sample a CanonicalClip JSON (shortest-path slerp + hip-unit root translation)."
 )]
+#[allow(clippy::type_complexity)]
 pub fn play_clip(
     In(params): In<OperatorParameters>,
     mut commands: Commands,
@@ -222,13 +215,7 @@ mod tests {
             root_translation_hip_units: vec![[0.0, 0.0, 0.0], [0.0, 0.5, 1.0]],
             looping: false,
         };
-        let root = app
-            .world_mut()
-            .spawn((
-                rig,
-                CanonicalPlayback { pose: None, clip: Some(clip), time_sec: 0.5, hip_height_m: 1.0 },
-            ))
-            .id();
+        let root = app.world_mut().spawn((rig, CanonicalPlayback { pose: None, clip: Some(clip), time_sec: 0.5, hip_height_m: 1.0 })).id();
 
         app.update();
         let arm_rot = app.world().get::<Transform>(arm).unwrap().rotation;
@@ -285,7 +272,11 @@ mod tests {
             rotations: [(CanonicalBone::LeftUpperArm, q_canon.to_array())].into(),
             root_translation_hip_units: [0.0; 3],
         };
-        app.world_mut().spawn((rig, CanonicalRigProfile(profile.clone()), CanonicalPlayback { pose: Some(pose), clip: None, time_sec: 0.0, hip_height_m: 1.0 }));
+        app.world_mut().spawn((
+            rig,
+            CanonicalRigProfile(profile.clone()),
+            CanonicalPlayback { pose: Some(pose), clip: None, time_sec: 0.0, hip_height_m: 1.0 },
+        ));
         app.update();
 
         let expected = profile.to_raw_local_rotation(CanonicalBone::LeftUpperArm, q_canon).unwrap();

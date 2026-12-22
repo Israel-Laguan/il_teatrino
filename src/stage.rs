@@ -102,6 +102,7 @@ pub fn stage_tracks(
     cache.0.retain(|_, (id, _)| graphs.contains(*id));
     let capturing = !still.is_empty();
     for (root, track, node_id, mut bound, character, rig, detail, profile) in &mut roots {
+        commands.entity(root).remove::<core_eval::CorePreview>();
         if track.cut != cut {
             if let Some(b) = bound.as_ref() {
                 for &e in &b.players {
@@ -111,6 +112,7 @@ pub fn stage_tracks(
                 }
                 commands.entity(root).remove::<BoundTrack>().remove::<PendingClip>();
             }
+            commands.entity(root).remove::<PendingClip>();
             commands.entity(root).insert(preview::PreviewPose {
                 node_id: node_id.copied(),
                 cut: cut.to_owned(),
@@ -288,7 +290,14 @@ pub fn restore(mut commands: Commands, mut bones: Query<(Entity, &mut Transform,
 pub fn pose(
     mut commands: Commands,
     children: Query<&Children>,
-    roots: Query<(Entity, &IlTeatrinoPose, Option<&Name>, Option<&IlTeatrinoTrack>, Option<&humanoid::RigBindings>, Option<&core_eval::IlTeatrinoPoseVariation>)>,
+    roots: Query<(
+        Entity,
+        &IlTeatrinoPose,
+        Option<&Name>,
+        Option<&IlTeatrinoTrack>,
+        Option<&humanoid::RigBindings>,
+        Option<&core_eval::IlTeatrinoPoseVariation>,
+    )>,
     garments: Query<(), With<super::canonical::GarmentSlotRoot>>,
     props: Query<(), With<super::canonical::PropSocketRoot>>,
     mut bones: Query<(&Name, &mut Transform)>,
