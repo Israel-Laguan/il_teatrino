@@ -62,17 +62,6 @@ fn seconds(t: f32, d: f32, once: bool) -> f32 {
     if once { t.clamp(0., d) } else { t.rem_euclid(d) }
 }
 
-fn clothing_matches(material: &StandardMaterial, clothing: &str) -> bool {
-    material.base_color_texture.is_some() || Srgba::hex(clothing).ok().is_some_and(|color| material.base_color == Color::Srgba(color))
-}
-
-fn clothing_override(material: &StandardMaterial, color: Srgba) -> Option<StandardMaterial> {
-    if material.base_color_texture.is_some() || material.base_color == Color::Srgba(color) {
-        return None;
-    }
-    Some(StandardMaterial { base_color: Color::Srgba(color), ..material.clone() })
-}
-
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn stage_tracks(
     mut commands: Commands,
@@ -89,8 +78,8 @@ pub fn stage_tracks(
     )>,
     children: Query<&Children>,
     mut players: Query<&mut AnimationPlayer>,
-    mut slots: Query<(&GltfMaterialName, &mut MeshMaterial3d<StandardMaterial>)>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    slots: Query<(&GltfMaterialName, &MeshMaterial3d<StandardMaterial>)>,
+    materials: Res<Assets<StandardMaterial>>,
     server: Res<AssetServer>,
     clips: Res<Assets<AnimationClip>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
@@ -143,7 +132,7 @@ pub fn stage_tracks(
             && !character.as_ref().is_some_and(|c| c.is_changed())
             && rig.as_ref().is_none_or(|r| b.players.iter().all(|e| r.players.contains(e)))
             && b.players.iter().all(|&e| players.get(e).is_ok_and(|p| p.playing_animations().next().is_some()))
-            && b.slots.iter().all(|&e| slots.get(e).is_ok_and(|(_, m)| materials.get(&m.0).is_some_and(|m| clothing_matches(m, &track.clothing))))
+            && b.slots.iter().all(|&e| slots.get(e).is_ok_and(|(_, m)| materials.contains(&m.0)))
         {
             if !state.is_changed() && !transport.is_changed() && !capturing {
                 continue;
@@ -247,7 +236,7 @@ pub fn stage_tracks(
             }
             status.graph = Some(graph);
         }
-        if let Ok(color) = Srgba::hex(&track.clothing) {
+        if Srgba::hex(&track.clothing).is_ok() {
             let slot_entities: Vec<Entity> = if let Some(r) = rig.as_deref()
                 && !r.clothing_slots.is_empty()
             {
@@ -256,12 +245,11 @@ pub fn stage_tracks(
                 children.iter_descendants(root).collect()
             };
             for e in slot_entities {
-                if let Ok((slot, mut material)) = slots.get_mut(e)
+                if let Ok((slot, material)) = slots.get(e)
                     && slot.0 == "clothing"
                 {
-                    let Some(current) = materials.get(&material.0) else { continue };
-                    if let Some(m) = clothing_override(current, color) {
-                        material.0 = materials.add(m);
+                    if !materials.contains(&material.0) {
+                        continue;
                     }
                     status.slots.push(e);
                 }
@@ -387,8 +375,9 @@ mod rig_cache_tests {
         app.init_resource::<humanoid::Transport>();
         app.init_resource::<Assets<AnimationClip>>();
         app.init_resource::<Assets<AnimationGraph>>();
-        app.init_resource::<Assets<StandardMaterial>>();
-        app.add_systems(Update, (humanoid::index_rigs, stage_tracks, pose).chain());
+        app.init_asset::<StandardMaterial>();
+        app.init_resource::<core_eval::CoreFrameState>();
+        app.add_systems(Update, (humanoid::index_rigs, stage_tracks, material_slots::apply, pose).chain());
 
         let clip_handle = app.world_mut().resource_mut::<Assets<AnimationClip>>().add(AnimationClip::default());
         let base_mat = app.world_mut().resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
@@ -491,18 +480,4 @@ fn absolute_samples_and_transitions() {
     assert_eq!(blend(0.25, 0.5), 0.5);
     assert_eq!(blend(-1., 0.), 0.);
     assert_eq!(blend(0., 0.), 1.);
-}
-
-#[test]
-fn textured_clothing_is_treated_as_already_bound() {
-    let mut material = StandardMaterial { base_color: Color::Srgba(Srgba::hex("#804020").unwrap()), ..default() };
-    assert!(clothing_matches(&material, "#804020"));
-    assert!(!clothing_matches(&material, "#ffffff"));
-    assert!(!clothing_matches(&material, "invalid"));
-    material.base_color_texture = Some(Handle::<Image>::default());
-    assert!(clothing_matches(&material, "#804020"));
-    assert!(clothing_matches(&material, "#ffffff"));
-    assert!(clothing_override(&material, Srgba::WHITE).is_none());
-    material.base_color_texture = None;
-    assert_eq!(clothing_override(&material, Srgba::WHITE).unwrap().base_color, Color::Srgba(Srgba::WHITE));
 }

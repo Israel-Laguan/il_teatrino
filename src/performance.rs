@@ -1,3 +1,5 @@
+pub mod material_slots;
+mod texture_replacement;
 use super::*;
 use bevy::mesh::morph::MorphWeights;
 use humanoid::{IlTeatrinoCharacter as Character, RigBindings};
@@ -410,7 +412,7 @@ fn gx_active(s: &Score) -> bool {
 #[operator(
     id = "il_teatrino.performance.load",
     label = "Load performance",
-    params(entity(String), json(String)),
+    params(entity(String, doc = "Target name. Omit to use selection."), json(String, doc = "JSON document as a string")),
     description = "Replace silent tracks and viseme sequence with version 1 or 2 JSON. Empty object resets."
 )]
 pub fn load(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -446,7 +448,12 @@ fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> Ope
 #[operator(
     id = "il_teatrino.performance.set_keyframe",
     label = "Key performance",
-    params(entity(String), channel(String), frame(f64), weight(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        channel(String, doc = "Performance channel name"),
+        frame(f64, default = 0.0, doc = "Zero-based frame"),
+        weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
+    ),
     description = "Key a facial channel, emotion, viseme or hand gesture at an absolute cut frame."
 )]
 pub fn set_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -456,7 +463,8 @@ pub fn set_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
 #[operator(
     id = "il_teatrino.face.inspect",
     label = "Inspect rig",
-    params(entity(String), path(String)),
+    params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path")),
+    writes_disk,
     description = "Write named channels, bones, weights and performance JSON."
 )]
 pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -502,7 +510,11 @@ fn at_cursor(w: &mut World, a: &OperatorParameters, k: &str, x: f32) -> Operator
 #[operator(
     id = "il_teatrino.face.set_channel",
     label = "Key face",
-    params(entity(String), channel(String), weight(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        channel(String, default = "JawOpen", doc = "Performance channel name"),
+        weight(f64, default = 0.3, doc = "Blend weight from 0 to 1")
+    ),
     description = "Key a face channel at the current frame."
 )]
 pub fn set_channel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -511,7 +523,11 @@ pub fn set_channel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
 #[operator(
     id = "il_teatrino.face.set_expression",
     label = "Happy",
-    params(entity(String), preset(String), weight(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        preset(String, default = "happy", doc = "Preset name"),
+        weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
+    ),
     description = "Key an expression intensity."
 )]
 pub fn set_expression(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -521,7 +537,16 @@ pub fn set_expression(In(a): In<OperatorParameters>, w: &mut World) -> OperatorR
     }
     at_cursor(w, &a, n, param_f32(&a, "weight", 1.))
 }
-#[operator(id = "il_teatrino.face.set_viseme", label = "Vowel aa", params(entity(String), viseme(String), weight(f64)), description = "Key an Oculus viseme.")]
+#[operator(
+    id = "il_teatrino.face.set_viseme",
+    label = "Vowel aa",
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        viseme(String, default = "aa", doc = "Oculus viseme name"),
+        weight(f64, default = 0.7, doc = "Blend weight from 0 to 1")
+    ),
+    description = "Key an Oculus viseme."
+)]
 pub fn set_viseme(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let n = a.as_str("viseme").unwrap_or("aa");
     if !V.contains(&n) {
@@ -532,7 +557,12 @@ pub fn set_viseme(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResul
 #[operator(
     id = "il_teatrino.hand.gesture",
     label = "Point",
-    params(entity(String), gesture(String), side(String), weight(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        gesture(String, default = "point", doc = "Gesture name"),
+        side(String, default = "right", doc = "left or right"),
+        weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
+    ),
     description = "Key a fist, point, pinch or open gesture."
 )]
 pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -547,7 +577,12 @@ pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     };
     at_cursor(w, &a, &format!("{n}{side}"), param_f32(&a, "weight", 1.))
 }
-#[operator(id = "il_teatrino.performance.reset", label = "Clear tracks", params(entity(String)), description = "Clear all performance tracks on this actor.")]
+#[operator(
+    id = "il_teatrino.performance.reset",
+    label = "Clear tracks",
+    params(entity(String, doc = "Target name. Omit to use selection.")),
+    description = "Clear all performance tracks on this actor."
+)]
 pub fn clear_tracks(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     humanoid::edit(w, &a, |c| {
         c.performance.clear();
@@ -557,7 +592,11 @@ pub fn clear_tracks(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
 #[operator(
     id = "il_teatrino.performance.remove_keyframe",
     label = "Remove key",
-    params(entity(String), channel(String), frame(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        channel(String, doc = "Performance channel name"),
+        frame(f64, doc = "Zero-based frame")
+    ),
     description = "Remove one authored channel key."
 )]
 pub fn remove_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -581,7 +620,7 @@ pub fn remove_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> Operator
 #[operator(
     id = "il_teatrino.performance.copy",
     label = "Copy acting",
-    params(entity(String), source(String)),
+    params(entity(String, doc = "Target name. Omit to use selection."), source(String, doc = "Source actor name")),
     description = "Copy performance from a named character to a compatible actor."
 )]
 pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -602,7 +641,8 @@ pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
 #[operator(
     id = "il_teatrino.performance.export",
     label = "Export acting",
-    params(entity(String), path(String)),
+    params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path")),
+    writes_disk,
     description = "Export authored silent performance JSON."
 )]
 pub fn export_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {

@@ -2,9 +2,8 @@
 
 > **Ownership boundary:**
 > - **Jackdaw** owns: scene hierarchy, selection, transform/light inspectors, `GltfSource`, `.bsn` storage, `component.set`, `history.undo`/`redo`, `jd mcp`, dock windows.
-> - **il-teatrino** owns: reflected cut/pose/actor/track components, scoped operators, preview isolation, readiness checks, offscreen capture + provenance, dock UI.
+> - **il-teatrino** owns: reflected cut/pose/actor/track components, scoped operators, preview isolation, readiness checks, offscreen capture, cel compositing and provenance, dock UI.
 > - **core** owns: authoritative `state_at` evaluation, `RigProfile` / canonical pose math, and `LookAt`/`AimAt`/socket/IK math. It was ported from Ragatta and remains Bevy-free.
-> - **Ragatta capture** provides the reference cel compositor.
 
 ---
 
@@ -76,8 +75,8 @@
 - **Acceptance criteria:** Per-instance slot clones survive glTF respawns and undo/redo.
 
 <a id="f-010"></a>
-### F-010 — Depth, semantic-ID passes & shared cel compositor
-- **Goal:** Capture metric depth and semantic-ID passes alongside PBR and feed them into Ragatta's cel compositor.
+### F-010 — Depth, semantic-ID passes & local cel compositor
+- **Goal:** Capture metric depth and semantic-ID passes alongside PBR and compose the three images in the local capture module.
 - **Acceptance criteria:** Cel-shaded output matches Ragatta's `CelOutline` pass at multiple resolutions.
 
 ---

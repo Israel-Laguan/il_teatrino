@@ -67,17 +67,19 @@ jobs:
         name: Install Bevy system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+          sudo apt-get install -y pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev mesa-vulkan-drivers
       - &cache
         uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
-      - name: Unit, model asset and inspect_model example tests
-        run: cargo +stable test --locked --all-targets
-      - name: Test the local cut evaluation crate
-        run: cargo +stable test --locked -p core --all-targets
-      - run: cargo +stable test --locked --doc
+      - name: Extension, local core, compositor and fixture tests
+        run: cargo +stable test --locked --workspace --all-targets
+      - name: Render metric depth, semantic IDs and CelOutline with software Vulkan
+        env:
+          WGPU_BACKEND: vulkan
+        run: cargo +stable test --locked --test test_depth_pass -- --ignored
+      - run: cargo +stable test --locked --workspace --doc
       - name: Verify the CLI recognizes both shipped models
         run: |
           models=(

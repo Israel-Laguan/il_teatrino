@@ -7,6 +7,7 @@
 - Create cuts from a camera, record start and end keys, and preview frames.
 - Pose characters, work with canonical humanoid controls and compatible garments, and direct animation and expressions.
 - Explore facial channels, visemes, gaze, hand gestures and prop grips using the panel, Inspector or operators.
+- Override [material slots](docs/MATERIAL_SLOTS.md) by placement or cut and capture [depth, semantic IDs and CelOutline](docs/DEPTH_SEMANTIC_PASSES.md).
 - Apply post-processing presets and capture a shot with provenance. Operators can also be called through Jackdaw's MCP interface.
 
 This is a work in progress. Features depend on the rig and scene setup. The repository includes [two test models](docs/PROJECT_MODELS.md#test-models-included-in-git). The full demo scenes and asset packs remain external. The [silent acting guide](docs/SILENT_ACTING.md#limitations) describes important limitations.
@@ -53,13 +54,13 @@ Verify and install the file printed by `pack` using the commands above with your
 
 ### Quick start
 
-Restart Jackdaw after either installation. Open a scene and choose **Il Teatrino** from the editor's window controls. Under **Cuts**, choose **Create Cut from Camera**, move the viewport camera and choose **Record End**. Use **Start**, **Mid** and **End** to preview the move. See [Quick start](docs/QUICK_START.md) for a walkthrough.
+Restart Jackdaw after either installation. Open a scene and choose **Il Teatrino** from the editor's window controls. Under **Cuts**, choose **Create Cut from Camera**, move the viewport camera and choose **Record End**. Choose a cut and drag **Frame** to preview the move. Select a pose actor and use the joint arrows and XYZ sliders to edit offsets in degrees. See [Quick start](docs/QUICK_START.md) for a walkthrough.
 
 ### Developing the extension
 
 Open the cloned extension project in Jackdaw with `jd open .`. Jackdaw builds it against its SDK; **Rebuild Project** or `jd build` rebuilds it after changes. Il Teatrino's startup plugin requires a restart for plugin changes. `cargo check` provides standalone IDE support; the editor's extension build goes into the ignored `.jackdaw/` directory. See Jackdaw's [runtime extension documentation](https://jbuehler23.github.io/jackdaw/developer-guide/extending-the-editor.html#runtime-extensions).
 
-The Rust plugin lives in [src/](src/). The [development tools](tools/README.md) run separately from Jackdaw.
+The [standalone workspace](docs/DEVELOPMENT.md) includes the editor extension with built-in capture and the local core crate. See [building](docs/BUILDING.md) and [extension signing](docs/EXTENSION_BUILD.md). The [development tools](tools/README.md) run separately from Jackdaw.
 
 ### Running the checks
 
@@ -80,8 +81,8 @@ For the extension checks, install rustfmt and Clippy plus the platform build dep
 ```bash
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked --all-targets
-cargo test --locked --doc
+cargo test --locked --workspace --all-targets
+cargo test --locked --workspace --doc
 cargo run --locked --example inspect_model -- tests/assets/models/*/*/*.glb
 ```
 

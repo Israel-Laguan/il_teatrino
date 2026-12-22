@@ -38,13 +38,13 @@
 - [ ] **T-017** `[F-008]` [Files: 4] [PR-006] Benchmark p50/p95 frame time, VRAM, load time, and draw calls at 92 and 336 visible roots
 
 ### M-005: Appearance & Cel Parity
-- [ ] **T-018** `[F-009]` [Files: 4] [PR-005] Generalize material slot cloning and texture replacement beyond clothing/facade
-- [ ] **T-019** `[F-010]` [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes wired to `ragatta-runtime` cel compositor
+- [x] **T-018** `[F-009]` [Files: 4] [PR-005] Generalize material slot cloning and texture replacement beyond clothing/facade
+- [x] **T-019** `[F-010]` [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes with local cel compositing
 
 ### M-006: Packaging, Repo Split & Distribution
-- [ ] **T-020** `[F-011]` [Files: 8] [PR-005] Complete standalone packaging using the local `core` crate and the capture integration
-- [ ] **T-021** `[F-011]` [Files: 5] [PR-005] Add GitHub Actions workflow to build, sign, and release `.jdext` bundles per target & Jackdaw ABI
-- [ ] **T-022** `[F-012]` [Files: 3] [PR-005] Add cut list selector, frame scrubber, pose sliders, and full `ParamSpec` metadata for `jd mcp`
+- [x] **T-020** `[F-011]` [Files: 8] [PR-005] Complete standalone packaging using the local `core` crate and the capture integration
+- [x] **T-021** `[F-011]` [Files: 5] [PR-005] Add GitHub Actions workflow to build, sign, and release `.jdext` bundles per target & Jackdaw ABI
+- [x] **T-022** `[F-012]` [Files: 3] [PR-005] Add cut list selector, frame scrubber, pose sliders, and full `ParamSpec` metadata for `jd mcp`
 
 ### M-007: Performance baseline
 - [x] **T-027** `[F-014]` [Files: 3] Measure 1/10/25/50/100 actors in isolated Jackdaw and preserve the baseline bundle and raw timings.

@@ -119,7 +119,15 @@ fn grip_alignment() {
 #[operator(
     id = "il_teatrino.hand.finger",
     label = "Finger",
-    params(entity(String), side(String), finger(String), base(f64), middle(f64), tip(f64), spread(f64)),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        side(String, doc = "left or right"),
+        finger(String, doc = "thumb, index, middle, ring or little"),
+        base(f64, default = 0.0, doc = "BASE rotation in degrees"),
+        middle(f64, default = 0.0, doc = "MIDDLE rotation in degrees"),
+        tip(f64, default = 0.0, doc = "TIP rotation in degrees"),
+        spread(f64, default = 0.0, doc = "SPREAD rotation in degrees")
+    ),
     description = "Set left/right finger curl in degrees on top of the pose or clip. Finger: thumb, index, middle, ring or little. Parameters: base, middle, tip, spread."
 )]
 pub fn finger(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {

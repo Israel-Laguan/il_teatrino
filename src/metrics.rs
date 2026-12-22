@@ -25,7 +25,12 @@ pub fn install(app: &mut App) {
 #[operator(
     id = "il_teatrino.performance.sample",
     label = "Measure frames",
-    params(path(String), frames(i64), advance(bool)),
+    params(
+        path(String, doc = "Output file path"),
+        frames(i64, default = 1, doc = "Number of frames, 1 to 10000"),
+        advance(bool, default = false, doc = "Advance the active cut at 30 fps")
+    ),
+    writes_disk,
     description = "Write frame and animation-system timings to a JSON path. frames=1..10000, advance=true advances the active cut at 30 Hz."
 )]
 pub fn sample(In(args): In<OperatorParameters>, mut probe: ResMut<Probe>) -> OperatorResult {

@@ -22,7 +22,7 @@ The extension does **not** run its own MCP server or register each operation as 
 
 3. Ask the client to call `status`, then `list_operators` with `{"prefix":"il_teatrino."}`. Use `describe_operator` for an individual ID. Call the desired operation with `call_operator`.
 
-`jd mcp` connects to the running editor for that project. See [Jackdaw's MCP setup and tool reference](https://jbuehler23.github.io/jackdaw/developer-guide/remote-control.html) for client setup, selection, batching, and troubleshooting. Some Il Teatrino operators accept parameters that are not declared in their operator metadata, so discovery may not list every argument; the examples below and the linked source files document those parameters.
+`jd mcp` connects to the running editor for that project. See [Jackdaw's MCP setup and tool reference](https://jbuehler23.github.io/jackdaw/developer-guide/remote-control.html) for client setup, selection, batching, and troubleshooting. Use the typed parameter lists for argument names, defaults and units. Operators without arguments have an empty parameter list. Set `cel` to true on capture to include the [depth, semantic and CelOutline passes](DEPTH_SEMANTIC_PASSES.md).
 
 ## Operator families and why they exist
 
@@ -34,7 +34,10 @@ The extension does **not** run its own MCP server or register each operation as 
 | Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. |
 | Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture`, `hand.finger` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. |
 | Configure a canonical actor | `il_teatrino.canonical.apply_pose`, `canonical.set_base_mesh`, `canonical.set_slot`, `canonical.set_prop`, `canonical.set_proportions`, `canonical.set_quality`, `canonical.set_lod`, and appearance setters | Pass a project asset `path` to [set_base_mesh](PROJECT_MODELS.md), e.g. `cast/lead.glb`. Matching skeletons, metadata and asset packages are required; see the [canonical contract](CANONICAL_SKELETON_V1.md). |
+| Change a material | `il_teatrino.material.set_slot` | Override a [named material slot](MATERIAL_SLOTS.md) on a placement or cut. |
 | Tune presentation and measure | `il_teatrino.post.set_preset`, `post.set_params`, `lod.set`, `lod.cinematic`, `performance.sample` | Select post-processing, adjust character detail and collect frame timing data for a shot or population. |
+
+Omitting `entity` in `il_teatrino.character.select` cycles through the active cast. For `il_teatrino.cut.set_light_key`, specify a unique light name or select exactly one light before omitting `entity`. The operator cancels if the target is missing or ambiguous.
 
 In the table, names after the first fully qualified ID in a cell also start with `il_teatrino.`. There are additional convenience operators for the panel's individual presets and appearance choices. Discover them with the prefix search; the registered list is in [src/lib.rs](../src/lib.rs).
 

@@ -99,7 +99,7 @@ impl Config {
             json!({"file": path.file_name().ok_or("missing filename")?.to_string_lossy(), "sha256": hash(&path)?, "target": target(platform)?, "sdk_abi": abi, "publisher_key": key}),
         )
     }
-    fn check_sdk(&self, platform: &str) -> Result<()> {
+    fn check_sdk(&self, platform: &str) -> Result<String> {
         let output = Command::new("jd").args(["extension", "abi", "--json"]).output()?;
         if !output.status.success() {
             return Err("jd extension abi failed".into());
@@ -108,8 +108,9 @@ impl Config {
         if abi["jackdaw"] != self.jackdaw || abi["bevy"] != self.bevy || abi["target"] != target(platform)? {
             return Err(format!("Unexpected SDK: {abi}").into());
         }
-        println!("{} {}", abi["sdk_abi"].as_str().ok_or("missing sdk_abi")?, target(platform)?);
-        Ok(())
+        let key = abi["sdk_abi"].as_str().filter(|s| !s.is_empty()).ok_or("missing sdk_abi")?;
+        println!("{key} {}", target(platform)?);
+        Ok(key.to_owned())
     }
     fn install_sdk(&self, platform: &str) -> Result<()> {
         let triple = target(platform)?;
@@ -180,7 +181,18 @@ fn main() -> Result<()> {
             config.check_tag(&value)?;
             println!("{}", config.changelog_notes(&value)?);
         }
-        "check-sdk" => config.check_sdk(&value)?,
+        "check-sdk" => {
+            config.check_sdk(&value)?;
+        }
+        "verify-bundle" => {
+            let asset = config.inspect(&value)?;
+            if asset["sdk_abi"] != config.check_sdk(&value)? {
+                return Err("Bundle ABI differs from the installed editor".into());
+            }
+            if fs::read_to_string(format!("dist/checksums-{value}.txt"))? != checksum_line(&asset)? {
+                return Err("Bundle checksum mismatch".into());
+            }
+        }
         "install-sdk" => config.install_sdk(&value)?,
         "bundle" => println!("{}", config.bundle(&value)?.to_string_lossy().replace('\\', "/")),
         "checksum" => {

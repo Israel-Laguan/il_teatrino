@@ -1,0 +1,41 @@
+name: Publish native extensions
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bundle-*
+          path: dist
+          merge-multiple: true
+      - name: Validate release set and generate metadata
+        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- assemble "$RELEASE_TAG"
+      - name: Prepare GitHub Release notes from CHANGELOG.md
+        run: cargo run --quiet --locked --manifest-path tools/Cargo.toml --bin release -- release-notes "$RELEASE_TAG" > dist/release-notes.md
+      - name: Create release tag and publish verified bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" \
+            --title "Il Teatrino $RELEASE_TAG" \
+            --notes-file dist/release-notes.md \
+            dist/*.jdext dist/checksums-*.txt dist/release-metadata.json
