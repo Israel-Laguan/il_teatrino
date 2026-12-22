@@ -189,7 +189,7 @@ See [Rocketbox implementation and evidence](../docs/ROCKETBOX_PIPELINE.md). Rela
 ## Distribution & Documentation
 
 ### M-031: Distribution & Documentation Improvements
-- **PRs:** [PR-001](prs/PR-001.md) (33 files: T-051-T-054; release evidence pending), [PR-002](prs/PR-002.md) (45 files: T-055-T-059, T-083)
+- **PRs:** [PR-001](prs/PR-001.md) (merged; T-051-T-054), [PR-002](prs/PR-002.md) (merged; T-055-T-059, T-083; independent installation evidence pending)
 - **T-051** `task` [M-031] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
 - **T-052** `task` [M-031] [Files: 8] [PR-001] Create and publish GitHub Release with CI-generated bundles, checksums, changelog-derived notes, and metadata
 - **T-053** `task` [M-031] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide

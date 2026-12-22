@@ -58,6 +58,10 @@ fn seconds(t: f32, d: f32, once: bool) -> f32 {
     if once { t.clamp(0., d) } else { t.rem_euclid(d) }
 }
 
+fn clothing_matches(material: &StandardMaterial, clothing: &str) -> bool {
+    Srgba::hex(clothing).ok().is_some_and(|color| material.base_color == Color::Srgba(color) && material.base_color_texture.is_none())
+}
+
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn stage_tracks(
     mut commands: Commands,
@@ -113,9 +117,7 @@ pub fn stage_tracks(
             && !profile.as_ref().is_some_and(|p| p.is_changed())
             && !character.as_ref().is_some_and(|c| c.is_changed())
             && b.players.iter().all(|&e| players.get(e).is_ok_and(|p| p.playing_animations().next().is_some()))
-            && b.slots.iter().all(|&e| {
-                slots.get(e).is_ok_and(|(_, m)| materials.get(&m.0).is_some_and(|m| Some(m.base_color) == Srgba::hex(&track.clothing).ok().map(Color::Srgba)))
-            })
+            && b.slots.iter().all(|&e| slots.get(e).is_ok_and(|(_, m)| materials.get(&m.0).is_some_and(|m| clothing_matches(m, &track.clothing))))
         {
             if !state.is_changed() && !transport.is_changed() && !capturing {
                 continue;
@@ -333,4 +335,14 @@ fn absolute_samples_and_transitions() {
     assert_eq!(blend(0.25, 0.5), 0.5);
     assert_eq!(blend(-1., 0.), 0.);
     assert_eq!(blend(0., 0.), 1.);
+}
+
+#[test]
+fn clothing_override_requires_color_and_no_texture() {
+    let mut material = StandardMaterial { base_color: Color::Srgba(Srgba::hex("#804020").unwrap()), ..default() };
+    assert!(clothing_matches(&material, "#804020"));
+    assert!(!clothing_matches(&material, "#ffffff"));
+    assert!(!clothing_matches(&material, "invalid"));
+    material.base_color_texture = Some(Handle::<Image>::default());
+    assert!(!clothing_matches(&material, "#804020"));
 }
