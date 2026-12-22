@@ -85,13 +85,14 @@ pub fn readback(
     actors: Query<(&IlTeatrinoTrack, Option<&BoundTrack>, Option<&humanoid::IlTeatrinoCharacter>, Option<&detail::Detail>, Option<&performance::Score>)>,
 ) {
     for (e, mut still) in &mut cameras {
-        if still.stable == u8::MAX {
-            commands.entity(e).despawn();
-            continue;
-        }
         if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample || still.since.elapsed().as_secs() > 30 {
             error!("Capture cancelled after sample change or readiness timeout: {}", still.path);
             commands.entity(e).despawn();
+            continue;
+        }
+        // Keep the pending camera until the screenshot callback finishes. This
+        // prevents another request from overwriting the same output mid-readback.
+        if still.stable == u8::MAX {
             continue;
         }
         let ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score)| {
@@ -119,18 +120,105 @@ pub fn readback(
             })
             .collect();
         let sample = json!({"cut":still.cut,"t":still.sample,"levels":levels});
-        commands.spawn(Screenshot::image(still.target.clone())).observe(move |event: On<ScreenshotCaptured>| {
-            let part = format!("{out}.partial.png");
-            let Ok(image) = event.image.clone().try_into_dynamic() else {
-                error!("Unsupported capture format");
-                return;
-            };
-            if image.to_rgb8().save(&part).is_err()
-                || (!levels.is_empty() && std::fs::write(format!("{out}.sample.json"), sample.to_string()).is_err())
-                || std::fs::rename(&part, &out).is_err()
-            {
-                error!("Cannot publish {out}");
+        commands.spawn(Screenshot::image(still.target.clone())).observe(
+            move |event: On<ScreenshotCaptured>, mut commands: Commands, pending: Query<&Still>, state: Res<ActiveCutState>| {
+                let Ok(still) = pending.get(e) else { return };
+                if state.cut_name.as_ref() != Some(&still.cut) || state.t != still.sample || still.since.elapsed().as_secs() > 30 {
+                    error!("Capture cancelled after sample change or readiness timeout: {out}");
+                    commands.entity(e).try_despawn();
+                    return;
+                }
+                commands.entity(e).try_despawn();
+                let part = format!("{out}.partial.png");
+                let Ok(image) = event.image.clone().try_into_dynamic() else {
+                    error!("Unsupported capture format");
+                    return;
+                };
+                if image.to_rgb8().save(&part).is_err()
+                    || (!levels.is_empty() && std::fs::write(format!("{out}.sample.json"), sample.to_string()).is_err())
+                    || std::fs::rename(&part, &out).is_err()
+                {
+                    error!("Cannot publish {out}");
+                }
+            },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pending_readback_is_retained_and_cancelled_when_sample_changes() {
+        let mut app = App::new();
+        app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
+        app.init_resource::<PipelineStatus>();
+        app.add_systems(Update, readback);
+        let camera = app
+            .world_mut()
+            .spawn(Still {
+                height: 100,
+                path: "unused.png".into(),
+                stable: u8::MAX,
+                since: std::time::Instant::now(),
+                cut: "cut".into(),
+                sample: 0.5,
+                target: Handle::default(),
+            })
+            .id();
+        app.update();
+        assert!(app.world().get::<Still>(camera).is_some());
+        app.world_mut().resource_mut::<ActiveCutState>().t = 0.75;
+        app.update();
+        assert!(app.world().get_entity(camera).is_err());
+    }
+
+    #[test]
+    fn screenshot_callback_does_not_publish_after_sample_changes() {
+        use bevy::{
+            asset::RenderAssetUsages,
+            render::render_resource::{Extent3d, TextureDimension},
+        };
+
+        for changed in [false, true] {
+            let mut app = App::new();
+            app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
+            app.init_resource::<PipelineStatus>();
+            app.add_systems(Update, readback);
+            let path = std::env::temp_dir().join(format!("il-teatrino-capture-{}-{changed}.png", std::process::id()));
+            let _ = std::fs::remove_file(&path);
+            let camera = app
+                .world_mut()
+                .spawn(Still {
+                    height: 1,
+                    path: path.to_string_lossy().into_owned(),
+                    stable: 3,
+                    since: std::time::Instant::now(),
+                    cut: "cut".into(),
+                    sample: 0.5,
+                    target: Handle::default(),
+                })
+                .id();
+            app.update();
+            let screenshot = app.world_mut().query_filtered::<Entity, With<Screenshot>>().single(app.world()).unwrap();
+            if changed {
+                app.world_mut().resource_mut::<ActiveCutState>().t = 0.75;
             }
-        });
+            let image = Image::new_fill(
+                Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+                TextureDimension::D2,
+                &[255, 0, 0, 255],
+                TextureFormat::Rgba8UnormSrgb,
+                RenderAssetUsages::default(),
+            );
+            app.world_mut().trigger(ScreenshotCaptured { entity: screenshot, image });
+            app.world_mut().flush();
+            assert!(app.world().get_entity(camera).is_err());
+            assert_eq!(path.exists(), !changed);
+            if !changed {
+                std::fs::remove_file(&path).unwrap();
+            }
+        }
     }
 }
