@@ -98,12 +98,7 @@ fn compute_socket_world(joint_world: Transform, socket: &Socket, constraint_rig:
         }
     };
     let offset = Vec3::from_array(socket.offset_m) * scale;
-    let local_rot = Quat::from_euler(
-        EulerRot::XYZ,
-        socket.rot_deg[0].to_radians(),
-        socket.rot_deg[1].to_radians(),
-        socket.rot_deg[2].to_radians(),
-    );
+    let local_rot = Quat::from_euler(EulerRot::XYZ, socket.rot_deg[0].to_radians(), socket.rot_deg[1].to_radians(), socket.rot_deg[2].to_radians());
     Transform {
         translation: joint_world.translation + joint_world.rotation * offset,
         rotation: (joint_world.rotation * local_rot).normalize(),
@@ -166,7 +161,19 @@ pub fn window(key: &str) -> Option<(&str, f32, f32)> {
 pub fn apply(
     mut commands: Commands,
     state: Res<ActiveCutState>,
-    actors: Query<(Entity, Option<&Name>, Option<&IlTeatrinoCharacter>, Option<&RigBindings>, Option<&performance::Score>, Option<&IlTeatrinoTrack>, Option<&ConstraintRig>)>,
+    actors: Query<
+        (
+            Entity,
+            Option<&Name>,
+            Option<&IlTeatrinoCharacter>,
+            Option<&RigBindings>,
+            Option<&performance::Score>,
+            Option<&IlTeatrinoTrack>,
+            Option<&ConstraintRig>,
+        ),
+        Or<(With<IlTeatrinoCharacter>, With<IlTeatrinoTrack>, With<ConstraintRig>)>,
+    >,
+    named_targets: Query<(Entity, &Name), With<Transform>>,
     rigs_only: Query<&RigBindings>,
     cuts: Query<&IlTeatrinoCut>,
     parents: Query<&ChildOf>,
@@ -176,6 +183,9 @@ pub fn apply(
 
     // Map stable constraint IDs (or entity Names) to Entities for topological evaluation.
     let mut by_id: HashMap<String, Entity> = HashMap::new();
+    for (entity, name) in &named_targets {
+        by_id.insert(name.as_str().to_owned(), entity);
+    }
     let mut placements: Vec<Placement> = Vec::new();
     for (root, name, _, _, _, _, c_rig) in &actors {
         let id = c_rig.filter(|r| !r.id.is_empty()).map(|r| r.id.clone()).or_else(|| name.map(|n| n.as_str().to_owned()));
@@ -227,30 +237,6 @@ pub fn apply(
         let Ok((_, _, c_opt, rig_opt, score, track, c_rig_opt)) = actors.get(root) else { continue };
         let mut diag = ConstraintDiagnostics { cycle_error: cycle_error.clone(), ..default() };
 
-        // 1. Socket attachments (parent joint -> child root with zero gap).
-        if let (Some(c_rig), Some(rig)) = (c_rig_opt, rig_opt)
-            && cycle_error.is_none()
-        {
-            for socket in &c_rig.sockets {
-                let Some(&joint_e) = rig.bones.get(&socket.joint) else { continue };
-                let Some(&child_e) = by_id.get(&socket.placement_id) else { continue };
-                let Some(joint_world) = world_pose(joint_e, None, &parents, &bones) else { continue };
-                let desired_world = compute_socket_world(joint_world, socket, c_rig);
-                let parent_world = parents.get(child_e).ok().and_then(|p| world_pose(p.parent(), None, &parents, &bones)).unwrap_or(Transform::IDENTITY);
-                let local_tf = Transform {
-                    translation: parent_world.rotation.inverse() * (desired_world.translation - parent_world.translation) / parent_world.scale,
-                    rotation: (parent_world.rotation.inverse() * desired_world.rotation).normalize(),
-                    scale: Vec3::ONE,
-                };
-                if let Ok(mut child_tf) = bones.get_mut(child_e) {
-                    commands.entity(child_e).insert_if_new(BeforeContact(*child_tf));
-                    *child_tf = local_tf;
-                }
-                let actual_world = world_pose(child_e, None, &parents, &bones).unwrap_or(desired_world);
-                diag.socket_gaps_m.push((socket.placement_id.clone(), actual_world.translation.distance(desired_world.translation)));
-            }
-        }
-
         // 2. LookAt (head/neck chain turns toward world point or placement:bone).
         if let (Some(c_rig), Some(rig)) = (c_rig_opt, rig_opt)
             && let Some(look) = &c_rig.look_at
@@ -259,10 +245,10 @@ pub fn apply(
             && let Some(target_pos) = resolve_target_pos(&look.target, &by_id, &rigs_only, &parents, &bones)
         {
             let joints: Vec<Entity> = look.joints.iter().filter_map(|name| rig.bones.get(name).copied()).collect();
-            let count = joints.len().max(1) as f32;
-            let share = (look.weight.clamp(0.0, 1.0)) / count;
+            let count = joints.len();
             let mut last_err = None;
-            for joint_e in joints {
+            for (index, joint_e) in joints.into_iter().enumerate() {
+                let share = look.weight.clamp(0.0, 1.0) / (count - index) as f32;
                 let Ok(tf) = bones.get(joint_e).copied() else { continue };
                 let Some(world) = world_pose(joint_e, None, &parents, &bones) else { continue };
                 let Some(to_target) = (target_pos - world.translation).try_normalize() else { continue };
@@ -326,6 +312,8 @@ pub fn apply(
                     }
                 }
                 for (end, xyz) in targets {
+                    let actor_world = world_pose(root, None, &parents, &bones).unwrap_or(Transform::IDENTITY);
+                    let target_world = actor_world.transform_point(Vec3::from_array(xyz));
                     let Some((part, side)) = end.split_once('.') else { continue };
                     let (upper, lower, pole) = match part {
                         "hand" => ("upper_arm", "forearm", Vec3::NEG_Z),
@@ -349,9 +337,9 @@ pub fn apply(
                     let Some((joint, goal, clamped)) = solve_bend(ta.translation, tb.translation, tc.translation, xyz.into(), pole, bend) else {
                         diag.contact_residuals.push(ContactResidual {
                             limb: end.to_owned(),
-                            target_pos: xyz,
-                            actual_pos: tc.translation.to_array(),
-                            residual_m: tc.translation.distance(Vec3::from_array(xyz)),
+                            target_pos: target_world.to_array(),
+                            actual_pos: actor_world.transform_point(tc.translation).to_array(),
+                            residual_m: actor_world.transform_point(tc.translation).distance(target_world),
                             clamped: false,
                             degenerate: true,
                         });
@@ -374,9 +362,9 @@ pub fn apply(
                     let solved_end = world_pose(tip, Some(root), &parents, &bones).map_or(goal, |t| t.translation);
                     diag.contact_residuals.push(ContactResidual {
                         limb: end.to_owned(),
-                        target_pos: xyz,
-                        actual_pos: solved_end.to_array(),
-                        residual_m: solved_end.distance(Vec3::from_array(xyz)),
+                        target_pos: target_world.to_array(),
+                        actual_pos: actor_world.transform_point(solved_end).to_array(),
+                        residual_m: actor_world.transform_point(solved_end).distance(target_world),
                         clamped,
                         degenerate: false,
                     });
@@ -384,8 +372,35 @@ pub fn apply(
             }
         }
 
+        // 1. Socket attachments (parent joint -> child root with zero gap).
+        if let (Some(c_rig), Some(rig)) = (c_rig_opt, rig_opt)
+            && cycle_error.is_none()
+        {
+            for socket in &c_rig.sockets {
+                let Some(&joint_e) = rig.bones.get(&socket.joint) else { continue };
+                let Some(&child_e) = by_id.get(&socket.placement_id) else { continue };
+                let Some(joint_world) = world_pose(joint_e, None, &parents, &bones) else { continue };
+                let desired_world = compute_socket_world(joint_world, socket, c_rig);
+                let parent_world = parents.get(child_e).ok().and_then(|p| world_pose(p.parent(), None, &parents, &bones)).unwrap_or(Transform::IDENTITY);
+                let local_tf = Transform {
+                    translation: parent_world.rotation.inverse() * (desired_world.translation - parent_world.translation) / parent_world.scale,
+                    rotation: (parent_world.rotation.inverse() * desired_world.rotation).normalize(),
+                    scale: Vec3::ONE,
+                };
+                if let Ok(mut child_tf) = bones.get_mut(child_e) {
+                    commands.entity(child_e).insert_if_new(BeforeContact(*child_tf));
+                    let scale = child_tf.scale;
+                    *child_tf = Transform { scale, ..local_tf };
+                }
+                let actual_world = world_pose(child_e, None, &parents, &bones).unwrap_or(desired_world);
+                diag.socket_gaps_m.push((socket.placement_id.clone(), actual_world.translation.distance(desired_world.translation)));
+            }
+        }
+
         if c_rig_opt.is_some() || !diag.contact_residuals.is_empty() || diag.cycle_error.is_some() {
             commands.entity(root).insert(diag);
+        } else {
+            commands.entity(root).remove::<ConstraintDiagnostics>();
         }
     }
 }
@@ -482,14 +497,7 @@ fn contact_residual_reports_exact_error_for_reachable_and_clamped_targets() {
     app.insert_resource(ActiveCutState { cut_name: Some("c".into()), t: 0.5 });
     app.add_systems(PostUpdate, apply);
 
-    let root = app
-        .world_mut()
-        .spawn((
-            Name::new("actor"),
-            Transform::IDENTITY,
-            IlTeatrinoCharacter { contacts: "foot.R=0,-3,0".into(), ..default() },
-        ))
-        .id();
+    let root = app.world_mut().spawn((Name::new("actor"), Transform::IDENTITY, IlTeatrinoCharacter { contacts: "foot.R=0,-3,0".into(), ..default() })).id();
     let thigh = app.world_mut().spawn((Name::new("thigh.R"), Transform::IDENTITY, ChildOf(root))).id();
     let shin = app.world_mut().spawn((Name::new("shin.R"), Transform::from_xyz(0.0, -1.0, 0.0), ChildOf(thigh))).id();
     let foot = app.world_mut().spawn((Name::new("foot.R"), Transform::from_xyz(0.0, -1.0, 0.0), ChildOf(shin))).id();

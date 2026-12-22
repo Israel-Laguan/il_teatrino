@@ -107,14 +107,15 @@ impl JackdawExtension for MyExtension {
                 .init_resource::<stage::core_eval::CoreFrameState>()
                 .add_systems(First, stage::preview::restore)
                 .add_systems(PreUpdate, humanoid::advance)
-                .add_systems(Update, (humanoid::index_rigs, detail::update, performance::bind, hands::sync, canonical::diagnostics::update).chain().before(stage::stage_tracks))
-                .add_systems(PostUpdate, canonical::playback::restore.after(stage::restore).before(bevy::app::AnimationSystems))
+                .add_systems(Update, (humanoid::index_rigs, detail::update, performance::bind, hands::sync).chain().before(stage::stage_tracks))
+                .add_systems(PostUpdate, canonical::playback::restore.after(constraints::restore).before(bevy::app::AnimationSystems))
                 .add_systems(PostUpdate, canonical::playback::apply.after(bevy::app::AnimationSystems).before(constraints::apply))
                 .add_systems(PostUpdate, constraints::apply.after(bevy::app::AnimationSystems).before(stage::pose))
                 .add_systems(PostUpdate, constraints::restore.after(stage::restore).before(bevy::app::AnimationSystems))
                 .add_systems(PostUpdate, performance::restore.after(stage::restore).before(constraints::restore))
                 .add_systems(PostUpdate, (detail::expressions, performance::apply).chain().after(constraints::apply).before(stage::pose))
                 .add_systems(PostUpdate, stage::preview::apply.after(stage::pose).before(TransformSystems::Propagate));
+            app.add_systems(PostUpdate, canonical::diagnostics::update.after(TransformSystems::Propagate));
             bevy::asset::embedded_asset!(app, "shaders/mannequin_sheen.wesl");
             app.add_plugins(MaterialPlugin::<sheen::SheenMaterial>::default())
                 .register_type::<IlTeatrinoCut>()
@@ -606,6 +607,7 @@ mod pose_diagnostics_tests {
     }
 }
 
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update_panel_status(
     characters: Query<(&Name, &detail::Detail, &humanoid::IlTeatrinoCharacter), With<Selected>>,
     poses: Query<(&IlTeatrinoPose, Option<&humanoid::RigBindings>, Option<&canonical::diagnostics::FkDiagnostics>), With<Selected>>,
@@ -783,10 +785,7 @@ fn record_end(
     record_cut_key(None, "end", &mut cuts, &cam, &state)
 }
 
-fn resolve_follow_pos(
-    lens: Option<&camera::IlTeatrinoLens>,
-    named: &Query<(&Name, &GlobalTransform)>,
-) -> Option<(Vec3, Option<Vec3>)> {
+fn resolve_follow_pos(lens: Option<&camera::IlTeatrinoLens>, named: &Query<(&Name, &GlobalTransform)>) -> Option<(Vec3, Option<Vec3>)> {
     let lens = lens?;
     if lens.follow_entity.is_empty() {
         return None;
@@ -935,6 +934,7 @@ fn write_provenance(
     names: Query<&Name, With<RestBoneRotation>>,
     details: Query<(&humanoid::IlTeatrinoCharacter, Option<&detail::Detail>, Option<&humanoid::RigBindings>)>,
     joint_transforms: Query<&GlobalTransform>,
+    named: Query<(&Name, &GlobalTransform)>,
     state: Res<ActiveCutState>,
 ) -> OperatorResult {
     let cut_name = params.as_str("cut").or(state.cut_name.as_deref());
@@ -955,7 +955,7 @@ fn write_provenance(
         warn!("Apply the cut before recording staged provenance");
         return OperatorResult::Cancelled;
     }
-    let cam_sample = camera::sample_cut_camera(cut, lens, t, None);
+    let cam_sample = camera::sample_cut_camera(cut, lens, t, resolve_follow_pos(lens, &named));
     let frame = (t * cut.duration_frames.saturating_sub(1) as f32).round() as u32;
     let mut actors = vec![];
     for (p, name, track, bound, preview, tf, c_diag, fk_diag, root) in &poses {
@@ -984,13 +984,13 @@ fn write_provenance(
         let scale = preview.and_then(|pv| pv.scale).unwrap_or(tf.scale);
         let rot = preview.and_then(|pv| pv.rotation).unwrap_or(tf.rotation);
         actors.push(json!({"character":character,"entity":name.map(Name::as_str),"preset":p.preset,"bone_overrides":p.bone_overrides,
-            "applied_bones":matches,"pos":pos.to_array(),"scale":scale.to_array(),"rotation":rot.to_array(),
-            "clip":bound.map(|v|&v.clip).or_else(||track.map(|v|&v.clip)),"clothing":track.map(|v|&v.clothing),
-            "sample_sec":bound.map(|v|v.seconds),"players":bound.map(|v|v.players.len()),"slots":bound.map(|v|v.slots.len()),
-            "constraints":c_diag,"fk":fk_diag.map(|f| json!({
-                "mapped_core": f.mapped_core, "total_core": f.total_core, "passed": f.passed,
-                "max_error_deg": f.max_error_deg, "unmapped_pose_joints": f.unmapped_pose_joints
-            }))}));
+        "applied_bones":matches,"pos":pos.to_array(),"scale":scale.to_array(),"rotation":rot.to_array(),
+        "clip":bound.map(|v|&v.clip).or_else(||track.map(|v|&v.clip)),"clothing":track.map(|v|&v.clothing),
+        "sample_sec":bound.map(|v|v.seconds),"players":bound.map(|v|v.players.len()),"slots":bound.map(|v|v.slots.len()),
+        "constraints":c_diag,"fk":fk_diag.map(|f| json!({
+            "mapped_core": f.mapped_core, "total_core": f.total_core, "passed": f.passed,
+            "max_error_deg": f.max_error_deg, "unmapped_pose_joints": f.unmapped_pose_joints
+        }))}));
     }
     actors.sort_by_key(|p| p["entity"].to_string());
     let json = json!({"extension":concat!("il-teatrino ",env!("CARGO_PKG_VERSION")),"jackdaw":"0.20.2",

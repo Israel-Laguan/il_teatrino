@@ -507,6 +507,7 @@ pub fn rebind_pending_garments(
 
 /// Hides base body-region mesh nodes (`body_torso`, `body_upper_arms`, etc.) covered by active garments,
 /// and hides `body_hair` when `wardrobe.hair_length < 0.0`.
+#[allow(clippy::type_complexity)]
 pub fn sync_body_region_masks(
     actors: Query<(Entity, Option<&IlTeatrinoWardrobe>, Option<&humanoid::RigBindings>), With<CanonicalHumanoidActor>>,
     garment_slots: Query<&GarmentSlotRoot>,
