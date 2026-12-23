@@ -10,7 +10,7 @@
 - [ ] **T-001** `[F-001]` [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
 - [ ] **T-002** `[F-001]` [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
 - [ ] **T-003** `[F-002]` [Files: 7] [PR-004] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
-- [x] **T-004** `[F-002]` [Files: 8] [PR-004] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
+- [x] **T-004** `[F-002]` [Files: 8] [PR-004] Couple PNG readback + `.png.sample.json` (planned as `.png.provenance.json`, with asset digests & renderer settings) to one immutable sample
 - [ ] **T-005** `[F-002]` [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts [PR-006: only cold capture is open, see [Verification](../docs/VERIFICATION.md#determinism)]
 
 ### M-002: Canonical Rigs & Constraints

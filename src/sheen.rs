@@ -117,10 +117,7 @@ fn set_sheen(world: &mut World, params: &OperatorParameters, preset: &str) -> Op
     let Some(root) = root else { return OperatorResult::Cancelled };
     let Some(mut w) = world.get::<canonical::IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
     w.sheen_preset = preset.to_string();
-    let value = serde_json::to_string(&json!({ "sheen_preset": w.sheen_preset })).unwrap_or_default();
-    let _ = value;
-    world.entity_mut(root).insert(w);
-    OperatorResult::Finished
+    canonical::commit_wardrobe(world, root, &w)
 }
 
 #[operator(

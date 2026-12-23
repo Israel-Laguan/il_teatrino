@@ -43,7 +43,8 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
         match k {
             "autoBlink" => need(k, &BLINK),
             "gazeX" | "gazeY" | "saccade" => need(k, &GAZE),
-            _ if profile.bone(k).is_some() => {
+            // Playback reads a track by joint name only for these two roles.
+            _ if matches!(profile.bone(k), Some(Bone::Hand | Bone::Finger { .. })) => {
                 if !rig.bones.contains_key(k) {
                     need(k, &["joint"]);
                 }

@@ -147,7 +147,17 @@ pub(super) fn cancel_switch(world: &mut World) {
 }
 
 pub(super) fn switch_model(world: &mut World, params: &OperatorParameters, target: Target) -> OperatorResult {
-    switch_with_commit(world, params, target, commit_wardrobe)
+    switch_with_commit(world, params, target, commit_model)
+}
+
+/// Jackdaw saves, undoes and reloads the model from the source on imported roots. `WorldAssetRoot` changes only the live instance.
+/// shortcut: undo takes two steps, the model and then the wardrobe, until Jackdaw lets extensions group edits.
+fn commit_model(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
+    let result = commit_wardrobe(world, root, w);
+    if !result.is_finished() || !world.entity(root).contains::<GltfSource>() {
+        return result;
+    }
+    set_component(world, root, &GltfSource { path: w.base_mesh.clone(), scene_index: 0 })
 }
 
 fn switch_with_commit(
@@ -224,13 +234,7 @@ fn switch_with_commit(
     if !commit(world, pending.root, &w).is_finished() {
         return OperatorResult::Cancelled;
     }
-    // Jackdaw saves the source on imported roots. WorldAssetRoot alone
-    // changes only the live instance.
-    let mut root = world.entity_mut(pending.root);
-    if root.contains::<GltfSource>() {
-        root.insert(GltfSource { path: w.base_mesh, scene_index: 0 });
-    }
-    root.insert(WorldAssetRoot(pending.handle));
+    world.entity_mut(pending.root).insert(WorldAssetRoot(pending.handle));
     OperatorResult::Finished
 }
 
@@ -341,7 +345,7 @@ mod tests {
 
     // The headless Bevy app has no editor operator registry.
     fn apply_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
-        world.entity_mut(root).insert(w.clone());
+        world.entity_mut(root).insert((w.clone(), GltfSource { path: w.base_mesh.clone(), scene_index: 0 }));
         OperatorResult::Finished
     }
 

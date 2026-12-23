@@ -46,7 +46,7 @@ PR-003 merged as [#9](https://github.com/Israel-Laguan/il_teatrino/pull/9). The 
 - **T-001** `task` [M-001] [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
 - **T-002** `task` [M-001] [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
 - **T-003** `task` [M-001] [Files: 7] [PR-004] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
-- **T-004** `task` [M-001] [Files: 8] [PR-004] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample [Done]
+- **T-004** `task` [M-001] [Files: 8] [PR-004] Couple PNG readback + `.png.sample.json` (planned as `.png.provenance.json`, with asset digests & renderer settings) to one immutable sample [Done]
 - **T-005** `task` [M-001] [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts [PR-006: cold capture open]
 
 ### M-002: Canonical Rigs & Constraints

@@ -694,9 +694,9 @@ fn param_bool(params: &OperatorParameters, key: &str, default: bool) -> bool {
 )]
 fn create_cut_from_camera(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let Some((eye, target, fov)) = viewport_view(world) else { return OperatorResult::Cancelled };
-    let idx = world.query::<&IlTeatrinoCut>().iter(world).count() + 1;
-    let name = params.as_str("name").map(str::to_string).unwrap_or_else(|| format!("CUT-{idx:02}"));
     let mut names = world.query::<(Entity, &Name)>();
+    let free = |name: &String| !names.iter(world).any(|(_, n)| n.as_str() == name);
+    let name = params.as_str("name").map(str::to_string).or_else(|| (1..).map(|i| format!("CUT-{i:02}")).find(free)).unwrap();
     let existing: Vec<_> = names.iter(world).map(|(e, _)| e).collect();
     let (yaw, pitch, roll) = Transform::from_translation(eye).looking_at(target, Vec3::Y).rotation.to_euler(EulerRot::YXZ);
     let rot = Vec3::new(yaw, pitch, roll).map(f32::to_degrees);
@@ -739,7 +739,12 @@ fn viewport_view(world: &mut World) -> Option<(Vec3, Vec3, f32)> {
 
 /// Replace or add a component through the document, so that undo, redo and saving see the edit.
 /// This records an undo step by itself. An operator that also allowed undo would record the same change again, so none does.
-pub(crate) fn set_component<T: Component + Reflect>(world: &mut World, entity: Entity, value: &T) -> OperatorResult {
+pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, entity: Entity, value: &T) -> OperatorResult {
+    // Cuts of a loaded core scene have no node in the document, where `component.set` reports success and changes nothing.
+    if world.entity(entity).contains::<stage::core_eval::ImportedCut>() {
+        world.entity_mut(entity).insert(value.clone());
+        return OperatorResult::Finished;
+    }
     let registry = world.resource::<AppTypeRegistry>().clone();
     let data = serde_json::to_string(&bevy::reflect::serde::TypedReflectSerializer::new(value, &registry.read()));
     let Ok(data) = data else { return OperatorResult::Cancelled };

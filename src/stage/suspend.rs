@@ -69,9 +69,14 @@ pub fn update(
     scores: Query<&performance::Score>,
     children: Query<&Children>,
     meshes: Query<(), With<Mesh3d>>,
+    props: Query<(Entity, &canonical::PropSocketRoot)>,
+    garments: Query<(Entity, &canonical::GarmentSlotRoot)>,
     view: InView,
 ) {
     let seen = view.meshes();
+    // Rig bindings leave attachments out, and those come and go while the actor stays bound.
+    let attached = props.iter().map(|(e, p)| (e, p.base)).chain(garments.iter().map(|(e, g)| (e, g.base)));
+    let carrying: EntityHashSet = attached.filter(|(e, _)| children.iter_descendants(*e).any(|m| seen.contains(&m))).map(|(_, base)| base).collect();
     let playing = transport.0 || probe.is_some_and(|p| p.advancing());
     let wake_all = !still.is_empty() || (state.is_changed() && !playing);
     // A visible actor can look at, aim at or hold on to one that is out of frame.
@@ -92,7 +97,8 @@ pub fn update(
                 _ => children.iter_descendants(root).filter(|e| meshes.contains(*e)).collect(),
             };
         }
-        let id = constraint.map(|c| c.id.as_str()).filter(|id| !id.is_empty()).or(name.map(Name::as_str));
+        // Constraints find an actor by either one.
+        let mut ids = constraint.map(|c| c.id.as_str()).into_iter().chain(name.map(Name::as_str));
         let keep = wake_all
             || selected
             || bound.is_added()
@@ -100,7 +106,8 @@ pub fn update(
             || constraint.is_some_and(|c| !c.sockets.is_empty())
             || character.is_some_and(|c| c.is_changed())
             || pose.is_some_and(|p| p.is_changed())
-            || id.is_some_and(|id| watched.contains(id))
+            || ids.any(|id| watched.contains(id))
+            || carrying.contains(&root)
             || offscreen.meshes.iter().any(|e| seen.contains(e));
         offscreen.hidden = if keep { 0 } else { offscreen.hidden.saturating_add(1) };
         let suspend = offscreen.hidden >= GRACE_FRAMES;
@@ -202,7 +209,7 @@ mod tests {
 
     #[test]
     fn hidden_actors_suspend_after_the_grace_period_and_wake() {
-        for wake in ["visible", "shadow", "select", "seek", "capture", "gaze"] {
+        for wake in ["visible", "shadow", "select", "seek", "capture", "gaze", "prop", "garment"] {
             let mut app = app();
             let _clip = load_clip(&mut app);
             let (root, player, mesh, _) = actor(&mut app, "a");
@@ -233,8 +240,20 @@ mod tests {
                 "capture" => {
                     world.spawn(capture::Still::new("a".into(), 0., 0, 1, "unused.png".into(), json!({})));
                 }
+                "prop" | "garment" => {
+                    let item = world.spawn(ChildOf(root)).id();
+                    if wake == "prop" {
+                        world.entity_mut(item).insert(canonical::PropSocketRoot { base: root, socket: "hand_r".into(), path: String::new() });
+                    } else {
+                        let slot = canonical::GarmentSlotRoot { base: root, slot: "top".into(), path: String::new(), hide_body_regions: vec![] };
+                        world.entity_mut(item).insert(slot);
+                    }
+                    let mesh = world.spawn((Mesh3d::default(), ChildOf(item))).id();
+                    show(world, mesh);
+                }
                 _ => {
-                    world.entity_mut(root).insert(Name::new("target"));
+                    // The other actor looks at the name, not at the constraint ID.
+                    world.entity_mut(root).insert((Name::new("target"), constraints::ConstraintRig { id: "other".into(), ..default() }));
                     let look = il_teatrino_core::LookAt { target: RigTarget::Bone("target:head".into()), joints: vec![], weight: 1. };
                     world.spawn(constraints::ConstraintRig { look_at: Some(look), ..default() });
                 }

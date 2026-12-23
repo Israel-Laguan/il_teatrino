@@ -119,12 +119,13 @@ bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.
         return dict(green=int((g > 2*r).sum()), red=int((r > 3*g).sum()), levels=level)
 
     result, checks = {}, {}
-    for lod in ('low', 'mid', 'high', 'cinematic', 'low'):
+    for visit, lod in enumerate(('low', 'mid', 'high', 'cinematic', 'low')):
         editor.op('lod.set', history=True, entity='Actor', mode=lod)
         editor.client.call('wait', frames=30)
-        for name, want in [('day', 'green'), ('night', 'red'), ('day', 'green')]:
-            seen = result[f'{lod}-{name}'] = tint(lod, name)
-            checks[f'{lod}-{name}'] = seen[want] > 1000 and seen['red' if want == 'green' else 'green'] < 100
+        for step, (name, want) in enumerate([('day', 'green'), ('night', 'red'), ('day', 'green')]):
+            label = f'{visit}-{lod}-{step}'
+            seen = result[f'{label}-{name}'] = tint(label, name)
+            checks[f'{label}-{name}'] = seen[want] > 1000 and seen['red' if want == 'green' else 'green'] < 100
     editor.client.call('select', names=['Actor'])
     editor.editor_op('entity.delete', history=True)
     editor.editor_op('history.undo')

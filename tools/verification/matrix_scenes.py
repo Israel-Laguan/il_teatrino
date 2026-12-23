@@ -106,7 +106,9 @@ def generate(shots, project, only=None, suffix=''):
     """
     library = {a['id']: a for a in json.loads((SPIKE/'library.json').read_text())}
     models = project/'assets/models/matrix'
-    (models/'shared').mkdir(parents=True, exist_ok=True)
+    # Copied again on every run, so a changed reference asset is picked up.
+    shutil.rmtree(models/'shared', ignore_errors=True)
+    (models/'shared').mkdir(parents=True)
     (project/'assets/scenes').mkdir(parents=True, exist_ok=True)
     docs = {}
     manifest = []

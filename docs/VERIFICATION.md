@@ -62,7 +62,7 @@ Errors and differences are in 8-bit channel steps. [matrix.json](verification/ma
 - CROSSWALK, BUMP-OTS, RED-LOOK and AGENT-3SHOT keep a pose and a material edit through undo, redo, save and reopen.
 - A material override and a cut-specific override keep their colours at low, mid, high and cinematic detail, when switching cuts, and after a respawn.
 - All 174 operators are listed and described through MCP.
-- All 20 steps of the [walkthrough](verification/walkthrough.json) pass. It creates and records a cut, scrubs, drags a pose slider, undoes and redoes, replaces the base mesh, respawns the model, and restarts the editor. Pointer events are synthetic.
+- All 22 steps of the [walkthrough](verification/walkthrough.json) pass. It creates and records a cut, scrubs, drags a pose slider, undoes and redoes, sets the sheen, replaces the base mesh and undoes both, respawns the model, and restarts the editor. Pointer events are synthetic.
 - One earlier walkthrough run missed the **Record End** click. It did not recur in 92 further recordings, and the cause is unknown.
 
 ### Crowds
@@ -77,7 +77,7 @@ CROSSWALK in cut view, three trials per size, 30 warm-up frames and 600 measured
 | p99, ms | 33.5, 26.0, 29.0 | 115.4, 57.7, 49.9 |
 | Scene load, ms | 332, 374, 334 | 612, 948, 591 |
 | Shared GPU memory, MiB | 1514, 1268, 1516 | 1526, 1649, 1520 |
-| Load average at start | 4.1, 3.8, 3.8 | 6.1, 5.1, 4.5 |
+| Load average after measurement | 4.1, 3.8, 3.8 | 6.1, 5.1, 4.5 |
 | Draw commands per submission | 118 | 123 |
 | Animation graphs | 2 | 11 |
 

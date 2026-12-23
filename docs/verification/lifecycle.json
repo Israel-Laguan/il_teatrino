@@ -274,56 +274,98 @@
  },
  "materials": {
   "seen": {
-   "low-day": {
+   "0-low-0-day": {
     "green": 15860,
     "red": 0,
     "levels": []
    },
-   "low-night": {
+   "0-low-1-night": {
     "green": 0,
     "red": 3879,
     "levels": []
    },
-   "mid-day": {
+   "0-low-2-day": {
+    "green": 15860,
+    "red": 0,
+    "levels": []
+   },
+   "1-mid-0-day": {
     "green": 15743,
     "red": 0,
     "levels": []
    },
-   "mid-night": {
+   "1-mid-1-night": {
     "green": 0,
     "red": 3515,
     "levels": []
    },
-   "high-day": {
+   "1-mid-2-day": {
+    "green": 15743,
+    "red": 0,
+    "levels": []
+   },
+   "2-high-0-day": {
     "green": 15740,
     "red": 0,
     "levels": []
    },
-   "high-night": {
+   "2-high-1-night": {
     "green": 0,
     "red": 3526,
     "levels": []
    },
-   "cinematic-day": {
+   "2-high-2-day": {
     "green": 15740,
     "red": 0,
     "levels": []
    },
-   "cinematic-night": {
+   "3-cinematic-0-day": {
+    "green": 15740,
+    "red": 0,
+    "levels": []
+   },
+   "3-cinematic-1-night": {
     "green": 0,
     "red": 3526,
+    "levels": []
+   },
+   "3-cinematic-2-day": {
+    "green": 15740,
+    "red": 0,
+    "levels": []
+   },
+   "4-low-0-day": {
+    "green": 15860,
+    "red": 0,
+    "levels": []
+   },
+   "4-low-1-night": {
+    "green": 0,
+    "red": 3879,
+    "levels": []
+   },
+   "4-low-2-day": {
+    "green": 15860,
+    "red": 0,
     "levels": []
    }
   },
   "checks": {
-   "low-day": true,
-   "low-night": true,
-   "mid-day": true,
-   "mid-night": true,
-   "high-day": true,
-   "high-night": true,
-   "cinematic-day": true,
-   "cinematic-night": true,
+   "0-low-0-day": true,
+   "0-low-1-night": true,
+   "0-low-2-day": true,
+   "1-mid-0-day": true,
+   "1-mid-1-night": true,
+   "1-mid-2-day": true,
+   "2-high-0-day": true,
+   "2-high-1-night": true,
+   "2-high-2-day": true,
+   "3-cinematic-0-day": true,
+   "3-cinematic-1-night": true,
+   "3-cinematic-2-day": true,
+   "4-low-0-day": true,
+   "4-low-1-night": true,
+   "4-low-2-day": true,
    "respawned": true
   }
  }

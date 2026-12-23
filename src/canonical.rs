@@ -806,7 +806,7 @@ fn canonical_character(world: &mut World, params: &OperatorParameters) -> Option
     if target.is_none() { chars.single(world).ok().map(|v| v.0) } else { None }
 }
 
-fn commit_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
+pub(crate) fn commit_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
     let value = json!({
         "base_mesh": w.base_mesh,
         "quality": w.quality,

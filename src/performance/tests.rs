@@ -85,24 +85,25 @@ fn custom_fingers_and_channels_use_the_actors_profile() {
 #[test]
 fn missing_channels_are_named_per_control() {
     let profile = RigProfile::from_tag(&json!({"rig":{
-        "eyes":["eye.a","eye.b"], "fingers":{"index.R":["i0","i1","i2"]},
+        "eyes":["eye.a","eye.b"], "mouth_bones":["jaw"], "fingers":{"index.R":["i0","i1","i2"]},
         "aliases":{"AK_44_MouthSmileLeft":"MouthSmileLeft","AK_25_JawOpen":"JawOpen"}
     }}))
     .unwrap();
     let morphs = ["AK_44_MouthSmileLeft", "AK_25_JawOpen", "EyeBlinkLeft"].map(String::from);
     let mut rig = RigBindings::default();
     rig.bones.insert("i0".into(), Entity::PLACEHOLDER);
+    rig.bones.insert("jaw".into(), Entity::PLACEHOLDER);
     let mut c = Character { face: "jawopen=1;AK_44_MouthSmileLeft=1;Wink=1".into(), blink: true, performance: String::new(), ..default() };
     assert_eq!(channels::missing(&c, &profile, &rig, &morphs), ["Wink: Wink", "blink: EyeBlinkRight"]);
     c.face.clear();
     c.blink = false;
     c.performance = json!({"version":1,"gaze":"camera",
-        "tracks":{"JawOpen":[[0,1]],"broad_smile":[[0,1]],"fistR":[[0,1]],"fistL":[[0,1]],"i2":[[0,1]],"Dimple":[[0,1]]},
+        "tracks":{"JawOpen":[[0,1]],"broad_smile":[[0,1]],"fistR":[[0,1]],"fistL":[[0,1]],"i2":[[0,1]],"jaw":[[0,1]],"Dimple":[[0,1]]},
         "visemes":[{"startSec":0,"endSec":1,"viseme":"PP","weight":1}]})
     .to_string();
     let found = channels::missing(&c, &profile, &rig, &morphs);
-    assert_eq!(found[..5], ["viseme: PP", "Dimple: Dimple", "broad_smile: CheekSquint", "fistL: finger joints", "i2: joint"]);
-    assert!(found[5].starts_with("gaze target: EyeLookUpLeft") && found[6] == "gaze target: head or eye joints");
+    assert_eq!(found[..6], ["viseme: PP", "Dimple: Dimple", "broad_smile: CheekSquint", "fistL: finger joints", "i2: joint", "jaw: jaw"]);
+    assert!(found[6].starts_with("gaze target: EyeLookUpLeft") && found[7] == "gaze target: head or eye joints");
     c.performance = "{".into();
     assert_eq!(channels::missing(&c, &profile, &rig, &morphs), ["performance: invalid document"]);
 }

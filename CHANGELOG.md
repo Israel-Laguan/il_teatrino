@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Validate scene assemblies and rig targets, and preserve checked undo and redo behavior.
 - Correct cut interpolation, camera validation, morph overrides, and particle limits.
 - Save cuts, recorded keyframes, lenses, light keys and pose variations made in the panel or through MCP. They were lost when the scene closed.
+- Save and undo skin sheen, base mesh, quality and LOD changes. The scene file kept the previous model.
+- Record keyframes and lenses on cuts of a loaded core scene.
+- Keep animating an actor whose prop or garment is still in view.
 - Keep character controls after an undo.
 - Remove the undo step that did nothing after each panel edit.
 - Apply poses authored while another cut was active.

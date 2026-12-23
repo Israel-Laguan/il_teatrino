@@ -31,12 +31,17 @@ fn journal_path(out: &str) -> String {
 
 /// An auxiliary PNG can also be a standalone capture name. Check both directions
 /// before queuing a request and again before replacing any published files.
+/// An interrupted publication on either side is resolved first, since its recovery would delete or restore the shared image.
 pub(super) fn check_output_ownership(out: &str, cel: bool) -> std::io::Result<()> {
     for (suffix, key) in [(".depth.png", "depth"), (".semantic.png", "semantic_id"), (".cel.png", "cel")] {
-        if cel && Path::new(&format!("{out}{suffix}.sample.json")).try_exists()? {
-            return Err(Error::new(ErrorKind::AlreadyExists, format!("{out}{suffix} has its own capture record")));
+        if cel {
+            recover(&format!("{out}{suffix}"))?;
+            if Path::new(&format!("{out}{suffix}.sample.json")).try_exists()? {
+                return Err(Error::new(ErrorKind::AlreadyExists, format!("{out}{suffix} has its own capture record")));
+            }
         }
         if let Some(parent) = out.strip_suffix(suffix).filter(|name| name.ends_with(".png")) {
+            recover(parent)?;
             let record = format!("{parent}.sample.json");
             match fs::read(&record) {
                 Ok(bytes) => {
@@ -115,6 +120,8 @@ pub(super) fn recover(out: &str) -> std::io::Result<()> {
 pub(super) fn publish(out: &str, mut sample: serde_json::Value, images: Vec<image::DynamicImage>) -> std::io::Result<()> {
     use image::DynamicImage;
     recover(out)?;
+    // Before staging, which records the files that exist.
+    check_output_ownership(out, images.len() > 1)?;
     let mut inputs = images.into_iter();
     let rgb = inputs.next().ok_or_else(|| Error::other("empty capture batch"))?.into_rgb8();
     let mut outputs = vec![("png", out.to_owned(), DynamicImage::ImageRgb8(rgb))];
@@ -132,6 +139,9 @@ pub(super) fn publish(out: &str, mut sample: serde_json::Value, images: Vec<imag
     let pid = std::process::id();
     let mut files: Vec<Swap> = Vec::new();
     let mut stage = |path: String, bytes: &[u8]| -> std::io::Result<()> {
+        if Path::new(&path).is_dir() {
+            return Err(Error::new(ErrorKind::IsADirectory, format!("{path} is a folder")));
+        }
         let existed = Path::new(&path).try_exists()?;
         files.push(Swap { part: format!("{path}.{pid}.partial"), backup: format!("{path}.{pid}.backup"), path, existed });
         write_synced(&files.last().unwrap().part, bytes)
@@ -147,7 +157,6 @@ pub(super) fn publish(out: &str, mut sample: serde_json::Value, images: Vec<imag
         sample["sample_id"] = json!(blake3::hash(sample.to_string().as_bytes()).to_hex().to_string());
         let manifest = sample.to_string();
         stage(format!("{out}.sample.json"), manifest.as_bytes())?;
-        check_output_ownership(out, sample.get("cel").is_some())?;
         Ok(blake3::hash(manifest.as_bytes()).to_hex().to_string())
     })();
     let journal = match staged {
@@ -278,6 +287,34 @@ mod tests {
         for (key, suffix) in [("png", ""), ("depth", ".depth.png"), ("semantic_id", ".semantic.png"), ("cel", ".cel.png")] {
             assert_eq!(sample[key]["blake3"], blake3::hash(&fs::read(format!("{out}{suffix}")).unwrap()).to_hex().as_str());
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_interrupted_capture_cannot_delete_a_later_independent_one() {
+        for (interrupted, later) in [("", ".depth.png"), (".depth.png", "")] {
+            let (dir, out) = folder(&format!("pending{interrupted}"));
+            let (first, second) = (format!("{out}{interrupted}"), format!("{out}{later}"));
+            // Stopped after the images were swapped in and before the manifest.
+            let shared = format!("{out}.depth.png");
+            fs::write(&shared, "interrupted").unwrap();
+            let files = vec![Swap { part: format!("{shared}.part"), backup: format!("{shared}.back"), path: shared.clone(), existed: false }];
+            fs::write(journal_path(&first), serde_json::to_vec(&Journal { manifest: String::new(), files }).unwrap()).unwrap();
+            publish(&second, json!({}), if later.is_empty() { batch(1) } else { vec![DynamicImage::new_rgb8(1, 1)] }).unwrap();
+            let published = contents(&dir);
+            recover(&first).unwrap();
+            assert_eq!(contents(&dir), published);
+            assert!(published.contains_key("shot.png.depth.png") && !Path::new(&journal_path(&first)).exists());
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_folder_at_an_output_path_is_refused_and_kept() {
+        let (dir, out) = folder("directory");
+        fs::create_dir_all(format!("{out}.depth.png/kept")).unwrap();
+        assert_eq!(publish(&out, json!({}), batch(1)).unwrap_err().kind(), ErrorKind::IsADirectory);
+        assert!(Path::new(&format!("{out}.depth.png/kept")).is_dir() && contents(&dir).is_empty());
         fs::remove_dir_all(dir).unwrap();
     }
 

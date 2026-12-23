@@ -13,10 +13,12 @@
  "lens, light key and variation reach the document": true,
  "undo removes only the variation": true,
  "undo keeps the character controls": true,
+ "the sheen reaches the document and one undo removes it": true,
  "a respawned model keeps its pose": true,
  "choose cuts in the dock": true,
  "save and reopen give the same picture": true,
  "replace the base mesh": true,
+ "undo the base mesh": true,
  "cuts have equal values after a restart": true,
  "a restarted editor gives the same picture": true
 }

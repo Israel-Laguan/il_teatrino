@@ -150,6 +150,8 @@ class Session:
                 if state['cut'] == cut and state['bound'] == actors and (not actors or state['visible_skinned_primitives']):
                     return (clock()-start)*1000
             except RuntimeError:
+                if self.proc.poll() is not None:
+                    raise
                 state = 'the cut is not loaded'
             if clock()-start > seconds:
                 raise TimeoutError((scene, state))

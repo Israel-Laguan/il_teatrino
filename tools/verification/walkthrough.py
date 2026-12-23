@@ -152,6 +152,11 @@ bevy_camera::visibility::Visibility::Inherited
         self.check('undo keeps the character controls', 'CanonicalHumanoidActor' in c.call('scene_tree', filter='Mannequin'))
         self.history('redo')
 
+        e.op('canonical.set_sheen', history=True, entity='Mannequin', preset='rim_hero')
+        sheen = 'sheen_preset: "rim_hero"' in self.document()
+        self.history('undo')
+        self.check('the sheen reaches the document and one undo removes it', sheen and self.document() == text)
+
         e.op('cut.apply', name='CUT-01', t=.5)
         first = self.capture('first')
         # Deleting and undoing respawns every child of the model.
@@ -185,7 +190,12 @@ bevy_camera::visibility::Visibility::Inherited
         c.call('call_operator', id='il_teatrino.canonical.set_base_mesh', params=dict(entity='Mannequin', path=MODEL.replace('midground', 'other')), history=True)
         c.call('wait', frames=60)
         e.op('cut.apply', name='CUT-01', t=.5)
-        self.check('replace the base mesh', 'canonical/other/' in self.document() and self.capture('replaced') == first)
+        source = lambda: re.search(r'GltfSource[^}]*path: "([^"]*)"', self.document())[1]
+        self.check('replace the base mesh', 'canonical/other/' in source() and self.capture('replaced') == first)
+        self.history('undo')
+        c.call('wait', frames=60)
+        e.op('cut.apply', name='CUT-01', t=.5)
+        self.check('undo the base mesh', source() == MODEL and self.capture('replaced-undo') == first)
         # The file still holds the first model.
         return first, self.cuts()
 

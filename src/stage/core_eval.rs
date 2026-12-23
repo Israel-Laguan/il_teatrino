@@ -468,6 +468,10 @@ mod tests {
         assert!(world.run_system_with(op, params.clone()).unwrap().is_finished());
         for dispatched in [false, true] {
             let old_cut = world.query_filtered::<Entity, With<ImportedCut>>().single(&world).unwrap();
+            // It has no document node, so an edit goes to the component.
+            let edited = IlTeatrinoCut { end_fov: 12., ..world.get::<IlTeatrinoCut>(old_cut).unwrap().clone() };
+            assert!(set_component(&mut world, old_cut, &edited).is_finished());
+            assert_eq!(world.get::<IlTeatrinoCut>(old_cut).unwrap().end_fov, 12.);
             let mut still = capture::Still::new("shot".into(), 0., 1, 1, "unused.png".into(), json!({}));
             still.dispatched = dispatched;
             let camera = world.spawn(still).id();

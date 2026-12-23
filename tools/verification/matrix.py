@@ -61,8 +61,6 @@ def reference(out, only):
             for width, height in sizes(samples, sample):
                 dest = folder/f'{width}x{height}'
                 frame = str(sample['frame'])
-                if all((dest/f'{cut}-{frame:0>5}-{p}.png').exists() for p in ('pbr', 'cel')):
-                    continue
                 subprocess.run([CLI, 'sequence', '--library', matrix_scenes.SPIKE/'library.json', '--scene', pairs[0][0]['source'], '--cut', cut, '--from', frame,
                                 '--to', frame, '--width', str(width), '--height', str(height), '--pass', 'pbr', '--pass', 'cel', '--out-dir', dest],
                                cwd=RAGATTA_ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -96,10 +94,12 @@ def capture(out, only, label):
     with Session(out/'profile', first, log=f'{label}.log') as editor:
         for scene, items in groups.items():
             seg = items[0][0]
+            scene_sha256 = sha(out/'profile/project/assets/scenes'/scene)
             load = editor.open(scene, seg['cut'], sum(a['clip'] for a in seg['actors'].values()))
             for seg, sample, wanted in items:
                 editor.op('cut.apply', name=seg['cut'], frame=sample['local'])
                 name = f"{seg['cut']}-{sample['frame']:05d}"
+                (folder/f'{name}.scene.sha256').write_text(scene_sha256)
                 for width, height in wanted:
                     dest = folder/f'{width}x{height}'
                     dest.mkdir(exist_ok=True)
@@ -152,6 +152,9 @@ def compare(out):
         samples = [s for _, s in pairs]
         rows = {'pbr': [], 'cel': []}
         for seg, sample in pairs:
+            scene_sha256 = (out/'jackdaw'/f"{cut}-{sample['frame']:05d}.scene.sha256").read_text()
+            if scene_sha256 != sha(out/'profile/project/assets/scenes'/seg['scene']):
+                raise SystemExit(f"{seg['scene']} changed after frame {sample['frame']} was captured. Run capture again.")
             for width, height in sizes(samples, sample):
                 size = f'{width}x{height}'
                 name = f"{cut}-{sample['frame']:05d}"
@@ -162,7 +165,7 @@ def compare(out):
                     Image.fromarray(np.minimum(delta*8, 255).astype('uint8')).save(diff)
                     report.setdefault(kind, {}).setdefault(size, []).append(dict(
                         cut=cut, frame=sample['frame'], **metrics, ragatta_sha256=sha(a), jackdaw_sha256=sha(b), difference_sha256=sha(diff),
-                        scene_sha256=sha(out/'profile/project/assets/scenes'/seg['scene'])))
+                        scene_sha256=scene_sha256))
                     label = f"Frame {sample['frame']}, {size}: mean {metrics['rgb_mae']:.4f}, largest {metrics['max_channel_difference']}, above 10: {metrics['pixels_above_10_percent']:.3f}%"
                     rows[kind].append((label, a, b, diff))
         for kind, values in rows.items():
@@ -176,10 +179,13 @@ def compare(out):
 
 def repeat(out, first, second):
     """Independent editor processes must produce the same bytes."""
-    rows = [(p.relative_to(out/first).as_posix(), sha(p), sha(out/second/p.relative_to(out/first))) for p in sorted((out/first).rglob('*.png')) if (out/second/p.relative_to(out/first)).exists()]
-    changed = [r[0] for r in rows if r[1] != r[2]]
-    (out/f'repeat-{second}.json').write_text(json.dumps(dict(compared=len(rows), changed=changed, sha256={r[0]: r[1] for r in rows}), indent=1))
-    print(len(rows), 'files compared,', len(changed), 'changed', changed[:5])
+    a, b = [{p.relative_to(out/run).as_posix(): sha(p) for p in sorted((out/run).rglob('*.png'))} for run in (first, second)]
+    if not a or not b:
+        raise SystemExit(f'No captures to compare in {out/first if not a else out/second}')
+    both, only = a.keys() & b.keys(), sorted(a.keys() ^ b.keys())
+    changed = sorted(k for k in both if a[k] != b[k])
+    (out/f'repeat-{second}.json').write_text(json.dumps(dict(compared=len(both), changed=changed, only_in_one_run=only, sha256=a), indent=1))
+    print(len(both), 'files compared,', len(changed), 'changed', changed[:5], len(only), 'in only one run', only[:5])
 
 
 if __name__ == '__main__':
@@ -190,6 +196,8 @@ if __name__ == '__main__':
     parser.add_argument('--label', default='jackdaw', help='Capture folder. Use another name for a repeat run.')
     args = parser.parse_args()
     out = args.out.resolve()
+    if args.step == 'repeat' and (out/args.label).resolve() == out/'jackdaw':
+        parser.error('repeat needs --label with the folder of a second capture')
     if args.step == 'install':
         install_extension(out/'profile')
     elif args.step == 'scenes':
