@@ -65,12 +65,15 @@ def box(path, color):
                    for i, a in enumerate((verts, normals))])))
 
 
-def prepare_model(asset, models):
+def prepare_model(asset, models, fresh):
     """Copy a model. Assets that name one node of a pack keep only that node, centred like Ragatta does."""
     source = (SPIKE/asset['sourceUri']).resolve()
     folder = models/asset['id']
     shared = models/'shared'/source.parent.name
-    if not shared.exists():
+    # Once per run, so a changed reference asset is picked up. Folders that only other cuts use stay.
+    if shared not in fresh:
+        fresh.add(shared)
+        shutil.rmtree(shared, ignore_errors=True)
         shutil.copytree(source.parent, shared)
     folder.mkdir(exist_ok=True)
     doc = json.loads(source.read_text())
@@ -106,11 +109,9 @@ def generate(shots, project, only=None, suffix=''):
     """
     library = {a['id']: a for a in json.loads((SPIKE/'library.json').read_text())}
     models = project/'assets/models/matrix'
-    # Copied again on every run, so a changed reference asset is picked up.
-    shutil.rmtree(models/'shared', ignore_errors=True)
-    (models/'shared').mkdir(parents=True)
+    (models/'shared').mkdir(parents=True, exist_ok=True)
     (project/'assets/scenes').mkdir(parents=True, exist_ok=True)
-    docs = {}
+    docs, fresh = {}, set()
     manifest = []
     for shot in shots:
         for number, seg in enumerate(shot['segments']):
@@ -153,7 +154,7 @@ bevy_camera::visibility::Visibility::Inherited''')
                 if asset['kind'] == 'Character' and only and pid not in only:
                     continue
                 if asset['id'] not in docs:
-                    docs[asset['id']] = prepare_model(asset, models)
+                    docs[asset['id']] = prepare_model(asset, models, fresh)
                 path = f"models/matrix/{asset['id']}/scene.gltf"
                 turn = yaw(p)
                 pivot = np.array(asset.get('pivot', [0, 0, 0]))*p['scale']

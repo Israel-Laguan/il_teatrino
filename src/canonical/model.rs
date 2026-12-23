@@ -73,6 +73,17 @@ fn detect(root: Entity, scenes: &Assets<WorldAsset>, roots: &ModelRoots, garment
     )) = tag
     else {
         commands.entity(root).remove::<RigProfile>();
+        // Undo and reopening drop the detected actor. A wardrobe that names this billboard proves it was one,
+        // and the next switch to a model fills in the rest.
+        if previous.is_none()
+            && let Some((IlTeatrinoTag::Billboard { archetype, .. }, ..)) = &tag
+            && wardrobe.is_some_and(|w| w.lod == 2 && w.base_mesh == path)
+        {
+            let actor =
+                CanonicalHumanoidActor { skeleton: CANONICAL_SKELETON_V1.into(), archetype: archetype.clone(), detected_from: "billboard".into(), ..default() };
+            commands.entity(root).insert(actor).insert_if_new(IlTeatrinoPose::default());
+            return;
+        }
         // A billboard cannot establish a rig on its own. A saved LOD2 actor
         // can recover its package path even if the wardrobe still stores an ID.
         if let Some(actor) = previous {
@@ -336,6 +347,11 @@ mod tests {
         until(&mut app, |world| world.get::<IlTeatrinoWardrobe>(saved).unwrap().base_mesh == path);
         assert!(app.world().get::<CanonicalHumanoidActor>(fresh).is_none());
         assert!(app.world().get::<CanonicalHumanoidActor>(saved).is_some());
+        // Undo removes the detected actor and keeps the wardrobe of the document.
+        app.world_mut().entity_mut(saved).remove::<CanonicalHumanoidActor>();
+        app.update();
+        app.update();
+        assert_eq!(app.world().get::<CanonicalHumanoidActor>(saved).unwrap().archetype, "adult");
         let w = app.world().get::<IlTeatrinoWardrobe>(saved).unwrap();
         assert_eq!(Package::from_actor(w).unwrap().variant(&w.quality, 0).unwrap(), "cast/actor.glb");
         let params = OperatorParameters::default();

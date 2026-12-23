@@ -98,12 +98,12 @@ fn missing_channels_are_named_per_control() {
     c.face.clear();
     c.blink = false;
     c.performance = json!({"version":1,"gaze":"camera",
-        "tracks":{"JawOpen":[[0,1]],"broad_smile":[[0,1]],"fistR":[[0,1]],"fistL":[[0,1]],"i2":[[0,1]],"jaw":[[0,1]],"Dimple":[[0,1]]},
+        "tracks":{"JawOpen":[[0,1]],"broad_smile":[[0,1]],"fistR":[[0,1]],"fistL":[[0,1]],"gripR":[[0,1]],"i2":[[0,1]],"jaw":[[0,1]],"Dimple":[[0,1]]},
         "visemes":[{"startSec":0,"endSec":1,"viseme":"PP","weight":1}]})
     .to_string();
     let found = channels::missing(&c, &profile, &rig, &morphs);
-    assert_eq!(found[..6], ["viseme: PP", "Dimple: Dimple", "broad_smile: CheekSquint", "fistL: finger joints", "i2: joint", "jaw: jaw"]);
-    assert!(found[6].starts_with("gaze target: EyeLookUpLeft") && found[7] == "gaze target: head or eye joints");
+    assert_eq!(found[..7], ["viseme: PP", "Dimple: Dimple", "broad_smile: CheekSquint", "fistL: finger joints", "gripR: grip target", "i2: joint", "jaw: jaw"]);
+    assert!(found[7].starts_with("gaze target: EyeLookUpLeft") && found[8] == "gaze target: head or eye joints");
     c.performance = "{".into();
     assert_eq!(channels::missing(&c, &profile, &rig, &morphs), ["performance: invalid document"]);
 }

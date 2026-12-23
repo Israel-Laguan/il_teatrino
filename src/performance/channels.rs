@@ -50,6 +50,7 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
                 }
             }
             _ if has(k) => {}
+            "gripL" | "gripR" if !s.grip.as_ref().is_some_and(|g| g.points[usize::from(k == "gripR")].is_some()) => need(k, &["grip target"]),
             _ => {
                 if let Some((_, spec)) = EXPRESSIONS.iter().find(|e| e.0 == k) {
                     let bases = spec.split_whitespace().filter_map(|pair| pair.split_once('=')).map(|(base, _)| base);

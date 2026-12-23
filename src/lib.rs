@@ -741,6 +741,7 @@ fn viewport_view(world: &mut World) -> Option<(Vec3, Vec3, f32)> {
 /// This records an undo step by itself. An operator that also allowed undo would record the same change again, so none does.
 pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, entity: Entity, value: &T) -> OperatorResult {
     // Cuts of a loaded core scene have no node in the document, where `component.set` reports success and changes nothing.
+    // shortcut: these edits cannot be undone or saved, until Jackdaw lets extensions record history.
     if world.entity(entity).contains::<stage::core_eval::ImportedCut>() {
         world.entity_mut(entity).insert(value.clone());
         return OperatorResult::Finished;

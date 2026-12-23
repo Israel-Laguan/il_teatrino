@@ -99,7 +99,9 @@ def capture(out, only, label):
             for seg, sample, wanted in items:
                 editor.op('cut.apply', name=seg['cut'], frame=sample['local'])
                 name = f"{seg['cut']}-{sample['frame']:05d}"
-                (folder/f'{name}.scene.sha256').write_text(scene_sha256)
+                # Absent until the whole frame is in place, so compare refuses an interrupted refresh.
+                record = folder/f'{name}.scene.sha256'
+                record.unlink(missing_ok=True)
                 for width, height in wanted:
                     dest = folder/f'{width}x{height}'
                     dest.mkdir(exist_ok=True)
@@ -113,6 +115,7 @@ def capture(out, only, label):
                 state = folder/f'{name}.state'
                 editor.op('cut.write_provenance', path=str(state))
                 check_state(json.loads(Path(f'{state}.provenance.json').read_text()), seg, sample)
+                record.write_text(scene_sha256)
                 print(label, name, round(ms), 'ms', flush=True)
         renderer = [line for line in editor.log.read_text().splitlines() if 'AdapterInfo' in line][:1]
         (folder/'run.json').write_text(json.dumps(dict(captures=log, memory=memory(editor.proc.pid), renderer=renderer, kernel=platform.release()), indent=1))
@@ -152,7 +155,10 @@ def compare(out):
         samples = [s for _, s in pairs]
         rows = {'pbr': [], 'cel': []}
         for seg, sample in pairs:
-            scene_sha256 = (out/'jackdaw'/f"{cut}-{sample['frame']:05d}.scene.sha256").read_text()
+            record = out/'jackdaw'/f"{cut}-{sample['frame']:05d}.scene.sha256"
+            if not record.exists():
+                raise SystemExit(f"{cut} frame {sample['frame']} has no complete capture. Run capture again.")
+            scene_sha256 = record.read_text()
             if scene_sha256 != sha(out/'profile/project/assets/scenes'/seg['scene']):
                 raise SystemExit(f"{seg['scene']} changed after frame {sample['frame']} was captured. Run capture again.")
             for width, height in sizes(samples, sample):
@@ -196,7 +202,7 @@ if __name__ == '__main__':
     parser.add_argument('--label', default='jackdaw', help='Capture folder. Use another name for a repeat run.')
     args = parser.parse_args()
     out = args.out.resolve()
-    if args.step == 'repeat' and (out/args.label).resolve() == out/'jackdaw':
+    if args.step == 'repeat' and (out/args.label).resolve() == (out/'jackdaw').resolve():
         parser.error('repeat needs --label with the folder of a second capture')
     if args.step == 'install':
         install_extension(out/'profile')
