@@ -272,6 +272,7 @@ fn lerp_camera(state: &AppState, cut_name: &str, t: f32) -> CameraDef {
 /// Apply optical lens, roll, follow, and shake parameters to a cut entity.
 #[operator(
     id = "il_teatrino.cut.set_lens",
+    allows_undo = false,
     label = "Set Cut Lens",
     params(
         name(String, doc = "Cut name"),
@@ -288,17 +289,14 @@ fn lerp_camera(state: &AppState, cut_name: &str, t: f32) -> CameraDef {
     ),
     description = "Configure optical focal length, sensor height, roll, follow target, and deterministic shake on a cut."
 )]
-pub fn set_lens(
-    In(params): In<OperatorParameters>,
-    mut commands: Commands,
-    cuts: Query<(Entity, &IlTeatrinoCut, Option<&IlTeatrinoLens>)>,
-    state: Res<ActiveCutState>,
-) -> OperatorResult {
-    let lookup = params.as_str("name").or(state.cut_name.as_deref());
-    let Some((entity, _, existing)) = cuts.iter().find(|(_, c, _)| lookup.is_none_or(|n| c.name == n)) else {
+pub fn set_lens(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let lookup = params.as_str("name").map(str::to_owned).or_else(|| world.resource::<ActiveCutState>().cut_name.clone());
+    let mut cuts = world.query::<(Entity, &IlTeatrinoCut, Option<&IlTeatrinoLens>)>();
+    let Some((entity, mut lens)) =
+        cuts.iter(world).find(|(_, c, _)| lookup.as_ref().is_none_or(|n| c.name == *n)).map(|(e, _, lens)| (e, lens.cloned().unwrap_or_default()))
+    else {
         return OperatorResult::Cancelled;
     };
-    let mut lens = existing.cloned().unwrap_or_default();
     if let Some(v) = params.as_float("start_focal_mm") {
         lens.start_focal_length_mm = v as f32;
     }
@@ -333,8 +331,7 @@ pub fn set_lens(
     if lens.start_focal_length_mm <= 0.0 || lens.end_focal_length_mm <= 0.0 || lens.start_sensor_height_mm <= 0.0 || lens.end_sensor_height_mm <= 0.0 {
         return OperatorResult::Cancelled;
     }
-    commands.entity(entity).insert(lens);
-    OperatorResult::Finished
+    set_component(world, entity, &lens)
 }
 
 #[cfg(test)]

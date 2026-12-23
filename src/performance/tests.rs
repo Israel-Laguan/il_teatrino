@@ -81,3 +81,67 @@ fn custom_fingers_and_channels_use_the_actors_profile() {
     assert_eq!(bound.get("joint-c", 0.), -0.3);
     assert_eq!(bound.bones[0].3, Bone::Finger { left: false, digit: 4, segment: 2 });
 }
+
+#[test]
+fn missing_channels_are_named_per_control() {
+    let profile = RigProfile::from_tag(&json!({"rig":{
+        "eyes":["eye.a","eye.b"], "mouth_bones":["jaw"], "fingers":{"index.R":["i0","i1","i2"]},
+        "aliases":{"AK_44_MouthSmileLeft":"MouthSmileLeft","AK_25_JawOpen":"JawOpen"}
+    }}))
+    .unwrap();
+    let morphs = ["AK_44_MouthSmileLeft", "AK_25_JawOpen", "EyeBlinkLeft"].map(String::from);
+    let mut rig = RigBindings::default();
+    rig.bones.insert("i0".into(), Entity::PLACEHOLDER);
+    rig.bones.insert("jaw".into(), Entity::PLACEHOLDER);
+    let mut c = Character { face: "jawopen=1;AK_44_MouthSmileLeft=1;Wink=1".into(), blink: true, performance: String::new(), ..default() };
+    assert_eq!(channels::missing(&c, &profile, &rig, &morphs), ["Wink: Wink", "blink: EyeBlinkRight"]);
+    c.face.clear();
+    c.blink = false;
+    c.performance = json!({"version":1,"gaze":"camera",
+        "tracks":{"JawOpen":[[0,1]],"broad_smile":[[0,1]],"fistR":[[0,1]],"fistL":[[0,1]],"gripR":[[0,1]],"i2":[[0,1]],"jaw":[[0,1]],"Dimple":[[0,1]]},
+        "visemes":[{"startSec":0,"endSec":1,"viseme":"PP","weight":1}]})
+    .to_string();
+    let found = channels::missing(&c, &profile, &rig, &morphs);
+    assert_eq!(found[..7], ["viseme: PP", "Dimple: Dimple", "broad_smile: CheekSquint", "fistL: finger joints", "gripR: grip target", "i2: joint", "jaw: jaw"]);
+    assert!(found[7].starts_with("gaze target: EyeLookUpLeft") && found[8] == "gaze target: head or eye joints");
+    c.performance = "{".into();
+    assert_eq!(channels::missing(&c, &profile, &rig, &morphs), ["performance: invalid document"]);
+}
+
+#[test]
+fn face_playback_depends_only_on_the_sampled_time() {
+    let mut app = App::new();
+    app.init_resource::<Assets<Mesh>>().init_resource::<ActiveCutState>();
+    app.add_systems(Update, (bind, detail::expressions, apply).chain());
+    let names = ["raw_blink", "EyeLookOutLeft", "EyeLookUpLeft", "JawOpen", "MouthSmileLeft", "PP"].map(String::from).to_vec();
+    let mesh = Mesh::from(Cuboid::default()).with_morph_target_names(names);
+    let handle = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
+    let face = app.world_mut().spawn(MorphWeights::new(vec![0.; 6], Some(handle)).unwrap()).id();
+    app.world_mut().spawn(IlTeatrinoCut { name: "c".into(), duration_frames: 241, ..default() });
+    app.world_mut().spawn((
+        Character {
+            face: "MouthSmileLeft=0.2".into(),
+            blink: true,
+            gaze_x: 0.4,
+            gaze_y: 0.3,
+            performance: json!({"version":1,"tracks":{"JawOpen":[[0,0],[240,1]],"autoBlink":[[0,1]],"gazeX":[[0,-0.2],[240,0.3]]},
+                "visemes":[{"startSec":2,"endSec":3,"viseme":"PP","weight":1}]})
+            .to_string(),
+            ..default()
+        },
+        IlTeatrinoTrack { cut: "c".into(), end_sec: 8., ..default() },
+        RigBindings { faces: vec![face], ..default() },
+        RigProfile::from_tag(&json!({"rig":{"aliases":{"raw_blink":"EyeBlinkLeft"}}})).unwrap(),
+    ));
+    let mut at = |frame: usize| {
+        *app.world_mut().resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some("c".into()), t: frame as f32 / 240. };
+        app.update();
+        app.world().get::<MorphWeights>(face).unwrap().weights().to_vec()
+    };
+    let forward: Vec<_> = (0..241).step_by(3).map(&mut at).collect();
+    let mut backward: Vec<_> = (0..241).step_by(3).rev().map(&mut at).collect();
+    backward.reverse();
+    assert_eq!(forward, backward);
+    assert!(forward.iter().any(|w| w[0] > 0.5) && forward.iter().any(|w| w[0] == 0.), "the aliased eyelid blinks");
+    assert!(forward.iter().all(|w| w[2] > 0.29));
+}

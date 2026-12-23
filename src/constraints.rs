@@ -34,6 +34,8 @@ pub struct ContactResidual {
 pub struct ConstraintDiagnostics {
     pub socket_gaps_m: Vec<(String, f32)>,
     pub contact_residuals: Vec<ContactResidual>,
+    /// Authored targets that could not be solved, as `target: reason`.
+    pub contact_problems: Vec<String>,
     pub look_at_error_deg: Option<f32>,
     pub aim_at_error_deg: Option<f32>,
     pub cycle_error: Option<String>,
@@ -170,6 +172,7 @@ pub fn apply(
             Option<&performance::Score>,
             Option<&IlTeatrinoTrack>,
             Option<&ConstraintRig>,
+            Has<stage::suspend::Suspended>,
         ),
         Or<(With<IlTeatrinoCharacter>, With<IlTeatrinoTrack>, With<ConstraintRig>)>,
     >,
@@ -187,7 +190,7 @@ pub fn apply(
         by_id.insert(name.as_str().to_owned(), entity);
     }
     let mut placements: Vec<Placement> = Vec::new();
-    for (root, name, _, _, _, _, c_rig) in &actors {
+    for (root, name, _, _, _, _, c_rig, _) in &actors {
         let id = c_rig.filter(|r| !r.id.is_empty()).map(|r| r.id.clone()).or_else(|| name.map(|n| n.as_str().to_owned()));
         if let Some(id) = id {
             by_id.insert(id.clone(), root);
@@ -234,7 +237,10 @@ pub fn apply(
     };
 
     for root in eval_order {
-        let Ok((_, _, c_opt, rig_opt, score, track, c_rig_opt)) = actors.get(root) else { continue };
+        let Ok((_, _, c_opt, rig_opt, score, track, c_rig_opt, suspended)) = actors.get(root) else { continue };
+        if suspended {
+            continue;
+        }
         let mut diag = ConstraintDiagnostics { cycle_error: cycle_error.clone(), ..default() };
 
         // 2. LookAt (head/neck chain turns toward world point or placement:bone).
@@ -283,19 +289,29 @@ pub fn apply(
             let grip = score.and_then(|s| s.grip.as_ref()).filter(|_| track.is_some_and(|t| Some(&t.cut) == state.cut_name.as_ref()));
             if !c.contacts.is_empty() || grip.is_some() {
                 let mut targets = std::collections::BTreeMap::new();
-                for (key, p) in parse_bone_overrides(&c.contacts) {
-                    if let Some((name, start, end)) = window(key)
-                        && (start..=end).contains(&state.t)
-                    {
+                for entry in c.contacts.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+                    let parsed = parse_bone_overrides(entry).pop().filter(|(_, p)| p.iter().all(|v| v.is_finite()));
+                    let Some((key, p)) = parsed else {
+                        diag.contact_problems.push(format!("{entry}: expected a target as x,y,z"));
+                        continue;
+                    };
+                    let Some((name, start, end)) = window(key) else {
+                        diag.contact_problems.push(format!("{key}: unsupported limb or time window"));
+                        continue;
+                    };
+                    if (start..=end).contains(&state.t) {
                         targets.insert(name, p);
                     }
                 }
-                if let Some(pos) = targets.get("pelvis")
-                    && let Some(&id) = rig.bones.get("pelvis")
-                    && let Ok(mut tr) = bones.get_mut(id)
-                {
-                    commands.entity(id).insert_if_new(BeforeContact(*tr));
-                    tr.translation = Vec3::from_array(*pos);
+                if let Some(pos) = targets.remove("pelvis") {
+                    if let Some(&id) = rig.bones.get("pelvis")
+                        && let Ok(mut tr) = bones.get_mut(id)
+                    {
+                        commands.entity(id).insert_if_new(BeforeContact(*tr));
+                        tr.translation = Vec3::from_array(pos);
+                    } else {
+                        diag.contact_problems.push("pelvis: missing joint".into());
+                    }
                 }
                 let mut wrists = [None; 2];
                 if let (Some(g), Some(s)) = (grip, score) {
@@ -320,12 +336,14 @@ pub fn apply(
                         "foot" => ("thigh", "shin", Vec3::Z),
                         _ => continue,
                     };
-                    let (Some(&a), Some(&b), Some(&tip)) =
-                        (rig.bones.get(&format!("{upper}.{side}")), rig.bones.get(&format!("{lower}.{side}")), rig.bones.get(end))
-                    else {
+                    let chain = [format!("{upper}.{side}"), format!("{lower}.{side}"), end.to_owned()];
+                    let [Some(&a), Some(&b), Some(&tip)] = chain.each_ref().map(|n| rig.bones.get(n)) else {
+                        let absent: Vec<_> = chain.iter().filter(|n| !rig.bones.contains_key(*n)).map(String::as_str).collect();
+                        diag.contact_problems.push(format!("{end}: missing joint {}", absent.join(", ")));
                         continue;
                     };
                     if !parents.get(b).is_ok_and(|p| p.parent() == a) || !parents.get(tip).is_ok_and(|p| p.parent() == b) {
+                        diag.contact_problems.push(format!("{end}: {} is not a direct joint chain", chain.join(" > ")));
                         continue;
                     }
                     let [Some(ta), Some(tb), Some(tc)] = [a, b, tip].map(|e| world_pose(e, Some(root), &parents, &bones)) else { continue };
@@ -397,7 +415,7 @@ pub fn apply(
             }
         }
 
-        if c_rig_opt.is_some() || !diag.contact_residuals.is_empty() || diag.cycle_error.is_some() {
+        if c_rig_opt.is_some() || !diag.contact_residuals.is_empty() || !diag.contact_problems.is_empty() || diag.cycle_error.is_some() {
             commands.entity(root).insert(diag);
         } else {
             commands.entity(root).remove::<ConstraintDiagnostics>();
@@ -514,4 +532,49 @@ fn contact_residual_reports_exact_error_for_reachable_and_clamped_targets() {
     assert_eq!(r.limb, "foot.R");
     assert!(r.clamped);
     assert!((r.residual_m - 1.0).abs() < 1e-3, "expected ~1.0m clamped residual, got {}", r.residual_m);
+}
+
+#[test]
+fn contacts_follow_their_window_and_name_unsupported_anatomy() {
+    let mut app = App::new();
+    app.insert_resource(ActiveCutState { cut_name: Some("c".into()), t: 0.2 });
+    app.add_systems(PostUpdate, (restore, apply).chain());
+    let contacts = "foot.R@0:0.5=0,-1.5,0.4;hand.L=0,0,0;hand.R=0.1,0,0;head=0,0,0;foot.L=1,2;foot.L=0,NaN,0";
+    let root = app.world_mut().spawn((Name::new("actor"), Transform::IDENTITY, IlTeatrinoCharacter { contacts: contacts.into(), ..default() })).id();
+    let mut rig = RigBindings::default();
+    let mut joint = |name: &str, y: f32, parent: Entity| {
+        let e = app.world_mut().spawn((Name::new(name.to_owned()), Transform::from_xyz(0., y, 0.), ChildOf(parent))).id();
+        rig.bones.insert(name.into(), e);
+        e
+    };
+    let thigh = joint("thigh.R", 0., root);
+    let shin = joint("shin.R", -1., thigh);
+    joint("foot.R", -1., shin);
+    // A native twist joint between the mapped joints would make the two-bone solution wrong.
+    let arm = joint("upper_arm.R", 0., root);
+    let twist = joint("twist", -0.5, arm);
+    let forearm = joint("forearm.R", -0.5, twist);
+    joint("hand.R", -1., forearm);
+    joint("hand.L", 0., root);
+    app.world_mut().entity_mut(root).insert(rig);
+
+    app.update();
+    let diag = app.world().get::<ConstraintDiagnostics>(root).unwrap();
+    assert_eq!(diag.contact_residuals.len(), 1);
+    assert!(!diag.contact_residuals[0].clamped && diag.contact_residuals[0].residual_m < 1e-4);
+    let problems = [
+        "head: unsupported limb or time window",
+        "foot.L=1,2: expected a target as x,y,z",
+        "foot.L=0,NaN,0: expected a target as x,y,z",
+        "hand.L: missing joint upper_arm.L, forearm.L",
+        "hand.R: upper_arm.R > forearm.R > hand.R is not a direct joint chain",
+    ];
+    assert_eq!(diag.contact_problems, problems);
+    assert_ne!(app.world().get::<Transform>(thigh).unwrap().rotation, Quat::IDENTITY);
+
+    app.world_mut().resource_mut::<ActiveCutState>().t = 0.6;
+    app.update();
+    let diag = app.world().get::<ConstraintDiagnostics>(root).unwrap();
+    assert!(diag.contact_residuals.is_empty());
+    assert_eq!(app.world().get::<Transform>(thigh).unwrap().rotation, Quat::IDENTITY);
 }

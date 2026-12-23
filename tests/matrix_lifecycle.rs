@@ -93,6 +93,8 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
             .world_mut()
             .spawn(Still::new(cut.into(), 0.5, epoch, 1, path.to_string_lossy().into_owned(), serde_json::json!({"cut": cut, "mode": "deterministic"})))
             .id();
+        // The second frame confirms that the scene has settled.
+        app.update();
         app.update();
         let ss = app.world_mut().query_filtered::<Entity, With<Screenshot>>().single(app.world()).unwrap();
         let pixel = [10, 20, 30, 255];
@@ -108,6 +110,7 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
         });
         app.world_mut().despawn(ss);
         app.world_mut().flush();
+        app.update();
         assert!(app.world().get_entity(cam).is_err());
         let sample: serde_json::Value = serde_json::from_slice(&std::fs::read(&rec).unwrap()).unwrap();
         cold_hashes.insert(cut.to_owned(), (sample["png"]["blake3"].as_str().unwrap().to_owned(), sample["sample_id"].as_str().unwrap().to_owned()));
@@ -129,6 +132,8 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
             .world_mut()
             .spawn(Still::new(cut.into(), 0.5, epoch, 1, path.to_string_lossy().into_owned(), serde_json::json!({"cut": cut, "mode": "deterministic"})))
             .id();
+        // The second frame confirms that the scene has settled.
+        app.update();
         app.update();
         let ss = app.world_mut().query_filtered::<Entity, With<Screenshot>>().single(app.world()).unwrap();
         let pixel = [10, 20, 30, 255];
@@ -144,6 +149,7 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
         });
         app.world_mut().despawn(ss);
         app.world_mut().flush();
+        app.update();
         let sample: serde_json::Value = serde_json::from_slice(&std::fs::read(&rec).unwrap()).unwrap();
         assert_eq!(sample["png"]["blake3"].as_str().unwrap(), cold_hashes[cut].0, "cold vs warm PNG mismatch on {cut}");
         let _ = std::fs::remove_file(&path);

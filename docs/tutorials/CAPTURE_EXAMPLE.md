@@ -23,14 +23,14 @@ call_operator
 {"id":"il_teatrino.cut.readiness","history":false,"params":{}}
 ```
 
-Only one capture can be pending. A sample change (changing the active cut or frame) or a 30-second readiness timeout cancels the capture and removes the pending request without publishing output.
+Only one capture can be pending. Changing the active cut or frame, an edit of the scene, its materials or its asset files, or a 30-second readiness timeout cancels the capture. The previous output at that path then stays as it was. `last_error` in the readiness report gives the reason.
 
-When ready, capture publishes the PNG and sample sidecar in separate steps:
+When ready, capture publishes the PNG first and the sample record last:
 
 - `/tmp/il-teatrino-shot.png`
-- `/tmp/il-teatrino-shot.png.sample.json` — contains `sample_id` (BLAKE3 of the record), `png` (`blake3`, `bytes`, `width`, `height`), `renderer` settings, `assets` digests, `digest_status`, `missing_assets`, `levels`, `constraints`, and `fk` diagnostics.
+- `/tmp/il-teatrino-shot.png.sample.json` — contains `sample_id` (BLAKE3 of the record), `png` (`blake3`, `bytes`, `width`, `height`), `renderer` settings, `assets` digests, `digest_status`, `materials`, `levels`, `constraints`, and `fk` diagnostics.
 
-Wait for both files and verify `png.blake3` against the PNG before consuming them. Check `digest_status` and `missing_assets` before relying on capture parity.
+Wait for the sample record. Its arrival means the whole batch is in place. Verify `png.blake3` against the PNG if another process may write to the same path. A capture with missing assets is not published, so `digest_status` is always `complete`.
 
 For the standalone scene/joint provenance sidecar (`<path>.provenance.json`), call `il_teatrino.cut.write_provenance` separately with the intended cut active:
 

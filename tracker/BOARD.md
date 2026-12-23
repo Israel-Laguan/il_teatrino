@@ -46,8 +46,8 @@ PR-003 merged as [#9](https://github.com/Israel-Laguan/il_teatrino/pull/9). The 
 - **T-001** `task` [M-001] [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
 - **T-002** `task` [M-001] [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
 - **T-003** `task` [M-001] [Files: 7] [PR-004] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
-- **T-004** `task` [M-001] [Files: 8] [PR-004] Couple PNG readback + `.png.provenance.json` (with asset digests & renderer settings) to one immutable sample
-- **T-005** `task` [M-001] [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts
+- **T-004** `task` [M-001] [Files: 8] [PR-004] Couple PNG readback + `.png.sample.json` (planned as `.png.provenance.json`, with asset digests & renderer settings) to one immutable sample [Done]
+- **T-005** `task` [M-001] [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts [PR-006: cold capture open]
 
 ### M-002: Canonical Rigs & Constraints
 - **F-003** `feature` Shared `RigProfile` / canonical pose playback & FK diagnostics
@@ -71,20 +71,20 @@ PR-003 delivered the local evaluator and adapter. Editor integration and parity 
 - **T-011** `task` [M-003] [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
 - **T-012** `task` [M-003] [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
 - **T-013** `task` [M-003] [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
-- **T-014** `task` [M-003] [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts
+- **T-014** `task` [M-003] [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [PR-006: manual review open]
 
 ### M-004: Crowd Scale & Performance
 - **F-007** `feature` Shared animation graphs / material variants & dirty-only pose updates
 - **F-008** `feature` Crowd LOD / inactive-rig release & frame-time/VRAM benchmarks
-- **T-015** `task` [M-004] [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors
-- **T-016** `task` [M-004] [Files: 5] [PR-006] Update only dirty poses and release inactive/off-screen rigs
-- **T-017** `task` [M-004] [Files: 4] [PR-006] Benchmark p50/p95 frame time, VRAM, load time, and draw calls at 92 and 336 visible roots
+- **T-015** `task` [M-004] [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors [Done]
+- **T-016** `task` [M-004] [Files: 5] [PR-006] Update only dirty poses and release inactive/off-screen rigs [Done]
+- **T-017** `task` [M-004] [Files: 4] [PR-006] Benchmark p50/p95 frame time, VRAM, load time, and draw calls at 92 and 336 visible roots [Done]
 
 ### M-005: Appearance & Cel Parity
 - **F-009** `feature` Generalized material slots & texture replacement
 - **F-010** `feature` Depth + semantic-ID passes and local cel compositor
 - **T-018** `task` [M-005] [Files: 4] [PR-005] Generalize material slot cloning and texture replacement beyond clothing/facade
-- **T-019** `task` [M-005] [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes with local cel compositing
+- **T-019** `task` [M-005] [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes with local cel compositing [PR-006: manual comparison review open]
 
 ### M-006: Packaging, Repo Split & Distribution
 - **F-011** `feature` Standalone repo & CI `.jdext` builds (Linux/macOS/Windows per Jackdaw ABI)
@@ -101,8 +101,8 @@ PR-003 delivered the local evaluator and adapter. Editor integration and parity 
 - **M-008** Asset compression: **T-028** [Files: 4] [Done]
 - **M-009** Automatic LOD: **T-029** [Files: 4] [Done]
 - **M-010** Animation optimization: **T-030** [Files: 3] [Done]
-- **M-011** Skeleton-aware fitting: **T-031** [Files: 5] [PR-006]
-- **M-012** Materials and facial direction: **T-032** [Files: 4] [PR-006]
+- **M-011** Skeleton-aware fitting: **T-031** [Files: 5] [Done]
+- **M-012** Materials and facial direction: **T-032** [Files: 4] [Done]
 - **M-013** Resources and crowds: **T-033** [Files: 4] [PR-008]
 - **M-014** Editor and evidence: **T-034** [Files: 5] [Done]
 
@@ -201,16 +201,15 @@ PR-003 delivered the local evaluator and adapter. Editor integration and parity 
 - **T-055** `task` [M-031] [Files: 10] [PR-002] Create troubleshooting FAQ: ABI mismatch guide, missing dependencies, publisher keys, common errors, Windows-specific issues, macOS-specific issues
 - **T-056** `task` [M-031] [Files: 3] [PR-002] Document ABI version requirement: compatibility table, version pinning, Jackdaw/Bevy matrix
 - **T-057** `task` [M-031] [Files: 5] [PR-002] Complete release preparation helpers around the main-branch release workflow: changelog draft and version bump scripts
-- **T-058** `task` [M-031] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows
+- **T-058** `task` [M-031] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows [Done]
 - **T-059** `task` [M-031] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- **T-083** `task` [M-031] [PR-004] Record Linux release verification. Windows and macOS runner verification is not required for now.
-- **T-084** `task` [M-031] Follow up with a live Linux Jackdaw walkthrough, including extension loading, tutorials, respawn, save/reopen, undo/redo, and cold-vs-warm rendered capture.
+- **T-083** `task` [M-031] [PR-004] Record Linux release verification. Windows and macOS runner verification is not required for now. [PR-006: hosted release deferred]
+- **T-084** `task` [M-031] Follow up with a live Linux Jackdaw walkthrough, including extension loading, tutorials, respawn, save/reopen, undo/redo, and cold-vs-warm rendered capture. [PR-006: cold capture open]
 
-## Blocked (3)
+## Blocked (2)
 
 - **B-001** Cleric and Monk rigs (`input/quaternius-ubc/{Cleric,Monk}.glb`): `Foot.L`/`Foot.R` are root children rather than shin children (178.35° FK error); gated pending hierarchy-aware handling or rebake.
 - **B-002** `input/quaternius-ubc/Mannequin.glb`: 14-byte HTTP 404 error body; needs valid source asset.
-- **B-003** `IlTeatrinoCut` entities not persisted to `.bsn`: `create_from_camera` spawns entities without `Transform`, omitted from scene save. Authoring cuts as scene nodes is an unverified workaround. The generated `#Shot` node also lacks `Transform`. Check that edits survive a save and reopen before relying on it. Affects v1.0.0 + Jackdaw 0.20.2.
 
 ## Done (v0.1.0 - v0.3.1 Baseline)
 

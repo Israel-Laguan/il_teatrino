@@ -293,6 +293,7 @@ pub struct ImportedCut;
 /// Load a Ragatta/core `scene.json` manifest into [`CoreSceneSource`].
 #[operator(
     id = "il_teatrino.core.load_scene",
+    allows_undo = false,
     label = "Load Core Scene Manifest",
     params(path(String, doc = "Scene manifest path"), cut(String, doc = "Cut name or ID")),
     description = "Load a core scene.json manifest with one cast and sparse per-cut overrides for state_at evaluation."
@@ -343,6 +344,7 @@ pub fn load_core_scene(
 
 #[operator(
     id = "il_teatrino.cut.set_light_key",
+    allows_undo = false,
     label = "Set Light Key",
     params(
         entity(String, doc = "Unique light name. Omit to use the single selected light."),
@@ -355,24 +357,13 @@ pub fn load_core_scene(
     ),
     description = "Attach or update a per-cut keyed light intensity and color ramp on a light entity."
 )]
-#[allow(clippy::type_complexity)]
-pub fn set_light_key(
-    In(params): In<OperatorParameters>,
-    mut commands: Commands,
-    lights: Query<(Entity, Option<&Name>, Has<Selected>, Option<&IlTeatrinoLightKey>), Or<(With<DirectionalLight>, With<PointLight>, With<SpotLight>)>>,
-    active: Res<ActiveCutState>,
-) -> OperatorResult {
-    let target = params.as_str("entity");
-    let mut matches = lights.iter().filter(|(_, name, selected, _)| target.map_or(*selected, |t| name.is_some_and(|n| n.as_str() == t)));
-    let Some((entity, _, _, existing)) = matches.next() else { return OperatorResult::Cancelled };
-    if matches.next().is_some() {
+pub fn set_light_key(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let Some(entity) = light_target(world, params.as_str("entity")) else { return OperatorResult::Cancelled };
+    let Some(cut) = params.as_str("cut").map(str::to_owned).or_else(|| world.resource::<ActiveCutState>().cut_name.clone()) else {
         return OperatorResult::Cancelled;
     };
-    let Some(cut) = params.as_str("cut").or(active.cut_name.as_deref()) else {
-        return OperatorResult::Cancelled;
-    };
-    let mut key = existing.cloned().unwrap_or_default();
-    key.cut = cut.to_owned();
+    let mut key = world.get::<IlTeatrinoLightKey>(entity).cloned().unwrap_or_default();
+    key.cut = cut;
     if let Some(id) = params.as_str("light_id") {
         key.light_id = id.to_owned();
     }
@@ -388,12 +379,20 @@ pub fn set_light_key(
     if let Some(v) = params.as_str("end_color") {
         key.end_color = v.to_owned();
     }
-    commands.entity(entity).insert(key);
-    OperatorResult::Finished
+    set_component(world, entity, &key)
+}
+
+/// The light with this name, or the selected one. None if several match.
+fn light_target(world: &mut World, target: Option<&str>) -> Option<Entity> {
+    let mut lights = world.query_filtered::<(Entity, Option<&Name>, Has<Selected>), Or<(With<DirectionalLight>, With<PointLight>, With<SpotLight>)>>();
+    let mut matches = lights.iter(world).filter(|(_, name, selected)| target.map_or(*selected, |t| name.is_some_and(|n| n.as_str() == t)));
+    let (entity, ..) = matches.next()?;
+    matches.next().is_none().then_some(entity)
 }
 
 #[operator(
     id = "il_teatrino.pose.set_variation",
+    allows_undo = false,
     label = "Set Pose Variation",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
@@ -405,14 +404,10 @@ pub fn set_light_key(
     ),
     description = "Attach deterministic seeded joint offsets to a character root."
 )]
-#[allow(clippy::type_complexity)]
-pub fn set_variation(
-    In(params): In<OperatorParameters>,
-    mut commands: Commands,
-    actors: Query<(Entity, Option<&Name>, Has<Selected>), With<IlTeatrinoPose>>,
-) -> OperatorResult {
+pub fn set_variation(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let target = params.as_str("entity");
-    let Some((entity, name, _)) = actors.iter().find(|(_, n, sel)| target.map_or(*sel, |t| n.is_some_and(|n| n.as_str() == t))) else {
+    let mut actors = world.query_filtered::<(Entity, Option<&Name>, Has<Selected>), With<IlTeatrinoPose>>();
+    let Some((entity, name, _)) = actors.iter(world).find(|(_, n, sel)| target.map_or(*sel, |t| n.is_some_and(|n| n.as_str() == t))) else {
         return OperatorResult::Cancelled;
     };
     let max_deg = param_f32(&params, "max_deg", 0.0);
@@ -428,8 +423,7 @@ pub fn set_variation(
         group_seed: params.as_int("group_seed").unwrap_or(0) as u64,
         group_max_deg,
     };
-    commands.entity(entity).insert(var);
-    OperatorResult::Finished
+    set_component(world, entity, &var)
 }
 
 /// Read the evaluated `LightDef` for a bound light if available.
@@ -446,22 +440,14 @@ mod tests {
     #[test]
     fn light_key_requires_an_unambiguous_selection_or_name() {
         let mut world = World::new();
-        world.insert_resource(ActiveCutState { cut_name: Some("shot".into()), t: 0. });
         let first = world.spawn((Name::new("fill"), PointLight::default())).id();
         let second = world.spawn((Name::new("key"), PointLight::default())).id();
-        let op = SetLightKeyOp::register_execute(&mut world.commands());
-        world.flush();
-        assert!(!world.run_system_with(op, OperatorParameters::default()).unwrap().is_finished());
+        assert_eq!(light_target(&mut world, None), None);
         world.entity_mut(second).insert(Selected);
-        assert!(world.run_system_with(op, OperatorParameters::default()).unwrap().is_finished());
-        assert!(world.get::<IlTeatrinoLightKey>(first).is_none());
-        assert_eq!(world.get::<IlTeatrinoLightKey>(second).unwrap().cut, "shot");
+        assert_eq!(light_target(&mut world, None), Some(second));
         world.entity_mut(first).insert(Selected);
-        assert!(!world.run_system_with(op, OperatorParameters::default()).unwrap().is_finished());
-        let mut params = OperatorParameters::default();
-        params.0.insert("entity".into(), "fill".to_string().into());
-        assert!(world.run_system_with(op, params).unwrap().is_finished());
-        assert!(world.get::<IlTeatrinoLightKey>(first).is_some());
+        assert_eq!(light_target(&mut world, None), None);
+        assert_eq!(light_target(&mut world, Some("fill")), Some(first));
     }
 
     #[test]
@@ -482,6 +468,10 @@ mod tests {
         assert!(world.run_system_with(op, params.clone()).unwrap().is_finished());
         for dispatched in [false, true] {
             let old_cut = world.query_filtered::<Entity, With<ImportedCut>>().single(&world).unwrap();
+            // It has no document node, so an edit goes to the component.
+            let edited = IlTeatrinoCut { end_fov: 12., ..world.get::<IlTeatrinoCut>(old_cut).unwrap().clone() };
+            assert!(set_component(&mut world, old_cut, &edited).is_finished());
+            assert_eq!(world.get::<IlTeatrinoCut>(old_cut).unwrap().end_fov, 12.);
             let mut still = capture::Still::new("shot".into(), 0., 1, 1, "unused.png".into(), json!({}));
             still.dispatched = dispatched;
             let camera = world.spawn(still).id();

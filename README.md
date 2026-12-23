@@ -110,6 +110,7 @@ For source rigs that need preparation, run the local [canonicalization](tools/ca
 - [MCP tools](docs/MCP_TOOLS.md) — connect an agent to Jackdaw and call Il Teatrino's filmmaking operators.
 - [Compatibility matrix](docs/COMPATIBILITY_MATRIX.md) — current SDK pins and platform evidence.
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — installation, ABI, publisher key and platform issues.
+- [Verification](docs/VERIFICATION.md) — live editor checks, Ragatta comparisons and crowd benchmarks.
 - [Silent acting](docs/SILENT_ACTING.md) — performance tracks, face, gaze, hands and verification limits.
 - [Canonical skeleton and glTF contract](docs/CANONICAL_SKELETON_V1.md) — rig metadata, garments and sockets.
 - [Example conversion using Rocketbox](docs/ROCKETBOX.md) — prepare an avatar locally and try the finger controls.

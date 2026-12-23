@@ -16,7 +16,7 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 | [PR-003](./PR-003.md) | Preview & Capture Foundation | 48 | Merged as [#9](https://github.com/Israel-Laguan/il_teatrino/pull/9); remaining work moved to PR-004 | T-001-T-005, T-011-T-014 | M-001, M-003 |
 | [PR-004](./PR-004.md) | Preview, Capture & Canonical Rigs | 34 original; follow-up unestimated | Not Started | T-001-T-005, T-006-T-014, T-058, T-083 | M-001, M-002, M-003, M-031 |
 | [PR-005](./PR-005.md) | Appearance & Distribution | 26 | Not Started | T-018-T-022 | M-005, M-006 |
-| [PR-006](./PR-006.md) | Performance & Validation | 38 | Not Started; T-027-T-030 complete | T-015-T-017, T-027-T-032 | M-004, M-007-M-012 |
+| [PR-006](./PR-006.md) | Performance, Capture Reliability & Validation | 38 original; follow-up unestimated | Implemented on its branch; manual visual review and cold determinism open | T-004-T-005, T-014-T-019, T-022, T-027-T-032, T-058, T-083-T-084 | M-001-M-012, M-031 |
 
 ### v1.0.0 — Model Tools (M-026-M-030)
 | PR | Title | Files | Status | Tasks | Milestones |

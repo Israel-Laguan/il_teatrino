@@ -33,8 +33,30 @@ The example importer and packer above expect the Rocketbox release archives desc
 
 ## External workspace
 
-[paths.py](paths.py) preserves the original demo layout. Several tools read or write `../demo-project`, editor checks use `../matrix-lab`, and standalone rendering expects the extension under `ragatta/input/jackdaw-explore/`. Check the relevant guide before generating assets. The five Python conversion tests are manual. Run them only when validating the example conversion with the original pose files, converted models, motion files, scenes and v2 catalog available.
+[paths.py](paths.py) finds everything outside this repository. By default the checkout sits next to `demo-project` and `matrix-lab`, under `ragatta/input/jackdaw-explore/`. Set these variables for any other layout.
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `RAGATTA_ROOT` | Ragatta checkout with its CLI built, the Matrix spike and reference models | three levels above this repository |
+| `JACKDAW_WORKSPACE` | Folder with `demo-project`, `matrix-lab` and the release | `$RAGATTA_ROOT/input/jackdaw-explore` when `RAGATTA_ROOT` is set, otherwise the parent of this repository |
+| `JACKDAW_HOME` | Unpacked Jackdaw 0.20.2 release | `release/jackdaw-x86_64-unknown-linux-gnu` in the workspace |
+
+Check the relevant guide before generating assets. The five Python conversion tests are manual. Run them only when validating the example conversion with the original pose files, converted models, motion files, scenes and v2 catalog available.
 
 ```bash
 python3 -m unittest discover -s tools/verification -t . -p 'test_rocketbox*.py'
 ```
+
+`test_rocketbox_pack.py` needs a pack with `rig` tags. If it fails with `KeyError: 'rig'`, the pack is older than those tags. [Upgrade it](../docs/ROCKETBOX.md#upgrade-existing-glbs) or generate it again. `test_anatomy.py` needs no external files.
+
+## Live editor checks
+
+These modules start the real editor with its own configuration, project and signing key under the output folder. Nothing in an existing Jackdaw profile is touched, and source models are copied. The [verification guide](../docs/VERIFICATION.md) explains the steps and the results.
+
+| Module | Purpose |
+| --- | --- |
+| [session.py](verification/session.py) | Create the profile, install the built extension, start the editor, wait, measure and capture |
+| [matrix.py](verification/matrix.py) | Render all 12 Matrix cuts in Ragatta and Jackdaw and compare them |
+| [lifecycle.py](verification/lifecycle.py) | Undo, redo, save and reopen real scenes, change detail levels, and describe every operator |
+| [walkthrough.py](verification/walkthrough.py) | Follow the cut and character tutorials by clicking in the dock |
+| [crowd.py](verification/crowd.py) | Measure 92 and 336 actors |

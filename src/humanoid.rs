@@ -105,7 +105,8 @@ pub struct RigBindings {
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn index_rigs(
     mut commands: Commands,
-    roots: Query<(Entity, Option<&RigBindings>, &IlTeatrinoCharacter)>,
+    roots: Query<(Entity, Option<&RigBindings>, &IlTeatrinoCharacter, Option<&IlTeatrinoTrack>, Has<Selected>)>,
+    state: Option<Res<ActiveCutState>>,
     children: Query<&Children>,
     sources: Query<&WorldAssetRoot>,
     names: Query<&Name>,
@@ -118,7 +119,12 @@ pub fn index_rigs(
     pose_roots: Query<(), With<IlTeatrinoPose>>,
     others: Query<(), Or<(With<canonical::PropSocketRoot>, With<canonical::GarmentSlotRoot>, With<IlTeatrinoCharacter>)>>,
 ) {
-    for (root, old, c) in &roots {
+    let cut = state.as_ref().and_then(|s| s.cut_name.as_deref());
+    for (root, old, c, track, selected) in &roots {
+        // `stage::suspend::release_inactive` drops the bindings of cuts that are not on stage.
+        if !selected && cut.is_some() && track.is_some_and(|t| Some(t.cut.as_str()) != cut) {
+            continue;
+        }
         if old.is_some_and(|o| {
             o.players.iter().all(|e| players.contains(*e))
                 && o.primitives.iter().all(|e| skins.contains(*e))
@@ -295,6 +301,7 @@ pub(crate) fn edit_with_profile(
 
 #[operator(
     id = "il_teatrino.lod.set",
+    allows_undo = false,
     params(
         entity(String, doc = "Target name. Omit to use selection."),
         mode(String, default = "auto", doc = "auto, cinematic, full, high, mid or low"),
@@ -323,6 +330,7 @@ pub fn set_lod(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.lod.cinematic",
+    allows_undo = false,
     label = "Close-up",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Use full facial geometry and high textures."
@@ -335,6 +343,7 @@ pub fn close_up(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult 
 }
 #[operator(
     id = "il_teatrino.animation.set",
+    allows_undo = false,
     params(
         entity(String, doc = "Target name. Omit to use selection."),
         clip(String, doc = "Animation clip path"),
@@ -369,6 +378,7 @@ pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRe
 }
 #[operator(
     id = "il_teatrino.animation.layer",
+    allows_undo = false,
     params(
         entity(String, doc = "Target name. Omit to use selection."),
         clip(String, default = "", doc = "Animation clip path"),
@@ -388,6 +398,7 @@ pub fn layer(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.face.set",
+    allows_undo = false,
     params(
         entity(String, doc = "Target name. Omit to use selection."),
         weights(String, doc = "Morph target weights"),
@@ -425,6 +436,7 @@ pub fn face(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.contact.set",
+    allows_undo = false,
     params(entity(String, doc = "Target name. Omit to use selection."), targets(String, doc = "Contact target bindings")),
     label = "Contacts",
     description = "Set targets as foot.L=x,y,z;hand.R=x,y,z in actor-local metres. Empty releases."
@@ -437,7 +449,7 @@ pub fn contact(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
             && parsed.iter().all(|(name, p)| constraints::window(name).is_some() && p.iter().all(|v| v.is_finite()))
     })
 }
-#[operator(id = "il_teatrino.animation.play", label = "Play", params(), description = "Play active cut at 30 authored frames per second.")]
+#[operator(id = "il_teatrino.animation.play", allows_undo = false, label = "Play", params(), description = "Play active cut at 30 authored frames per second.")]
 pub fn play(_: In<OperatorParameters>, mut t: ResMut<Transport>, mut state: ResMut<ActiveCutState>) -> OperatorResult {
     if state.t >= 1. {
         state.t = 0.
@@ -445,7 +457,7 @@ pub fn play(_: In<OperatorParameters>, mut t: ResMut<Transport>, mut state: ResM
     t.0 = true;
     OperatorResult::Finished
 }
-#[operator(id = "il_teatrino.animation.pause", label = "Pause", params(), description = "Hold the active cut at its current sample.")]
+#[operator(id = "il_teatrino.animation.pause", allows_undo = false, label = "Pause", params(), description = "Hold the active cut at its current sample.")]
 pub fn pause(_: In<OperatorParameters>, mut t: ResMut<Transport>) -> OperatorResult {
     t.0 = false;
     OperatorResult::Finished
@@ -453,6 +465,7 @@ pub fn pause(_: In<OperatorParameters>, mut t: ResMut<Transport>) -> OperatorRes
 
 #[operator(
     id = "il_teatrino.face.blink",
+    allows_undo = false,
     label = "Blink",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Toggle deterministic blinking on the selected actor."
@@ -465,6 +478,7 @@ pub fn blink(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.animation.travel",
+    allows_undo = false,
     label = "Travel",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Toggle root motion for locomotion clips."
@@ -478,6 +492,7 @@ pub fn travel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 
 #[operator(
     id = "il_teatrino.character.select",
+    allows_undo = false,
     label = "Next actor",
     params(entity(String, doc = "Target name. Omit to cycle through the active cast.")),
     description = "Select a named actor, or cycle through the active cast."
@@ -505,6 +520,7 @@ pub fn select(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 
 #[operator(
     id = "il_teatrino.animation.wave",
+    allows_undo = false,
     label = "Wave",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Crossfade from the current motion to wave at the cut cursor."
@@ -523,6 +539,7 @@ pub fn wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.face.smile",
+    allows_undo = false,
     label = "Smile",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Toggle a bilateral smile."
@@ -535,6 +552,7 @@ pub fn smile(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 #[operator(
     id = "il_teatrino.animation.upper_wave",
+    allows_undo = false,
     label = "Arm layer",
     params(entity(String, doc = "Target name. Omit to use selection.")),
     description = "Toggle a wave on the right arm."

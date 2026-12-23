@@ -10,15 +10,42 @@ fn inspect(scene: &WorldAsset) -> Option<(IlTeatrinoTag, &'static str, serde_jso
     scene_tags.chain(node_tags).find_map(|(value, source)| Some((actor_tag(&value)?, source, value)))
 }
 
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+type ModelRoots<'w, 's> = Query<
+    'w,
+    's,
+    (&'static WorldAssetRoot, Option<&'static IlTeatrinoWardrobe>, Option<&'static CanonicalHumanoidActor>),
+    (Without<GarmentSlotRoot>, Without<PropSocketRoot>),
+>;
+
 pub fn detect_canonical_actors(
     ready: On<WorldInstanceReady>,
     scenes: Res<Assets<WorldAsset>>,
-    roots: Query<(&WorldAssetRoot, Option<&IlTeatrinoWardrobe>, Option<&CanonicalHumanoidActor>), (Without<GarmentSlotRoot>, Without<PropSocketRoot>)>,
+    roots: ModelRoots,
     garments: Query<(Entity, &GarmentSlotRoot)>,
     mut commands: Commands,
 ) {
-    let root = ready.entity;
+    detect(ready.entity, &scenes, &roots, &garments, &mut commands);
+}
+
+/// Undo rewrites an actor from the document, which drops the components detected on it but keeps the loaded model.
+#[expect(clippy::type_complexity, clippy::too_many_arguments, reason = "Bevy system parameters")]
+pub fn redetect(
+    mut actors: RemovedComponents<CanonicalHumanoidActor>,
+    mut wardrobes: RemovedComponents<IlTeatrinoWardrobe>,
+    mut poses: RemovedComponents<IlTeatrinoPose>,
+    complete: Query<(), (With<CanonicalHumanoidActor>, With<IlTeatrinoWardrobe>, With<IlTeatrinoPose>)>,
+    scenes: Res<Assets<WorldAsset>>,
+    roots: ModelRoots,
+    garments: Query<(Entity, &GarmentSlotRoot)>,
+    mut commands: Commands,
+) {
+    let lost: bevy::ecs::entity::EntityHashSet = actors.read().chain(wardrobes.read()).chain(poses.read()).collect();
+    for root in lost.into_iter().filter(|root| !complete.contains(*root)) {
+        detect(root, &scenes, &roots, &garments, &mut commands);
+    }
+}
+
+fn detect(root: Entity, scenes: &Assets<WorldAsset>, roots: &ModelRoots, garments: &Query<(Entity, &GarmentSlotRoot)>, commands: &mut Commands) {
     let Ok((handle, wardrobe, previous)) = roots.get(root) else {
         return;
     };
@@ -46,6 +73,17 @@ pub fn detect_canonical_actors(
     )) = tag
     else {
         commands.entity(root).remove::<RigProfile>();
+        // Undo and reopening drop the detected actor. A wardrobe that names this billboard proves it was one,
+        // and the next switch to a model fills in the rest.
+        if previous.is_none()
+            && let Some((IlTeatrinoTag::Billboard { archetype, .. }, ..)) = &tag
+            && wardrobe.is_some_and(|w| w.lod == 2 && w.base_mesh == path)
+        {
+            let actor =
+                CanonicalHumanoidActor { skeleton: CANONICAL_SKELETON_V1.into(), archetype: archetype.clone(), detected_from: "billboard".into(), ..default() };
+            commands.entity(root).insert(actor).insert_if_new(IlTeatrinoPose::default());
+            return;
+        }
         // A billboard cannot establish a rig on its own. A saved LOD2 actor
         // can recover its package path even if the wardrobe still stores an ID.
         if let Some(actor) = previous {
@@ -62,7 +100,7 @@ pub fn detect_canonical_actors(
             }
             commands.entity(root).remove::<CanonicalHumanoidActor>();
             // Garments are siblings of the spawned scene and survive asset replacement.
-            for (entity, garment) in &garments {
+            for (entity, garment) in garments {
                 if garment.base == root {
                     commands.entity(entity).despawn();
                 }
@@ -120,7 +158,17 @@ pub(super) fn cancel_switch(world: &mut World) {
 }
 
 pub(super) fn switch_model(world: &mut World, params: &OperatorParameters, target: Target) -> OperatorResult {
-    switch_with_commit(world, params, target, commit_wardrobe)
+    switch_with_commit(world, params, target, commit_model)
+}
+
+/// Jackdaw saves, undoes and reloads the model from the source on imported roots. `WorldAssetRoot` changes only the live instance.
+/// shortcut: undo takes two steps, the model and then the wardrobe, until Jackdaw lets extensions group edits.
+fn commit_model(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
+    let result = commit_wardrobe(world, root, w);
+    if !result.is_finished() || !world.entity(root).contains::<GltfSource>() {
+        return result;
+    }
+    set_component(world, root, &GltfSource { path: w.base_mesh.clone(), scene_index: 0 })
 }
 
 fn switch_with_commit(
@@ -197,13 +245,7 @@ fn switch_with_commit(
     if !commit(world, pending.root, &w).is_finished() {
         return OperatorResult::Cancelled;
     }
-    // Jackdaw saves the source on imported roots. WorldAssetRoot alone
-    // changes only the live instance.
-    let mut root = world.entity_mut(pending.root);
-    if root.contains::<GltfSource>() {
-        root.insert(GltfSource { path: w.base_mesh, scene_index: 0 });
-    }
-    root.insert(WorldAssetRoot(pending.handle));
+    world.entity_mut(pending.root).insert(WorldAssetRoot(pending.handle));
     OperatorResult::Finished
 }
 
@@ -272,7 +314,8 @@ mod tests {
         let mut app = App::new();
         app.register_asset_source(AssetSourceId::Default, AssetSourceBuilder::new(move || Box::new(reader.clone())))
             .add_plugins((TaskPoolPlugin::default(), AssetPlugin::default(), WorldSerializationPlugin, MeshPlugin, GltfPlugin::default()))
-            .add_observer(detect_canonical_actors);
+            .add_observer(detect_canonical_actors)
+            .add_systems(Update, redetect);
         app.finish();
         app.cleanup();
         app
@@ -304,6 +347,11 @@ mod tests {
         until(&mut app, |world| world.get::<IlTeatrinoWardrobe>(saved).unwrap().base_mesh == path);
         assert!(app.world().get::<CanonicalHumanoidActor>(fresh).is_none());
         assert!(app.world().get::<CanonicalHumanoidActor>(saved).is_some());
+        // Undo removes the detected actor and keeps the wardrobe of the document.
+        app.world_mut().entity_mut(saved).remove::<CanonicalHumanoidActor>();
+        app.update();
+        app.update();
+        assert_eq!(app.world().get::<CanonicalHumanoidActor>(saved).unwrap().archetype, "adult");
         let w = app.world().get::<IlTeatrinoWardrobe>(saved).unwrap();
         assert_eq!(Package::from_actor(w).unwrap().variant(&w.quality, 0).unwrap(), "cast/actor.glb");
         let params = OperatorParameters::default();
@@ -313,7 +361,7 @@ mod tests {
 
     // The headless Bevy app has no editor operator registry.
     fn apply_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
-        world.entity_mut(root).insert(w.clone());
+        world.entity_mut(root).insert((w.clone(), GltfSource { path: w.base_mesh.clone(), scene_index: 0 }));
         OperatorResult::Finished
     }
 
@@ -341,6 +389,13 @@ mod tests {
         until(&mut app, |world| world.get::<CanonicalHumanoidActor>(root).is_some());
         assert_eq!(app.world().get::<IlTeatrinoWardrobe>(root).unwrap().base_mesh, "a/actor.gltf");
         assert_eq!(app.world().get::<RigProfile>(root).unwrap().channel("custom"), "JawOpen");
+        // Undo removes whatever the document does not hold.
+        app.world_mut().entity_mut(root).remove::<(CanonicalHumanoidActor, IlTeatrinoWardrobe, IlTeatrinoPose, RigProfile)>();
+        app.update();
+        app.update();
+        let actor = app.world().entity(root);
+        assert!(actor.contains::<CanonicalHumanoidActor>() && actor.contains::<IlTeatrinoWardrobe>() && actor.contains::<IlTeatrinoPose>());
+        assert_eq!(actor.get::<RigProfile>().unwrap().channel("custom"), "JawOpen");
         app.world_mut().get_mut::<IlTeatrinoWardrobe>(root).unwrap().top = "custom/shirt.glb".into();
         let params = OperatorParameters::default();
         assert!(switch_model(app.world_mut(), &params, Target::Path("a/actor.gltf")).is_finished());

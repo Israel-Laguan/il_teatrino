@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from tools.canonicalize.anatomy import measure
 from tools.canonicalize.rocketbox_profile import rig_profile
 from tools.canonicalize.retarget_to_canonical_v1 import (
     ALIGN_TARGETS, CANON_JOINTS, COMP_DTYPE, TYPE_COUNT, load_asset,
@@ -156,6 +157,7 @@ def metric_positions(doc, arrays):
 
 def add_controls(doc, family=''):
     """Keep both skins intact. Controls inherit canonical rotations at measured pivots."""
+    measure(doc)
     nodes = doc['nodes']
     ids = {n['name']: i for i, n in enumerate(nodes)}
     source = dict(pelvis='Pelvis', spine='Spine1', chest='Spine2', neck='Neck', head='Head')
