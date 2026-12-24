@@ -122,6 +122,15 @@ fn load(uri: &str, resolve: &dyn Fn(&str) -> Option<Vec<u8>>, problems: &mut Vec
     data
 }
 
+/// Whether buffer `i` only stands in for compressed data. Such a buffer has no data of its own, and marking it is optional.
+fn is_fallback(buffer: &Value, i: usize, views: &[Value]) -> bool {
+    const PACKED: &str = "EXT_meshopt_compression";
+    let users: Vec<_> = views.iter().filter(|v| index(&v["buffer"]) == Some(i)).collect();
+    let stands_in = !users.is_empty() && users.iter().all(|v| v["extensions"][PACKED].is_object());
+    let holds_data = views.iter().any(|v| index(&v["extensions"][PACKED]["buffer"]) == Some(i));
+    (stands_in || buffer["extensions"][PACKED]["fallback"] == true) && !holds_data
+}
+
 /// The data of each buffer that an image needs. Too little data is a problem, because the loader would refuse the file or draw nothing.
 fn buffers<'a>(doc: &Value, blob: Option<&'a [u8]>, resolve: &dyn Fn(&str) -> Option<Vec<u8>>, problems: &mut Vec<Problem>) -> Vec<Option<Cow<'a, [u8]>>> {
     let views = list(doc, "bufferViews");
@@ -134,8 +143,7 @@ fn buffers<'a>(doc: &Value, blob: Option<&'a [u8]>, resolve: &dyn Fn(&str) -> Op
             Some(uri) => load(uri, resolve, problems).map(Cow::Owned),
             None => blob.filter(|_| i == 0).map(Cow::Borrowed),
         };
-        // The fallback of compressed data has no data of its own.
-        let fallback = uri.is_none() && buffer["extensions"]["EXT_meshopt_compression"].is_object();
+        let fallback = uri.is_none() && is_fallback(buffer, i, views);
         let (length, found) = (index(&buffer["byteLength"]).unwrap_or(0), data.as_ref().map(|d| d.len()));
         if !fallback && (uri.is_none() || found.is_some()) && found.unwrap_or(0) < length {
             let message = format!("buffer {i} has {} of its {length} bytes", found.unwrap_or(0));

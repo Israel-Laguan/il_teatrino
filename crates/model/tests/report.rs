@@ -211,9 +211,13 @@ fn damaged_resources_and_required_extensions() {
     // The second buffer holds the header of a 2 by 3 image.
     doc["buffers"] = json!([
         {"byteLength":4}, {"byteLength":24,"uri":"image.bin"}, {"byteLength":9,"uri":"data:,short"},
-        {"byteLength":9,"extensions":{"EXT_meshopt_compression":{"fallback":true}}}
+        {"byteLength":9,"extensions":{"EXT_meshopt_compression":{"fallback":true}}},
+        {"byteLength":9,"extensions":{"EXT_meshopt_compression":{"fallback":false}}},
+        // Not marked, but its only view is compressed.
+        {"byteLength":9}
     ]);
-    doc["bufferViews"] = json!([{"buffer":1,"byteLength":24}, {"buffer":2,"byteLength":10}]);
+    doc["bufferViews"] =
+        json!([{"buffer":1,"byteLength":24}, {"buffer":2,"byteLength":10}, {"buffer":5,"byteLength":9,"extensions":{"EXT_meshopt_compression":{"buffer":1}}}]);
     let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x02\0\0\0\x03".to_vec();
     let r = inspect(doc.to_string().as_bytes(), &|uri| Some(if uri == "image.bin" { png.clone() } else { b"noise".to_vec() })).unwrap();
     assert_eq!(r.inventory.images.iter().map(|i| i.size).collect::<Vec<_>>(), [Some((2, 3)), Some((2, 3)), None]);
@@ -223,6 +227,7 @@ fn damaged_resources_and_required_extensions() {
         [
             "buffer 0 has 0 of its 4 bytes",
             "buffer 2 has 5 of its 9 bytes",
+            "buffer 4 has 0 of its 9 bytes",
             "buffer view 1 reaches past the end of its buffer",
             "noise.png is not a PNG, JPEG or KTX2 image"
         ]
