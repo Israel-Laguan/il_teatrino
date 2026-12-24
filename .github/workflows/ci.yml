@@ -37,7 +37,7 @@ jobs:
         run: |
           # On a PR, the merge commit's first parent is the base branch.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-             git diff --quiet HEAD^1 HEAD -- . ':!docs/**' ':!tracker/**' ':!README.md' ':!tools/**'; then
+             git diff --quiet HEAD^1 HEAD -- . ':!docs/**' ':!tracker/**' ':!README.md' ':!tools/*.py'; then
             echo 'extension=false' >> "$GITHUB_OUTPUT"
           else
             echo 'extension=true' >> "$GITHUB_OUTPUT"
@@ -53,6 +53,8 @@ jobs:
         run: cargo +stable test --manifest-path tools/Cargo.toml --locked --test release
       - name: Test SDK versions, poses, rig upgrades and textures
         run: cargo +stable test --manifest-path tools/Cargo.toml --locked --test fixtures
+      - name: Test the model commands on both shipped models and on rigs derived from them
+        run: cargo +stable test --manifest-path tools/Cargo.toml --locked --lib --test documents --test models --test canonicalize --test optimize
 
   extension:
     name: Clippy and extension tests
@@ -80,14 +82,6 @@ jobs:
           WGPU_BACKEND: vulkan
         run: cargo +stable test --locked --test test_depth_pass -- --ignored
       - run: cargo +stable test --locked --workspace --doc
-      - name: Verify the CLI recognizes both shipped models
-        run: |
-          models=(
-            tests/assets/models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb
-            tests/assets/models/rocketbox/v2/Female_Adult_01.low.glb
-          )
-          cargo +stable run --locked --quiet --example inspect_model -- "${models[@]}" > "$RUNNER_TEMP/models.txt"
-          printf '%s — canonical humanoid v1\n' "${models[@]}" | diff -u - "$RUNNER_TEMP/models.txt"
 
   coverage:
     name: Rust coverage on main

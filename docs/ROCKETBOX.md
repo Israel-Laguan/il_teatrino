@@ -7,7 +7,7 @@ This tutorial uses two adult avatars from one glTF release to show how a source 
 From the repository root, check the [converted example](../tests/assets/models/rocketbox/v2/).
 
 ```bash
-cargo run --locked --example inspect_model -- tests/assets/models/rocketbox/v2/Female_Adult_01.low.glb
+cargo run --manifest-path tools/Cargo.toml --locked --bin inspect -- tests/assets/models/rocketbox/v2/Female_Adult_01.low.glb
 ```
 
 Expect `canonical humanoid v1`. Copy the whole `v2` folder into your Jackdaw project's `assets/` directory, including the seven KTX2 textures, credits and license. [Load the GLB](PROJECT_MODELS.md) and select its root to try a pose. This fixture includes only the low detail level. Leave `IlTeatrinoCharacter.avatar` empty for a standalone model.
@@ -25,7 +25,7 @@ out=../demo-project/assets/models/rocketbox
 mkdir -p "$out"
 python3 -m tools.canonicalize.import_rocketbox --decoder /tmp/librbmesh.so --out "$out" /tmp/rbdata/*.glb
 cp /tmp/rbdata/*.md "$out/"
-cargo run --locked --example inspect_model -- "$out"/*.canonical.glb
+cargo run --manifest-path tools/Cargo.toml --locked --bin inspect -- "$out"/*.canonical.glb
 ```
 
 The importer adds 17 rotation controls using each body's measured segment lengths. Skin weights and face targets stay in the GLB. The new hierarchy requires retargeted animation. Each avatar has its own clothes and bind matrices, so the mannequin garments do not fit.

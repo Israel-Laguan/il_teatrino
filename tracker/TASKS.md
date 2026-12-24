@@ -79,22 +79,22 @@
 - [ ] **T-038** [F-021] [Files: 5] [PR-008] Verify save/reopen parity across operators and per-character memory diagnostics.
 
 ### M-026: Shared model inspection
-- [ ] **T-039** [F-022] [Files: 5] [PR-007] Extract shared Rust metadata and inspection rules. Preserve scene and node precedence, including the billboard case.
-- [ ] **T-040** [F-022] [Files: 6] [PR-007] Inventory skins, joints, primitives, materials, textures, animations and morph targets. Report evidence for posing, facial controls, visemes, fingers, sockets and garments.
-- [ ] **T-041** [F-022] [Files: 4] [PR-007] Add local `inspect` text and JSON output for GLB and glTF. Test both shipped rigs, missing resources, invalid tags and unrigged inputs in CI.
+- [x] **T-039** [F-022] [Files: 5] [PR-007] Extract shared Rust metadata and inspection rules. Preserve scene and node precedence, including the billboard case.
+- [x] **T-040** [F-022] [Files: 6] [PR-007] Inventory skins, joints, primitives, materials, textures, animations and morph targets. Report evidence for posing, facial controls, visemes, fingers, sockets and garments.
+- [x] **T-041** [F-022] [Files: 4] [PR-007] Add local `inspect` text and JSON output for GLB and glTF. Test both shipped rigs, missing resources, invalid tags and unrigged inputs in CI.
 
 ### M-027: Jackdaw inspection
-- [ ] **T-042** [F-023] [Files: 5] [PR-007] Connect loaded rig bindings to the shared report and show selection-specific diagnostics in the panel. Refresh after model replacement.
-- [ ] **T-043** [F-023] [Files: 4] [PR-007] Expose `il_teatrino.model.inspect`, `il_teatrino.model.capabilities` and `il_teatrino.model.validate` through MCP. Verify CLI and editor parity.
+- [x] **T-042** [F-023] [Files: 5] [PR-007] Connect loaded rig bindings to the shared report and show selection-specific diagnostics in the panel. Refresh after model replacement.
+- [x] **T-043** [F-023] [Files: 4] [PR-007] Expose `il_teatrino.model.inspect`, `il_teatrino.model.capabilities` and `il_teatrino.model.validate` through MCP. Verify CLI and editor parity.
 
 ### M-028: Local canonicalization
-- [ ] **T-044** [F-024] [Files: 6] [PR-007] Generalize the [reference importers](../tools/canonicalize/) into a local `canonicalize` command. Detect supported rigs, allow mapping overrides and flag ambiguous joints.
-- [ ] **T-045** [F-024] [Files: 5] [PR-007] Normalize coordinates and bind transforms, map the 17 controls, retain native joints and write supported sockets and metadata to a separate output.
-- [ ] **T-046** [F-024] [Files: 5] [PR-007] Inspect and load exports in regression tests. Check all skins and primitives, inverse binds, five editor poses, finger motion, facial targets and animation playback.
+- [x] **T-044** [F-024] [Files: 6] [PR-007] Generalize the [reference importers](../tools/canonicalize/) into a local `canonicalize` command. Detect supported rigs, allow mapping overrides and flag ambiguous joints.
+- [x] **T-045** [F-024] [Files: 5] [PR-007] Normalize coordinates and bind transforms, map the 17 controls, retain native joints and write supported sockets and metadata to a separate output.
+- [x] **T-046** [F-024] [Files: 5] [PR-007] Inspect and load exports in regression tests. Check all skins and primitives, inverse binds, five editor poses, finger motion, facial targets and animation playback.
 
 ### M-029: Local optimization
-- [ ] **T-047** [F-025] [Files: 5] [PR-007] Build a standalone `optimize` command using the [Rocketbox packer](../tools/optimize/) as a reference. Define lossless, background, midground and cinematic profiles.
-- [ ] **T-048** [F-025] [Files: 4] [PR-007] Compare input and output reports, texture semantics, geometry budgets and animation fidelity in CI. Exercise original and canonicalized models.
+- [x] **T-047** [F-025] [Files: 5] [PR-007] Build a standalone `optimize` command using the [Rocketbox packer](../tools/optimize/) as a reference. Define lossless, background, midground and cinematic profiles.
+- [x] **T-048** [F-025] [Files: 4] [PR-007] Compare input and output reports, texture semantics, geometry budgets and animation fidelity in CI. Exercise original and canonicalized models.
 
 ### M-030: Browser application
 - [ ] **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.

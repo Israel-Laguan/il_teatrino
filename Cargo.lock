@@ -3519,11 +3519,22 @@ dependencies = [
  "bevy",
  "blake3",
  "core",
+ "il_teatrino_model",
  "image",
  "jackdaw_extension",
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "il_teatrino_model"
+version = "0.1.0"
+dependencies = [
+ "core",
+ "gltf",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

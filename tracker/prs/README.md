@@ -7,7 +7,7 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 ### v1.0.0 — Model Tools (M-026-M-030)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-007](./PR-007.md) | Model Tools Pipeline | 48 | Not Started | T-039-T-048 | M-026-M-029 |
+| [PR-007](./PR-007.md) | Model Tools Pipeline | 69 | Ready for Review | T-039-T-048 | M-026-M-029 |
 | [PR-008](./PR-008.md) | Validation Boundaries & Browser | 30 | Not Started; T-034 complete | T-033-T-038, T-049-T-050 | M-011-M-014, M-030 |
 
 ### Cuts, Takes and Jackdaw Updates (M-032-M-034)

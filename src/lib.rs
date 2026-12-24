@@ -10,6 +10,7 @@ mod detail;
 mod hands;
 pub mod humanoid;
 mod metrics;
+mod model_report;
 mod performance;
 pub use performance::material_slots;
 pub mod post_process;
@@ -141,6 +142,7 @@ impl JackdawExtension for MyExtension {
                 .register_type::<canonical::IlTeatrinoWardrobe>()
                 .register_type::<post_process::IlTeatrinoPostProcess>()
                 .init_resource::<ActiveCutState>()
+                .init_resource::<model_report::Inspected>()
                 .init_resource::<post_process::ActivePostProcess>()
                 .add_systems(
                     Update,
@@ -161,6 +163,7 @@ impl JackdawExtension for MyExtension {
                         material_slots::apply.after(stage::stage_tracks),
                         sheen::sync_mannequin_sheen.after(material_slots::apply),
                         canonical::update_canonical_panel,
+                        model_report::refresh,
                     ),
                 )
                 .add_systems(PostUpdate, stage::restore.before(bevy::app::AnimationSystems))
@@ -174,6 +177,7 @@ impl JackdawExtension for MyExtension {
                 |col| {
                     col.spawn(Text::new("Il Teatrino — Cuts & Poses"));
                     col.spawn((Text::new("No active cut"), PanelStatusText));
+                    col.spawn((Text::new(""), model_report::ModelReportText));
 
                     col.spawn(Text::new("Performance · key current frame"));
                     col.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|row| {
@@ -449,6 +453,9 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<performance::RemoveKeyframeOp>();
         registrar.register_operator::<performance::SetKeyframeOp>();
         registrar.register_operator::<performance::InspectOp>();
+        registrar.register_operator::<model_report::InspectModelOp>();
+        registrar.register_operator::<model_report::ModelCapabilitiesOp>();
+        registrar.register_operator::<model_report::ValidateModelOp>();
         registrar.register_operator::<performance::SetExpressionOp>();
         registrar.register_operator::<performance::SetVisemeOp>();
         registrar.register_operator::<performance::SetChannelOp>();

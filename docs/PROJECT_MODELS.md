@@ -12,17 +12,17 @@ Load a model in Jackdaw and select the root of the scene. Il Teatrino inspects t
 }
 ```
 
-The tag can be an object or a JSON string. The first supported actor tag wins. A scene-level LOD2 billboard takes priority over a humanoid on a child node. Files without a supported humanoid tag still work as ordinary Jackdaw assets. The [v1 contract](CANONICAL_SKELETON_V1.md) describes slots, sockets and the rig requirements.
+The tag can be an object or a JSON string. The first supported actor tag wins. A scene-level LOD2 billboard takes priority over a humanoid on a child node. Files without a supported humanoid tag still work as ordinary Jackdaw assets, and [canonicalize](MODEL_TOOLS.md#canonicalize) can turn a skinned humanoid into an actor. The [v1 contract](CANONICAL_SKELETON_V1.md) describes slots, sockets and the rig requirements.
 
 ## Check a file
 
 From the extension repository, run the following command with one or more local paths.
 
 ```bash
-cargo run --locked --example inspect_model -- /path/to/character.glb /path/to/another.gltf
+cargo run --manifest-path tools/Cargo.toml --locked --bin inspect -- /path/to/character.glb /path/to/another.gltf
 ```
 
-The example checks scene 0 and the nodes reachable from it. A positive result means the model declares the contract. Rendering, joint layout and garment bind matrices need separate checks.
+The command reads scene 0 and the nodes reachable from it. It separates what the tag claims from what the file proves, and names missing controls, files and unsupported extensions with a fix for each. Add `--json` for the full report. Rendering and garment bind matrices need the editor. See [model tools](MODEL_TOOLS.md) for the report fields.
 
 ## Replace a model
 

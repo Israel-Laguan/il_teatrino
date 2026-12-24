@@ -268,22 +268,22 @@ Tasks are under M-015 to M-025 in [TASKS.md](TASKS.md). The current behavior is 
 <a id="f-022"></a>
 ### F-022 — Shared model inspection and CLI
 
-Extract a read-only Rust library that can run without Bevy or Jackdaw. Extend the [inspection example](../examples/inspect_model.rs) into a local command with human-readable and JSON reports. Distinguish metadata claims from verified capabilities. Report unsupported and unknown cases with reasons, including missing external resources.
+Extract a read-only Rust library that can run without Bevy or Jackdaw. Provide a local [inspect command](../tools/inspect/main.rs) with human-readable and JSON reports. Distinguish metadata claims from verified capabilities. Report unsupported and unknown cases with reasons, including missing external resources. Done in PR-007, see [Model tools](../docs/MODEL_TOOLS.md#inspect).
 
 <a id="f-023"></a>
 ### F-023 — Jackdaw inspection and MCP
 
-Show the selected actor's capabilities, missing controls and suggested fixes in Il Teatrino. Expose the same report to MCP. File and editor reports should agree on shared facts and identify anything that needs a loaded scene to verify.
+Show the selected actor's capabilities, missing controls and suggested fixes in Il Teatrino. Expose the same report to MCP. File and editor reports should agree on shared facts and identify anything that needs a loaded scene to verify. Done in PR-007. A check in the live editor is still open.
 
 <a id="f-024"></a>
 ### F-024 — Local canonicalization
 
-Provide a local command for mapping supported skinned humanoids to the [v1 contract](../docs/CANONICAL_SKELETON_V1.md). Allow explicit mapping corrections. Preserve the source and validate the exported rig, skinning, animations and facial controls. Report incompatible or unrigged inputs before writing a file.
+Provide a local command for mapping supported skinned humanoids to the [v1 contract](../docs/CANONICAL_SKELETON_V1.md). Allow explicit mapping corrections. Preserve the source and validate the exported rig, skinning, animations and facial controls. Report incompatible or unrigged inputs before writing a file. Done in PR-007, see [Model tools](../docs/MODEL_TOOLS.md#canonicalize). Files from Mixamo and VRM exporters are untested.
 
 <a id="f-025"></a>
 ### F-025 — Local optimization
 
-Optimize an existing model independently of canonicalization. Report changes in geometry, textures and file size for each profile. Preserve rig compatibility, materials, animations and morph targets, and disclose any lossy changes before export.
+Optimize an existing model independently of canonicalization. Report changes in geometry, textures and file size for each profile. Preserve rig compatibility, materials, animations and morph targets, and disclose any lossy changes before export. Done in PR-007, see [Model tools](../docs/MODEL_TOOLS.md#optimize).
 
 <a id="f-026"></a>
 ### F-026 — Browser application
