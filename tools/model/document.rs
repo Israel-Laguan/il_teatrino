@@ -11,6 +11,9 @@ use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 
+/// The lists of a glTF file that hold objects. Programs may add lists of their own.
+const COLLECTIONS: [&str; 13] =
+    ["accessors", "animations", "bufferViews", "buffers", "cameras", "images", "materials", "meshes", "nodes", "samplers", "scenes", "skins", "textures"];
 const DECODED: [&str; 3] = ["EXT_meshopt_compression", "KHR_mesh_quantization", "EXT_texture_webp"];
 
 #[derive(Clone, PartialEq)]
@@ -185,9 +188,8 @@ impl Model {
         if !doc["asset"]["version"].is_string() {
             return Err("not a glTF file: asset.version is missing".into());
         }
-        // The steps below write into these entries, but not into `extras` and the names of extensions.
-        let damaged = |v: &Value| v.as_array().is_some_and(|a| a.iter().any(|item| !item.is_object()));
-        if let Some((key, _)) = doc.as_object().into_iter().flatten().find(|(key, v)| !key.starts_with("ext") && damaged(v)) {
+        // The steps below write into these entries.
+        if let Some(key) = COLLECTIONS.iter().find(|key| list(&doc, key).iter().any(|item| !item.is_object())) {
             return Err(format!("the file is damaged: {key} holds something that is not an object"));
         }
         let used: BTreeSet<_> = ["extensionsUsed", "extensionsRequired"].iter().flat_map(|k| list(&doc, k)).filter_map(Value::as_str).collect();

@@ -34,8 +34,10 @@ fn a_model_reads_only_files_beside_it() {
     let model = parse(json!({"images": [{"uri": "maps/skin%20tone.png"}]}), &dir).unwrap();
     assert_eq!(model.images[0].uri.as_deref(), Some("maps/skin tone.png"));
 
-    // Two spellings of one file are written once. Extras may hold anything.
-    let model = parse(json!({"extras": [1], "scenes": [{}], "images": [{"uri": "./maps/skin tone.png"}, {"uri": "maps//./skin tone.png"}]}), &dir).unwrap();
+    // Two spellings of one file are written once. Extras and unknown lists may hold anything.
+    let model =
+        parse(json!({"extras": [1], "customData": [1], "scenes": [{}], "images": [{"uri": "./maps/skin tone.png"}, {"uri": "maps//./skin tone.png"}]}), &dir)
+            .unwrap();
     model.export("out.glb").unwrap().0.write(&tmp.path().join("out")).unwrap();
 }
 
