@@ -181,7 +181,7 @@ All are open. The recommendation comes first.
 
 **Question:** can one actor have a different pose and outfit in two cuts when those settings live on the cut, and do they survive undo, redo, save and a restart?
 
-`MaterialSlots` already proves that a per-cut map of text on an actor survives this ([verification](../docs/VERIFICATION.md#lifecycle-and-tutorials)). What is new is a map on the cut, keyed by the actor's `SceneNodeId`, that holds nested values where some are empty.
+`MaterialSlots` shows part of this ([verification](../docs/VERIFICATION.md#lifecycle-and-tutorials)). Its default value survives undo, redo, save and reopen in one editor session. Its per-cut values survive cut switches and respawn, but saving and restarting with them is untested. What is new here is a map on the cut, keyed by the actor's `SceneNodeId`, that holds nested values where some are empty.
 
 **Setup**
 
@@ -203,7 +203,7 @@ All are open. The recommendation comes first.
 **Outcome**
 
 - **All pass:** put per-cut settings on the cut, and plan phase 1 with a migration.
-- **Storage fails:** record which step lost data, then retry with the map on the actor, as `MaterialSlots` does.
+- **Storage fails:** record which step lost data, then run the same checks with the map on the actor, as `MaterialSlots` does.
 - Either way, write the result here and discard the branch. Migration, takes, UI and MCP operators are out of scope.
 
 <a id="spike-t-096"></a>
