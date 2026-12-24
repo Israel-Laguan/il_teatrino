@@ -358,6 +358,11 @@ fn biped_rigs_keep_their_own_and_the_common_face_names() {
     let names = source.doc["meshes"].as_array_mut().unwrap().iter_mut().find_map(|m| m["extras"]["targetNames"].as_array_mut()).unwrap();
     names[0] = json!("jawOpen");
     let (out, _) = convert(&source);
-    let aliases = out.doc["scenes"][0]["extras"]["il_teatrino"]["rig"]["aliases"].as_object().unwrap();
+    let rig = &out.doc["scenes"][0]["extras"]["il_teatrino"]["rig"];
+    let aliases = rig["aliases"].as_object().unwrap();
     assert!(aliases["jawOpen"] == "JawOpen" && aliases.keys().any(|k| k.starts_with("AK_")));
+    // The height is measured in the bind pose, 3 mm below the T pose, and is not the importer's 1.75 m.
+    let ys: Vec<f64> = skinned(&out, &Tree::new(&out.doc).unwrap().rest(&out.doc)).iter().map(|p| p.y).collect();
+    let height = ys.iter().copied().fold(f64::MIN, f64::max) - ys.iter().copied().fold(f64::MAX, f64::min);
+    assert!((rig["height_m"].as_f64().unwrap() - height).abs() < 4e-3 && (height - 1.75).abs() > 4e-3, "{height} {}", rig["height_m"]);
 }

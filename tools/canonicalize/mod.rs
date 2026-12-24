@@ -70,7 +70,8 @@ fn tag(model: &mut Model, rig: &Rig, worlds: &[glam::DMat4], controls: &controls
     let (floor, top) = normalize::extent(model);
     let height = |b: Bone| worlds[rig.bones[&b]].w_axis.y;
     let native = name(Bone::Pelvis) == Some("Bip01 Pelvis");
-    let mut bindings = if native { rocketbox::profile(&model.doc, "")? } else { json!({"height_m": round(top - floor)}) };
+    let mut bindings = if native { rocketbox::profile(&model.doc, "")? } else { json!({}) };
+    bindings["height_m"] = json!(round(top - floor));
     let mut aliases = json!(face::aliases(&model.doc));
     if let (Some(all), Some(own)) = (aliases.as_object_mut(), bindings["aliases"].as_object()) {
         all.extend(own.clone());
