@@ -120,7 +120,7 @@
 > **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. T-095 and T-096 under M-003 come first.
 
 ### M-032: Cuts and Takes
-- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose, clothes, clip, expression and acting. Migrate old scenes
+- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose, clothes, clip, expression, acting and held props. Migrate old scenes
 - [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes
 - [ ] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal
 - [ ] **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step

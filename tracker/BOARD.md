@@ -148,7 +148,7 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 ### M-032: Cuts and Takes
 - **PR:** [PR-014](prs/PR-014.md)
 - **F-041** `feature` Cut settings and takes
-- **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose, clothes, clip, expression and acting. Migrate old scenes
+- **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose, clothes, clip, expression, acting and held props. Migrate old scenes
 - **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes
 - **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal
 - **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step

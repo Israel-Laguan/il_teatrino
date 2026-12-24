@@ -25,7 +25,7 @@ No release version is assigned yet.
 | [PR-009](./PR-009.md) | Hand Rig & Diagnostics | 30 | Not Started | T-063-T-067 | M-019 |
 | [PR-010](./PR-010.md) | Grasping & Interaction | 35 | Not Started | T-068-T-071 | M-021 |
 | [PR-011](./PR-011.md) | Facial & Gesture Controls | 28 | Not Started | T-060-T-062, T-072-T-073 | M-015, M-020 |
-| [PR-012](./PR-012.md) | Eye Controls, Editor & MCP Integration | 30 | Not Started | T-074-T-078 | M-019, M-023 |
+| [PR-012](./PR-012.md) | Eye Controls & Editor | 30 | Not Started | T-074-T-078 | M-019, M-023 |
 | [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 25 | Not Started | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
@@ -54,7 +54,7 @@ PR-014 + PR-016 + PR-009 + PR-010 + PR-011 + PR-012
     └── PR-013 (MCP & Demos)
 
 Stable Jackdaw release
-    └── PR-015 (Jackdaw Update), whatever else is open
+    └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now
 ```
 
 **Suggested order:** T-095 and T-096, PR-014, PR-009, PR-010, PR-011, PR-012, PR-016, PR-013. PR-007, the independent parts of PR-009, and T-103 can run alongside.

@@ -51,10 +51,14 @@ python3 -m unittest discover -s tools/verification -t . -p 'test_rocketbox*.py'
 
 ## Labs
 
-These drivers open real Jackdaw editors with a temporary configuration and copied scenes. They need the external workspace and the installed extension bundle. Close other lab processes first, because they share MCP port 15740. Results go to `demo-project/renders/rocketbox`.
+These drivers open real Jackdaw editors with a temporary configuration and copied scenes. They need the external workspace and the installed extension bundle. Close other lab processes first, because they share MCP port 15740. Results go to `demo-project/renders/rocketbox`. The report compares two builds, so run both phases first, each with its own bundle. `LAB_BUNDLE` can point to the bundle to install.
 
 ```bash
 source ../matrix-lab/env.sh
+# Baseline build installed
+python3 -m tools.experiments.rocketbox_lab before
+python3 -m tools.experiments.rocketbox_draws before
+# Current build installed
 python3 -m tools.experiments.rocketbox_lab after
 python3 -m tools.experiments.rocketbox_draws after
 python3 -m tools.experiments.rocketbox_report

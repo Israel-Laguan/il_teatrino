@@ -17,7 +17,7 @@ This would change if a settings map on the cut does not survive save, reopen and
 
 - Each actor's track names one cut ([stage.rs](../src/stage.rs#L16)), and so does each light key ([core_eval.rs](../src/stage/core_eval.rs#L43)). [C]
 - Pose and outfit sit on the actor, so every cut shares them. [C] Material slots are the exception: they already hold a default plus per-cut values ([material_slots.rs](../src/performance/material_slots.rs#L11)). [C]
-- The core crate already models sparse per-cut overrides ([model.rs](../crates/core/src/model.rs#L432)), but not per-cut clothes. [C]
+- The core crate already models sparse per-cut overrides ([model.rs](../crates/core/src/model.rs#L432)), but not per-cut clothes. [C] For imported scenes the editor applies position, visibility and lights from them, but not pose, clip or face values ([core_eval.rs](../src/stage/core_eval.rs#L151)). [C]
 - A photo's record holds the camera, materials and file fingerprints, but not the cut's settings, so it cannot restore the cut ([capture.rs](../src/capture.rs#L766)). [C] Capturing to the same path replaces the earlier photo. [C]
 - Cuts are found by a name stored inside them ([lib.rs](../src/lib.rs#L766)). [C] Jackdaw's plain Duplicate would probably leave two cuts with the same inner name, and the first would win. [I]
 - Most refusals return only "cancelled", with no reason for the caller. [C]
@@ -133,7 +133,7 @@ This would change if a settings map on the cut does not survive save, reopen and
 | Scene file | Yes | Uses it | Reuse |
 | Scene list | No [C] | No | Build |
 | Cut entity | Generic entities, stable ids | Camera only | Extend |
-| Per-cut overrides | No | In core, live for materials only | Build, following core |
+| Per-cut overrides | No | Imported scenes: core evaluates position, visibility, pose, clip, face and lights, but the editor applies only position, visibility and lights. Authored scenes: material slots and light keys [C] | Extend, following core |
 | Per-cut clothes | No | Missing in core too | Build |
 | Takes | No | No | Build |
 | Photos | Screenshots | Crash-safe capture | Extend |
