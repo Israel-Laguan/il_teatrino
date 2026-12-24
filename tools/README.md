@@ -1,13 +1,15 @@
 # Development tools
 
-The plugin inspects loaded models in Jackdaw. These optional tools prepare files offline. A converter translates a source rig into the [canonical skeleton and optional rig bindings](../docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings). An optimizer can then package geometry, textures and animation clips. Source-specific joint names, morph aliases and clip conventions belong here.
+For any character, start with `inspect`, `canonicalize` and `optimize` in the [model tools guide](../docs/MODEL_TOOLS.md). The other tools here build the example assets and run the labs. A converter translates a source rig into the [canonical skeleton and optional rig bindings](../docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings). An optimizer can then package geometry, textures and animation clips. Source-specific joint names, morph aliases and clip conventions belong here.
 
 Run Python modules from the repository root with `python3 -m tools.<group>.<module>`. This lets the tools share imports without installing a package or setting `PYTHONPATH`.
 
 | Directory | Purpose | Guide |
 | --- | --- | --- |
-| [canonicalize](canonicalize/) | Retarget the reference suit, add canonical controls and rig metadata, and import motion | [Example avatar conversion](../docs/ROCKETBOX.md), [CMU](../docs/CMU.md) |
-| [optimize](optimize/) | Build level-of-detail packages, textures and shared clips for the example avatars | [Offline conversion](../docs/ROCKETBOX_PIPELINE.md#offline-conversion) |
+| [inspect](inspect/) | Report what a model contains and can do | [Model tools](../docs/MODEL_TOOLS.md#inspect) |
+| [model](model/) | Read, change and write glTF files, shared by the commands | |
+| [canonicalize](canonicalize/) | Convert skinned humanoids. Retarget the reference suit, add canonical controls and rig metadata, and import motion | [Model tools](../docs/MODEL_TOOLS.md#canonicalize), [example avatar conversion](../docs/ROCKETBOX.md), [CMU](../docs/CMU.md) |
+| [optimize](optimize/) | Shrink any model with a checked profile. Build level-of-detail packages, textures and shared clips for the example avatars | [Model tools](../docs/MODEL_TOOLS.md#optimize), [offline conversion](../docs/ROCKETBOX_PIPELINE.md#offline-conversion) |
 | [generators](generators/) | Generate canonical mannequins, garments and props | [Skeleton contract](../docs/CANONICAL_SKELETON_V1.md) |
 | [rendering](rendering/) | Render comparison sheets using the Ragatta CLI | [Rocketbox comparisons](../docs/ROCKETBOX.md) |
 | [experiments](experiments/) | Run Jackdaw labs, capture evidence and summarize benchmarks | [Labs](#labs) |
@@ -15,10 +17,10 @@ Run Python modules from the repository root with `python3 -m tools.<group>.<modu
 
 ## Try from a clean checkout
 
-Run the [seven portable tests](verification/fixtures.rs) with stable Rust. CI runs them on every pull request, including changes limited to the tools or docs.
+Run the [portable tests](verification/) with stable Rust and a C++ compiler. CI runs them on every pull request, including changes limited to the tools or docs.
 
 ```bash
-cargo test --manifest-path tools/Cargo.toml --locked --test fixtures
+cargo test --manifest-path tools/Cargo.toml --locked --all-targets
 ```
 
 The optional Python importer and packer use Cargo to run the [Rust rig profile tool](canonicalize/rocketbox_profile.rs). To view their options, use Python 3.12 or 3.13 in a virtual environment.
@@ -29,7 +31,7 @@ python3 -m tools.canonicalize.import_rocketbox --help
 python3 -m tools.optimize.rocketbox_pack --help
 ```
 
-The example importer and packer above expect the Rocketbox release archives described in the [tutorial](../docs/ROCKETBOX.md). For older converted assets, see [upgrading existing GLBs](../docs/ROCKETBOX.md#upgrade-existing-glbs). For an existing GLB or glTF, the [Rust inspection example](../docs/PROJECT_MODELS.md#check-a-file) checks its humanoid metadata. General-purpose inspection, canonicalization and optimization are on the [roadmap](../tracker/BOARD.md#m-026-m-029).
+The example importer and packer above expect the Rocketbox release archives described in the [tutorial](../docs/ROCKETBOX.md). For older converted assets, see [upgrading existing GLBs](../docs/ROCKETBOX.md#upgrade-existing-glbs).
 
 ## External workspace
 

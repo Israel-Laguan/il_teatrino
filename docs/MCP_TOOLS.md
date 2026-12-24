@@ -34,6 +34,7 @@ The extension does **not** run its own MCP server or register each operation as 
 | Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. |
 | Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture`, `hand.finger` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. `face.inspect` lists authored channels that the current level of detail cannot show under `missing_channels`. |
 | Configure a canonical actor | `il_teatrino.canonical.apply_pose`, `canonical.set_base_mesh`, `canonical.set_slot`, `canonical.set_prop`, `canonical.set_proportions`, `canonical.set_quality`, `canonical.set_lod`, and appearance setters | Pass a project asset `path` to [set_base_mesh](PROJECT_MODELS.md), e.g. `cast/lead.glb`. Matching skeletons, metadata and asset packages are required; see the [canonical contract](CANONICAL_SKELETON_V1.md). |
+| Check a model | `il_teatrino.model.inspect`, `model.capabilities`, `model.validate` | Write what an actor's model contains, can do or needs fixed as JSON. They report the same facts as the [inspect command](MODEL_TOOLS.md#inspect), plus what the scene has bound. |
 | Change a material | `il_teatrino.material.set_slot` | Override a [named material slot](MATERIAL_SLOTS.md) on a placement or cut. |
 | Tune presentation and measure | `il_teatrino.post.set_preset`, `post.set_params`, `lod.set`, `lod.cinematic`, `performance.sample` | Select post-processing, adjust character detail and collect frame timing data for a shot or population. `performance.sample` discards `warmup` frames, then reports p50, p95 and p99 along with actor, graph, clip, mesh, material and image counts. |
 
@@ -87,6 +88,23 @@ call_operator
 ```
 
 Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write available joint names, morph targets, optional rig bindings and current performance data; inspect the destination before copying a performance. Unsupported channel names have no effect. Performance keys use absolute zero-based frames at 30 Hz; viseme intervals use seconds. The [silent acting guide](SILENT_ACTING.md) explains the JSON format, gaze, grips, and known limits. See [src/performance.rs](../src/performance.rs) for parameter validation.
+
+## Example: inspect a model
+
+```text
+call_operator
+{"id":"il_teatrino.model.validate","history":false,"params":{"entity":"Actor0","path":"/tmp/actor0.json"}}
+```
+
+Omit `entity` to use the selected actor. The file always has `model` and `loaded`, where `loaded` is null if the scene has no rig bindings. The rest depends on the operator.
+
+| Operator | Adds |
+| --- | --- |
+| `model.inspect` | `report`, the full [report](MODEL_TOOLS.md#inspect) |
+| `model.capabilities` | `capabilities` |
+| `model.validate` | `passed`, `problems` and `needs_scene` |
+
+`model.validate` finishes for a bad model too, so read `passed`. The operators cancel if the target is ambiguous, the model cannot be read or `path` does not end in `.json`.
 
 ## Practical limits
 

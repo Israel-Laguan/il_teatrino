@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- `inspect`, `canonicalize` and `optimize` commands for any skinned humanoid. See [Model tools](docs/MODEL_TOOLS.md).
+- The selected model's capabilities, problems and fixes in the panel, and through `il_teatrino.model.inspect`, `model.capabilities` and `model.validate`.
 - Live editor checks for the scene lifecycle, the tutorials, the 12 Matrix cuts and crowds. See [Verification](docs/VERIFICATION.md).
 - Rocketbox anatomy checks before fitting, contact target diagnostics, and a report of facial channels a model lacks.
 

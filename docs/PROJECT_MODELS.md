@@ -12,7 +12,7 @@ Load a model in Jackdaw and select the root of the scene. Il Teatrino inspects t
 }
 ```
 
-The tag can be an object or a JSON string. The first supported actor tag wins. A scene-level LOD2 billboard takes priority over a humanoid on a child node. Files without a supported humanoid tag still work as ordinary Jackdaw assets. The [v1 contract](CANONICAL_SKELETON_V1.md) describes slots, sockets and the rig requirements.
+The tag can be an object or a JSON string. The first supported actor tag wins. A scene-level LOD2 billboard takes priority over a humanoid on a child node. Files without a supported humanoid tag still work as ordinary Jackdaw assets, and [canonicalize](MODEL_TOOLS.md#canonicalize) can turn a skinned humanoid into an actor. The [v1 contract](CANONICAL_SKELETON_V1.md) describes slots, sockets and the rig requirements.
 
 ## Check a file
 
