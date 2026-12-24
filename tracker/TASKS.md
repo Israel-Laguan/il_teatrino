@@ -76,7 +76,7 @@
 - [x] **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads. [0.5.0: p95 was 35.8 ms at 25 actors and 33.5 ms at 50, and RSS rose from 901 to 1059 MiB over 20 unloads. Now measured on another scene, and the growth is free memory kept by glibc, see [Verification](../docs/VERIFICATION.md#memory-over-repeated-loads)]
 - [x] **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog, including the 53- and 64-joint variants. See [Verification](../docs/VERIFICATION.md#rocketbox-catalog).
 - [ ] **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads. [Open: a person looks at the sheet from `heads`. The checks pass, see [Verification](../docs/VERIFICATION.md#rocketbox-heads)]
-- [ ] **T-038** [F-021] [Files: 5] [PR-008] Verify save/reopen parity across operators and per-character memory diagnostics. [Waits for PR-014, which changes what a scene saves]
+- [ ] **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics. [Waits for PR-014, which changes what a scene saves]
 - [ ] **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway, because the seed shifts it like a loop. A change affects saved scenes
 
 ### M-026: Shared model inspection

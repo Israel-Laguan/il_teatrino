@@ -122,7 +122,7 @@ Choose a GLB, a glTF with its files, or a folder. The page shows the model and i
 Limits:
 
 - The preview does not show KTX2 textures. The downloaded file keeps them.
-- A model with separate textures gives one download per file. Put textures back into their subfolders yourself.
+- A result with separate textures downloads as a ZIP, which keeps their folders. A single GLB downloads as it is.
 - The browser must support module workers and WebGL 2. It was tried in Chrome only.
 
 ### Why WebAssembly
@@ -143,7 +143,7 @@ Both versions ran in a Web Worker in Chrome on 2026-12-24. The TypeScript one us
 
 Times are medians of five runs after a first one. Memory is the highest use of the whole page process, about 121 MiB of which an empty page needs. The compressed download is 0.86 MB for WASM and 0.11 MB for TypeScript.
 
-Every model that the WASM version wrote here is byte-identical to that of the local commands. CI checks this on both shipped models. `npm run bench -- NAME=MODEL.glb` repeats the comparison on Linux.
+Every model that the WASM version wrote here is byte-identical to that of the local commands. `npm test` compares the bytes on both shipped models, also in CI. `npm run bench -- NAME=MODEL.glb` repeats the timing on Linux.
 
 ## Limits
 

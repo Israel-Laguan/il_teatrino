@@ -36,7 +36,7 @@ File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 ```
 T-095 + T-096 (spikes)
     └── PR-014 (Cuts and Takes)
-        ├── PR-008: T-038 only
+        ├── T-038, which has no plan yet
         ├── PR-009: saved poses in T-065 and T-066
         ├── PR-010: T-071 only
         ├── PR-011: T-073 only

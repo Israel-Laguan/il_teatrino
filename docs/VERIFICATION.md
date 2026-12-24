@@ -145,8 +145,11 @@ All 72 checks passed on Adult 01 and Child 01 of both families:
 This check needs no editor. It measures all 115 avatars of the [v0.1.5 archives](ROCKETBOX_PIPELINE.md#offline-conversion) without packaging them. Unpack `mid.zip`, `full.zip` and `animations.zip` into folders of the same names. The second argument is a folder with the packaged clips.
 
 ```bash
+mkdir -p dist
 cargo run --release --manifest-path tools/Cargo.toml --locked --example motion -- RELEASE PACK dist/motion.json
 ```
+
+The command writes the report and then fails if an avatar or clip could not be measured.
 
 All avatars bind with 17 controls and 10 fingers: 112 with 80 joints, Police_Female_01 and Police_Male_02 with 64, and Female_Adult_16 with 53.
 

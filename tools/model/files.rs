@@ -22,7 +22,12 @@ pub(crate) fn relative(uri: &str) -> Result<String> {
     if name.contains('\\') || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
         return Err(format!("{uri} is outside the model's directory. Move the file next to the model"));
     }
-    Ok(name.split('/').filter(|part| !matches!(*part, "" | ".")).collect::<Vec<_>>().join("/"))
+    Ok(plain(&name))
+}
+
+/// A decoded name without `./` and doubled slashes.
+pub fn plain(name: &str) -> String {
+    name.split('/').filter(|part| !matches!(*part, "" | ".")).collect::<Vec<_>>().join("/")
 }
 
 /// Reads a file that a model names. It gets the plain relative name, never a path outside the model's directory.

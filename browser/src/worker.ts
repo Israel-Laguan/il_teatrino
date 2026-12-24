@@ -3,13 +3,21 @@ import type { Converted, Files, Job, Opened, Reply } from './job'
 
 const text = (error: unknown) => typeof error === 'string' ? error : `The tools stopped unexpectedly: ${error}`
 
-function open(source: Source): Opened {
+async function open(source: Source, model: Files[0], beside: Map<string, File>): Promise<Opened> {
+  const files = [model]
+  for (const name of source.needs()) {
+    const file = beside.get(name)
+    if (!file) continue
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    source.add(name, bytes)
+    files.push([name, bytes])
+  }
   const { summary } = JSON.parse(source.inspect())
   try {
-    return { summary, ...JSON.parse(source.joints()) }
+    return { summary, files, ...JSON.parse(source.joints()) }
   } catch (error) {
     // The report explains a file that cannot be converted.
-    return { summary, controls: [], joints: [], refused: text(error) }
+    return { summary, files, controls: [], joints: [], refused: text(error) }
   }
 }
 
@@ -26,9 +34,9 @@ self.onmessage = async ({ data: { files, job } }: MessageEvent<{ files: Files, j
     const [model, ...others] = files
     const source = new Source(...model!)
     for (const file of others) source.add(...file)
-    reply = { value: job.kind === 'open' ? open(source) : converted(job.kind === 'optimize' ? source.optimize(job.profile, job.simplify) : source.canonicalize(job.map)) }
+    reply = { value: job.kind === 'open' ? await open(source, model!, job.beside) : converted(job.kind === 'optimize' ? source.optimize(job.profile, job.simplify) : source.canonicalize(job.map)) }
   } catch (error) {
     reply = { error: text(error) }
   }
-  self.postMessage(reply)
+  self.postMessage(reply, { transfer: 'value' in reply ? reply.value.files.map(([, bytes]) => bytes.buffer) : [] })
 }

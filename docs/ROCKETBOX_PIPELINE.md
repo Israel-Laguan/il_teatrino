@@ -46,7 +46,7 @@ Contact positions are actor-local joint pivots in metres. Windows are inclusive 
 - Only Adult 01 and Child 01 of both families were packaged and rendered. The other avatars, including the 53- and 64-joint variants, bind and were [measured without the editor](VERIFICATION.md#rocketbox-catalog).
 - Fire_Female_01 to 03 and Police_Female_01 have the male-sized leg measure, so they use the male clips.
 - Female_Adult_16 has 53 joints and no eye joints. Its feet slide up to 4 cm in a walk.
-- The packer checks keyframes, where the largest joint difference was 0.107 mm. Between keyframes, the difference measured by the catalog check is at most 0.93 mm, 10 cm away from the joint.
+- The packer compares joint positions at keyframes, where the largest difference was 0.107 mm. The catalog check also counts turns, by measuring 10 cm away from each joint. There, packaged clips differ by at most 0.30 mm at keyframes and 0.93 mm between them.
 - Ground contact, furniture collision and foot sliding are measured offline, but not detected or corrected in the editor. Use explicit contact windows.
 - Mannequin garments do not fit these bodies.
 

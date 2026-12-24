@@ -30,8 +30,8 @@ const server = createServer(async (request, response) => {
     else finish(JSON.parse(body.toString()))
     return response.end()
   }
-  const file = path.startsWith('/model/') ? join(folder, basename(path)) : join(pages, path)
-  if (!existsSync(file)) return response.writeHead(404).end()
+  const file = path.startsWith('/model/') ? join(folder, path.slice('/model/'.length)) : join(pages, path)
+  if (path.split('/').includes('..') || !existsSync(file)) return response.writeHead(404).end()
   response.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file))
 })
 await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))

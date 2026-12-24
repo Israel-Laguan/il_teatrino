@@ -116,7 +116,7 @@ T-011 continues in [PR-014](prs/PR-014.md).
 - **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads [Done]
 - **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog [Done]
 - **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads [Open: review of the sheet]
-- **T-038** [F-021] [Files: 5] [PR-008] Verify save/reopen parity across operators and per-character memory diagnostics [Waits for PR-014]
+- **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics [Waits for PR-014]
 - **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway
 
 ## v1.0.0 Model Tools

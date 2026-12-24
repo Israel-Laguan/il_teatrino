@@ -1,7 +1,8 @@
-import { Box3, Color, DirectionalLight, HemisphereLight, LoadingManager, Mesh, type Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three'
+import { Box3, Color, DirectionalLight, HemisphereLight, LoadingManager, Mesh, type Object3D, PerspectiveCamera, Scene, Texture, TextureLoader, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import type { Files } from './job'
 
 export class Preview {
@@ -53,7 +54,9 @@ export class Preview {
       this.#renderer ??= new WebGLRenderer({ canvas: this.#canvas, antialias: true })
       const [name, bytes] = model!
       const isText = name.toLowerCase().endsWith('.gltf')
-      const { scene } = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(isText ? new TextDecoder().decode(bytes) : bytes.buffer, '')
+      // The plain loader cannot read KTX2 either, but then only the texture is missing. Without a loader, a model that requires KTX2 is refused.
+      const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(new TextureLoader(manager) as unknown as KTX2Loader)
+      const { scene } = await loader.parseAsync(isText ? new TextDecoder().decode(bytes) : bytes.buffer, '')
       if (wanted !== this.#wanted) return ''
       this.#model = scene
       this.#scene.add(scene)

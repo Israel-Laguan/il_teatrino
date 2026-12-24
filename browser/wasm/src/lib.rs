@@ -4,15 +4,16 @@
 mod allocator;
 
 use il_teatrino_core::CanonicalBone;
-use il_teatrino_model::{decode_uri, inspect};
+use il_teatrino_model::inspect;
 use model_tools::canonicalize::{convert, detect};
 use model_tools::document::Model;
-use model_tools::files::Export;
+use model_tools::files::{Export, plain};
 use model_tools::optimize::{PROFILES, optimize};
 use model_tools::scene::Tree;
 use model_tools::{Result, glb_name};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -42,8 +43,18 @@ impl Source {
         self.files.insert(name, bytes);
     }
 
+    /// Files that the model names, relative to it.
+    pub fn needs(&self) -> Result<Vec<String>> {
+        let names = RefCell::new(BTreeSet::new());
+        inspect(&self.bytes, &|name| {
+            names.borrow_mut().insert(plain(name));
+            None
+        })?;
+        Ok(names.into_inner().into_iter().collect())
+    }
+
     pub fn inspect(&self) -> Result<String> {
-        let find = |uri: &str| self.files.get(decode_uri(uri).trim_start_matches("./")).cloned();
+        let find = |name: &str| self.files.get(&plain(name)).cloned();
         let report = inspect(&self.bytes, &find)?;
         Ok(json!({"summary": report.to_string(), "report": report}).to_string())
     }

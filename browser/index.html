@@ -20,7 +20,7 @@
       <h2 id="choose">Choose a model</h2>
       <div class="row">
         <label>GLB file, or a glTF file with the files beside it
-          <input id="files" type="file" multiple accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2">
+          <input id="files" type="file" multiple>
         </label>
         <label>Or a folder, if the textures are in subfolders
           <input id="folder" type="file" webkitdirectory>
@@ -54,7 +54,7 @@
         <pre id="summary" tabindex="0" aria-label="What was changed"></pre>
         <h3>What is lost</h3>
         <ul id="losses"></ul>
-        <ul id="downloads"></ul>
+        <p id="download"></p>
       </section>
 
       <form id="convert" aria-labelledby="convert-title">

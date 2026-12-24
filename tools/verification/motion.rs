@@ -68,8 +68,8 @@ fn motion(body: &Body, source: &Body) -> Result<Value> {
     for name in WALKS {
         let p = body.perform(source, clip(source.model, name)?)?;
         let poses: Vec<_> = p.steps(RATE).into_iter().map(|t| p.worlds(t)).collect();
-        let [left, right] = balls.map(|n| poses.iter().map(|w| w[n].w_axis.truncate()).collect::<Vec<_>>());
-        let s = sliding([&left, &right], RATE);
+        let feet: Vec<_> = poses.iter().map(|w| balls.map(|n| w[n].w_axis.truncate())).collect();
+        let s = sliding(&feet, RATE);
         slides.insert(name, json!({"plants": s.plants, "worst_m": s.worst, "mean_m": s.mean, "unsupported": s.unsupported}));
     }
 
@@ -217,6 +217,13 @@ fn packed(release: &Path, pack: &Path, name: &str, family: &str, source: &Body) 
     Ok(json!(out))
 }
 
+/// Whether a measurement is missing. A finding about the avatar itself, such as a missing eye joint, is a result and not a failure.
+fn failed(result: &Value) -> bool {
+    result["error"].is_string()
+        || result["binding"]["passed"] == false
+        || result.as_object().is_some_and(|parts| parts.values().any(|p| p["error"].is_string()))
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [release, pack, report] = args.as_slice() else { return Err("usage: motion RELEASE PACK REPORT.json".into()) };
@@ -248,6 +255,9 @@ fn main() -> Result<()> {
         let source = &sources[usize::from(!name.contains("Female"))];
         clips.insert(family, packed(release, pack, name, family, source).unwrap_or_else(|e| json!({"error": e})));
     }
+    let failed: Vec<_> =
+        avatars.iter().filter(|(_, a)| failed(a)).map(|(n, _)| n.as_str()).chain(clips.iter().filter(|(_, c)| failed(c)).map(|(f, _)| *f)).collect();
     let text = serde_json::to_string_pretty(&json!({"rate": RATE, "avatars": avatars, "packed_clips": clips})).map_err(|e| e.to_string())?;
-    std::fs::write(report, text).map_err(|e| e.to_string())
+    std::fs::write(report, text).map_err(|e| e.to_string())?;
+    if failed.is_empty() { Ok(()) } else { Err(format!("could not measure {}. The report has the reasons", failed.join(", "))) }
 }

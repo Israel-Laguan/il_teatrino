@@ -53,7 +53,14 @@ impl<'a> Body<'a> {
 
     fn with(model: &'a Model, tree: Tree, rig: Rig) -> Result<Self> {
         let space = measure(&tree.rest(&model.doc), &rig)?.world;
-        let names = list(&model.doc, "nodes").iter().enumerate().filter_map(|(i, n)| Some((n["name"].as_str()?, i))).collect();
+        let mut names = HashMap::new();
+        for (i, node) in list(&model.doc, "nodes").iter().enumerate() {
+            if let Some(name) = node["name"].as_str()
+                && names.insert(name, i).is_some()
+            {
+                return Err(format!("several nodes are called {name:?}, so clips cannot be matched by name"));
+            }
+        }
         Ok(Self { model, tree, rig, space, names })
     }
 
@@ -138,19 +145,19 @@ pub struct Sliding {
     pub unsupported: f64,
 }
 
-/// `feet` holds the path of the ball of each foot, sampled `rate` times a second.
-pub fn sliding(feet: [&[DVec3]; 2], rate: f64) -> Sliding {
-    let floor = feet.iter().flat_map(|f| f.iter()).map(|p| p.y).fold(f64::INFINITY, f64::min);
+/// `feet` holds the ball of the left and right foot, sampled `rate` times a second.
+pub fn sliding(feet: &[[DVec3; 2]], rate: f64) -> Sliding {
+    let floor = feet.iter().flatten().map(|p| p.y).fold(f64::INFINITY, f64::min);
     let flat = |v: DVec3| v.with_y(0.);
-    let planted = feet.map(|path| {
+    let planted = [0, 1].map(|side| {
         let speed = |i: usize| {
-            let (a, b) = (i.saturating_sub(1), (i + 1).min(path.len() - 1));
-            flat(path[b] - path[a]).length() * rate / (b - a).max(1) as f64
+            let (a, b) = (i.saturating_sub(1), (i + 1).min(feet.len() - 1));
+            flat(feet[b][side] - feet[a][side]).length() * rate / (b - a).max(1) as f64
         };
-        (0..path.len()).map(|i| path[i].y - floor <= PLANT_HEIGHT && speed(i) <= PLANT_SPEED).collect::<Vec<_>>()
+        (0..feet.len()).map(|i| feet[i][side].y - floor <= PLANT_HEIGHT && speed(i) <= PLANT_SPEED).collect::<Vec<_>>()
     });
     let mut slides = Vec::new();
-    for (path, down) in feet.iter().zip(&planted) {
+    for (side, down) in planted.iter().enumerate() {
         let mut start = None;
         for (i, down) in down.iter().enumerate() {
             match (down, start) {
@@ -158,12 +165,12 @@ pub fn sliding(feet: [&[DVec3]; 2], rate: f64) -> Sliding {
                     start = Some(i);
                     slides.push(0f64);
                 }
-                (true, Some(s)) => *slides.last_mut().unwrap() = slides.last().unwrap().max(flat(path[i] - path[s]).length()),
+                (true, Some(s)) => *slides.last_mut().unwrap() = slides.last().unwrap().max(flat(feet[i][side] - feet[s][side]).length()),
                 (false, _) => start = None,
             }
         }
     }
-    let count = planted[0].len();
+    let count = feet.len();
     let loose = (0..count).filter(|&i| !planted[0][i] && !planted[1][i]).count();
     Sliding {
         plants: slides.len(),
@@ -189,8 +196,9 @@ impl Patch {
             let node = &doc["nodes"][i];
             let (Some(mesh), Some(skin)) = (index(&node["mesh"]), index(&node["skin"])) else { continue };
             let skin = &doc["skins"][skin];
-            let binds = model.array(&skin["inverseBindMatrices"])?;
-            let bind = |n: usize| DMat4::from_cols_array(&std::array::from_fn(|c| binds.get(n, c)));
+            // A skin without them uses identity.
+            let binds = Some(&skin["inverseBindMatrices"]).filter(|b| !b.is_null()).map(|b| model.array(b)).transpose()?;
+            let bind = |n: usize| binds.map_or(DMat4::IDENTITY, |b| DMat4::from_cols_array(&std::array::from_fn(|c| b.get(n, c))));
             let bones: Vec<_> = list(skin, "joints").iter().filter_map(index).enumerate().map(|(n, i)| (i, bind(n))).collect();
             let first = all_bones.len();
             for primitive in list(&doc["meshes"][mesh], "primitives") {
@@ -253,24 +261,20 @@ mod tests {
     use super::*;
 
     /// A walk at one metre a second in steps of half a second, during which each planted foot drifts by `slide`.
-    fn walk(slide: f64) -> [Vec<DVec3>; 2] {
-        let foot = |offset: f64| {
-            let place = |i: usize| {
-                let t = i as f64 / 60. + offset;
-                let (step, u) = (t.floor(), t.fract() * 2.);
-                let (x, y) = if u < 1. { (slide * u, 0.) } else { (slide + (1. - slide) * (u - 1.), 0.1 * (std::f64::consts::PI * (u - 1.)).sin()) };
-                DVec3::new(0., 0.02 + y, step + x)
-            };
-            (0..=240).map(place).collect()
+    fn walk(slide: f64) -> Vec<[DVec3; 2]> {
+        let place = |i: usize, offset: f64| {
+            let t = i as f64 / 60. + offset;
+            let (step, u) = (t.floor(), t.fract() * 2.);
+            let (x, y) = if u < 1. { (slide * u, 0.) } else { (slide + (1. - slide) * (u - 1.), 0.1 * (std::f64::consts::PI * (u - 1.)).sin()) };
+            DVec3::new(0., 0.02 + y, step + x)
         };
-        [foot(0.), foot(0.5)]
+        (0..=240).map(|i| [place(i, 0.), place(i, 0.5)]).collect()
     }
 
     #[test]
     fn a_planted_foot_reports_how_far_it_slides() {
         for slide in [0., 0.03] {
-            let [left, right] = walk(slide);
-            let found = sliding([&left, &right], 60.);
+            let found = sliding(&walk(slide), 60.);
             // The first and last samples of a step mix with the swing.
             assert!((found.worst - slide).abs() < 0.004, "{slide}: {found:?}");
             assert!(found.plants >= 8 && found.unsupported < 0.1, "{found:?}");
@@ -279,7 +283,8 @@ mod tests {
 
     #[test]
     fn a_skating_foot_is_unsupported_and_not_planted() {
-        let skate: Vec<_> = (0..=60).map(|i| DVec3::Z * f64::from(i) / 60.).collect();
-        assert_eq!(sliding([&skate, &skate], 60.), Sliding { unsupported: 1., ..Default::default() });
+        let skate: Vec<_> = (0..=60).map(|i| [DVec3::Z * f64::from(i) / 60.; 2]).collect();
+        assert_eq!(sliding(&skate, 60.), Sliding { unsupported: 1., ..Default::default() });
+        assert_eq!(sliding(&[], 60.), Sliding::default());
     }
 }
