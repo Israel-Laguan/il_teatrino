@@ -93,16 +93,19 @@ impl<'a> Names<'a> {
     }
 }
 
-fn posing(names: &Names, doc: &Value, claimed: bool, problems: &mut Vec<Problem>) -> Capability {
-    let skins = list(doc, "skins");
+fn posing(names: &Names, doc: &Value, reachable: &[usize], claimed: bool, problems: &mut Vec<Problem>) -> Capability {
+    let (nodes, all) = (list(doc, "nodes"), list(doc, "skins"));
+    // A skin that no mesh of the scene uses moves nothing.
+    let used: BTreeSet<_> = reachable.iter().map(|&i| &nodes[i]).filter(|n| !n["mesh"].is_null()).filter_map(|n| index(&n["skin"])).collect();
+    let skins: Vec<_> = used.into_iter().filter_map(|i| Some((i, all.get(i)?))).collect();
     let controls: BTreeMap<_, _> = CanonicalBone::CORE_BONES.iter().filter_map(|b| Some((*b, names.by_name.get(b.crosswalk_name())?))).collect();
     let missing: Vec<_> = CanonicalBone::CORE_BONES.iter().filter(|b| !controls.contains_key(b)).map(|b| b.crosswalk_name().to_owned()).collect();
     let evidence = format!("{} of 17 controls, {} skins", controls.len(), skins.len());
     if skins.is_empty() {
         if claimed {
-            problems.push(Problem::new("unrigged", "The tag declares a humanoid but the file has no skin", "Export the model with its armature."));
+            problems.push(Problem::new("unrigged", "The tag declares a humanoid but no mesh in the scene has a skin", "Export the model with its armature."));
         }
-        return capability(Status::Missing, "the file has no skin", missing, "Rig the model before using it as an actor.");
+        return capability(Status::Missing, "no mesh in the scene has a skin", missing, "Rig the model before using it as an actor.");
     }
     if !claimed {
         let fix = if missing.is_empty() { "Add the extras.il_teatrino v1 tag." } else { "Run canonicalize to add the controls and the tag." };
@@ -127,14 +130,14 @@ fn posing(names: &Names, doc: &Value, claimed: bool, problems: &mut Vec<Problem>
         }
     }
     let pelvis = controls.get(&CanonicalBone::Pelvis).and_then(|n| n.first());
-    for (i, skin) in skins.iter().enumerate() {
+    for (i, skin) in &skins {
         let moved = pelvis.is_none_or(|&p| list(skin, "joints").iter().filter_map(index).any(|j| j == p || names.descends(j, p)));
         if !moved {
             faults.push(format!("skin {i} does not follow the controls"));
         }
     }
     // A control that carries no skin joint would turn without moving the body.
-    let joints: BTreeSet<_> = skins.iter().flat_map(|s| list(s, "joints")).filter_map(index).collect();
+    let joints: BTreeSet<_> = skins.iter().flat_map(|(_, s)| list(s, "joints")).filter_map(index).collect();
     let idle: Vec<_> = controls.iter().filter(|(_, nodes)| !joints.iter().any(|&j| nodes.iter().any(|&n| j == n || names.descends(j, n)))).collect();
     if !idle.is_empty() {
         faults.push(format!("no skin follows {}", idle.iter().map(|(b, _)| b.crosswalk_name()).collect::<Vec<_>>().join(", ")));
@@ -250,7 +253,7 @@ pub(crate) fn evaluate(
     };
 
     BTreeMap::from([
-        ("posing", posing(&names, doc, claimed, problems)),
+        ("posing", posing(&names, doc, reachable, claimed, problems)),
         ("fingers", fingers(&names, &rig)),
         ("face", morphs(&channels, &wanted, &["", "Left", "Right"], alias)),
         ("visemes", morphs(&channels, &VISEMES, &[""], alias)),

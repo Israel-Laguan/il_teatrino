@@ -219,13 +219,20 @@ pub fn signature(bytes: &[u8]) -> Option<String> {
 
 impl Model {
     /// Remove textures that no material names, and then images that no texture names.
-    pub fn drop_unused_images(&mut self) {
+    pub fn drop_unused_images(&mut self) -> Result<()> {
+        let count = list(&self.doc, "textures").len();
+        // The new numbers would turn a missing texture into a wrong one.
+        if list(&self.doc, "materials").iter().flat_map(texture_slots).any(|(_, t)| t >= count) {
+            return Err("a material names a missing texture".into());
+        }
+        if list(&self.doc, "textures").iter().filter_map(texture_image).any(|i| i >= self.images.len()) {
+            return Err("a texture names a missing image".into());
+        }
         // Extensions of the whole file, such as VRM, may name textures by number.
         if self.doc.get("extensions").and_then(Value::as_object).is_some_and(|e| e.keys().any(|k| k != "KHR_lights_punctual")) {
-            return;
+            return Ok(());
         }
-        let count = list(&self.doc, "textures").len();
-        let slots: BTreeSet<_> = list(&self.doc, "materials").iter().flat_map(texture_slots).map(|(_, t)| t).filter(|t| *t < count).collect();
+        let slots: BTreeSet<_> = list(&self.doc, "materials").iter().flat_map(texture_slots).map(|(_, t)| t).collect();
         for material in self.doc.get_mut("materials").and_then(Value::as_array_mut).into_iter().flatten() {
             each_slot(material, &mut |_, texture| {
                 if let Some(new) = slots.iter().position(|t| Some(*t) == index(texture)) {
@@ -256,5 +263,6 @@ impl Model {
                 remove(&mut self.doc, key);
             }
         }
+        Ok(())
     }
 }

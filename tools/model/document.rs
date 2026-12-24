@@ -73,7 +73,7 @@ fn resource(dir: &Path, uri: &str) -> Result<Vec<u8>> {
     }
     let name = decode_uri(uri);
     // The output embeds or copies what it reads, so a model must not be able to name any file on this computer.
-    if name.contains([':', '\\']) || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
+    if name.contains('\\') || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
         return Err(format!("{uri} is outside the model's directory. Move the file next to the model"));
     }
     let file = dir.join(name);
@@ -267,14 +267,17 @@ impl Model {
     /// Bevy 0.20 does not read `EXT_texture_webp`.
     fn convert_webp(&mut self) -> Result<()> {
         let names: BTreeSet<_> = self.images.iter().filter_map(|i| i.uri.clone()).collect();
+        let mut made = HashMap::new();
         for image in self.images.iter_mut().filter(|i| mime(&i.bytes) == Some("image/webp")) {
             let pixels = image::load_from_memory(&image.bytes).map_err(|e| format!("a WebP image is damaged: {e}"))?;
             let mut png = Vec::new();
             pixels.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| e.to_string())?;
             image.bytes = png;
-            image.uri = image.uri.take().map(|u| Path::new(&u).with_extension("png").to_string_lossy().into_owned());
-            // The file may keep a PNG of the same name for other programs. Embed this one instead of mixing them up.
-            image.uri = image.uri.take().filter(|u| !names.contains(u));
+            // Another image may have or get the same PNG name. Embed this one instead of mixing them up.
+            image.uri = image.uri.take().and_then(|old| {
+                let new = Path::new(&old).with_extension("png").to_string_lossy().into_owned();
+                (!names.contains(&new) && *made.entry(new.clone()).or_insert_with(|| old.clone()) == old).then_some(new)
+            });
         }
         for texture in self.doc["textures"].as_array_mut().into_iter().flatten() {
             let Some(webp) = remove(&mut texture["extensions"], "EXT_texture_webp") else { continue };

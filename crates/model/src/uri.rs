@@ -29,10 +29,15 @@ pub fn decode_data(uri: &str) -> Option<Vec<u8>> {
     if head.ends_with(";base64") { base64(&body) } else { Some(body) }
 }
 
+/// Strict like Bevy's loader: whole groups of four, with padding only at the end.
 fn base64(text: &[u8]) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(4) {
+        return None;
+    }
+    let body = text.strip_suffix(b"==").or_else(|| text.strip_suffix(b"=")).unwrap_or(text);
     let mut out = Vec::with_capacity(text.len() * 3 / 4);
     let (mut bits, mut count) = (0u32, 0);
-    for c in text.iter().filter(|c| **c != b'=') {
+    for c in body {
         let six = match c {
             b'A'..=b'Z' => c - b'A',
             b'a'..=b'z' => c - b'a' + 26,
@@ -48,16 +53,18 @@ fn base64(text: &[u8]) -> Option<Vec<u8>> {
             out.push((bits >> count) as u8);
         }
     }
-    // A single character left over cannot hold a byte.
-    (count < 6).then_some(out)
+    // The bits that padding cuts off have to be zero.
+    (bits & ((1 << count) - 1) == 0).then_some(out)
 }
 
 #[test]
 fn data_uris_keep_every_byte() {
     assert_eq!(decode_data("data:application/octet-stream;base64,AP8Q").unwrap(), [0, 255, 16]);
+    assert_eq!(decode_data("data:;base64,AP8=").unwrap(), [0, 255]);
+    assert_eq!(decode_data("data:;base64,AA==").unwrap(), [0]);
     assert_eq!(decode_data("data:,%00%FFa%2").unwrap(), [0, 255, b'a', b'%', b'2']);
     assert_eq!(decode_uri("skin%20tone.png"), "skin tone.png");
-    for bad in ["data:x", "data:;base64,A", "data:;base64,??"] {
+    for bad in ["data:x", "data:;base64,A", "data:;base64,??", "data:;base64,AP8", "data:;base64,A===", "data:;base64,AA=A", "data:;base64,AB=="] {
         assert!(decode_data(bad).is_none(), "{bad}");
     }
 }

@@ -47,7 +47,9 @@ impl RigProfile {
         let mouth: std::collections::HashSet<_> = profile.mouth_bones.iter().collect();
         let twins = profile.eyes.as_ref().is_some_and(|[left, right]| left == right);
         let unique = eyes.is_disjoint(&mouth) && seen.is_disjoint(&eyes) && seen.is_disjoint(&mouth);
-        (unique && !twins && eyes.union(&mouth).all(|name| !name.is_empty())).then_some(profile)
+        // `bone` always takes these two for hands.
+        let hands = ["hand.L", "hand.R"].iter().any(|hand| seen.iter().chain(&eyes).chain(&mouth).any(|name| *name == hand));
+        (unique && !twins && !hands && eyes.union(&mouth).all(|name| !name.is_empty())).then_some(profile)
     }
 
     pub fn finger(&self, side: &str, digit: &str) -> Option<&[String; 3]> {
@@ -127,7 +129,9 @@ mod tests {
         for chain in [json!(["a", "b"]), json!(["a", "a", "c"]), json!(["a;b", "b", "c"]), json!(["a", "b=c", "d"])] {
             assert!(RigProfile::from_tag(&json!({"rig":{"fingers":{"thumb.R":chain}}})).is_none());
         }
-        for part in [json!({"eyes":["a","a"]}), json!({"eyes":["a","b"]}), json!({"mouth_bones":["c"]}), json!({"eye_bones":[""]})] {
+        for part in
+            [json!({"eyes":["a","a"]}), json!({"eyes":["a","b"]}), json!({"mouth_bones":["c"]}), json!({"eye_bones":[""]}), json!({"mouth_bones":["hand.L"]})]
+        {
             let mut rig = part;
             rig["fingers"] = json!({"thumb.R":["b","c","d"]});
             assert!(RigProfile::from_tag(&json!({"rig":rig})).is_none(), "{rig}");

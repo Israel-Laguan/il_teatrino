@@ -38,7 +38,7 @@ fn claimed(doc: &Value) -> Option<String> {
 
 pub fn canonicalize(model: &mut Model, overrides: &[(Bone, String)]) -> Result<Summary> {
     // The editor always loads the first scene, so put the one that the file selects there.
-    let scene = index(&model.doc["scene"]).unwrap_or(0);
+    let scene = model.doc.get("scene").map_or(Some(0), index).ok_or("the file selects its scene with something that is not a number")?;
     if scene > 0 {
         let scenes = model.doc["scenes"].as_array_mut().filter(|s| scene < s.len()).ok_or("the file selects a missing scene")?;
         scenes.swap(0, scene);

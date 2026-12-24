@@ -3,7 +3,7 @@ use super::controls::Controls;
 use super::normalize::{Frames, Space};
 use crate::Result;
 use crate::array::Array;
-use crate::document::{Model, list, list_mut};
+use crate::document::{Model, index, list, list_mut};
 use crate::scene::{Clip, Tree, difference, local, set_local};
 use glam::{DMat4, DQuat, DVec3};
 use serde_json::{Value, json};
@@ -87,7 +87,9 @@ impl Baker<'_> {
 
         let mut out = source.clone();
         let (mut channels, mut samplers) = (Vec::new(), Vec::new());
-        for channel in list(source, "channels").iter().filter(|c| c["target"]["path"] == "weights") {
+        // Morph targets and the nodes of other scenes play as before.
+        let kept = |c: &&Value| c["target"]["path"] == "weights" || index(&c["target"]["node"]).is_some_and(|n| !self.old.order.contains(&n));
+        for channel in list(source, "channels").iter().filter(kept) {
             let sampler = channel["sampler"].as_u64().and_then(|i| list(source, "samplers").get(i as usize)).ok_or("an animation channel has no sampler")?;
             channels.push(json!({"sampler": samplers.len(), "target": channel["target"]}));
             samplers.push(sampler.clone());

@@ -318,8 +318,18 @@ fn the_selected_scene_and_its_loose_meshes_are_converted() {
     list_mut(&mut source.doc, "nodes").push(json!({"name": "hat", "mesh": mesh, "matrix": slant.to_cols_array()}));
     let head = node(&source.doc, "mixamorig:Head");
     list_mut(&mut source.doc["nodes"][head], "children").push(json!(hat));
+    // The other scene has a lamp of its own, which swings.
+    let lamp = hat + 1;
+    list_mut(&mut source.doc, "nodes").push(json!({"name": "lamp"}));
+    source.doc["scenes"][0]["nodes"] = json!([lamp]);
+    let (input, output) = (source.push("SCALAR", Array::floats(1, vec![0., 1.])), source.push("VEC3", Array::floats(3, vec![0., 0., 0., 0., 7., 0.])));
+    source.doc["accessors"][input]["min"] = json!([0.]);
+    source.doc["animations"] = json!([{
+        "samplers": [{"input": input, "output": output}], "channels": [{"sampler": 0, "target": {"node": lamp, "path": "translation"}}],
+    }]);
     let (out, summary) = convert(&source);
-    assert_eq!(out.doc["scene"], 0);
+    let swung = Clip::new(&out, &out.doc["animations"][0]).unwrap().locals(1.)[lamp];
+    assert!((out.doc["scene"] == 0) && swung.w_axis.y == 7.);
     let [before, after] = [(&source, 1), (&out, 0)].map(|(m, scene)| {
         let mut doc = m.doc.clone();
         doc["scenes"] = json!([doc["scenes"][scene]]);
@@ -331,6 +341,12 @@ fn the_selected_scene_and_its_loose_meshes_are_converted() {
     let mut shared = source.clone();
     shared.doc["nodes"][hat]["mesh"] = json!(0);
     assert!(canonicalize(&mut shared, &[]).err().unwrap().contains("shares its vertices"));
+    let mut elsewhere = source.clone();
+    elsewhere.doc["nodes"][lamp]["mesh"] = json!(0);
+    assert!(canonicalize(&mut elsewhere, &[]).err().unwrap().contains("shares its vertices"));
+    let mut unclear = source.clone();
+    unclear.doc["scene"] = json!("1");
+    assert!(canonicalize(&mut unclear, &[]).err().unwrap().contains("not a number"));
     let mut broken = source.clone();
     list_mut(&mut broken.doc["skins"][0], "joints").push(json!(999));
     assert!(canonicalize(&mut broken, &[]).err().unwrap().contains("joints outside the scene"));

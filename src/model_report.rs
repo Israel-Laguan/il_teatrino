@@ -87,7 +87,9 @@ fn summary(file: &str, report: &ModelReport, loaded: Option<&Loaded>) -> String 
             }
         }
         // `index_rigs` binds only characters with a skin and an animation player.
-        None => text += "\nLoaded: no rig bindings. They need an IlTeatrinoCharacter component, a skin and a clip, and appear a moment after loading",
+        None => {
+            text += "\nLoaded: no rig bindings. They need an IlTeatrinoCharacter component, a skin and an animation player, which any clip in the file adds. They appear a moment after loading"
+        }
     }
     text
 }

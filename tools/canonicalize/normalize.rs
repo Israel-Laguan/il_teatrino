@@ -130,15 +130,16 @@ pub fn bake(model: &mut Model, tree: &Tree, rest: &[DMat4], rig: &Rig, space: &S
         model.doc["skins"][s]["inverseBindMatrices"] = json!(accessor);
         remove(&mut model.doc["skins"][s], "skeleton");
     }
-    vertices(model, tree, &moved)?;
+    vertices(model, &moved)?;
     Ok((frames, worlds))
 }
 
-fn vertices(model: &mut Model, tree: &Tree, binds: &[DMat4]) -> Result<()> {
+fn vertices(model: &mut Model, binds: &[DMat4]) -> Result<()> {
     let mut done: BTreeMap<usize, DMat4> = BTreeMap::new();
     let mut meshes: BTreeMap<usize, DMat4> = BTreeMap::new();
-    for &i in &tree.order {
-        let node = &model.doc["nodes"][i];
+    // Other scenes may use the same meshes, so this looks at every node.
+    let nodes = list(&model.doc, "nodes");
+    for node in nodes {
         let (Some(mesh), Some(skin)) = (index(&node["mesh"]), index(&node["skin"])) else { continue };
         let bind = *binds.get(skin).ok_or("a node names a missing skin")?;
         if meshes.insert(mesh, bind).is_some_and(|old| difference(&old, &bind) > BIND_TOLERANCE) {
@@ -146,7 +147,7 @@ fn vertices(model: &mut Model, tree: &Tree, binds: &[DMat4]) -> Result<()> {
         }
     }
     // Meshes without a skin move with their node instead, so their vertices have to stay.
-    let plain = tree.order.iter().map(|&i| &model.doc["nodes"][i]).filter(|n| n["skin"].is_null()).filter_map(|n| index(&n["mesh"]));
+    let plain = nodes.iter().filter(|n| n["skin"].is_null()).filter_map(|n| index(&n["mesh"]));
     let primitives = plain.flat_map(|m| list(&model.doc["meshes"][m], "primitives"));
     let sets = primitives.flat_map(|p| std::iter::once(&p["attributes"]).chain(list(p, "targets"))).filter_map(Value::as_object);
     let plain: BTreeSet<_> = sets.flat_map(|s| s.values()).filter_map(index).collect();

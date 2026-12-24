@@ -98,7 +98,8 @@ fn untagged_unrigged_and_unreachable() {
     let r = report(&json!({"asset":{"version":"2.0"},"scenes":[{"nodes":[],"extras":tag}]}));
     assert_eq!(codes(&r), ["unrigged"]);
 
-    let rigged = json!({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"name":"Hips"}],"skins":[{"joints":[0]}]});
+    let nodes = json!([{"name":"Hips"}, {"mesh":0,"skin":0}]);
+    let rigged = json!({"asset":{"version":"2.0"},"scenes":[{"nodes":[0,1]}],"nodes":nodes,"meshes":[{"primitives":[]}],"skins":[{"joints":[0]}]});
     let posing = &report(&rigged).capabilities["posing"];
     assert_eq!((posing.status, posing.missing.len()), (Status::Unsupported, 17));
     assert!(posing.fix.contains("canonicalize"));
@@ -141,15 +142,21 @@ fn humanoid(morphs: &[&str]) -> Value {
     let bones = CanonicalBone::CORE_BONES;
     let children = |b| bones.iter().enumerate().filter(|(_, c)| c.parent() == Some(b)).map(|(i, _)| i).collect::<Vec<_>>();
     let mut nodes: Vec<_> = bones.iter().map(|b| json!({"name": b.crosswalk_name(), "children": children(*b)})).collect();
-    nodes.push(json!({"mesh": 0}));
+    nodes.push(json!({"mesh": 0, "skin": 0}));
     let targets: Vec<_> = morphs.iter().map(|_| json!({})).collect();
-    let mesh = |names: &[&str]| json!({"primitives":[{"attributes":{"POSITION":0}, "targets":targets}], "extras":{"targetNames":names}});
+    let mesh =
+        |names: &[&str]| json!({"primitives":[{"attributes":{"POSITION":0,"JOINTS_0":1,"WEIGHTS_0":2}, "targets":targets}], "extras":{"targetNames":names}});
     json!({
         "asset":{"version":"2.0"}, "nodes":nodes, "skins":[{"joints":(0..17).collect::<Vec<_>>()}],
         "scenes":[{"nodes":[0,17], "extras":{"il_teatrino":{"schema":1,"kind":"canonical_humanoid","skeleton":TAG}}}],
         // Nothing in the scene uses the second mesh.
-        "buffers":[{"byteLength":36,"uri":format!("data:,{}", "%00".repeat(36))}], "bufferViews":[{"buffer":0,"byteLength":36}],
-        "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0,0,0]}],
+        "buffers":[{"byteLength":60,"uri":format!("data:,{}{}", "%00".repeat(48), "%FF%00%00%00".repeat(3))}],
+        "bufferViews":[{"buffer":0,"byteLength":48}, {"buffer":0,"byteOffset":48,"byteLength":12}],
+        "accessors":[
+            {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0,0,0]},
+            {"bufferView":0,"byteOffset":36,"componentType":5121,"count":3,"type":"VEC4"},
+            {"bufferView":1,"componentType":5121,"normalized":true,"count":3,"type":"VEC4"}
+        ],
         "meshes":[mesh(morphs), mesh(&["EyeBlinkLeft"; 15][..morphs.len()])],
     })
 }
@@ -164,6 +171,12 @@ fn capabilities_need_the_scene_to_use_the_data() {
     assert_eq!((r.capabilities["visemes"].status, r.capabilities["visemes"].missing.len()), (Status::Claimed, 14));
     assert_eq!(r.capabilities["face"].status, Status::Claimed);
     assert!(r.capabilities["face"].missing.contains(&"EyeBlink".to_owned()) && r.inventory.morph_targets.contains("EyeBlinkLeft"));
+
+    // Neither does a skin that no mesh uses.
+    let mut loose = doc.clone();
+    loose["nodes"][17].as_object_mut().unwrap().remove("skin");
+    let r = report(&loose);
+    assert!(r.capabilities["posing"].status == Status::Missing && codes(&r).contains(&"unrigged"), "{r}");
 
     // Controls that no skin joint hangs from move nothing.
     doc["skins"][0]["joints"] = json!([0]);

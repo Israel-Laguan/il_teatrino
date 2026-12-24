@@ -1,8 +1,8 @@
 //! Convert skinned humanoids into Il Teatrino actors. The sources are never changed.
 use il_teatrino_core::CanonicalBone;
-use model_tools::Result;
 use model_tools::canonicalize::canonicalize;
 use model_tools::document::Model;
+use model_tools::{Result, glb_name, shown};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -40,17 +40,16 @@ fn options() -> Option<Options> {
 fn convert(file: &Path, options: &Options) -> Result<()> {
     let mut model = Model::read(file)?;
     let summary = canonicalize(&mut model, &options.map)?;
-    let name = file.with_extension("glb");
-    let (export, report) = model.export(&name.file_name().ok_or("missing filename")?.to_string_lossy())?;
+    let (export, report) = model.export(&glb_name(file)?)?;
     if !report.passed {
         let problems: Vec<_> = report.problems.iter().map(|p| p.message.as_str()).collect();
         return Err(format!("the result would not be a valid actor: {}", problems.join("; ")));
     }
     if options.dry_run {
-        print!("{} — can be converted\n{summary}", file.display());
+        print!("{} — can be converted\n{summary}", shown(file));
     } else {
         let written = export.write(&options.out)?;
-        println!("{} — converted\n{summary}  wrote {}", file.display(), written.display());
+        println!("{} — converted\n{summary}  wrote {}", shown(file), shown(&written));
     }
     Ok(())
 }
@@ -63,7 +62,7 @@ fn main() -> ExitCode {
     let mut failed = false;
     for file in &options.files {
         if let Err(e) = convert(file, &options) {
-            eprintln!("{} — {e}", file.display());
+            eprintln!("{} — {e}", shown(file));
             failed = true;
         }
     }

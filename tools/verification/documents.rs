@@ -48,6 +48,49 @@ fn webp_and_its_png_fallback_stay_apart() {
     let model = parse(doc, tmp.path()).unwrap();
     assert_eq!((model.images[0].uri.as_deref(), model.images[1].uri.as_deref()), (Some("skin.png"), None));
     model.export("out.glb").unwrap();
+
+    // Two WebP files that would both become `skin.png`. One file used twice keeps its name.
+    fs::write(tmp.path().join("skin.old"), picture(90, image::ImageFormat::WebP)).unwrap();
+    let doc = json!({"scenes": [{}], "images": [{"uri": "skin.webp"}, {"uri": "skin.old"}, {"uri": "skin.webp"}]});
+    let model = parse(doc, tmp.path()).unwrap();
+    assert_eq!(model.images.iter().map(|i| i.uri.as_deref()).collect::<Vec<_>>(), [Some("skin.png"), None, Some("skin.png")]);
+    model.export("out.glb").unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn unusual_file_names() {
+    use std::os::unix::ffi::OsStrExt;
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("skin:rough.png"), picture(9, image::ImageFormat::Png)).unwrap();
+    assert!(parse(json!({"images": [{"uri": "skin:rough.png"}]}), tmp.path()).is_ok());
+
+    // The folder may have any name, but the name of the output has to be Unicode.
+    let odd = std::ffi::OsStr::from_bytes(b"odd\xff");
+    fs::create_dir(tmp.path().join(odd)).unwrap();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/assets/models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb");
+    let (good, bad) = (tmp.path().join(odd).join("hero.glb"), tmp.path().join(std::ffi::OsStr::from_bytes(b"hero\xff.glb")));
+    for file in [&good, &bad] {
+        fs::copy(&source, file).unwrap();
+    }
+    let run = |file: &Path| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_optimize"));
+        command.args(["--profile", "lossless", "--json", "--dry-run"]).arg(file).output().unwrap()
+    };
+    let output = run(&good);
+    assert!(output.status.success() && String::from_utf8_lossy(&output.stdout).contains("xFF"));
+    let output = run(&bad);
+    assert!(output.status.code() == Some(1) && String::from_utf8_lossy(&output.stderr).contains("is not Unicode"));
+}
+
+#[test]
+fn missing_textures_are_not_renumbered() {
+    let png = "data:image/png;base64,iVBORw0KGgo=";
+    let material = json!([{"normalTexture": {"index": 1}}]);
+    let mut model = parse(json!({"images": [{"uri": png}], "textures": [{"source": 0}], "materials": material}), Path::new("")).unwrap();
+    assert!(model.drop_unused_images().unwrap_err().contains("missing texture"));
+    let mut model = parse(json!({"images": [{"uri": png}], "textures": [{"source": 7}]}), Path::new("")).unwrap();
+    assert!(model.drop_unused_images().unwrap_err().contains("missing image"));
 }
 
 #[test]

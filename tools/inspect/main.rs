@@ -14,7 +14,7 @@ fn main() -> ExitCode {
     let mut reports = Vec::new();
     for file in files {
         let path = PathBuf::from(file);
-        let file = path.display().to_string();
+        let file = model_tools::shown(&path);
         let report = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| inspect(&bytes, &|uri| std::fs::read(path.parent()?.join(uri)).ok()));
         match report {
             Ok(report) if json => reports.push(serde_json::json!({"file": file, "report": report})),

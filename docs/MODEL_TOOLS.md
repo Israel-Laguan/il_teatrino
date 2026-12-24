@@ -43,7 +43,7 @@ The report keeps the tag's claims apart from what the file proves. Each capabili
 
 ### In Jackdaw
 
-Select an actor to see the same report in the Il Teatrino panel, with the controls and morph targets the scene has bound. It refreshes when the model is replaced or its file changes. Rig bindings need an `IlTeatrinoCharacter` component, a skin and a clip. If they are absent, the panel says so.
+Select an actor to see the same report in the Il Teatrino panel, with the controls and morph targets the scene has bound. It refreshes when the model is replaced or its file changes. Rig bindings need an `IlTeatrinoCharacter` component, a skin and an animation player, which any clip in the file adds. If they are absent, the panel says so.
 
 Three [MCP operators](MCP_TOOLS.md#example-inspect-a-model) each write one view of this report to a file: all of it, the capabilities, or the validation result.
 

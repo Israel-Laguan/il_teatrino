@@ -82,7 +82,7 @@ pub fn optimize(source: &Model, name: &str, profile: &Profile, simplify: bool) -
     lossy.extend(textures::shrink(&mut model, profile.texture)?);
     let clips = clips::reduce(&mut model, &tree, profile.clip_error, metres)?;
     lossy.extend(clips.iter().filter(|c| c.error > 0.).map(clips::Change::to_string));
-    model.drop_unused_images();
+    model.drop_unused_images()?;
     model.prune();
     let (export, after) = model.export(name)?;
     let outcome = Outcome { profile: profile.name, before, after, bytes: (source.size, export.size()), lossy, clips, mesh, metres: measured };

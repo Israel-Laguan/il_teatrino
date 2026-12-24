@@ -122,8 +122,11 @@ fn load(uri: &str, resolve: &dyn Fn(&str) -> Option<Vec<u8>>, problems: &mut Vec
     data
 }
 
-/// The data of each buffer. Too little data is a problem, because the loader would refuse the file or draw nothing.
+/// The data of each buffer that an image needs. Too little data is a problem, because the loader would refuse the file or draw nothing.
 fn buffers<'a>(doc: &Value, blob: Option<&'a [u8]>, resolve: &dyn Fn(&str) -> Option<Vec<u8>>, problems: &mut Vec<Problem>) -> Vec<Option<Cow<'a, [u8]>>> {
+    let views = list(doc, "bufferViews");
+    // Geometry can be large, and nothing here reads it.
+    let wanted: Vec<_> = list(doc, "images").iter().filter_map(|image| index(&views.get(index(&image["bufferView"])?)?["buffer"])).collect();
     let mut out = Vec::new();
     for (i, buffer) in list(doc, "buffers").iter().enumerate() {
         let uri = buffer["uri"].as_str();
@@ -138,9 +141,9 @@ fn buffers<'a>(doc: &Value, blob: Option<&'a [u8]>, resolve: &dyn Fn(&str) -> Op
             let message = format!("buffer {i} has {} of its {length} bytes", found.unwrap_or(0));
             problems.push(Problem::new("damaged_resource", message, "Copy the file again or export the model again."));
         }
-        out.push(data);
+        out.push(data.filter(|_| wanted.contains(&i)));
     }
-    for (i, view) in list(doc, "bufferViews").iter().enumerate() {
+    for (i, view) in views.iter().enumerate() {
         let end = index(&view["byteLength"]).and_then(|n| n.checked_add(index(&view["byteOffset"]).unwrap_or(0)));
         let length = index(&view["buffer"]).and_then(|b| index(&list(doc, "buffers").get(b)?["byteLength"]));
         if end.zip(length).is_some_and(|(end, length)| end > length) {

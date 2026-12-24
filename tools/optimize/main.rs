@@ -1,7 +1,7 @@
 //! Make models smaller for a chosen use. The sources are never changed.
-use model_tools::Result;
 use model_tools::document::Model;
 use model_tools::optimize::{PROFILES, Profile, optimize};
+use model_tools::{Result, glb_name, shown};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -44,18 +44,16 @@ fn options() -> Option<Options> {
 }
 
 fn convert(file: &Path, options: &Options) -> Result<Value> {
-    let name = file.with_extension("glb");
-    let name = name.file_name().ok_or("missing filename")?.to_string_lossy();
-    let (export, outcome) = optimize(&Model::read(file)?, &name, options.profile, options.simplify)?;
+    let (export, outcome) = optimize(&Model::read(file)?, &glb_name(file)?, options.profile, options.simplify)?;
     // The losses come before the file.
     if !options.json {
-        print!("{} — {}\n{outcome}", file.display(), options.profile.name);
+        print!("{} — {}\n{outcome}", shown(file), options.profile.name);
     }
     let written = if options.dry_run { None } else { Some(export.write(&options.out)?) };
     if let Some(path) = written.as_ref().filter(|_| !options.json) {
-        println!("  wrote {}", path.display());
+        println!("  wrote {}", shown(path));
     }
-    Ok(json!({"file": file, "written": written, "report": outcome.to_json()}))
+    Ok(json!({"file": shown(file), "written": written.as_deref().map(shown), "report": outcome.to_json()}))
 }
 
 fn main() -> ExitCode {
@@ -68,7 +66,7 @@ fn main() -> ExitCode {
         match convert(file, &options) {
             Ok(report) => reports.push(report),
             Err(e) => {
-                eprintln!("{} — {e}", file.display());
+                eprintln!("{} — {e}", shown(file));
                 failed = true;
             }
         }
