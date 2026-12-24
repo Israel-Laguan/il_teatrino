@@ -354,6 +354,19 @@ pub fn close_up(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult 
         true
     })
 }
+/// `current` if no seed is given, and nothing if it is not a whole number that fits.
+fn param_seed(a: &OperatorParameters, current: u32) -> Option<u32> {
+    if a.contains_key("seed") { a.as_int("seed")?.try_into().ok() } else { Some(current) }
+}
+#[test]
+fn an_invalid_seed_is_refused_and_a_missing_one_changes_nothing() {
+    use jackdaw_extension::scene::PropertyValue as V;
+    let seed = |value: Option<V>| param_seed(&OperatorParameters(value.map(|v| ("seed".to_owned(), v)).into_iter().collect()), 7);
+    assert_eq!((seed(None), seed(Some(V::Int(3))), seed(Some(V::String("4".into())))), (Some(7), Some(3), Some(4)));
+    for wrong in [V::Float(1.5), V::String("x".into()), V::Int(-1), V::Int(1 << 32)] {
+        assert_eq!(seed(Some(wrong.clone())), None, "{wrong:?}");
+    }
+}
 #[operator(
     id = "il_teatrino.animation.set",
     allows_undo = false,
@@ -378,10 +391,8 @@ pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRe
         c.transition = param_f32(&a, "transition", c.transition);
         c.once = param_bool(&a, "once", c.once);
         c.in_place = param_bool(&a, "in_place", c.in_place);
-        if let Some(seed) = a.as_int("seed") {
-            let Ok(seed) = u32::try_from(seed) else { return false };
-            c.seed = seed;
-        }
+        let Some(seed) = param_seed(&a, c.seed) else { return false };
+        c.seed = seed;
         if let Some(clip) = a.as_str("clip")
             && clip != c.clip
         {

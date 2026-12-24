@@ -1,9 +1,27 @@
-import { Box3, Color, DirectionalLight, HemisphereLight, LoadingManager, Mesh, type Object3D, PerspectiveCamera, Scene, Texture, TextureLoader, Vector3, WebGLRenderer } from 'three'
+import { Box3, Color, DirectionalLight, HemisphereLight, LoadingManager, Mesh, type Object3D, PerspectiveCamera, Scene, SkinnedMesh, Texture, TextureLoader, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import type { Files } from './job'
+
+/** Three.js frees none of this by itself. */
+function dispose(model: Object3D) {
+  model.traverse(node => {
+    if (!(node instanceof Mesh)) return
+    if (node instanceof SkinnedMesh) node.skeleton.dispose()
+    node.geometry.dispose()
+    for (const material of [node.material].flat()) {
+      for (const value of Object.values(material)) {
+        if (!(value instanceof Texture)) continue
+        value.dispose()
+        if (value.image instanceof ImageBitmap) value.image.close()
+      }
+      material.dispose()
+    }
+  })
+  model.removeFromParent()
+}
 
 export class Preview {
   #canvas: HTMLCanvasElement
@@ -28,15 +46,7 @@ export class Preview {
 
   clear() {
     this.#wanted++
-    this.#model?.traverse(node => {
-      if (!(node instanceof Mesh)) return
-      node.geometry.dispose()
-      for (const material of [node.material].flat()) {
-        for (const value of Object.values(material)) if (value instanceof Texture) value.dispose()
-        material.dispose()
-      }
-    })
-    this.#model?.removeFromParent()
+    if (this.#model) dispose(this.#model)
     this.#model = undefined
     this.#draw()
   }
@@ -57,7 +67,10 @@ export class Preview {
       // The plain loader cannot read KTX2 either, but then only the texture is missing. Without a loader, a model that requires KTX2 is refused.
       const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(new TextureLoader(manager) as unknown as KTX2Loader)
       const { scene } = await loader.parseAsync(isText ? new TextDecoder().decode(bytes) : bytes.buffer, '')
-      if (wanted !== this.#wanted) return ''
+      if (wanted !== this.#wanted) {
+        dispose(scene)
+        return ''
+      }
       this.#model = scene
       this.#scene.add(scene)
       this.#frame(scene)

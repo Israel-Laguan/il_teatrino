@@ -127,21 +127,21 @@ Limits:
 
 ### Why WebAssembly
 
-Both versions ran in a Web Worker in Chrome on 2026-12-24. The TypeScript one uses [glTF-Transform](https://gltf-transform.dev/) 4.5.1 with similar settings. It has no counterpart to `canonicalize`, which took 364 ms and 265 MiB on the full avatar.
+Both versions ran in a Web Worker in Chrome on 2026-12-24. The TypeScript one uses [glTF-Transform](https://gltf-transform.dev/) 4.5.1 with similar settings. It has no counterpart to `canonicalize`, which took 378 ms and 247 MiB on the full avatar.
 
 | Model and step | WASM, ms | TypeScript, ms | WASM, MiB | TypeScript, MiB |
 | --- | --- | --- | --- | --- |
-| Mannequin, inspect | 2 | 9 | 149 | 161 |
-| Mannequin, lossless | 15 | 24 | 208 | 207 |
-| Mannequin, midground and `--simplify` | 42 | 57 | 180 | 236 |
-| Rocketbox low, inspect | 2 | 7 | 163 | 170 |
-| Rocketbox low, lossless | 24 | 35 | 212 | 219 |
-| Rocketbox low, midground and `--simplify` | 32 | 61 | 204 | 242 |
-| Rocketbox full, inspect | 2 | 22 | 141 | 212 |
-| Rocketbox full, lossless | 373 | 503 | 250 | 422 |
-| Rocketbox full, midground and `--simplify` | 385 | 1152 | 250 | 468 |
+| Mannequin, inspect | 1 | 9 | 148 | 163 |
+| Mannequin, lossless | 15 | 27 | 208 | 210 |
+| Mannequin, midground and `--simplify` | 35 | 40 | 181 | 214 |
+| Rocketbox low, inspect | 2 | 6 | 163 | 172 |
+| Rocketbox low, lossless | 24 | 41 | 212 | 218 |
+| Rocketbox low, midground and `--simplify` | 30 | 55 | 207 | 240 |
+| Rocketbox full, inspect | 2 | 24 | 140 | 204 |
+| Rocketbox full, lossless | 394 | 549 | 267 | 429 |
+| Rocketbox full, midground and `--simplify` | 388 | 570 | 262 | 487 |
 
-Times are medians of five runs after a first one. Memory is the highest use of the whole page process, about 121 MiB of which an empty page needs. The compressed download is 0.86 MB for WASM and 0.11 MB for TypeScript.
+Times are medians of five runs after a first one. A second run put both versions level on the mannequin with midground, so treat small differences there as noise. Memory is the highest use of the whole page process, about 121 MiB of which an empty page needs. The compressed download is 0.86 MB for WASM and 0.11 MB for TypeScript.
 
 Every model that the WASM version wrote here is byte-identical to that of the local commands. `npm test` compares the bytes on both shipped models, also in CI. `npm run bench -- NAME=MODEL.glb` repeats the timing on Linux.
 

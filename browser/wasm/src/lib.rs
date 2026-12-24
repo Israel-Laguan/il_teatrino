@@ -5,7 +5,7 @@ mod allocator;
 
 use il_teatrino_core::CanonicalBone;
 use il_teatrino_model::inspect;
-use model_tools::canonicalize::{convert, detect};
+use model_tools::canonicalize::{convert, detect, select_scene};
 use model_tools::document::Model;
 use model_tools::files::{Export, plain};
 use model_tools::optimize::{PROFILES, optimize};
@@ -61,7 +61,8 @@ impl Source {
 
     /// The 17 controls and the nodes that each can use, parents first.
     pub fn joints(&self) -> Result<String> {
-        let model = self.read()?;
+        let mut model = self.read()?;
+        select_scene(&mut model)?;
         let tree = Tree::new(&model.doc)?;
         let joints: Vec<_> = tree.order.iter().map(|&i| json!({"node": i, "label": detect::label(&model.doc, &tree, i)})).collect();
         Ok(json!({"controls": CanonicalBone::CORE_BONES.map(|b| b.crosswalk_name()), "joints": joints}).to_string())

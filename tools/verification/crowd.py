@@ -235,6 +235,8 @@ def retention(out):
                 runs.append(run)
                 print(n, kind, 'counts that changed:', changed, [round(u['rss_mib']) for u in unloads], {k: round(v, 2) for k, v in run['mib_per_unload'].items()}, flush=True)
     (folder/'retention.json').write_text(json.dumps(runs, indent=1)+'\n')
+    if leaks := [f"{r['kind']}-{r['actors']}" for r in runs if r['changed_counts']]:
+        raise SystemExit(f'resource counts did not return to the empty scene: {", ".join(leaks)}')
 
 
 if __name__ == '__main__':

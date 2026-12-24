@@ -56,6 +56,12 @@ test('files beside a model are found by their decoded name', () => {
   assert.doesNotMatch(loaded.inspect(), /missing_resource/)
 })
 
+test('joints come from the scene that the file selects', () => {
+  const doc = { asset: { version: '2.0' }, scene: 1, scenes: [{ nodes: [0] }, { nodes: [1] }], nodes: [{ name: 'Lamp' }, { name: 'Hips' }] }
+  const { joints } = JSON.parse(new Source('two.gltf', Buffer.from(JSON.stringify(doc))).joints())
+  assert.deepEqual(joints.map((j: { node: number }) => j.node), [1])
+})
+
 test('canonicalize writes the same bytes, also with a joint chosen by hand', () => {
   const file = untagged()
   const { controls, joints } = JSON.parse(source(file).joints())

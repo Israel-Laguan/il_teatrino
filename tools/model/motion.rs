@@ -113,8 +113,9 @@ impl Performance<'_> {
 
     /// Even steps over the whole clip.
     pub fn steps(&self, rate: f64) -> Vec<f64> {
-        let count = (self.duration() * rate).round().max(1.);
-        (0..=count as usize).map(|i| self.duration() * i as f64 / count).collect()
+        let duration = self.duration();
+        let count = (duration * rate).round().max(1.);
+        (0..=count as usize).map(|i| duration * i as f64 / count).collect()
     }
 
     /// World matrices of the body's nodes. Joints that the source lacks keep their rest pose.
