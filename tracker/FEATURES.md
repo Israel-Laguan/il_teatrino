@@ -268,7 +268,7 @@ Tasks are under M-015 to M-025 in [TASKS.md](TASKS.md). The current behavior is 
 <a id="f-022"></a>
 ### F-022 — Shared model inspection and CLI
 
-Extract a read-only Rust library that can run without Bevy or Jackdaw. Extend the [inspection example](../examples/inspect_model.rs) into a local command with human-readable and JSON reports. Distinguish metadata claims from verified capabilities. Report unsupported and unknown cases with reasons, including missing external resources.
+Extract a read-only Rust library that can run without Bevy or Jackdaw. Provide a local [inspect command](../tools/inspect/main.rs) with human-readable and JSON reports. Distinguish metadata claims from verified capabilities. Report unsupported and unknown cases with reasons, including missing external resources.
 
 <a id="f-023"></a>
 ### F-023 — Jackdaw inspection and MCP

@@ -75,17 +75,17 @@ cargo test --locked --doc
 The portable tests can be run without a full Jackdaw setup:
 
 ```bash
-cargo test --manifest-path tools/Cargo.toml --locked --test fixtures
+cargo test --manifest-path tools/Cargo.toml --locked --test fixtures --test models
 cargo fmt --manifest-path tools/Cargo.toml --all --check
 cargo clippy --manifest-path tools/Cargo.toml --locked --all-targets -- -D warnings
 ```
 
 ### Integration Tests
 
-Run the example to verify model inspection:
+Inspect the included models:
 
 ```bash
-cargo run --locked --example inspect_model -- tests/assets/models/*/*/*.glb
+cargo run --manifest-path tools/Cargo.toml --locked --bin inspect -- tests/assets/models/*/*/*.glb
 ```
 
 All included models should report `canonical humanoid v1`.

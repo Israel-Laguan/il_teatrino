@@ -15,7 +15,7 @@ repository = "https://github.com/Israel-Laguan/il_teatrino"
 # Keeps this project out of any cargo workspace it was created inside.
 # Delete to join the surrounding workspace instead.
 [workspace]
-members = ["crates/core"]
+members = ["crates/core", "crates/model"]
 default-members = ["."]
 
 [package.metadata.jackdaw]
@@ -26,6 +26,7 @@ label = "Il Teatrino"
 bevy = { version = "0.20", default-features = false, features = ["bevy_post_process"] }
 jackdaw_extension = "=0.20.2"
 il_teatrino_core = { package = "core", path = "crates/core" }
+il_teatrino_model = { path = "crates/model" }
 sha2 = "0.11"
 image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }

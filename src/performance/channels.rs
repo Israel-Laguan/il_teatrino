@@ -1,9 +1,7 @@
 //! Name the authored facial, gaze, blink and hand controls that the bound model cannot play.
 use super::*;
+use il_teatrino_model::channels::{BLINK, GAZE};
 
-const GAZE: [&str; 8] =
-    ["EyeLookUpLeft", "EyeLookUpRight", "EyeLookDownLeft", "EyeLookDownRight", "EyeLookInLeft", "EyeLookInRight", "EyeLookOutLeft", "EyeLookOutRight"];
-const BLINK: [&str; 2] = ["EyeBlinkLeft", "EyeBlinkRight"];
 const GESTURES: [&str; 9] = ["fist", "point", "open", "pinch", "grip", "victory", "thumbUp", "relaxed", "talk"];
 
 /// `morphs` holds the names of the current LOD. Each entry reads `authored control: what is missing`.

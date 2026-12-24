@@ -9,6 +9,10 @@ publish = false
 [workspace]
 
 [[bin]]
+name = "inspect"
+path = "inspect/main.rs"
+
+[[bin]]
 name = "rocketbox-profile"
 path = "canonicalize/rocketbox_profile.rs"
 
@@ -20,8 +24,13 @@ path = "release/main.rs"
 name = "fixtures"
 path = "verification/fixtures.rs"
 
+[[test]]
+name = "models"
+path = "verification/models.rs"
+
 [dependencies]
 gltf = { version = "1.4", default-features = false }
+il_teatrino_model = { path = "../crates/model" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 toml = "1"

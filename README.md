@@ -73,7 +73,7 @@ Run the seven portable tests from the repository root with stable Rust. The stan
 ```bash
 cargo fmt --manifest-path tools/Cargo.toml --all --check
 cargo clippy --manifest-path tools/Cargo.toml --locked --all-targets -- -D warnings
-cargo test --manifest-path tools/Cargo.toml --locked --test fixtures
+cargo test --manifest-path tools/Cargo.toml --locked --test fixtures --test models
 ```
 
 For the extension checks, install rustfmt and Clippy plus the platform build dependencies. On Ubuntu, install `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`.
@@ -83,7 +83,7 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --workspace --all-targets
 cargo test --locked --workspace --doc
-cargo run --locked --example inspect_model -- tests/assets/models/*/*/*.glb
+cargo run --manifest-path tools/Cargo.toml --locked --bin inspect -- tests/assets/models/*/*/*.glb
 ```
 
 Both files should report `canonical humanoid v1`. The portable suite checks the mannequin's bind pose, limb movement against the five editor presets, rig metadata upgrades, textures and credits. The five [conversion checks](tools/README.md#external-workspace) are manual and require external assets.

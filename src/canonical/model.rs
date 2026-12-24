@@ -3,11 +3,10 @@ use super::*;
 use bevy::world_serialization::WorldInstanceReady;
 use jackdaw_extension::scene::GltfSource;
 
-/// Scene metadata takes precedence over a tag duplicated on the armature.
 fn inspect(scene: &WorldAsset) -> Option<(IlTeatrinoTag, &'static str, serde_json::Value)> {
-    let scene_tags = scene.world.iter_entities().filter_map(|e| Some((tag_value(&e.get::<GltfSceneExtras>()?.value)?, "scene_extras")));
-    let node_tags = scene.world.iter_entities().filter_map(|e| Some((tag_value(&e.get::<GltfExtras>()?.value)?, "node_extras")));
-    scene_tags.chain(node_tags).find_map(|(value, source)| Some((actor_tag(&value)?, source, value)))
+    let scenes = scene.world.iter_entities().filter_map(|e| Some(e.get::<GltfSceneExtras>()?.value.as_str()));
+    let nodes = scene.world.iter_entities().filter_map(|e| Some(e.get::<GltfExtras>()?.value.as_str()));
+    il_teatrino_model::tag::actor_tag(scenes, nodes)
 }
 
 type ModelRoots<'w, 's> = Query<
