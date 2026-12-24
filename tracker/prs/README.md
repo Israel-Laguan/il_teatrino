@@ -7,7 +7,7 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 ### v1.0.0 — Validation & Browser (M-011-M-014, M-030)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-008](./PR-008.md) | Validation Boundaries & Browser | 55 | Built, no pull request yet | T-033, T-035-T-037, T-049-T-050 | M-011-M-014, M-030 |
+| [PR-008](./PR-008.md) | Validation Boundaries & Browser | 55 | Ready for Review | T-033, T-035-T-037, T-049-T-050 | M-011-M-014, M-030 |
 
 ### Cuts, Takes and Jackdaw Updates (M-032-M-034)
 No release version is assigned yet.
