@@ -1,22 +1,17 @@
 //! Portable checks using only the repository's two models and the editor's pose definitions.
-#[path = "../../src/canonical/poses.rs"]
-mod poses;
+#[allow(dead_code, reason = "each test file uses a part of it")]
+mod support;
 
-use glam::{EulerRot, Mat4, Quat, Vec3};
-use gltf::{Gltf, Node, binary::Glb, image::Source};
+use glam::{Mat4, Vec3};
+use gltf::{Gltf, binary::Glb, image::Source};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
+use support::{AVATAR, MANNEQUIN, POSES, model, poses, world_matrices};
 
-const MANNEQUIN: &str = "canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb";
-const AVATAR: &str = "rocketbox/v2/Female_Adult_01.low.glb";
 const PROFILE_TOOL: &str = env!("CARGO_BIN_EXE_rocketbox-profile");
-
-fn model(file: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/assets/models").join(file)
-}
 
 #[test]
 fn jackdaw_versions() {
@@ -30,34 +25,6 @@ fn jackdaw_versions() {
         let actual = if package == "bevy" { version.rsplit_once('.').unwrap().0 } else { version };
         assert_eq!(actual, expected, "{package} version differs from jackdaw.toml");
     }
-}
-
-fn world_matrices<'a>(model: &'a Gltf, spec: &str) -> HashMap<&'a str, Mat4> {
-    fn visit<'a>(node: Node<'a>, parent: Mat4, rotations: &mut HashMap<&str, Quat>, world: &mut HashMap<&'a str, Mat4>) {
-        let mut local = Mat4::from_cols_array_2d(&node.transform().matrix());
-        if let Some(rotation) = node.name().and_then(|name| rotations.remove(name)) {
-            local *= Mat4::from_quat(rotation);
-        }
-        let transform = parent * local;
-        if let Some(name) = node.name() {
-            world.insert(name, transform);
-        }
-        for child in node.children() {
-            visit(child, transform, rotations, world);
-        }
-    }
-
-    let mut rotations: HashMap<_, _> = poses::parse_bone_overrides(spec)
-        .into_iter()
-        .map(|(name, [x, y, z])| (name, Quat::from_euler(EulerRot::XYZ, x.to_radians(), y.to_radians(), z.to_radians())))
-        .collect();
-    assert_eq!(rotations.len(), spec.split_terminator(';').count(), "invalid pose {spec}");
-    let mut world = HashMap::new();
-    for root in model.scenes().next().unwrap().nodes() {
-        visit(root, Mat4::IDENTITY, &mut rotations, &mut world);
-    }
-    assert!(rotations.is_empty(), "unknown controls {rotations:?}");
-    world
 }
 
 #[test]
@@ -119,7 +86,7 @@ fn neck_and_spine_isolation() {
 #[test]
 fn editor_pose_limb_directions() {
     let model = Gltf::open(model(AVATAR)).unwrap();
-    for pose in ["stand_idle", "stand_talk", "seated", "aim_pistol", "write_pad_knee"] {
+    for pose in POSES {
         let spec = poses::canonical_pose_spec(pose).unwrap();
         assert!(!spec.is_empty());
         let world = world_matrices(&model, spec);

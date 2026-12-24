@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 /// Extensions that change how a file is read and that Bevy 0.20 does not support, with the way around each.
-const UNSUPPORTED: [(&str, &str); 7] = [
+pub const UNSUPPORTED: [(&str, &str); 7] = [
     ("EXT_meshopt_compression", "Run canonicalize or optimize, which unpack it."),
     ("KHR_mesh_quantization", "Run canonicalize or optimize, which unpack it."),
     ("EXT_texture_webp", "Run canonicalize or optimize, which convert the images to PNG."),

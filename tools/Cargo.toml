@@ -8,6 +8,14 @@ publish = false
 # Keep the portable checks and offline tools independent of Bevy and Jackdaw.
 [workspace]
 
+[lib]
+name = "model_tools"
+path = "model/lib.rs"
+
+[[bin]]
+name = "canonicalize"
+path = "canonicalize/main.rs"
+
 [[bin]]
 name = "inspect"
 path = "inspect/main.rs"
@@ -21,6 +29,10 @@ name = "release"
 path = "release/main.rs"
 
 [[test]]
+name = "canonicalize"
+path = "verification/canonicalize.rs"
+
+[[test]]
 name = "fixtures"
 path = "verification/fixtures.rs"
 
@@ -29,14 +41,17 @@ name = "models"
 path = "verification/models.rs"
 
 [dependencies]
+glam = "0.33"
 gltf = { version = "1.4", default-features = false }
+il_teatrino_core = { package = "core", path = "../crates/core" }
 il_teatrino_model = { path = "../crates/model" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+meshopt = "0.6"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 toml = "1"
 
 [dev-dependencies]
-glam = "0.33"
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
 ktx2 = "0.5"
 tempfile = "3"
@@ -44,3 +59,7 @@ tempfile = "3"
 [[test]]
 name = "release"
 path = "release/tests.rs"
+
+[[example]]
+name = "exports"
+path = "verification/exports.rs"

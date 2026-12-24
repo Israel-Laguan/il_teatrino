@@ -37,7 +37,7 @@ jobs:
         run: |
           # On a PR, the merge commit's first parent is the base branch.
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-             git diff --quiet HEAD^1 HEAD -- . ':!docs/**' ':!tracker/**' ':!README.md' ':!tools/**'; then
+             git diff --quiet HEAD^1 HEAD -- . ':!docs/**' ':!tracker/**' ':!README.md' ':!tools/*.py'; then
             echo 'extension=false' >> "$GITHUB_OUTPUT"
           else
             echo 'extension=true' >> "$GITHUB_OUTPUT"
@@ -53,8 +53,8 @@ jobs:
         run: cargo +stable test --manifest-path tools/Cargo.toml --locked --test release
       - name: Test SDK versions, poses, rig upgrades and textures
         run: cargo +stable test --manifest-path tools/Cargo.toml --locked --test fixtures
-      - name: Test the model commands on both shipped models
-        run: cargo +stable test --manifest-path tools/Cargo.toml --locked --test models
+      - name: Test the model commands on both shipped models and on rigs derived from them
+        run: cargo +stable test --manifest-path tools/Cargo.toml --locked --lib --test models --test canonicalize
 
   extension:
     name: Clippy and extension tests

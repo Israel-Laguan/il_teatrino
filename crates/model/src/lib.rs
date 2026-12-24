@@ -12,5 +12,5 @@ pub mod rig;
 pub mod tag;
 
 pub use capabilities::{Capability, Status};
-pub use inventory::Inventory;
+pub use inventory::{Inventory, decode_uri, texture_image, texture_slots};
 pub use report::{ModelReport, inspect};
