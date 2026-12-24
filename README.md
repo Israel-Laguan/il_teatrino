@@ -114,6 +114,6 @@ For source rigs that need preparation, run the local [canonicalization](tools/ca
 - [Silent acting](docs/SILENT_ACTING.md) — performance tracks, face, gaze, hands and verification limits.
 - [Canonical skeleton and glTF contract](docs/CANONICAL_SKELETON_V1.md) — rig metadata, garments and sockets.
 - [Example conversion using Rocketbox](docs/ROCKETBOX.md) — prepare an avatar locally and try the finger controls.
-- [CMU motion pilot](docs/CMU.md) and [mesh anatomy findings](docs/MESH_ANATOMY_FINDINGS.md) — research notes.
+- [CMU motion import](docs/CMU.md) — convert CMU motion capture for the example avatars.
 
 The guides describe specific development versions and local test paths; they are not a self-contained sample project. Respect the licenses of any models or motion data you add.
