@@ -10,7 +10,7 @@ Run Python modules from the repository root with `python3 -m tools.<group>.<modu
 | [optimize](optimize/) | Build level-of-detail packages, textures and shared clips for the example avatars | [Offline conversion](../docs/ROCKETBOX_PIPELINE.md#offline-conversion) |
 | [generators](generators/) | Generate canonical mannequins, garments and props | [Skeleton contract](../docs/CANONICAL_SKELETON_V1.md) |
 | [rendering](rendering/) | Render comparison sheets using the Ragatta CLI | [Rocketbox comparisons](../docs/ROCKETBOX.md) |
-| [experiments](experiments/) | Run Jackdaw labs, capture evidence and summarize benchmarks | [Silent acting](../docs/SILENT_ACTING.md) |
+| [experiments](experiments/) | Run Jackdaw labs, capture evidence and summarize benchmarks | [Labs](#labs) |
 | [verification](verification/) | Run portable Rust tests or manual checks of generated packages and editor behavior | [Running the checks](../README.md#running-the-checks) |
 
 ## Try from a clean checkout
@@ -29,7 +29,7 @@ python3 -m tools.canonicalize.import_rocketbox --help
 python3 -m tools.optimize.rocketbox_pack --help
 ```
 
-The example importer and packer above expect the Rocketbox release archives described in the [tutorial](../docs/ROCKETBOX.md). For older converted assets, see [upgrading existing GLBs](../docs/ROCKETBOX.md#upgrade-existing-glbs). For an existing GLB or glTF, the [Rust inspection example](../docs/PROJECT_MODELS.md#check-a-file) checks its humanoid metadata. General-purpose inspection, canonicalization and optimization are on the [roadmap](../tracker/BOARD.md#model-tools-roadmap).
+The example importer and packer above expect the Rocketbox release archives described in the [tutorial](../docs/ROCKETBOX.md). For older converted assets, see [upgrading existing GLBs](../docs/ROCKETBOX.md#upgrade-existing-glbs). For an existing GLB or glTF, the [Rust inspection example](../docs/PROJECT_MODELS.md#check-a-file) checks its humanoid metadata. General-purpose inspection, canonicalization and optimization are on the [roadmap](../tracker/BOARD.md#m-026-m-029).
 
 ## External workspace
 
@@ -48,6 +48,28 @@ python3 -m unittest discover -s tools/verification -t . -p 'test_rocketbox*.py'
 ```
 
 `test_rocketbox_pack.py` needs a pack with `rig` tags. If it fails with `KeyError: 'rig'`, the pack is older than those tags. [Upgrade it](../docs/ROCKETBOX.md#upgrade-existing-glbs) or generate it again. `test_anatomy.py` needs no external files.
+
+## Labs
+
+These drivers open real Jackdaw editors with a temporary configuration and copied scenes. They need the external workspace and the installed extension bundle. Close other lab processes first, because they share MCP port 15740. Results go to `demo-project/renders/rocketbox`. The report compares two builds, so run both phases first, each with its own bundle. `LAB_BUNDLE` can point to the bundle to install. The evidence command also needs the `before100` scene that the baseline phase generates.
+
+**Back up edited lab scenes first.** `rocketbox_lab`, `rocketbox_evidence`, `silent_lab` and `silent_verify` rewrite their named scenes in `demo-project/assets/scenes/rocketbox/lab` before they copy them.
+
+```bash
+# Finds the workspace the same way as the tools
+source "$(python3 -c 'from tools.paths import WORKSPACE; print(WORKSPACE)')/matrix-lab/env.sh"
+# Baseline build installed
+python3 -m tools.experiments.rocketbox_lab before
+python3 -m tools.experiments.rocketbox_draws before
+# Current build installed
+python3 -m tools.experiments.rocketbox_lab after
+python3 -m tools.experiments.rocketbox_draws after
+python3 -m tools.experiments.rocketbox_report
+python3 -m tools.verification.rocketbox_verify
+python3 -m tools.experiments.rocketbox_evidence --movies
+python3 -m tools.experiments.silent_lab
+python3 -m tools.verification.silent_verify
+```
 
 ## Live editor checks
 

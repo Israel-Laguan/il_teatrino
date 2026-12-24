@@ -5,32 +5,34 @@
 ## v1.0.0 Tasks
 
 ### M-001: Transactional Preview & Capture
-> PR-003 merged as [#9](https://github.com/Israel-Laguan/il_teatrino/pull/9). These open tasks are assigned to PR-004.
+> PR-001 to PR-006 are merged and their plans were removed. See [merged plans](prs/README.md#merged-plans).
 
-- [ ] **T-001** `[F-001]` [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
-- [ ] **T-002** `[F-001]` [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
-- [ ] **T-003** `[F-002]` [Files: 7] [PR-004] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
+- [x] **T-001** `[F-001]` [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
+- [x] **T-002** `[F-001]` [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
+- [x] **T-003** `[F-002]` [Files: 7] [PR-004] Expose observable GPU/asset readiness for `cut.capture` (replace fixed tick wait)
 - [x] **T-004** `[F-002]` [Files: 8] [PR-004] Couple PNG readback + `.png.sample.json` (planned as `.png.provenance.json`, with asset digests & renderer settings) to one immutable sample
-- [ ] **T-005** `[F-002]` [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts [PR-006: only cold capture is open, see [Verification](../docs/VERIFICATION.md#determinism)]
+- [ ] **T-005** `[F-002]` [Files: 5] [PR-004] Add save/reopen, undo/redo, and cold-vs-warm capture tests across all 4 Matrix cuts [Open: identical cold captures. One or two pixels differ between editor sessions and the cause is not proven, see [Verification](../docs/VERIFICATION.md#determinism)]
 
 ### M-002: Canonical Rigs & Constraints
-- [ ] **T-006** `[F-003]` [Files: 6] [PR-004] Cache per-root joint entity indices instead of walking descendants every update
-- [ ] **T-007** `[F-003]` [Files: 7] [PR-004] Support absolute quaternion + hip-unit canonical playback alongside legacy deltas
-- [ ] **T-008** `[F-003]` [Files: 5] [PR-004] Surface unmapped joints and FK coverage diagnostics in the dock panel
-- [ ] **T-009** `[F-004]` [Files: 7] [PR-004] Implement socket constraints (fixes floating gun proxy in `AGENT-3SHOT`)
-- [ ] **T-010** `[F-004]` [Files: 9] [PR-004] Implement `LookAt`, `AimAt`, and contact residual evaluation in dependency order
+- [x] **T-006** `[F-003]` [Files: 6] [PR-004] Cache per-root joint entity indices instead of walking descendants every update
+- [x] **T-007** `[F-003]` [Files: 7] [PR-004] Support absolute quaternion + hip-unit canonical playback alongside legacy deltas
+- [x] **T-008** `[F-003]` [Files: 5] [PR-004] Surface unmapped joints and FK coverage diagnostics in the dock panel
+- [x] **T-009** `[F-004]` [Files: 7] [PR-004] Implement socket constraints (fixes floating gun proxy in `AGENT-3SHOT`)
+- [x] **T-010** `[F-004]` [Files: 9] [PR-004] Implement `LookAt`, `AimAt`, and contact residual evaluation in dependency order
 - [x] **T-023** `[F-013]` Define `extras.il_teatrino` v1 JSON contract (`canonical_humanoid` base skeleton + `garment` / `prop` tags) and Blender export convention
 - [x] **T-024** `[F-013]` Add `GltfExtras`/`GltfSceneExtras` detector in `il-teatrino` that tags spawned actors (`CanonicalHumanoidActor`) while leaving untagged glTFs on the standard path
 - [x] **T-025** `[F-013]` Build one reference `il_teatrino_humanoid_v1.glb` base skeleton + 2 swappable skinned garment slots and test live slot/mesh/pose swapping in Jackdaw
 - [x] **T-026** `[F-013]` Expose slot picker & proportion controls in the `"Il Teatrino"` dock window only when a `CanonicalHumanoidActor` is selected
 
 ### M-003: Shared `core` Cut Evaluation
-> PR-003 delivered the local evaluator and adapter. Editor integration and parity are assigned to PR-004.
+> T-011 continues in [PR-014](prs/PR-014.md).
 
-- [ ] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at`
-- [ ] **T-012** `[F-006]` [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
-- [ ] **T-013** `[F-005]` [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
-- [ ] **T-014** `[F-005]` [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [PR-006: compared, manual review open]
+- [ ] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at` [PR-014: imported core scenes only, authored tracks still belong to one cut]
+- [x] **T-012** `[F-006]` [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
+- [x] **T-013** `[F-005]` [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
+- [ ] **T-014** `[F-005]` [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [Open: a person has to review the Matrix and CelOutline sheets, `sheet-*.png` in `dist/matrix/`, see [Verification](../docs/VERIFICATION.md#matrix-and-celoutline)]
+- [ ] **T-095** `[F-005]` [Spike] Test per-cut pose and outfit stored on the cut: one actor in two cuts through undo, redo, save and restart. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-095)
+- [ ] **T-096** `[F-005]` [Spike] Play two objects' Jackdaw clips together on our playhead, read through reflection. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-096)
 
 ### M-004: Crowd Scale & Performance
 - [x] **T-015** `[F-007]` [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors
@@ -39,7 +41,7 @@
 
 ### M-005: Appearance & Cel Parity
 - [x] **T-018** `[F-009]` [Files: 4] [PR-005] Generalize material slot cloning and texture replacement beyond clothing/facade
-- [x] **T-019** `[F-010]` [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes with local cel compositing [PR-006: Ragatta comparison awaits manual review]
+- [x] **T-019** `[F-010]` [Files: 6] [PR-005] Add depth and semantic-ID offscreen capture passes with local cel compositing [Its Ragatta comparison is reviewed with T-014]
 
 ### M-006: Packaging, Repo Split & Distribution
 - [x] **T-020** `[F-011]` [Files: 8] [PR-005] Complete standalone packaging using the local `core` crate and the capture integration
@@ -71,8 +73,8 @@
 - [x] **T-034** `[F-021]` [Files: 5] Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 
 ### 0.5.0 follow-up
-- [ ] **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads.
-- [ ] **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog.
+- [ ] **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads. [0.5.0: p95 was 35.8 ms at 25 actors and 33.5 ms at 50, and RSS rose from 901 to 1059 MiB over 20 unloads]
+- [ ] **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog, including the 53- and 64-joint variants.
 - [ ] **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads.
 - [ ] **T-038** [F-021] [Files: 5] [PR-008] Verify save/reopen parity across operators and per-character memory diagnostics.
 
@@ -99,8 +101,6 @@
 - [ ] **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
 
 ### M-031: Distribution & Documentation Improvements
-> **PR Groupings:** See [PR-001](prs/PR-001.md) (merged) and [PR-002](prs/PR-002.md) (merged; T-058 and T-083 continue in PR-004)
-
 - [x] **T-051** [F-027] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows
 - [x] **T-052** [F-027] [Files: 8] [PR-001] Create and publish GitHub Release with CI-generated bundles, checksums, changelog-derived notes, and metadata
 - [x] **T-053** [F-027] [Files: 3] [PR-001] Update README: new installation section, pre-built vs source paths, quick start guide
@@ -110,14 +110,52 @@
 - [x] **T-057** [F-029] [Files: 5] [PR-002] Complete release preparation helpers around the main-branch release workflow: changelog draft and version bump scripts
 - [x] **T-058** [F-029] [Files: 6] [PR-004] Validate and update the getting-started, cut, character, capture, MCP and best-practices guides against completed workflows
 - [x] **T-059** [F-029] [Files: 5] [PR-002] Create compatibility matrix: Jackdaw versions, Bevy versions, Il Teatrino versions, cross-reference table, upgrade path guide
-- [ ] **T-083** [F-027] [PR-004] Record Linux v1.0.0 release verification. Isolated-profile CLI verification passed; live editor loading is deferred to T-084. Windows and macOS runner verification is not required for now. [PR-006: live loading verified, hosted release check deferred]
-- [ ] **T-084** [F-029] Follow up with a live Linux Jackdaw walkthrough covering extension loading, cut and character tutorials, glTF respawn, `.bsn` save/reopen, undo/redo, and cold-vs-warm rendered capture. [PR-006: walkthrough passes, cold capture is open under T-005]
+- [ ] **T-083** [F-027] [PR-004] Record Linux v1.0.0 release verification. Isolated-profile CLI verification passed; live editor loading passed. Windows and macOS runner verification is not required for now. [Open: hosted release check, deferred]
+- [ ] **T-084** [F-029] Follow up with a live Linux Jackdaw walkthrough covering extension loading, cut and character tutorials, glTF respawn, `.bsn` save/reopen, undo/redo, and cold-vs-warm rendered capture. [Walkthrough passes. Cold capture is open under T-005]
+
+---
+
+## Cuts, Takes and Jackdaw Updates
+
+> **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. T-095 and T-096 under M-003 come first.
+
+### M-032: Cuts and Takes
+- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose, clothes, clip, expression, acting and held props. Migrate old scenes
+- [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes
+- [ ] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal
+- [ ] **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step
+- [ ] **T-101** [F-041] [PR-014] Create a take when a photo is taken. Load, choose and retake. Never overwrite a photo
+- [ ] **T-102** [F-041] [PR-014] Show cuts, playhead, timeline controls and one note field in the panel
+
+### M-033: Jackdaw Updates
+- [ ] **T-103** [F-042] [PR-015] Add a regular trial build against Jackdaw `main` that reports breakage and may fail
+- [ ] **T-104** [F-042] [PR-015] Port to the new Jackdaw, Bevy and Rust versions and update the pins and compatibility docs
+- [ ] **T-105** [F-042] [PR-015] Check that old scenes open, save and capture the same after the port
+
+### M-034: Compare and Video
+- [ ] **T-106** [F-043] [PR-016] Compare takes side by side, mark takes whose scene changed, and apply a setting to other cuts
+- [ ] **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up
+- [ ] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor
+- [ ] **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO
+
+---
+
+## Mannequin Quality
+
+No plan or release version is assigned yet.
+
+### M-035: Mannequin Quality
+- [ ] **T-110** [F-044] Replace highpoly eyes with fitted eyelid rims, one sclera surface, an embedded iris and pupil, and small highlights. Blink and expression morphs move the lid edge
+- [ ] **T-111** [F-044] Replace mouth pieces with one curved opening and connected lips, driven by shared corner and lip controls
+- [ ] **T-112** [F-044] Author hair as head-fitting caps and swept locks. Give afro and curly styles surface variation. Keep `hair_length` topology and names equal across LOD0 and LOD1
+- [ ] **T-113** [F-044] Fit face pieces to every supported head shape. Render neutral and every expression from the front, three-quarter and side, with room above the hair
+- [ ] **T-114** [F-044] Join and weight shoulders, elbows, wrists, hips, knees and ankles. Check the four requested poses with wide-body morphs
 
 ---
 
 ## v1.1.0 Tasks — Hands, Prop Contact and Silent Acting
 
-> **Source:** Extracted from `tracker/SILENT_ACTING_0.7.0.md` (now deleted). See [docs/SILENT_ACTING.md#v110-roadmap](../docs/SILENT_ACTING.md#v110-roadmap) for full roadmap.
+> **Roadmap:** See [Silent acting 1.1.0](FEATURES.md#v110-roadmap).
 > **PR Groupings:** See [PR-009](prs/PR-009.md) through [PR-013](prs/PR-013.md)
 
 ### M-015: Rig discovery, expressions
@@ -146,14 +184,14 @@
 - [ ] **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff
 
 ### M-023: Timeline, editor and MCP
-- [ ] **T-077** [F-037] [Files: 8] [PR-012] Organize editor UI into collapsible sections: Face, Eyes and Gaze, Hands, Grips, Performance Timeline
-- [ ] **T-078** [F-037] [Files: 8] [PR-012] Add comprehensive controls: expression presets, sliders, gaze picker, gesture presets, grip controls, timeline controls
-- [ ] **T-079** [F-038] [Files: 8] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, timeline editing, performance import/export/copy
-- [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors, stable after asset reload, stable across LOD changes, deterministic during rendering
+- [ ] **T-077** [F-037] [Files: 7] [PR-012] Edit an actor's face, eyes and gaze, hands and grips in sections of Jackdaw's normal popover
+- [ ] **T-078** [F-037] [Files: 7] [PR-012] Add the controls for those sections: expression presets, sliders, gaze picker, gesture presets, grip controls
+- [ ] **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014
+- [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering
 
 ### M-025: Extended shapes, evidence and benchmarks
 - [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction
-- [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing
+- [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108
 
 ### Silent acting 1.0.0 status
 - [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs
@@ -161,4 +199,4 @@
 - [x] Signed isolated installation, 15 Rust tests, five Python tests and four whole-editor crowd samples
 - [ ] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals
 - [ ] Finish regional slider UI, capability diagnostics, head coordination, alias coverage and cold reopen checks
-- [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling
+- [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling. [0.6.0: 50 actors had a frame p95 of 50.25 ms, over the 30 Hz budget]

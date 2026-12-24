@@ -165,24 +165,103 @@ Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 **Goal:** Automate releases and improve onboarding with visual aids and compatibility information.
 - **Acceptance criteria:** GitHub Releases are created automatically from CI; a "Getting Started" guide with visual aids exists; compatibility matrix is maintained and accurate.
 
-## Historical silent acting validation (pre-release 0.6.0)
+## Cuts, takes and Jackdaw updates
 
-[Historical implementation notes and evidence](../docs/SILENT_ACTING.md)
+Design, open decisions and spikes are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md).
 
-- [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs
-- [x] 175-target live binding, repeated seek, history, saved text and extended activation checks
-- [x] Signed isolated installation, 15 Rust tests, five Python tests and four whole-editor crowd samples
+<a id="f-041"></a>
+### F-041 — Cut settings and takes
 
+- **Goal:** Store everything a cut changes on the cut, play the cast from one playhead, and keep each photographed attempt as a frozen take.
+- **Acceptance criteria:** One actor holds different settings in two cuts through undo, save and restart; loading a take restores its settings; old scenes migrate without visible change.
+
+<a id="f-042"></a>
+### F-042 — Jackdaw updates
+
+- **Goal:** Move to each new stable Jackdaw without losing scenes, and see breakage early.
+- **Acceptance criteria:** Scenes from the previous version open with equal values, and their captures match or each difference is explained.
+
+<a id="f-043"></a>
+### F-043 — Compare and video
+
+- **Goal:** Compare takes, find cuts by label and export cuts as frames for video.
+- **Acceptance criteria:** Two takes can be compared and one chosen; a cut exports as a complete frame sequence.
+
+---
+
+<a id="v110-roadmap"></a>
 ## Silent acting 1.1.0 roadmap
 
-- [ ] M-015–018 Rig discovery, expressions, silent mouth cues
-- [ ] M-019–021 Eyes, hands and grip contacts
-- [ ] M-022–023 Timeline, editor and MCP
-- [ ] M-024–025 Extended shapes, evidence and benchmarks
+Tasks are under M-015 to M-025 in [TASKS.md](TASKS.md). The current behavior is in the [silent acting guide](../docs/SILENT_ACTING.md).
 
-- [ ] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals
-- [ ] Finish regional slider UI, capability diagnostics, head coordination, alias coverage and cold reopen checks
-- [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling
+**Objective:** Make il-teatrino capable of directing believable digital actors with anatomically convincing hands, reliable physical interaction, expressive facial animation and accessible cinematic authoring controls. Prioritize visible animation quality, anatomical correctness, deterministic behavior and artistic control.
+
+#### Core Focus Areas
+
+1. **Anatomically Correct Hands** — Reusable hand rig profile with measured anatomy, proper joint axes, and natural finger articulation
+2. **Reliable Grasping** — Contact-aware system with geometric proxies, dimension-aware fingers, and stable two-handed interaction
+3. **Facial Refinement** — Complete facial rig with channel diagnostics, alias handling, and visual polish
+4. **Eye & Head Coordination** — Natural gaze behavior with convergence, independent controls, and coordinated movement
+5. **Editor Integration** — Controls for face, eyes, hands and grips in Jackdaw's popover. The cut timeline is in [PR-014](prs/PR-014.md)
+6. **MCP Completeness** — Full operator coverage for all authoring functionality with undo/redo and serialization
+7. **Cinematic Demonstrations** — 10 example scenes showcasing integrated body language, facial acting, and physical interaction
+
+#### Validation Requirements
+
+- **Visual acceptance:** Before-and-after gripping comparisons, hand anatomy sheets, gesture comparison sheets, thumb opposition demonstrations
+- **Technical acceptance:** Contact diagnostics, wrist/elbow behavior, facial expression refinements, deterministic timeline replay
+- **Editor acceptance:** All documented controls work as described, cross-references between guides are accurate
+- **Evidence:** PNG comparison sheets and silent MP4 demonstrations with adequate camera framing
+- **Critical:** Do not consider a grip successful simply because the wrist reaches the target — palm, thumb, fingers, wrist, elbow and prop must form a visually believable interaction
+
+#### Execution Order
+
+1. Audit current implementation and visual evidence
+2. Diagnose existing two-handed grip failure
+3. Implement anatomically correct hand controls
+4. Improve arm IK and physical contact
+5. Validate gripping through actual rendered close-ups
+6. Complete remaining facial and gaze functionality
+7. Complete editor and MCP integration
+8. Verify serialization, undo, redo, and deterministic replay
+9. Produce integrated cinematic demonstrations
+10. Build, sign, install, and verify the extension
+
+#### Engineering Requirements
+
+- Follow existing Rust, Bevy, and Jackdaw architecture
+- Keep generic rig logic separate from Rocketbox mappings
+- Reuse existing pose, constraint, socket, timeline, and operator infrastructure
+- Preserve mannequin and custom character functionality
+- Preserve existing scene compatibility
+- Avoid unrelated rewrites
+- Preserve licenses and attribution
+- Add meaningful automated tests
+- Document limitations honestly
+- Update tracker with progress
+
+#### Explicitly Deferred (v1.1.0)
+
+- Crowd optimization
+- Crowd benchmarks
+- Background-character evaluation frequency
+- Large-population memory optimization
+- Audio playback, analysis, recognition
+- Speech recognition, text-to-speech
+- Forced alignment
+- Cloud services
+- New character acquisition
+- Unrelated rendering changes
+- Ragatta modifications
+
+## Mannequin quality
+
+<a id="f-044"></a>
+### F-044 — Generated mannequin shapes
+
+- **Goal:** Make the generated bodies, faces and hair hold up in close shots.
+- **Current state:** Eyes and mouths are stacked rounded forms that read as overlays up close. Hair is a set of rounded volumes. Limb joins pinch, and the arms are separate capped lofts. Face pieces use fixed head-local sizes, so larger head shapes can open gaps.
+- **Acceptance criteria:** Front, three-quarter and profile renders at close range pass a person's review for every expression and supported head shape. The asset contract checker only covers structure and names, so passing it is not enough.
 
 ## Model tools
 

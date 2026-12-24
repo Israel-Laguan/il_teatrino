@@ -35,7 +35,7 @@ Close other heavy programs before `crowd time`. The report holds the system load
 
 ## Results of 2026-12-22
 
-Environment: Jackdaw 0.20.2, Intel Lunar Lake integrated GPU, Mesa 26.1.4, Linux 7.3.9. The raw reports are in [verification/](verification/).
+Environment: Jackdaw 0.20.2, Intel Lunar Lake integrated GPU, Mesa 26.1.4, Linux 7.3.9. The raw reports are generated files. They are in git history: `git show ecf956d:docs/verification/matrix.json`, with `crowd`, `lifecycle`, `walkthrough` and `cold-repeat` beside it.
 
 ### Matrix and CelOutline
 
@@ -50,7 +50,7 @@ Both renderers drew the same evaluated camera, placement, lighting, pose and mat
 | CelOutline | 960×402 | 60 | 0.0188 | 178 | 0.0324% |
 | CelOutline | 1920×804 | 12 midpoints | 0.0128 | 172 | 0.0168% |
 
-Errors and differences are in 8-bit channel steps. [matrix.json](verification/matrix.json) lists every frame with its hashes. Its `accepted` field is empty until the review.
+Errors and differences are in 8-bit channel steps. `metrics.json` lists every frame with its hashes. Its `accepted` field is empty until the review.
 
 ### Determinism
 
@@ -62,7 +62,7 @@ Errors and differences are in 8-bit channel steps. [matrix.json](verification/ma
 - CROSSWALK, BUMP-OTS, RED-LOOK and AGENT-3SHOT keep a pose and a material edit through undo, redo, save and reopen.
 - A material override and a cut-specific override keep their colours at low, mid, high and cinematic detail, when switching cuts, and after a respawn.
 - All 174 operators are listed and described through MCP.
-- All 22 steps of the [walkthrough](verification/walkthrough.json) pass. It creates and records a cut, scrubs, drags a pose slider, undoes and redoes, sets the sheen, replaces the base mesh and undoes both, respawns the model, and restarts the editor. Pointer events are synthetic.
+- All 22 steps of the walkthrough pass. It creates and records a cut, scrubs, drags a pose slider, undoes and redoes, sets the sheen, replaces the base mesh and undoes both, respawns the model, and restarts the editor. Pointer events are synthetic.
 - One earlier walkthrough run missed the **Record End** click. It did not recur in 92 further recordings, and the cause is unknown.
 
 ### Crowds
