@@ -77,6 +77,15 @@ pub fn tag_value(raw: &str) -> Option<serde_json::Value> {
     }
 }
 
+/// A number that is missing or does not fit falls back, so none can place an actor at infinity.
+fn number(value: &serde_json::Value, default: f32) -> f32 {
+    value.as_f64().map(|v| v as f32).filter(|v| v.is_finite()).unwrap_or(default)
+}
+
+fn vec3(value: &serde_json::Value, default: [f32; 3]) -> [f32; 3] {
+    value.as_array().filter(|a| a.len() == 3).map_or(default, |a| std::array::from_fn(|i| number(&a[i], default[i])))
+}
+
 fn parse_tag(obj: &serde_json::Value) -> Option<IlTeatrinoTag> {
     if obj.get("schema").and_then(|v| v.as_u64()) != Some(1) {
         return None;
@@ -96,28 +105,17 @@ fn parse_tag(obj: &serde_json::Value) -> Option<IlTeatrinoTag> {
             if kind == "billboard" {
                 return (lod == 2).then_some(IlTeatrinoTag::Billboard { archetype, quality });
             }
-            let lod = u8::try_from(lod).ok()?;
+            // The far level is a billboard.
+            let lod = u8::try_from(lod).ok().filter(|&lod| lod < 2)?;
             let skeleton = skeleton.to_string();
             let slots =
                 obj.get("slots").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
             let sockets = obj.get("sockets").and_then(|v| v.as_object()).map(|m| m.keys().cloned().collect()).unwrap_or_default();
-            let hip_height_m = obj.get("hip_height_m").and_then(|v| v.as_f64()).unwrap_or(0.92) as f32;
-            let head_size_m = obj.get("head_size_m").and_then(|v| v.as_f64()).unwrap_or(0.22) as f32;
-            let prop_scale = obj.get("prop_scale").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
-            let hand_r_offset = obj
-                .get("sockets")
-                .and_then(|s| s.get("hand_r"))
-                .and_then(|h| h.get("offset_m"))
-                .and_then(|v| v.as_array())
-                .filter(|a| a.len() == 3)
-                .map(|a| [a[0].as_f64().unwrap_or(0.0) as f32, a[1].as_f64().unwrap_or(0.0) as f32, a[2].as_f64().unwrap_or(0.04) as f32])
-                .unwrap_or([0.0, 0.0, 0.04]);
-            let head_scale = obj
-                .get("head_scale")
-                .and_then(|v| v.as_array())
-                .filter(|a| a.len() == 3)
-                .map(|a| [a[0].as_f64().unwrap_or(1.0) as f32, a[1].as_f64().unwrap_or(1.0) as f32, a[2].as_f64().unwrap_or(1.0) as f32])
-                .unwrap_or([1.0, 1.0, 1.0]);
+            let hip_height_m = number(&obj["hip_height_m"], 0.92);
+            let head_size_m = number(&obj["head_size_m"], 0.22);
+            let prop_scale = number(&obj["prop_scale"], 1.);
+            let hand_r_offset = vec3(&obj["sockets"]["hand_r"]["offset_m"], [0., 0., 0.04]);
+            let head_scale = vec3(&obj["head_scale"], [1.; 3]);
             Some(IlTeatrinoTag::CanonicalHumanoid {
                 skeleton,
                 archetype,
@@ -144,14 +142,7 @@ fn parse_tag(obj: &serde_json::Value) -> Option<IlTeatrinoTag> {
         }),
         "prop" => {
             let socket = obj.get("socket").and_then(|v| v.as_str())?.to_string();
-            let vec3 = |k: &str| -> [f32; 3] {
-                obj.get(k)
-                    .and_then(|v| v.as_array())
-                    .filter(|a| a.len() == 3)
-                    .map(|a| [a[0].as_f64().unwrap_or(0.0) as f32, a[1].as_f64().unwrap_or(0.0) as f32, a[2].as_f64().unwrap_or(0.0) as f32])
-                    .unwrap_or([0.0; 3])
-            };
-            Some(IlTeatrinoTag::Prop { socket, offset_m: vec3("offset_m"), rot_deg: vec3("rot_deg") })
+            Some(IlTeatrinoTag::Prop { socket, offset_m: vec3(&obj["offset_m"], [0.; 3]), rot_deg: vec3(&obj["rot_deg"], [0.; 3]) })
         }
         _ => None,
     }

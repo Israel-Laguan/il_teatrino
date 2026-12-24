@@ -6,7 +6,7 @@ use crate::document::{Model, index, list, remove};
 use crate::scene::{Tree, difference, uniform_scale};
 use glam::{DMat3, DMat4, DVec3, DVec4};
 use il_teatrino_core::CanonicalBone as Bone;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How far a joint may be from its bind pose, in metres.
@@ -91,15 +91,18 @@ fn frames(model: &Model, tree: &Tree, rest: &[DMat4], rig: &Rig, space: &Space) 
 
 /// Move the vertices of every skin to its bind pose in the new space and give each joint a matching inverse bind matrix.
 pub fn bake(model: &mut Model, tree: &Tree, rest: &[DMat4], rig: &Rig, space: &Space) -> Result<(Frames, Vec<DMat4>)> {
+    for (s, skin) in list(&model.doc, "skins").iter().enumerate() {
+        let joints = list(skin, "joints");
+        if joints.is_empty() || !joints.iter().all(|j| index(j).is_some_and(|j| tree.order.contains(&j))) {
+            return Err(format!("skin {s} uses joints outside the scene"));
+        }
+    }
     let frames = frames(model, tree, rest, rig, space)?;
     let worlds = frames.apply(space, rest);
     let mut moved = Vec::new();
     for s in 0..list(&model.doc, "skins").len() {
         let skin = &model.doc["skins"][s];
-        let joints: Vec<_> = list(skin, "joints").iter().filter_map(index).filter(|j| *j < rest.len()).collect();
-        if joints.is_empty() || joints.iter().any(|j| !tree.order.contains(j)) {
-            return Err(format!("skin {s} uses joints outside the scene"));
-        }
+        let joints: Vec<_> = list(skin, "joints").iter().filter_map(index).collect();
         let inverse: Vec<DMat4> = if skin["inverseBindMatrices"].is_null() {
             vec![DMat4::IDENTITY; joints.len()]
         } else {
@@ -142,6 +145,11 @@ fn vertices(model: &mut Model, tree: &Tree, binds: &[DMat4]) -> Result<()> {
             return Err("two skins place the same mesh differently. Export a separate mesh for each".into());
         }
     }
+    // Meshes without a skin move with their node instead, so their vertices have to stay.
+    let plain = tree.order.iter().map(|&i| &model.doc["nodes"][i]).filter(|n| n["skin"].is_null()).filter_map(|n| index(&n["mesh"]));
+    let primitives = plain.flat_map(|m| list(&model.doc["meshes"][m], "primitives"));
+    let sets = primitives.flat_map(|p| std::iter::once(&p["attributes"]).chain(list(p, "targets"))).filter_map(Value::as_object);
+    let plain: BTreeSet<_> = sets.flat_map(|s| s.values()).filter_map(index).collect();
     for (mesh, bind) in meshes {
         // Leave vertices that are already in place bit for bit as they were.
         let still = difference(&bind, &DMat4::IDENTITY) < 1e-6;
@@ -158,6 +166,9 @@ fn vertices(model: &mut Model, tree: &Tree, binds: &[DMat4]) -> Result<()> {
                 }
                 if still {
                     continue;
+                }
+                if plain.contains(&a) {
+                    return Err("a mesh with a skin shares its vertices with one without. Export a separate mesh for each".into());
                 }
                 let array = model.arrays.get_mut(a).filter(|a| a.width >= 3).ok_or("a mesh names a missing accessor")?;
                 let mut values = array.to_floats();

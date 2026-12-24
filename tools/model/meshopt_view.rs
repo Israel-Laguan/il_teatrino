@@ -6,8 +6,9 @@ use serde_json::Value;
 pub fn decode(ext: &Value, data: &[u8], expected: usize) -> Result<Vec<u8>> {
     let number = |key: &str| ext[key].as_u64().and_then(|n| usize::try_from(n).ok()).ok_or_else(|| format!("meshopt {key} is missing"));
     let (count, stride) = (number("count")?, number("byteStride")?);
-    let size = count.checked_mul(stride).filter(|&s| s == expected).ok_or("a meshopt view has the wrong size")?;
-    let (mode, filter) = (ext["mode"].as_str().unwrap_or(""), ext["filter"].as_str().unwrap_or("NONE"));
+    let size = count.checked_mul(stride).filter(|&s| s == expected && s <= 1 << 30).ok_or("a meshopt view has the wrong size")?;
+    let mode = ext["mode"].as_str().unwrap_or("");
+    let filter = if ext["filter"].is_null() { "NONE" } else { ext["filter"].as_str().unwrap_or("") };
     // The C library asserts these instead of returning an error.
     let valid = match mode {
         "ATTRIBUTES" => stride % 4 == 0 && (4..=256).contains(&stride),
@@ -25,7 +26,9 @@ pub fn decode(ext: &Value, data: &[u8], expected: usize) -> Result<Vec<u8>> {
         return Err(format!("meshopt mode {mode:?} with filter {filter:?} and stride {stride} is not valid"));
     }
     // u32 storage gives the filters the alignment they need.
-    let mut words = vec![0u32; size.div_ceil(4)];
+    let mut words = Vec::new();
+    words.try_reserve_exact(size.div_ceil(4)).map_err(|_| "a meshopt view is too large")?;
+    words.resize(size.div_ceil(4), 0u32);
     let out = words.as_mut_ptr().cast::<std::ffi::c_void>();
     // SAFETY: `out` holds `count * stride` bytes and the decoders check the input against its length.
     let status = unsafe {

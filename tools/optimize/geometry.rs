@@ -5,6 +5,7 @@ use crate::array::{Array, Data};
 use crate::canonicalize::detect;
 use crate::document::{Model, index, list};
 use crate::scene::Tree;
+use glam::{DMat3, DMat4};
 use il_teatrino_core::CanonicalBone as Bone;
 use meshopt::{SimplifyOptions, VertexDataAdapter, simplify_with_attributes_and_locks};
 use serde_json::{Value, json};
@@ -51,11 +52,26 @@ fn detail_joints(model: &Model, tree: &Tree) -> Option<BTreeSet<usize>> {
     Some(tree.order.iter().copied().filter(|&i| tops.contains(&i) || tree.ancestors(i).any(|a| tops.contains(&a))).collect())
 }
 
+/// How one node uses a mesh.
+struct User {
+    /// Joints of its skin, if it has one.
+    joints: Option<Vec<usize>>,
+    /// Without a skin, whether it hangs from the head or a hand.
+    attached: bool,
+}
+
+/// The most that a transform stretches a distance, or slightly more when it shears.
+fn stretch(m: &DMat4) -> f64 {
+    let m = DMat3::from_mat4(*m);
+    let square = m.transpose() * m;
+    [square.x_axis, square.y_axis, square.z_axis].map(|c| c.abs().element_sum()).into_iter().fold(0., f64::max).sqrt()
+}
+
 /// For each vertex, whether it mostly follows the head or a hand.
-fn detail_vertices(model: &Model, primitive: &Value, skin: Option<&Value>, joints: Option<&BTreeSet<usize>>, count: usize) -> Result<Vec<bool>> {
+fn detail_vertices(model: &Model, primitive: &Value, user: &User, joints: Option<&BTreeSet<usize>>, count: usize) -> Result<Vec<bool>> {
     let Some(joints) = joints else { return Ok(vec![true; count]) };
+    let Some(names) = &user.joints else { return Ok(vec![user.attached; count]) };
     let mut share = vec![(0f64, 0f64); count];
-    let names: Vec<_> = skin.map(|s| list(s, "joints").iter().filter_map(index).collect()).unwrap_or_default();
     for set in 0..4 {
         let [j, w] = [format!("JOINTS_{set}"), format!("WEIGHTS_{set}")].map(|k| &primitive["attributes"][k]);
         if j.is_null() || w.is_null() {
@@ -75,25 +91,30 @@ fn detail_vertices(model: &Model, primitive: &Value, skin: Option<&Value>, joint
     Ok(share.into_iter().map(|(detail, all)| detail > all / 2.).collect())
 }
 
-/// `metres` converts the skeleton's units. The vertices of a skin may use others, so the first bind matrix supplies the rest.
+/// `metres` converts the skeleton's units. The vertices of a skin may use others, so the bind matrices supply the rest.
 pub fn simplify(model: &mut Model, tree: &Tree, limits: &Reduction, metres: f64) -> Result<Change> {
     let joints = detail_joints(model, tree);
     let rest = tree.rest(&model.doc);
     let mut change = Change { regions: joints.is_some(), ..Change::default() };
-    let mut users: BTreeMap<usize, (Option<Value>, f64)> = BTreeMap::new();
+    // The strictest user decides about a shared mesh: the largest one for the error, and any head or hand for the detail.
+    let mut meshes: BTreeMap<usize, (Vec<User>, f64)> = BTreeMap::new();
     for &i in &tree.order {
         let node = &model.doc["nodes"][i];
         let Some(mesh) = index(&node["mesh"]) else { continue };
-        let skin = index(&node["skin"]).map(|s| model.doc["skins"][s].clone());
-        let mut place = rest[i];
-        if let Some(skin) = &skin
-            && let (Some(joint), Ok(a)) = (list(skin, "joints").first().and_then(index), model.array(&skin["inverseBindMatrices"]))
-        {
-            place = rest[joint] * glam::DMat4::from_cols_array(&std::array::from_fn(|c| a.get(0, c)));
+        let skin = index(&node["skin"]).map(|s| &model.doc["skins"][s]);
+        let bones = skin.map(|s| list(s, "joints").iter().filter_map(index).collect::<Vec<_>>());
+        let mut size = stretch(&rest[i]);
+        if let (Some(skin), Some(bones)) = (skin, &bones) {
+            let binds = model.array(&skin["inverseBindMatrices"]).ok().filter(|a| a.width == 16 && a.len() >= bones.len());
+            let bind = |n: usize| binds.map_or(DMat4::IDENTITY, |a| DMat4::from_cols_array(&std::array::from_fn(|c| a.get(n, c))));
+            size = bones.iter().enumerate().filter(|(_, j)| **j < rest.len()).map(|(n, j)| stretch(&(rest[*j] * bind(n)))).fold(0., f64::max);
         }
-        users.entry(mesh).or_insert((skin, place.determinant().abs().cbrt() * metres));
+        let attached = joints.as_ref().is_some_and(|j| j.contains(&i));
+        let (users, unit) = meshes.entry(mesh).or_default();
+        users.push(User { joints: bones, attached });
+        *unit = unit.max(size * metres);
     }
-    for (mesh, (skin, unit)) in users {
+    for (mesh, (users, unit)) in meshes {
         for p in 0..list(&model.doc["meshes"][mesh], "primitives").len() {
             let primitive = model.doc["meshes"][mesh]["primitives"][p].clone();
             if primitive["mode"].as_u64().unwrap_or(4) != 4 {
@@ -102,7 +123,11 @@ pub fn simplify(model: &mut Model, tree: &Tree, limits: &Reduction, metres: f64)
             let positions = model.array(&primitive["attributes"]["POSITION"])?;
             let (count, points) = (positions.len(), positions.to_floats());
             let indices = if primitive["indices"].is_null() { (0..count as u32).collect() } else { model.array(&primitive["indices"])?.indices() };
-            let detail = detail_vertices(model, &primitive, skin.as_ref(), joints.as_ref(), count)?;
+            let mut detail = vec![false; count];
+            for user in &users {
+                let more = detail_vertices(model, &primitive, user, joints.as_ref(), count)?;
+                detail.iter_mut().zip(more).for_each(|(all, one)| *all |= one);
+            }
             let (fine, coarse): (Vec<_>, Vec<_>) = indices.as_chunks::<3>().0.iter().partition(|t| t.iter().all(|v| detail[*v as usize]));
             // Both regions touch at these vertices, so neither may move them. The other copies on a seam count as well.
             let key = |v: u32| points[v as usize * 3..][..3].iter().map(|x: &f32| x.to_bits()).collect::<Vec<_>>();
@@ -135,10 +160,20 @@ pub fn simplify(model: &mut Model, tree: &Tree, limits: &Reduction, metres: f64)
     Ok(change)
 }
 
-/// Normals and texture coordinates, five numbers per vertex.
-/// shortcut: morph targets do not steer the reduction, add their offsets here if faces deform badly.
+/// Numbers per vertex that steer the reduction: a normal, a texture coordinate and the mixed morph offsets.
+const SHAPE: usize = 5 + MIXED;
+/// The library accepts 32 numbers, fewer than the offsets of a face. Adding them up with fixed random signs keeps the distance
+/// between the offsets of two vertices close to what it was over all targets together.
+const MIXED: usize = 24;
+
+fn sign(column: usize, k: usize) -> f64 {
+    let mut x = ((column * MIXED + k) as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    if (x ^ (x >> 27)) >> 63 == 0 { 1. } else { -1. }
+}
+
 fn shape(model: &Model, primitive: &Value, count: usize) -> Result<Vec<f32>> {
-    let mut out = vec![0.; count * 5];
+    let mut out = vec![0.; count * SHAPE];
     for (name, start, width) in [("NORMAL", 0, 3), ("TEXCOORD_0", 3, 2)] {
         if primitive["attributes"][name].is_null() {
             continue;
@@ -146,7 +181,25 @@ fn shape(model: &Model, primitive: &Value, count: usize) -> Result<Vec<f32>> {
         let a = model.array(&primitive["attributes"][name])?;
         for v in 0..count {
             for c in 0..width.min(a.width) {
-                out[v * 5 + start + c] = a.get(v, c) as f32;
+                out[v * SHAPE + start + c] = a.get(v, c) as f32;
+            }
+        }
+    }
+    let targets = list(primitive, "targets");
+    for (t, target) in targets.iter().enumerate().filter(|(_, t)| !t["POSITION"].is_null()) {
+        let a = model.array(&target["POSITION"])?;
+        for v in 0..count {
+            for c in 0..3 {
+                let (column, offset) = (t * 3 + c, a.get(v, c));
+                if offset == 0. {
+                    continue;
+                }
+                let mixed = &mut out[v * SHAPE + 5..][..MIXED];
+                if targets.len() * 3 <= MIXED {
+                    mixed[column] = offset as f32;
+                } else {
+                    mixed.iter_mut().enumerate().for_each(|(k, m)| *m += (offset * sign(column, k) / (MIXED as f64).sqrt()) as f32);
+                }
             }
         }
     }
@@ -158,8 +211,15 @@ fn reduce(source: &[u32], points: &[f32], shape: &[f32], locks: &[bool], target:
     let Ok(vertices) = VertexDataAdapter::new(&bytes, 12, 0) else { return (source.to_vec(), 0.) };
     let options = SimplifyOptions::LockBorder | SimplifyOptions::ErrorAbsolute | SimplifyOptions::Sparse;
     let mut error = 0.;
-    let weights = [0.01, 0.01, 0.01, 0.02, 0.02];
-    let made = simplify_with_attributes_and_locks(source, &vertices, shape, &weights, 20, locks, target * 3, limit as f32, options, Some(&mut error));
+    // The library measures positions as shares of the largest side, and the offsets have to count like positions.
+    let side = |c: usize| {
+        let values = source.iter().map(|v| points[*v as usize * 3 + c]);
+        values.clone().fold(f32::NEG_INFINITY, f32::max) - values.fold(f32::INFINITY, f32::min)
+    };
+    let mut weights = [1. / side(0).max(side(1)).max(side(2)).max(f32::MIN_POSITIVE); SHAPE];
+    weights[..5].copy_from_slice(&[0.01, 0.01, 0.01, 0.02, 0.02]);
+    let stride = SHAPE * size_of::<f32>();
+    let made = simplify_with_attributes_and_locks(source, &vertices, shape, &weights, stride, locks, target * 3, limit as f32, options, Some(&mut error));
     (made, error.into())
 }
 

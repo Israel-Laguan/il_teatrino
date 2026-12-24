@@ -16,7 +16,7 @@ cargo run --manifest-path tools/Cargo.toml --locked --bin canonicalize -- --out 
 cargo run --manifest-path tools/Cargo.toml --locked --bin optimize -- --profile midground --out small converted/hero.glb
 ```
 
-Each accepts several GLB or glTF files. The exit code is 1 if any file failed and 2 for wrong arguments. Outputs are GLB files. Textures stored beside a model are copied beside the output.
+Each accepts several GLB or glTF files. The exit code is 1 if any file failed and 2 for wrong arguments. `inspect` only prints its report. `canonicalize` and `optimize` write GLB files, and copy textures stored beside a model to the same place beside the output. They refuse files outside the model's directory.
 
 ## Inspect
 
@@ -25,7 +25,7 @@ The report keeps the tag's claims apart from what the file proves. Each capabili
 | Status | Meaning |
 | --- | --- |
 | `verified` | The file proves it |
-| `claimed` | The tag says so, but the file cannot prove it |
+| `claimed` | The tag says so, but the file cannot prove it, or it has only a part |
 | `missing` | The file does not have it |
 | `unsupported` | The file has something Il Teatrino cannot use as it is |
 | `unknown` | There is not enough information |
@@ -43,13 +43,13 @@ The report keeps the tag's claims apart from what the file proves. Each capabili
 
 ### In Jackdaw
 
-Select an actor to see the same report in the Il Teatrino panel, with the controls and morph targets the scene has bound. It refreshes when the model is replaced or its file changes. A model without a skin or without a clip gets no rig bindings, and the panel says so.
+Select an actor to see the same report in the Il Teatrino panel, with the controls and morph targets the scene has bound. It refreshes when the model is replaced or its file changes. Rig bindings need an `IlTeatrinoCharacter` component, a skin and a clip. If they are absent, the panel says so.
 
-Three [MCP operators](MCP_TOOLS.md#example-inspect-a-model) write the same facts to a file.
+Three [MCP operators](MCP_TOOLS.md#example-inspect-a-model) each write one view of this report to a file: all of it, the capabilities, or the validation result.
 
 ## Canonicalize
 
-Supported joint names are the canonical and VRM names, the VRM humanoid extension, 3ds Max Biped (which Rocketbox uses) and Mixamo. The model has to stand in a T or A pose that matches its bind pose. Its feet-to-head height tells metres, centimetres and millimetres apart.
+Supported joint names are the canonical and VRM names, the VRM humanoid extension, 3ds Max Biped (which Rocketbox uses) and Mixamo. The scene that the file selects is converted, and becomes the first one, because the editor loads that. The model has to stand in a T or A pose that matches its bind pose. Its feet-to-head height tells metres, centimetres and millimetres apart.
 
 The command then:
 
@@ -79,20 +79,20 @@ A model that already has a humanoid tag is refused. Garment slots are not detect
 | `midground` | 1024 px | 0.5 mm | 50% | 85% |
 | `background` | 512 px | 2 mm | 20% | 50% |
 
-Every profile removes unused and duplicate data. The others also shrink large textures and drop animation keys. Clip error is measured on every joint of the posed skeleton, and 10 cm away from it to include its turn.
+Every profile removes unused and duplicate data. The others also shrink large textures and drop animation keys. Clip error is measured on every joint of the posed skeleton, and 10 cm away from it to include its turn and scale. The limits need the size of the model, which is measured on humanoid rigs. For any other model one unit counts as a metre, and the command says so.
 
-The mesh changes only with `--simplify`. It reduces mostly the body, and the seams between body, head and hands stay in place. If the head and hands cannot be recognized, the whole mesh uses their gentler share.
+The mesh changes only with `--simplify`. It reduces mostly the body, and the seams between body, head and hands stay in place. Normals, texture coordinates and morph targets all count towards the surface error, morph targets approximately. If the head and hands cannot be recognized, the whole mesh uses their gentler share.
 
 ```text
 il_teatrino_humanoid_v1_mg_lod0.glb — midground
-  size: 1.23 MB to 0.79 MB, textures included
+  size: 2.16 MB to 0.80 MB, textures included
   triangles: 21496 to 12540
   lossy: mesh: body 16376 to 8188 triangles, head and hands 5120 to 4352, about 0.9 mm
 ```
 
 Use `--dry-run` to see the losses first and `--json` for the full reports before and after. The export is refused if:
 
-- a capability, morph target, clip or texture slot would be lost
+- a capability, morph target, clip or texture slot would be lost, or a capability would be worse
 - a texture would change its format or color space, or stay above the limit
 - a clip would exceed its error
 - `--simplify` would miss its triangle budget by more than 10%. This happens on meshes that are already small. For example, the Rocketbox test character cannot use `cinematic --simplify`

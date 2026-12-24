@@ -3,7 +3,7 @@ use crate::array::{Array, component_size};
 use crate::{Result, meshopt_view};
 use gltf::binary::Glb;
 use il_teatrino_model::report::UNSUPPORTED;
-use il_teatrino_model::{ModelReport, decode_uri, inspect};
+use il_teatrino_model::{ModelReport, decode_data, decode_uri, inspect};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File};
@@ -67,34 +67,16 @@ fn width(kind: &Value) -> Result<usize> {
     })
 }
 
-fn base64(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len() * 3 / 4);
-    let (mut bits, mut count) = (0u32, 0);
-    for c in text.bytes().filter(|c| *c != b'=') {
-        let six = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        bits = bits << 6 | u32::from(six);
-        count += 6;
-        if count >= 8 {
-            count -= 8;
-            out.push((bits >> count) as u8);
-        }
-    }
-    Some(out)
-}
-
 fn resource(dir: &Path, uri: &str) -> Result<Vec<u8>> {
-    if let Some(data) = uri.strip_prefix("data:") {
-        let (head, body) = data.split_once(',').ok_or("a data URI is damaged")?;
-        return if head.ends_with(";base64") { base64(body).ok_or_else(|| "a data URI is damaged".into()) } else { Ok(decode_uri(body).into_bytes()) };
+    if uri.starts_with("data:") {
+        return decode_data(uri).ok_or_else(|| "a data URI is damaged".into());
     }
-    let file = dir.join(decode_uri(uri));
+    let name = decode_uri(uri);
+    // The output embeds or copies what it reads, so a model must not be able to name any file on this computer.
+    if name.contains([':', '\\']) || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
+        return Err(format!("{uri} is outside the model's directory. Move the file next to the model"));
+    }
+    let file = dir.join(name);
     fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
@@ -122,6 +104,10 @@ fn read_accessors(doc: &mut Value, views: &[Vec<u8>]) -> Result<Vec<Array>> {
     let mut arrays = Vec::new();
     for acc in list_mut(doc, "accessors") {
         let (count, width) = (index(&acc["count"]).ok_or("an accessor has no count")?, width(&acc["type"])?);
+        // Their columns are padded, and no mesh or animation needs them.
+        if (acc["type"] == "MAT2" || acc["type"] == "MAT3") && acc["componentType"] != 5126 {
+            return Err("matrices of whole numbers are not supported".into());
+        }
         let mut array = read(acc, count, width, &acc["componentType"])?;
         if let Some(sparse) = remove(acc, "sparse") {
             let n = index(&sparse["count"]).ok_or("a sparse accessor has no count")?;
@@ -203,6 +189,11 @@ impl Model {
         if !doc["asset"]["version"].is_string() {
             return Err("not a glTF file: asset.version is missing".into());
         }
+        // The steps below write into these entries.
+        let damaged = |v: &Value| v.as_array().is_some_and(|a| a.iter().any(|item| !item.is_object()));
+        if let Some((key, _)) = doc.as_object().into_iter().flatten().find(|(key, v)| !key.starts_with("extensions") && damaged(v)) {
+            return Err(format!("the file is damaged: {key} holds something that is not an object"));
+        }
         let used: BTreeSet<_> = ["extensionsUsed", "extensionsRequired"].iter().flat_map(|k| list(&doc, k)).filter_map(Value::as_str).collect();
         if let Some((name, fix)) = UNSUPPORTED.iter().find(|(name, _)| used.contains(name) && !DECODED.contains(name)) {
             return Err(format!("{name} is not supported. {fix}"));
@@ -246,9 +237,7 @@ impl Model {
                 Some(uri) => load(uri)?,
                 None => view.and_then(|i| views.get(i)).ok_or("an image has no data")?.clone(),
             };
-            // Paths that leave the model's directory cannot be recreated in the output, so those images are embedded.
             let uri = uri.filter(|u| !u.starts_with("data:")).map(|u| decode_uri(&u));
-            let uri = uri.filter(|u| !u.contains([':', '\\']) && Path::new(u).components().all(|c| matches!(c, Component::Normal(_))));
             images.push(Image { bytes, uri });
         }
         let size = bytes.len() + files.values().sum::<usize>();
@@ -277,12 +266,15 @@ impl Model {
 
     /// Bevy 0.20 does not read `EXT_texture_webp`.
     fn convert_webp(&mut self) -> Result<()> {
+        let names: BTreeSet<_> = self.images.iter().filter_map(|i| i.uri.clone()).collect();
         for image in self.images.iter_mut().filter(|i| mime(&i.bytes) == Some("image/webp")) {
             let pixels = image::load_from_memory(&image.bytes).map_err(|e| format!("a WebP image is damaged: {e}"))?;
             let mut png = Vec::new();
             pixels.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| e.to_string())?;
             image.bytes = png;
             image.uri = image.uri.take().map(|u| Path::new(&u).with_extension("png").to_string_lossy().into_owned());
+            // The file may keep a PNG of the same name for other programs. Embed this one instead of mixing them up.
+            image.uri = image.uri.take().filter(|u| !names.contains(u));
         }
         for texture in self.doc["textures"].as_array_mut().into_iter().flatten() {
             let Some(webp) = remove(&mut texture["extensions"], "EXT_texture_webp") else { continue };

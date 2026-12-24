@@ -3,7 +3,7 @@ use crate::Result;
 use crate::array::{Array, Data};
 use crate::document::{Model, list, list_mut};
 use crate::scene::{Clip, Tree};
-use glam::{DMat4, DQuat, DVec3};
+use glam::{DMat4, DQuat, DVec3, DVec4};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::fmt;
@@ -26,7 +26,7 @@ fn keys(model: &Model, animation: &Value) -> usize {
     list(animation, "samplers").iter().filter_map(|s| model.array(&s["output"]).ok()).map(Array::len).sum()
 }
 
-/// Largest distance in metres between the poses of two versions of a clip. A turned joint also moves the skin around it, so each
+/// Largest distance in metres between the poses of two versions of a clip. A joint that turns or grows also moves the skin around it, so each
 /// joint is compared at its pivot and 10 cm away from it.
 pub fn error(a: (&Model, &Value), b: (&Model, &Value), tree: &Tree, metres: f64) -> Result<f64> {
     let (a, b) = (Clip::new(a.0, a.1)?, Clip::new(b.0, b.1)?);
@@ -46,8 +46,9 @@ pub fn error(a: (&Model, &Value), b: (&Model, &Value), tree: &Tree, metres: f64)
 fn joint_error(a: &DMat4, b: &DMat4, metres: f64) -> f64 {
     let pivot = ((a.w_axis - b.w_axis).truncate() * metres).length();
     let turned = [(a.x_axis, b.x_axis), (a.y_axis, b.y_axis), (a.z_axis, b.z_axis)];
-    let size = |v: glam::DVec4| v.truncate().normalize_or_zero();
-    turned.into_iter().map(|(a, b)| pivot + 0.1 * (size(a) - size(b)).length()).fold(pivot, f64::max)
+    // Relative to the longer axis, so a change of size counts whatever the units are.
+    let change = |a: DVec4, b: DVec4| (a - b).length() / a.length().max(b.length()).max(f64::MIN_POSITIVE);
+    turned.into_iter().map(|(a, b)| pivot + 0.1 * change(a, b)).fold(pivot, f64::max)
 }
 
 /// Keys that straight interpolation cannot replace within `tolerance`.

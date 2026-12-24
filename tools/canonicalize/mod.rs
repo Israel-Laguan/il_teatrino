@@ -7,7 +7,7 @@ pub mod normalize;
 pub mod rocketbox;
 
 use crate::Result;
-use crate::document::Model;
+use crate::document::{Model, index};
 use crate::scene::Tree;
 use detect::Rig;
 use il_teatrino_core::CanonicalBone as Bone;
@@ -37,6 +37,13 @@ fn claimed(doc: &Value) -> Option<String> {
 }
 
 pub fn canonicalize(model: &mut Model, overrides: &[(Bone, String)]) -> Result<Summary> {
+    // The editor always loads the first scene, so put the one that the file selects there.
+    let scene = index(&model.doc["scene"]).unwrap_or(0);
+    if scene > 0 {
+        let scenes = model.doc["scenes"].as_array_mut().filter(|s| scene < s.len()).ok_or("the file selects a missing scene")?;
+        scenes.swap(0, scene);
+        model.doc["scene"] = json!(0);
+    }
     if let Some(kind) = claimed(&model.doc) {
         return Err(format!("the model is already tagged as {kind}. Canonicalize the source model instead"));
     }
@@ -63,7 +70,12 @@ fn tag(model: &mut Model, rig: &Rig, worlds: &[glam::DMat4], controls: &controls
     let (floor, top) = normalize::extent(model);
     let height = |b: Bone| worlds[rig.bones[&b]].w_axis.y;
     let native = name(Bone::Pelvis) == Some("Bip01 Pelvis");
-    let mut bindings = if native { rocketbox::profile(&model.doc, "")? } else { json!({"aliases": face::aliases(&model.doc), "height_m": round(top - floor)}) };
+    let mut bindings = if native { rocketbox::profile(&model.doc, "")? } else { json!({"height_m": round(top - floor)}) };
+    let mut aliases = json!(face::aliases(&model.doc));
+    if let (Some(all), Some(own)) = (aliases.as_object_mut(), bindings["aliases"].as_object()) {
+        all.extend(own.clone());
+    }
+    bindings["aliases"] = aliases;
     bindings["fingers"] = json!(controls.fingers);
     if !native && let (Some(l), Some(r)) = (name(Bone::LeftEye), name(Bone::RightEye)) {
         bindings["eyes"] = json!([l, r]);

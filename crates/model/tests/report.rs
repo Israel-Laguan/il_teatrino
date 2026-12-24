@@ -1,4 +1,6 @@
 //! Inspection of the shipped models and of small broken ones.
+use il_teatrino_core::CanonicalBone;
+use il_teatrino_model::tag::{IlTeatrinoTag, parse_actor_tag};
 use il_teatrino_model::{ModelReport, Status, inspect};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -74,6 +76,7 @@ fn invalid_tags_say_why() {
         (json!({"schema":2,"kind":"canonical_humanoid","skeleton":TAG}), "schema 2"),
         (json!({"schema":1,"kind":"canonical_humanoid","skeleton":"other"}), "skeleton \"other\""),
         (json!({"schema":1,"kind":"billboard","skeleton":TAG,"lod":1}), "lod 2"),
+        (json!({"schema":1,"kind":"canonical_humanoid","skeleton":TAG,"lod":2}), "lod 0 or 1"),
         (json!({"schema":1,"kind":"robot"}), "kind \"robot\""),
         (json!("{"), "not a JSON object"),
     ] {
@@ -131,4 +134,89 @@ fn missing_files_unsupported_extensions_and_broken_input() {
     // Indices that point nowhere, and a node that is its own parent.
     let r = report(&json!({"asset":{"version":"2.0"},"scenes":[{"nodes":[0,7]}],"nodes":[{"children":[0,9]}],"skins":[{"joints":[5]}]}));
     assert!(codes(&r).contains(&"invalid_gltf"));
+}
+
+/// The 17 controls in one skin, with a tag and the given morph targets on a mesh of the scene.
+fn humanoid(morphs: &[&str]) -> Value {
+    let bones = CanonicalBone::CORE_BONES;
+    let children = |b| bones.iter().enumerate().filter(|(_, c)| c.parent() == Some(b)).map(|(i, _)| i).collect::<Vec<_>>();
+    let mut nodes: Vec<_> = bones.iter().map(|b| json!({"name": b.crosswalk_name(), "children": children(*b)})).collect();
+    nodes.push(json!({"mesh": 0}));
+    let targets: Vec<_> = morphs.iter().map(|_| json!({})).collect();
+    let mesh = |names: &[&str]| json!({"primitives":[{"attributes":{"POSITION":0}, "targets":targets}], "extras":{"targetNames":names}});
+    json!({
+        "asset":{"version":"2.0"}, "nodes":nodes, "skins":[{"joints":(0..17).collect::<Vec<_>>()}],
+        "scenes":[{"nodes":[0,17], "extras":{"il_teatrino":{"schema":1,"kind":"canonical_humanoid","skeleton":TAG}}}],
+        // Nothing in the scene uses the second mesh.
+        "buffers":[{"byteLength":36,"uri":format!("data:,{}", "%00".repeat(36))}], "bufferViews":[{"buffer":0,"byteLength":36}],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0,0,0]}],
+        "meshes":[mesh(morphs), mesh(&["EyeBlinkLeft"; 15][..morphs.len()])],
+    })
+}
+
+#[test]
+fn capabilities_need_the_scene_to_use_the_data() {
+    let mut doc = humanoid(&["PP", "aaLeft", "JawOpen"]);
+    // The same turn as [0, 0, 0, 1].
+    doc["nodes"][3]["rotation"] = json!([0., 0., 0., -1.]);
+    let r = report(&doc);
+    assert_eq!(r.capabilities["posing"].status, Status::Verified, "{r}");
+    assert_eq!((r.capabilities["visemes"].status, r.capabilities["visemes"].missing.len()), (Status::Claimed, 14));
+    assert_eq!(r.capabilities["face"].status, Status::Claimed);
+    assert!(r.capabilities["face"].missing.contains(&"EyeBlink".to_owned()) && r.inventory.morph_targets.contains("EyeBlinkLeft"));
+
+    // Controls that no skin joint hangs from move nothing.
+    doc["skins"][0]["joints"] = json!([0]);
+    let r = report(&doc);
+    assert_eq!(r.capabilities["posing"].status, Status::Claimed);
+    assert!(r.problems.iter().any(|p| p.message.starts_with("no skin follows spine")), "{r}");
+
+    let mut doc = humanoid(&il_teatrino_model::channels::GAZE);
+    assert_eq!(report(&doc).capabilities["gaze"].status, Status::Claimed);
+    let tag = &mut doc["scenes"][0]["extras"]["il_teatrino"];
+    tag["rig"] = json!({"eyes": ["neck", "head"]});
+    tag["sockets"] = json!({"hand_r": {"joint": "hand.L"}, "belt": {"joint": "pelvis"}});
+    let r = report(&doc);
+    assert_eq!(r.capabilities["gaze"].status, Status::Verified);
+    assert_eq!(r.capabilities["sockets"].missing, ["hand_r (attached to hand.R, not hand.L)"]);
+}
+
+#[test]
+fn numbers_that_do_not_fit_fall_back() {
+    let tag = json!({"il_teatrino":{"schema":1,"kind":"canonical_humanoid","skeleton":TAG,"head_scale":[1e300,2,3],"prop_scale":-1e300}});
+    let Some(IlTeatrinoTag::CanonicalHumanoid { head_scale, prop_scale, .. }) = parse_actor_tag(&tag.to_string()) else { panic!() };
+    assert_eq!((head_scale, prop_scale), ([1., 2., 3.], 1.));
+}
+
+#[test]
+fn damaged_resources_and_required_extensions() {
+    let mut doc = humanoid(&[]);
+    doc["images"] = json!([{"uri":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAAD"}, {"bufferView":0}, {"uri":"noise.png"}]);
+    // The second buffer holds the header of a 2 by 3 image.
+    doc["buffers"] = json!([
+        {"byteLength":4}, {"byteLength":24,"uri":"image.bin"}, {"byteLength":9,"uri":"data:,short"},
+        {"byteLength":9,"extensions":{"EXT_meshopt_compression":{"fallback":true}}}
+    ]);
+    doc["bufferViews"] = json!([{"buffer":1,"byteLength":24}, {"buffer":2,"byteLength":10}]);
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x02\0\0\0\x03".to_vec();
+    let r = inspect(doc.to_string().as_bytes(), &|uri| Some(if uri == "image.bin" { png.clone() } else { b"noise".to_vec() })).unwrap();
+    assert_eq!(r.inventory.images.iter().map(|i| i.size).collect::<Vec<_>>(), [Some((2, 3)), Some((2, 3)), None]);
+    let messages: Vec<_> = r.problems.iter().filter(|p| p.code == "damaged_resource").map(|p| p.message.as_str()).collect();
+    assert_eq!(
+        messages,
+        [
+            "buffer 0 has 0 of its 4 bytes",
+            "buffer 2 has 5 of its 9 bytes",
+            "buffer view 1 reaches past the end of its buffer",
+            "noise.png is not a PNG, JPEG or KTX2 image"
+        ]
+    );
+
+    for (extension, passed) in [("KHR_texture_transform", true), ("KHR_materials_unlit", true), ("VENDOR_magic", false)] {
+        let mut doc = humanoid(&[]);
+        (doc["extensionsUsed"], doc["extensionsRequired"]) = (json!([extension]), json!([extension]));
+        let r = report(&doc);
+        assert_eq!(r.passed, passed, "{extension}: {r}");
+        assert!(passed || r.problems[0].message.contains("extensionsRequired"), "{r}");
+    }
 }

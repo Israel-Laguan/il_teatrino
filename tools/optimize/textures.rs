@@ -1,11 +1,12 @@
 //! Limit texture sizes without mixing up color, normal and data textures.
 use crate::Result;
-use crate::document::{Model, index, list, mime};
+use crate::document::{Image, Model, index, list, list_mut, mime, remove};
 use glam::Vec3;
 use il_teatrino_model::image::size;
 use il_teatrino_model::{texture_image, texture_slots};
 use image::{DynamicImage, ImageFormat, ImageReader, codecs::jpeg::JpegEncoder, imageops::FilterType};
-use std::collections::BTreeSet;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 /// What the shader reads from an image.
@@ -39,6 +40,7 @@ pub fn roles(model: &Model) -> Vec<BTreeSet<Role>> {
 
 pub fn shrink(model: &mut Model, limit: Option<u32>) -> Result<Vec<String>> {
     let Some(limit) = limit else { return Ok(Vec::new()) };
+    separate(model, limit);
     let roles = roles(model);
     let mut changes = Vec::new();
     for (i, roles) in roles.iter().enumerate() {
@@ -58,7 +60,61 @@ pub fn shrink(model: &mut Model, limit: Option<u32>) -> Result<Vec<String>> {
             None => return Err(format!("{name} is {w}x{h} and stores no smaller level. Export it with mipmaps, or as PNG")),
         }
     }
+    // Two entries may have named one file. If they differ now, only the first keeps the name and the others are embedded.
+    for i in 1..model.images.len() {
+        let (done, rest) = model.images.split_at_mut(i);
+        if rest[0].uri.is_some() && done.iter().any(|d| d.uri == rest[0].uri && d.bytes != rest[0].bytes) {
+            rest[0].uri = None;
+        }
+    }
     Ok(changes)
+}
+
+/// Every texture index in a material, with its slot. The same places as in `texture_slots`.
+fn each_slot(value: &mut Value, visit: &mut dyn FnMut(&str, &mut Value)) {
+    for (key, child) in value.as_object_mut().into_iter().flatten() {
+        if key.ends_with("Texture") && index(&child["index"]).is_some() {
+            visit(key, &mut child["index"]);
+        } else if key != "extras" {
+            each_slot(child, visit);
+        }
+    }
+}
+
+/// Give each role its own copy of an image that will be resized, because colors and data are averaged differently.
+fn separate(model: &mut Model, limit: u32) {
+    let shared: Vec<_> = roles(model).into_iter().map(|roles| if roles.len() > 1 { roles.into_iter().next() } else { None }).collect();
+    let large = |i: usize| size(&model.images[i].bytes).is_some_and(|(w, h)| w.max(h) > limit) && mime(&model.images[i].bytes) != Some("image/ktx2");
+    let shared: BTreeMap<_, _> = shared.into_iter().enumerate().filter(|(i, _)| large(*i)).filter_map(|(i, first)| Some((i, first?))).collect();
+    let (mut images, mut textures) = (BTreeMap::new(), BTreeMap::new());
+    let mut materials = model.doc["materials"].take();
+    for material in materials.as_array_mut().into_iter().flatten() {
+        each_slot(material, &mut |slot, texture| {
+            let (old, role) = (index(texture).unwrap(), role(slot));
+            let Some(image) = list(&model.doc, "textures").get(old).and_then(texture_image) else { return };
+            // The first role keeps the original.
+            if shared.get(&image).is_none_or(|first| *first == role) {
+                return;
+            }
+            let copy = *images.entry((image, role)).or_insert_with(|| {
+                let entry = model.doc["images"][image].clone();
+                list_mut(&mut model.doc, "images").push(entry);
+                model.images.push(Image { bytes: model.images[image].bytes.clone(), uri: None });
+                model.images.len() - 1
+            });
+            *texture = json!(*textures.entry((old, role)).or_insert_with(|| {
+                let mut entry = model.doc["textures"][old].clone();
+                entry["source"] = json!(copy);
+                list_mut(&mut model.doc, "textures").push(entry);
+                list(&model.doc, "textures").len() - 1
+            }));
+        });
+    }
+    if !materials.is_null() {
+        model.doc["materials"] = materials;
+    } else {
+        remove(&mut model.doc, "materials");
+    }
 }
 
 fn linear(v: f32) -> f32 {
@@ -162,30 +218,42 @@ pub fn signature(bytes: &[u8]) -> Option<String> {
 }
 
 impl Model {
-    /// Remove images that no texture names.
+    /// Remove textures that no material names, and then images that no texture names.
     pub fn drop_unused_images(&mut self) {
-        let used: BTreeSet<_> = list(&self.doc, "textures").iter().filter_map(texture_image).collect();
-        if used.len() == self.images.len() {
+        // Extensions of the whole file, such as VRM, may name textures by number.
+        if self.doc.get("extensions").and_then(Value::as_object).is_some_and(|e| e.keys().any(|k| k != "KHR_lights_punctual")) {
             return;
         }
-        let place = |old: &serde_json::Value| used.iter().position(|u| Some(*u) == index(old));
-        for texture in self.doc["textures"].as_array_mut().into_iter().flatten() {
-            let sources = texture.get_mut("source");
-            if let Some(source) = sources
-                && let Some(new) = place(source)
+        let count = list(&self.doc, "textures").len();
+        let slots: BTreeSet<_> = list(&self.doc, "materials").iter().flat_map(texture_slots).map(|(_, t)| t).filter(|t| *t < count).collect();
+        for material in self.doc.get_mut("materials").and_then(Value::as_array_mut).into_iter().flatten() {
+            each_slot(material, &mut |_, texture| {
+                if let Some(new) = slots.iter().position(|t| Some(*t) == index(texture)) {
+                    *texture = json!(new);
+                }
+            });
+        }
+        let mut keep = 0..;
+        if let Some(textures) = self.doc.get_mut("textures").and_then(Value::as_array_mut) {
+            textures.retain(|_| slots.contains(&keep.next().unwrap()));
+        }
+        let used: BTreeSet<_> = list(&self.doc, "textures").iter().filter_map(texture_image).collect();
+        for texture in self.doc.get_mut("textures").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(source) = texture.get_mut("source")
+                && let Some(new) = used.iter().position(|u| Some(*u) == index(source))
             {
-                *source = new.into();
+                *source = json!(new);
             }
         }
         let mut keep = 0..;
         self.images.retain(|_| used.contains(&keep.next().unwrap()));
         let mut keep = 0..;
-        if let Some(images) = self.doc["images"].as_array_mut() {
+        if let Some(images) = self.doc.get_mut("images").and_then(Value::as_array_mut) {
             images.retain(|_| used.contains(&keep.next().unwrap()));
         }
         for key in ["images", "textures"] {
             if list(&self.doc, key).is_empty() {
-                crate::document::remove(&mut self.doc, key);
+                remove(&mut self.doc, key);
             }
         }
     }

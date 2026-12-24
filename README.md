@@ -68,12 +68,12 @@ The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `ma
 
 The [release workflow](.github/workflows/release.yml) runs on `main` for source, build, and release changes, but skips documentation-only changes. After validation and successful Linux, Apple Silicon macOS, and Windows builds, it creates the version tag and GitHub Release automatically.
 
-Run the seven portable tests from the repository root with stable Rust. The standalone tools crate uses its own lockfile and needs no editor, Bevy build, Python environment or external model collection.
+Run the portable tests from the repository root with stable Rust and a C++ compiler. The standalone tools crate uses its own lockfile and needs no editor, Bevy build, Python environment or external model collection.
 
 ```bash
 cargo fmt --manifest-path tools/Cargo.toml --all --check
 cargo clippy --manifest-path tools/Cargo.toml --locked --all-targets -- -D warnings
-cargo test --manifest-path tools/Cargo.toml --locked --test fixtures --test models
+cargo test --manifest-path tools/Cargo.toml --locked --all-targets
 ```
 
 For the extension checks, install rustfmt and Clippy plus the platform build dependencies. On Ubuntu, install `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`.

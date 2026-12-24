@@ -42,7 +42,12 @@ impl RigProfile {
                 }
             }
         }
-        Some(profile)
+        // One joint cannot belong to two parts, because `bone` would hide the later one.
+        let eyes: std::collections::HashSet<_> = profile.eyes.iter().flatten().chain(&profile.eye_bones).collect();
+        let mouth: std::collections::HashSet<_> = profile.mouth_bones.iter().collect();
+        let twins = profile.eyes.as_ref().is_some_and(|[left, right]| left == right);
+        let unique = eyes.is_disjoint(&mouth) && seen.is_disjoint(&eyes) && seen.is_disjoint(&mouth);
+        (unique && !twins && eyes.union(&mouth).all(|name| !name.is_empty())).then_some(profile)
     }
 
     pub fn finger(&self, side: &str, digit: &str) -> Option<&[String; 3]> {
@@ -79,7 +84,9 @@ impl RigProfile {
         if self.full_prefixes.is_empty() {
             return false;
         }
-        let full = |key: &str| self.full_prefixes.iter().any(|p| !p.is_empty() && (key.starts_with(p) || self.channel(key).starts_with(p)));
+        let listed = |name: &str| self.full_prefixes.iter().any(|p| !p.is_empty() && name.starts_with(p));
+        // A score may name the channel, the native morph or a native morph that plays the channel.
+        let full = |key: &str| listed(key) || listed(self.channel(key)) || self.aliases.iter().any(|(native, channel)| channel == key && listed(native));
         face.split(';').filter_map(|item| item.split_once('=')).any(|(key, _)| full(key))
             || serde_json::from_str::<serde_json::Value>(score).is_ok_and(|v| v["tracks"].as_object().is_some_and(|tracks| tracks.keys().any(|k| full(k))))
     }
@@ -106,6 +113,8 @@ mod tests {
         assert_eq!(profile.channel("custom_jaw"), "JawOpen");
         assert!(profile.needs_full("extra_blink=1", ""));
         assert!(profile.needs_full("", r#"{"tracks":{"extra_blink":[[0,1]]}}"#));
+        let native = RigProfile::from_tag(&json!({"rig":{"full_prefixes":["AU_"],"aliases":{"AU_26":"JawOpen"}}})).unwrap();
+        assert!(native.needs_full("JawOpen=1", "") && !native.needs_full("MouthClose=1", ""));
         assert!(!profile.needs_full("custom_jaw=1", r#"{"gaze":"extra_target"}"#));
         let other = RigProfile::default();
         assert_eq!(other.channel("custom_jaw"), "custom_jaw");
@@ -117,6 +126,11 @@ mod tests {
     fn invalid_chains_cannot_write_ambiguous_pose_overrides() {
         for chain in [json!(["a", "b"]), json!(["a", "a", "c"]), json!(["a;b", "b", "c"]), json!(["a", "b=c", "d"])] {
             assert!(RigProfile::from_tag(&json!({"rig":{"fingers":{"thumb.R":chain}}})).is_none());
+        }
+        for part in [json!({"eyes":["a","a"]}), json!({"eyes":["a","b"]}), json!({"mouth_bones":["c"]}), json!({"eye_bones":[""]})] {
+            let mut rig = part;
+            rig["fingers"] = json!({"thumb.R":["b","c","d"]});
+            assert!(RigProfile::from_tag(&json!({"rig":rig})).is_none(), "{rig}");
         }
     }
 }

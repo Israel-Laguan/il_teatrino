@@ -25,11 +25,20 @@ fn slots(model: &Model) -> Vec<Slot> {
         .collect()
 }
 
+fn rank(status: Status) -> u8 {
+    match status {
+        Status::Verified => 3,
+        Status::Claimed => 2,
+        Status::Unsupported | Status::Unknown => 1,
+        Status::Missing => 0,
+    }
+}
+
 pub fn check(before: &Model, after: &Model, tree: &Tree, profile: &Profile, outcome: &Outcome, metres: f64) -> Result<()> {
     let mut problems = Vec::new();
     for (name, old) in &outcome.before.capabilities {
         let new = &outcome.after.capabilities[name];
-        if (old.status == Status::Verified && new.status != Status::Verified) || new.missing.iter().any(|m| !old.missing.contains(m)) {
+        if rank(new.status) < rank(old.status) || new.missing.iter().any(|m| !old.missing.contains(m)) {
             problems.push(format!("{name} would be lost"));
         }
     }

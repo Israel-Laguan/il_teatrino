@@ -6,8 +6,8 @@ use glam::{DQuat, DVec3};
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
 use model_tools::array::Array;
 use model_tools::canonicalize::canonicalize;
-use model_tools::document::{Image, Model, index, list, list_mut};
-use model_tools::optimize::{Outcome, PROFILES, Profile, compare, optimize};
+use model_tools::document::{Image, Model, index, list, list_mut, remove};
+use model_tools::optimize::{Outcome, PROFILES, Profile, Reduction, clips, compare, geometry, optimize};
 use model_tools::scene::{Clip, Tree, local};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,6 +31,14 @@ fn record(model: &mut Model, moving: &[&str]) {
         channels.push(json!({"sampler": n, "target": {"node": joint, "path": "rotation"}}));
         samplers.push(json!({"input": input, "output": output}));
     }
+    // Morph targets move too, with few keys because no profile thins them out.
+    let targets = |n: &Value| index(&n["mesh"]).map_or(0, |m| list(&model.doc["meshes"][m]["primitives"][0], "targets").len());
+    let (face, count) = list(&model.doc, "nodes").iter().map(targets).enumerate().find(|(_, count)| *count > 0).unwrap();
+    let input = model.push("SCALAR", Array::floats(1, vec![0., 1., 3.]));
+    model.doc["accessors"][input]["min"] = json!([0.]);
+    let output = model.push("SCALAR", Array::floats(1, (0..count * 3).map(|i| (i % 7) as f32 / 7.).collect()));
+    channels.push(json!({"sampler": samplers.len(), "target": {"node": face, "path": "weights"}}));
+    samplers.push(json!({"input": input, "output": output}));
     list_mut(&mut model.doc, "animations").push(json!({"name": "recorded", "channels": channels, "samplers": samplers}));
 }
 
@@ -64,6 +72,14 @@ fn shrink(source: &Model, profile: &Profile, simplify: bool) -> Result<(Model, O
     Ok((Model::read(&export.write(dir.path())?)?, outcome))
 }
 
+/// Times and values of the morph target track.
+fn weights(model: &Model) -> [Vec<f32>; 2] {
+    let animation = &model.doc["animations"][0];
+    let channel = list(animation, "channels").iter().find(|c| c["target"]["path"] == "weights").expect("the clip lost its morph targets");
+    let sampler = &animation["samplers"][index(&channel["sampler"]).unwrap()];
+    ["input", "output"].map(|k| model.array(&sampler[k]).unwrap().to_floats())
+}
+
 fn primitives(model: &Model) -> impl Iterator<Item = &Value> {
     list(&model.doc, "meshes").iter().flat_map(|m| list(m, "primitives"))
 }
@@ -91,8 +107,10 @@ fn every_profile_keeps_its_clip_promise() {
             // A stronger profile never makes a larger file, and the strongest one drops half of the recorded keys.
             assert!(outcome.bytes.1 <= smallest, "{name} {}", profile.name);
             smallest = outcome.bytes.1;
-            assert!(profile.name != "background" || clip.keys.1 * 100 < lossless_keys * 55, "{name}: {:?}", clip.keys);
-            lossless_keys = lossless_keys.min(clip.keys.1);
+            assert!(weights(&source) == weights(&out), "{name} {}: morph targets play differently", profile.name);
+            let joint_keys = clip.keys.1 - weights(&out)[1].len();
+            assert!(profile.name != "background" || joint_keys * 100 < lossless_keys * 55, "{name}: {:?}", clip.keys);
+            lossless_keys = lossless_keys.min(joint_keys);
             let end = |m: &Model| Clip::new(m, &m.doc["animations"][0]).unwrap().times().into_iter().fold(0., f64::max);
             assert_eq!(end(&source), end(&out));
 
@@ -151,6 +169,7 @@ fn simplify_spares_head_and_hands_and_leaves_no_cracks() {
             let mesh = outcome.mesh.unwrap();
             let share = |r: (usize, usize, usize)| r.1 as f64 / r.0 as f64;
             assert!(mesh.regions && mesh.body.1 <= mesh.body.2 && mesh.detail.1 <= mesh.detail.2);
+            assert!(mesh.error <= profile.mesh.as_ref().unwrap().error, "{name} {}: {}", profile.name, mesh.error);
             assert!(share(mesh.body) + 0.1 < share(mesh.detail), "{name} {}: {mesh}", profile.name);
             assert_eq!(outcome.after.inventory.triangles as usize, mesh.body.1 + mesh.detail.1);
             for (a, b) in primitives(&source).zip(primitives(&out)) {
@@ -223,6 +242,100 @@ fn textures_shrink_by_role() {
 }
 
 #[test]
+fn shared_and_orphaned_textures() {
+    // One image is the color and the roughness, a second entry names the same file, and a texture is in no material.
+    let mut source = textured();
+    source.images.truncate(2);
+    source.images[0].uri = Some("skin.jpg".into());
+    source.images.push(source.images[0].clone());
+    source.doc["images"] = json!([{"name": "skin"}, {"name": "orphan"}, {"name": "twin"}]);
+    source.doc["textures"] = json!([{"source": 1}, {"source": 0}, {"source": 2}]);
+    source.doc["materials"][0] = json!({
+        "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicRoughnessTexture": {"index": 1}},
+        "occlusionTexture": {"index": 2},
+    });
+    let (out, _) = shrink(&source, &PROFILES[3], false).unwrap();
+    assert_eq!((out.images.len(), list(&out.doc, "textures").len()), (3, 3));
+    let average = |slot: &Value| {
+        let image = index(&out.doc["textures"][index(&slot["index"]).unwrap()]["source"]).unwrap();
+        let pixels = image::load_from_memory(&out.images[image].bytes).unwrap().to_rgb8();
+        pixels.pixels().map(|p| f64::from(p.0[0])).sum::<f64>() / f64::from(pixels.width() * pixels.height())
+    };
+    let material = &out.doc["materials"][0];
+    assert!((average(&material["pbrMetallicRoughness"]["baseColorTexture"]) - 187.).abs() < 4.);
+    for data in [&material["pbrMetallicRoughness"]["metallicRoughnessTexture"], &material["occlusionTexture"]] {
+        assert!((average(data) - 127.5).abs() < 2.);
+    }
+}
+
+#[test]
+fn growing_joints_count_as_clip_changes() {
+    let mut source = Model::read(&model(MANNEQUIN)).unwrap();
+    let hand = node(&source.doc, "hand.L");
+    let mut clip = |middle: f32| {
+        let input = source.push("SCALAR", Array::floats(1, vec![0., 1., 2.]));
+        let output = source.push("VEC3", Array::floats(3, [1., 1., 1., middle, 1., 1., 1., 1., 1.].to_vec()));
+        json!({"samplers": [{"input": input, "output": output}], "channels": [{"sampler": 0, "target": {"node": hand, "path": "scale"}}]})
+    };
+    let (still, grows) = (clip(1.), clip(1.25));
+    let tree = Tree::new(&source.doc).unwrap();
+    let error = clips::error((&source, &grows), (&source, &still), &tree, 1.).unwrap();
+    assert!((error - 0.02).abs() < 1e-6, "{error}");
+}
+
+/// Add a bumpy sheet of 1 m with 800 triangles, used by the given nodes.
+fn add_sheet(model: &mut Model, morph: bool, users: &[(&str, f64)]) {
+    let bump = |i: usize| ((i % 21) as f32 * 1.7).sin() * ((i / 21) as f32 * 2.3).cos();
+    let sheet = |z: f32| (0..441).flat_map(|i| [(i % 21) as f32 / 20., (i / 21) as f32 / 20., bump(i) * z]).collect::<Vec<_>>();
+    let points = model.push("VEC3", Array::floats(3, sheet(if morph { 0. } else { 0.002 })));
+    let offsets = (0..441).flat_map(|i| [0., 0., bump(i) * 0.1]).collect();
+    let offsets = model.push("VEC3", Array::floats(3, offsets));
+    let corners = (0..400).flat_map(|q| {
+        let a = (q / 20 * 21 + q % 20) as f32;
+        [a, a + 1., a + 21., a + 1., a + 22., a + 21.]
+    });
+    let mut indices = Array::floats(1, corners.collect());
+    indices.data = model_tools::array::Data::U32(indices.to_floats().iter().map(|v| *v as u32).collect());
+    let indices = model.push("SCALAR", indices);
+    let targets = if morph { json!([{"POSITION": offsets}]) } else { json!([]) };
+    list_mut(&mut model.doc, "meshes").push(json!({"primitives": [{"attributes": {"POSITION": points}, "indices": indices, "targets": targets}]}));
+    let mesh = list(&model.doc, "meshes").len() - 1;
+    for (parent, scale) in users {
+        list_mut(&mut model.doc, "nodes").push(json!({"mesh": mesh, "scale": [scale, 0.1, 0.1]}));
+        let (i, parent) = (list(&model.doc, "nodes").len() - 1, node(&model.doc, parent));
+        list_mut(&mut model.doc["nodes"][parent], "children").push(json!(i));
+    }
+}
+
+#[test]
+fn simplify_respects_every_user_of_a_mesh_and_its_morph_targets() {
+    let reduce = |morph: bool, users: &[(&str, f64)], limits: Reduction| {
+        let mut m = Model::read(&model(MANNEQUIN)).unwrap();
+        for mesh in m.doc["nodes"].as_array_mut().unwrap() {
+            remove(mesh, "mesh");
+        }
+        add_sheet(&mut m, morph, users);
+        let tree = Tree::new(&m.doc).unwrap();
+        geometry::simplify(&mut m, &tree, &limits, 1.).unwrap()
+    };
+    let tight = || Reduction { body: 0.1, detail: 0.1, error: 0.003 };
+    let small = reduce(false, &[("chest", 0.1)], tight());
+    assert!(small.body.0 == 800 && small.body.1 < 300, "{small}");
+    // The bumps are 2 mm, or 200 mm where a second user is stretched a hundred times.
+    let stretched = reduce(false, &[("chest", 0.1), ("chest", 100.)], tight());
+    assert!(stretched.body.1 > small.body.1 * 2 && stretched.error <= 0.003, "{stretched}");
+    // The sheet is flat, and only its morph target has bumps.
+    let flat = Reduction { body: 0.1, detail: 0.1, error: 0.003 };
+    let morphing = reduce(true, &[("chest", 1.)], flat);
+    assert!(morphing.body.1 > small.body.1 * 2, "{morphing}");
+    // Anything that hangs from the head has its share, also when the body uses the same mesh.
+    for users in [&[("head", 0.1)][..], &[("chest", 0.1), ("head", 0.1)]] {
+        let eyes = reduce(false, users, Reduction { body: 0.1, detail: 1., error: 1. });
+        assert_eq!((eyes.body, eyes.detail.0, eyes.detail.1), ((0, 0, 0), 800, 800));
+    }
+}
+
+#[test]
 fn a_worse_model_is_refused() {
     let mut source = textured();
     record(&mut source, &["upper_arm.L"]);
@@ -233,14 +346,19 @@ fn a_worse_model_is_refused() {
         let mut bad = good.clone();
         change(&mut bad);
         let after = bad.export("bad.glb").unwrap().1;
-        let outcome = Outcome { after, profile: outcome.profile, before: outcome.before.clone(), bytes: (0, 0), lossy: vec![], clips: vec![], mesh: None };
+        let outcome =
+            Outcome { after, profile: outcome.profile, before: outcome.before.clone(), bytes: (0, 0), lossy: vec![], clips: vec![], mesh: None, metres: None };
         compare::check(&source, &bad, &tree, profile, &outcome, 1.)
     };
     assert_eq!(check(&|_| {}), Ok(()));
     type Case<'a> = (&'a str, &'a dyn Fn(&mut Model));
-    let cases: [Case; 6] = [
+    let cases: [Case; 7] = [
         ("a clip would be lost", &|m| list_mut(&mut m.doc, "animations").clear()),
         ("would move a joint", &|m| m.doc["animations"][0]["channels"].as_array_mut().unwrap().clear()),
+        ("garments would be lost", &|m| {
+            // Claimed only, because the file cannot prove them.
+            m.doc["scenes"][0]["extras"]["il_teatrino"].as_object_mut().unwrap().remove("slots");
+        }),
         ("lose a texture", &|m| drop(m.doc["materials"][0].as_object_mut().unwrap().remove("normalTexture"))),
         ("color space or format", &|m| m.images.swap(0, 1)),
         ("larger than 1024", &|m| m.images = source.images[..3].to_vec()),

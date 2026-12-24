@@ -36,8 +36,12 @@ struct Loaded {
     morph_targets: BTreeSet<String>,
 }
 
-type Models<'w, 's> =
-    Query<'w, 's, (&'static WorldAssetRoot, Option<&'static RigBindings>, Option<&'static RigProfile>), (With<Selected>, Without<canonical::GarmentSlotRoot>)>;
+type Models<'w, 's> = Query<
+    'w,
+    's,
+    (&'static WorldAssetRoot, Option<&'static RigBindings>, Option<&'static RigProfile>),
+    (With<Selected>, Without<canonical::GarmentSlotRoot>, Without<canonical::PropSocketRoot>),
+>;
 
 fn read(server: &AssetServer, path: &AssetPath) -> Result<ModelReport, String> {
     let source = server.get_source(path.source()).map_err(|e| e.to_string())?;
@@ -82,8 +86,8 @@ fn summary(file: &str, report: &ModelReport, loaded: Option<&Loaded>) -> String 
                 text += &format!("\nFinger joints not in the scene: {}", l.missing_finger_joints.join(", "));
             }
         }
-        // `index_rigs` binds only skinned models that have an animation player.
-        None => text += "\nLoaded: no rig bindings. They need a skin and a clip, and appear a moment after loading",
+        // `index_rigs` binds only characters with a skin and an animation player.
+        None => text += "\nLoaded: no rig bindings. They need an IlTeatrinoCharacter component, a skin and a clip, and appear a moment after loading",
     }
     text
 }
@@ -143,10 +147,6 @@ fn write(world: &mut World, params: &OperatorParameters, view: impl FnOnce(&Mode
     let mut found = models.iter(world).filter(|(_, name, selected)| target.map_or(*selected, |t| name.is_some_and(|n| n.as_str() == t)));
     let root = match (found.next(), found.next()) {
         (Some((root, ..)), None) => root,
-        (None, _) if target.is_none() => match models.single(world) {
-            Ok((root, ..)) => root,
-            Err(_) => return OperatorResult::Cancelled,
-        },
         _ => return OperatorResult::Cancelled,
     };
     let Some(model) = world.get::<WorldAssetRoot>(root).and_then(|r| r.0.path()).map(|p| p.clone_owned().without_label().clone_owned()) else {

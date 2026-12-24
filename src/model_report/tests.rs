@@ -78,6 +78,13 @@ fn panel_and_operators_share_the_library_report() {
     assert_eq!(data["capabilities"], serde_json::to_value(&expected.capabilities).unwrap());
     assert_eq!(call(&mut app, validate_model, "Mannequin", &out).unwrap()["passed"], true);
     assert!(call(&mut app, validate_model, "Nobody", &out).is_none());
+    // Without a name the selection decides, even when there is only one model.
+    let mut params = OperatorParameters::default();
+    params.insert("path".into(), out.to_str().unwrap().to_owned().into());
+    assert!(validate_model(In(params.clone()), app.world_mut()).is_finished());
+    app.world_mut().entity_mut(root).remove::<Selected>();
+    assert!(!validate_model(In(params), app.world_mut()).is_finished());
+    app.world_mut().entity_mut(root).insert(Selected);
     assert!(call(&mut app, validate_model, "Mannequin", &out.with_extension("txt")).is_none());
 
     // A joint that disappears from the scene fails validation although the file is fine.

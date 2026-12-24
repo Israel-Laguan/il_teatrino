@@ -10,7 +10,9 @@ mod inventory;
 pub mod report;
 pub mod rig;
 pub mod tag;
+mod uri;
 
 pub use capabilities::{Capability, Status};
-pub use inventory::{Inventory, decode_uri, texture_image, texture_slots};
+pub use inventory::{Inventory, texture_image, texture_slots};
 pub use report::{ModelReport, inspect};
+pub use uri::{decode_data, decode_uri};

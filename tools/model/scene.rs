@@ -10,6 +10,10 @@ fn numbers<const N: usize>(value: &Value) -> Option<[f64; N]> {
 }
 
 fn trs(node: &Value) -> (DVec3, DQuat, DVec3) {
+    if let Some(m) = numbers(&node["matrix"]) {
+        let (s, r, t) = DMat4::from_cols_array(&m).to_scale_rotation_translation();
+        return (t, r, s);
+    }
     let t = numbers(&node["translation"]).map_or(DVec3::ZERO, DVec3::from_array);
     let r = numbers(&node["rotation"]).map_or(DQuat::IDENTITY, |q| DQuat::from_array(q).normalize());
     let s = numbers(&node["scale"]).map_or(DVec3::ONE, DVec3::from_array);
@@ -29,7 +33,7 @@ pub fn uniform_scale(m: &DMat4) -> Option<f64> {
     (scale > 0. && square.abs_diff_eq(DMat3::from_diagonal(DVec3::splat(scale * scale)), 2e-3 * scale * scale)).then_some(scale)
 }
 
-/// Store a transform as translation, rotation and scale, which animation needs.
+/// Store a transform as translation, rotation and scale, which animation needs. Only a sheared one stays a matrix.
 pub fn set_local(node: &mut Value, m: &DMat4) {
     remove(node, "matrix");
     let (s, r, t) = m.to_scale_rotation_translation();
@@ -38,6 +42,12 @@ pub fn set_local(node: &mut Value, m: &DMat4) {
     remove(node, "scale");
     if !s.abs_diff_eq(DVec3::ONE, 1e-6) {
         node["scale"] = json!(s.to_array());
+    }
+    if difference(&DMat4::from_scale_rotation_translation(s, r, t), m) > 1e-4 * s.abs().max_element().max(1.) {
+        for key in ["translation", "rotation", "scale"] {
+            remove(node, key);
+        }
+        node["matrix"] = json!(m.to_cols_array());
     }
 }
 
@@ -142,14 +152,28 @@ impl Clip {
         self.tracks.iter().map(|t| t.node).collect()
     }
 
-    /// Every key time, with a sample just before each jump of a stepped track.
+    /// Every key time, with the last moment before each jump of a stepped track. Files store times as `f32`, so no other
+    /// time lies between that moment and the jump, and straight interpolation plays the same step.
     pub fn times(&self) -> Vec<f64> {
         let mut times: Vec<f64> = self.tracks.iter().flat_map(|t| &t.times).copied().collect();
         let jumps = self.tracks.iter().filter(|t| t.interpolation == "STEP").flat_map(|t| t.times.iter().skip(1));
-        times.extend(jumps.map(|t| t - 1e-4));
+        times.extend(jumps.map(|t| f64::from((*t as f32).next_down().max(0.))));
         times.sort_by(f64::total_cmp);
-        times.dedup_by(|a, b| (*a - *b).abs() < 1e-7);
+        times.dedup();
         times
+    }
+
+    /// Moments between the given keys at which this clip may leave a straight line.
+    pub fn between(&self, times: &[f64]) -> Vec<f64> {
+        // A cubic track can cross the line anywhere, so it gets more samples.
+        let steps = if self.tracks.iter().any(|t| t.interpolation == "CUBICSPLINE") { 8 } else { 4 };
+        let inside = |w: &[f64]| {
+            let (a, b) = (w[0], w[1]);
+            (1..steps).map(move |i| f64::from((a + (b - a) * f64::from(i) / f64::from(steps)) as f32)).filter(move |t| a < *t && *t < b)
+        };
+        let mut out: Vec<_> = times.windows(2).flat_map(inside).collect();
+        out.dedup();
+        out
     }
 
     pub fn locals(&self, time: f64) -> Vec<DMat4> {

@@ -140,7 +140,7 @@ pub fn rebake(model: &mut Model, source: &Model, old: &Tree, space: &Space, fram
                 worst.max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0., 0))
             };
             // Keys are exact up to rounding. Between them the shorter chain of joints can take another path.
-            let between: Vec<_> = times.windows(2).filter(|w| w[1] - w[0] > 1e-3).map(|w| (w[0] + w[1]) / 2.).collect();
+            let between = clip.between(&times);
             let missed: Vec<_> = between.iter().copied().filter(|t| error(*t).0 > TOLERANCE).collect();
             let worst = times.iter().chain(&between).map(|t| error(*t)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0., 0));
             if worst.0 <= TOLERANCE {

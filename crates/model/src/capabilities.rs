@@ -1,6 +1,6 @@
 //! Compare what the tag claims with what the file contains.
 use crate::channels::{EXPRESSIONS, GAZE, VISEMES};
-use crate::inventory::{Inventory, index, list};
+use crate::inventory::{Inventory, index, list, morph_names};
 use crate::report::{Claim, Problem};
 use crate::rig::RigProfile;
 use il_teatrino_core::CanonicalBone;
@@ -89,7 +89,7 @@ impl<'a> Names<'a> {
         let node = &self.nodes[i];
         let m: Vec<_> = list(node, "matrix").iter().filter_map(Value::as_f64).collect();
         let matrix = m.len() != 16 || (0..3).all(|c| (0..3).all(|r| (m[c * 4 + r] - f64::from(u8::from(c == r))).abs() < 1e-3));
-        close(&node["rotation"], &[0., 0., 0., 1.]) && close(&node["scale"], &[1.; 3]) && matrix
+        [1., -1.].iter().any(|w| close(&node["rotation"], &[0., 0., 0., *w])) && close(&node["scale"], &[1.; 3]) && matrix
     }
 }
 
@@ -133,6 +133,12 @@ fn posing(names: &Names, doc: &Value, claimed: bool, problems: &mut Vec<Problem>
             faults.push(format!("skin {i} does not follow the controls"));
         }
     }
+    // A control that carries no skin joint would turn without moving the body.
+    let joints: BTreeSet<_> = skins.iter().flat_map(|s| list(s, "joints")).filter_map(index).collect();
+    let idle: Vec<_> = controls.iter().filter(|(_, nodes)| !joints.iter().any(|&j| nodes.iter().any(|&n| j == n || names.descends(j, n)))).collect();
+    if !idle.is_empty() {
+        faults.push(format!("no skin follows {}", idle.iter().map(|(b, _)| b.crosswalk_name()).collect::<Vec<_>>().join(", ")));
+    }
     if !missing.is_empty() {
         faults.push(format!("missing controls: {}", missing.join(", ")));
     }
@@ -156,12 +162,17 @@ fn fingers(names: &Names, rig: &RigProfile) -> Capability {
     capability(status, format!("{count} of 10 finger chains"), missing.collect(), "List three joints per finger under rig.fingers, or run canonicalize.")
 }
 
-/// Counts the channels a model can play out of those Il Teatrino uses.
-fn morphs(channels: &BTreeSet<&str>, wanted: &[&str], fix: &str) -> Capability {
-    let has = |k: &str| ["", "Left", "Right"].iter().any(|side| channels.contains(format!("{k}{side}").as_str()));
+/// Counts the channels a model can play out of those Il Teatrino uses. Only expressions fill in the side of a name.
+fn morphs(channels: &BTreeSet<&str>, wanted: &[&str], sides: &[&str], fix: &str) -> Capability {
+    let has = |k: &str| sides.iter().any(|side| channels.contains(format!("{k}{side}").as_str()));
     let missing: Vec<_> = wanted.iter().filter(|k| !has(k)).map(|k| (*k).to_owned()).collect();
     let found = wanted.len() - missing.len();
-    capability(if found == 0 { Status::Missing } else { Status::Verified }, format!("{found} of {} channels", wanted.len()), missing, fix)
+    let status = match found {
+        0 => Status::Missing,
+        n if n < wanted.len() => Status::Claimed,
+        _ => Status::Verified,
+    };
+    capability(status, format!("{found} of {} channels", wanted.len()), missing, fix)
 }
 
 pub(crate) fn evaluate(
@@ -185,17 +196,23 @@ pub(crate) fn evaluate(
     let rig = rig.unwrap_or_default();
 
     let alias = "Name the morph targets after the channels, or map them in rig.aliases.";
-    let channels: BTreeSet<_> = inventory.morph_targets.iter().map(|n| rig.channel(n)).collect();
+    let (nodes, meshes) = (list(doc, "nodes"), list(doc, "meshes"));
+    // Meshes outside the scene stay in the inventory, but nothing can play them.
+    let morph_targets: BTreeSet<_> = reachable.iter().filter_map(|&i| meshes.get(index(&nodes[i]["mesh"])?)).flat_map(morph_names).collect();
+    let channels: BTreeSet<_> = morph_targets.iter().map(|n| rig.channel(n)).collect();
     let bases: BTreeSet<_> = EXPRESSIONS.iter().flat_map(|(_, spec)| spec.split_whitespace()).filter_map(|pair| Some(pair.split_once('=')?.0)).collect();
     // A sided name such as BrowDownLeft is covered by its base.
     let wanted: Vec<_> =
         bases.iter().copied().filter(|b| !["Left", "Right"].iter().any(|s| b.strip_suffix(s).is_some_and(|base| bases.contains(base)))).collect();
 
-    let mut gaze = morphs(&channels, &GAZE, "Add the eye morph targets and list both eye joints in rig.eyes.");
+    let mut gaze = morphs(&channels, &GAZE, &[""], "Add the eye morph targets and list both eye joints in rig.eyes.");
     let eyes = rig.eyes.iter().flatten().filter(|n| names.has(n)).count();
     gaze.evidence += &format!(", {eyes} of 2 eye joints");
     if eyes < 2 {
         gaze.missing.push("eye joints".into());
+        if gaze.status == Status::Verified {
+            gaze.status = Status::Claimed;
+        }
     }
 
     let animated = !inventory.animations.is_empty();
@@ -210,21 +227,20 @@ pub(crate) fn evaluate(
     let mut lost = Vec::new();
     let declared = tag["sockets"].as_object().cloned().unwrap_or_default();
     for (socket, spec) in &declared {
-        let fallback = match socket.as_str() {
-            "hand_r" => "hand.R",
-            "hand_l" => "hand.L",
-            _ => "head",
-        };
-        let joint = spec["joint"].as_str().unwrap_or(fallback);
+        // The editor attaches these to a fixed control, whatever the tag says.
+        let fixed = [("hand_r", "hand.R"), ("hand_l", "hand.L"), ("head_top", "head")].into_iter().find(|(name, _)| name == socket).map(|(_, joint)| joint);
+        let joint = spec["joint"].as_str().or(fixed).unwrap_or("head");
         if !names.has(joint) {
             lost.push(format!("{socket} ({joint})"));
+        } else if let Some(fixed) = fixed.filter(|f| *f != joint) {
+            lost.push(format!("{socket} (attached to {fixed}, not {joint})"));
         }
     }
     let list = declared.keys().cloned().collect::<Vec<_>>().join(", ");
     let sockets = match (declared.is_empty(), lost.is_empty()) {
         (true, _) => capability(Status::Missing, "none declared", vec![], "Declare hand_r or head_top under sockets to attach props and hair."),
         (_, true) => capability(Status::Verified, list, vec![], ""),
-        _ => capability(Status::Claimed, list, lost, "Name an existing joint for each socket."),
+        _ => capability(Status::Claimed, list, lost, "Name the control of each socket: hand.R, hand.L or head."),
     };
     let slots = tag["slots"].as_array().map(|s| s.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
     let garments = if slots.is_empty() {
@@ -236,8 +252,8 @@ pub(crate) fn evaluate(
     BTreeMap::from([
         ("posing", posing(&names, doc, claimed, problems)),
         ("fingers", fingers(&names, &rig)),
-        ("face", morphs(&channels, &wanted, alias)),
-        ("visemes", morphs(&channels, &VISEMES, alias)),
+        ("face", morphs(&channels, &wanted, &["", "Left", "Right"], alias)),
+        ("visemes", morphs(&channels, &VISEMES, &[""], alias)),
         ("gaze", gaze),
         ("sockets", sockets),
         ("garments", garments),

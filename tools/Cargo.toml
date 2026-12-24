@@ -37,6 +37,10 @@ name = "canonicalize"
 path = "verification/canonicalize.rs"
 
 [[test]]
+name = "documents"
+path = "verification/documents.rs"
+
+[[test]]
 name = "fixtures"
 path = "verification/fixtures.rs"
 

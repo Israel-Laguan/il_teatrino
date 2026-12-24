@@ -1,8 +1,10 @@
 //! Everything in the file, whether or not Il Teatrino uses it.
 use crate::image;
 use crate::report::Problem;
+use crate::uri::{decode_data, decode_uri};
 use serde::Serialize;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -106,22 +108,46 @@ pub fn texture_image(texture: &Value) -> Option<usize> {
     extensions.map(|e| &e["source"]).chain([&texture["source"]]).find_map(index)
 }
 
-/// Undo the percent encoding of a relative URI.
-pub fn decode_uri(uri: &str) -> String {
-    let bytes = uri.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = uri.get(i + 1..i + 3).filter(|h| bytes[i] == b'%' && h.bytes().all(|b| b.is_ascii_hexdigit()));
-        if let Some(hex) = hex {
-            out.push(u8::from_str_radix(hex, 16).unwrap_or_default());
-            i += 3;
+/// Bytes of a file beside the model or inside a data URI.
+fn load(uri: &str, resolve: &dyn Fn(&str) -> Option<Vec<u8>>, problems: &mut Vec<Problem>) -> Option<Vec<u8>> {
+    let embedded = uri.starts_with("data:");
+    let data = if embedded { decode_data(uri) } else { resolve(&decode_uri(uri)) };
+    if data.is_none() {
+        problems.push(if embedded {
+            Problem::new("damaged_resource", "A data URI is damaged", "Export the model again.")
         } else {
-            out.push(bytes[i]);
-            i += 1;
+            Problem::new("missing_resource", format!("{uri} was not found next to the model"), "Put the file back or export the model as one GLB.")
+        });
+    }
+    data
+}
+
+/// The data of each buffer. Too little data is a problem, because the loader would refuse the file or draw nothing.
+fn buffers<'a>(doc: &Value, blob: Option<&'a [u8]>, resolve: &dyn Fn(&str) -> Option<Vec<u8>>, problems: &mut Vec<Problem>) -> Vec<Option<Cow<'a, [u8]>>> {
+    let mut out = Vec::new();
+    for (i, buffer) in list(doc, "buffers").iter().enumerate() {
+        let uri = buffer["uri"].as_str();
+        let data = match uri {
+            Some(uri) => load(uri, resolve, problems).map(Cow::Owned),
+            None => blob.filter(|_| i == 0).map(Cow::Borrowed),
+        };
+        // The fallback of compressed data has no data of its own.
+        let fallback = uri.is_none() && buffer["extensions"]["EXT_meshopt_compression"].is_object();
+        let (length, found) = (index(&buffer["byteLength"]).unwrap_or(0), data.as_ref().map(|d| d.len()));
+        if !fallback && (uri.is_none() || found.is_some()) && found.unwrap_or(0) < length {
+            let message = format!("buffer {i} has {} of its {length} bytes", found.unwrap_or(0));
+            problems.push(Problem::new("damaged_resource", message, "Copy the file again or export the model again."));
+        }
+        out.push(data);
+    }
+    for (i, view) in list(doc, "bufferViews").iter().enumerate() {
+        let end = index(&view["byteLength"]).and_then(|n| n.checked_add(index(&view["byteOffset"]).unwrap_or(0)));
+        let length = index(&view["buffer"]).and_then(|b| index(&list(doc, "buffers").get(b)?["byteLength"]));
+        if end.zip(length).is_some_and(|(end, length)| end > length) {
+            problems.push(Problem::new("damaged_resource", format!("buffer view {i} reaches past the end of its buffer"), "Export the model again."));
         }
     }
-    String::from_utf8(out).unwrap_or_else(|_| uri.to_owned())
+    out
 }
 
 pub(crate) fn collect(
@@ -134,33 +160,27 @@ pub(crate) fn collect(
     let accessors = list(doc, "accessors");
     let accessor = |i: &Value| index(i).and_then(|i| accessors.get(i));
     let count = |i: &Value| accessor(i).and_then(|a| a["count"].as_u64());
-    let mut missing = |uri: &str| {
-        problems.push(Problem::new("missing_resource", format!("{uri} was not found next to the model"), "Put the file back or export the model as one GLB."))
-    };
-
-    for uri in list(doc, "buffers").iter().filter_map(|b| b["uri"].as_str()).filter(|uri| !uri.starts_with("data:")) {
-        if resolve(&decode_uri(uri)).is_none() {
-            missing(uri);
-        }
-    }
+    let buffers = buffers(doc, blob, resolve, problems);
     let views = list(doc, "bufferViews");
-    let images = list(doc, "images")
-        .iter()
-        .map(|image| {
-            let uri = image["uri"].as_str().filter(|uri| !uri.starts_with("data:"));
-            let external = uri.and_then(|uri| resolve(&decode_uri(uri)));
-            if let (Some(uri), None) = (uri, &external) {
-                missing(uri);
-            }
-            let view = index(&image["bufferView"]).and_then(|i| views.get(i)).filter(|v| index(&v["buffer"]) == Some(0));
-            let embedded = view.and_then(|v| {
+    let mut images = Vec::new();
+    for (i, image) in list(doc, "images").iter().enumerate() {
+        let uri = image["uri"].as_str();
+        let data = match uri {
+            Some(uri) => load(uri, resolve, problems).map(Cow::Owned),
+            None => index(&image["bufferView"]).and_then(|i| views.get(i)).and_then(|v| {
                 let start = index(&v["byteOffset"]).unwrap_or(0);
-                blob?.get(start..start.checked_add(index(&v["byteLength"])?)?)
-            });
-            let data = external.as_deref().or(embedded);
-            Image { name: name(image), uri: uri.map(str::to_owned), bytes: data.map(|d| d.len() as u64), size: data.and_then(image::size) }
-        })
-        .collect();
+                buffers.get(index(&v["buffer"])?)?.as_deref()?.get(start..start.checked_add(index(&v["byteLength"])?)?).map(Cow::Borrowed)
+            }),
+        };
+        let uri = uri.filter(|uri| !uri.starts_with("data:")).map(str::to_owned);
+        let size = data.as_deref().and_then(image::size);
+        // WebP is reported as an extension.
+        if size.is_none() && data.as_ref().is_some_and(|d| d.get(8..12) != Some(b"WEBP")) {
+            let name = uri.clone().unwrap_or_else(|| format!("image {i}"));
+            problems.push(Problem::new("damaged_resource", format!("{name} is not a PNG, JPEG or KTX2 image"), "Export the texture again."));
+        }
+        images.push(Image { name: name(image), uri, bytes: data.map(|d| d.len() as u64), size });
+    }
 
     let nodes = list(doc, "nodes");
     let mut inventory = Inventory {

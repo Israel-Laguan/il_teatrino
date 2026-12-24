@@ -81,7 +81,7 @@ fn why_rejected(raw: &str) -> String {
         Some("canonical_humanoid" | "billboard") if value["skeleton"] != CANONICAL_SKELETON_V1 => {
             format!("skeleton {} is not supported, expected {CANONICAL_SKELETON_V1:?}", value["skeleton"])
         }
-        Some("canonical_humanoid") => "lod is out of range".into(),
+        Some("canonical_humanoid") => "a humanoid needs lod 0 or 1".into(),
         Some("billboard") => "a billboard needs lod 2".into(),
         Some("garment" | "prop") => "a required field is missing".into(),
         _ => format!("kind {} is not supported", value["kind"]),
@@ -133,11 +133,9 @@ pub fn inspect(bytes: &[u8], resolve: &dyn Fn(&str) -> Option<Vec<u8>>) -> Resul
     for (name, fix) in &blocked {
         problems.push(Problem::new("unsupported_extension", format!("Bevy cannot load {name}"), *fix));
     }
-    // The same crate and checks as Bevy's loader. Extensions are reported above, with a fix for each.
+    // The same crate, features and checks as Bevy's loader. The extensions above have better advice than its error.
     if blocked.is_empty() {
-        let mut plain = doc.clone();
-        plain.as_object_mut().map(|d| d.remove("extensionsRequired"));
-        let valid = serde_json::from_value::<gltf::json::Root>(plain).map_err(|e| e.to_string());
+        let valid = serde_json::from_value::<gltf::json::Root>(doc.clone()).map_err(|e| e.to_string());
         if let Err(e) = valid.and_then(|root| gltf::Document::from_json(root).map(|_| ()).map_err(|e| e.to_string())) {
             problems.push(Problem::new("invalid_gltf", format!("The loader rejects this file: {e}"), "Export the model again or run a glTF validator."));
         }

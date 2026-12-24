@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str =
-    "usage: optimize --profile lossless|cinematic|midground|background [--simplify] [--dry-run] [--json] --out DIRECTORY MODEL.glb|MODEL.gltf ...
+    "usage: optimize --profile lossless|cinematic|midground|background [--simplify] [--json] [--dry-run | --out DIRECTORY] MODEL.glb|MODEL.gltf ...
   --simplify  also reduce triangles, mostly on the body
   --dry-run   check everything, list the changes and write nothing
   --json      print the reports of both versions as JSON";
@@ -18,25 +18,25 @@ struct Options {
     simplify: bool,
     dry_run: bool,
     json: bool,
-    files: Vec<String>,
+    files: Vec<PathBuf>,
 }
 
 fn options() -> Option<Options> {
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args_os().skip(1);
     let (mut profile, mut out, mut files) = (None, None, Vec::new());
     let (mut simplify, mut dry_run, mut json) = (false, false, false);
     while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--profile" => {
+        match arg.to_str() {
+            Some("--profile") => {
                 let name = args.next()?;
                 profile = Some(PROFILES.iter().find(|p| p.name == name)?);
             }
-            "--out" => out = Some(args.next()?.into()),
-            "--simplify" => simplify = true,
-            "--dry-run" => dry_run = true,
-            "--json" => json = true,
-            _ if arg.starts_with("--") => return None,
-            _ => files.push(arg),
+            Some("--out") => out = Some(args.next()?.into()),
+            Some("--simplify") => simplify = true,
+            Some("--dry-run") => dry_run = true,
+            Some("--json") => json = true,
+            _ if arg.to_string_lossy().starts_with("--") => return None,
+            _ => files.push(arg.into()),
         }
     }
     let out = out.or_else(|| dry_run.then(PathBuf::new))?;
@@ -65,10 +65,10 @@ fn main() -> ExitCode {
     };
     let (mut failed, mut reports) = (false, Vec::new());
     for file in &options.files {
-        match convert(Path::new(file), &options) {
+        match convert(file, &options) {
             Ok(report) => reports.push(report),
             Err(e) => {
-                eprintln!("{file} — {e}");
+                eprintln!("{} — {e}", file.display());
                 failed = true;
             }
         }

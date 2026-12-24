@@ -54,7 +54,7 @@ jobs:
       - name: Test SDK versions, poses, rig upgrades and textures
         run: cargo +stable test --manifest-path tools/Cargo.toml --locked --test fixtures
       - name: Test the model commands on both shipped models and on rigs derived from them
-        run: cargo +stable test --manifest-path tools/Cargo.toml --locked --lib --test models --test canonicalize --test optimize
+        run: cargo +stable test --manifest-path tools/Cargo.toml --locked --lib --test documents --test models --test canonicalize --test optimize
 
   extension:
     name: Clippy and extension tests

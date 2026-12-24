@@ -3,7 +3,11 @@ use bevy::{
     animation::{AnimationPlugin, graph::AnimationGraph},
     asset::io::{AssetSourceBuilder, AssetSourceId, file::FileAssetReader},
     gltf::GltfPlugin,
-    mesh::{MeshPlugin, morph::MorphWeights, skinning::SkinnedMesh},
+    mesh::{
+        MeshPlugin,
+        morph::MorphWeights,
+        skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
+    },
     prelude::*,
     world_serialization::WorldSerializationPlugin,
 };
@@ -74,8 +78,40 @@ fn converted_models_load_bind_and_play() {
         for (bone, entity) in CanonicalBone::CORE_BONES.iter().zip(bones) {
             assert!(app.world().get::<Transform>(entity).unwrap().rotation.angle_between(Quat::IDENTITY) < 1e-3, "{file} {bone:?}");
         }
-        for joints in skins.iter().map(|e| &app.world().get::<SkinnedMesh>(*e).unwrap().joints) {
-            assert!(joints.len() >= 17 && joints.iter().all(|j| app.world().get::<Transform>(*j).is_some()), "{file}");
+        for skin in skins.iter().map(|e| app.world().get::<SkinnedMesh>(*e).unwrap()) {
+            let inverse = &**app.world().resource::<Assets<SkinnedMeshInverseBindposes>>().get(&skin.inverse_bindposes).unwrap();
+            assert!(skin.joints.len() >= 17 && skin.joints.len() == inverse.len(), "{file}");
+            let world = |joint: Entity| {
+                let (mut place, mut above) = (Mat4::IDENTITY, Some(joint));
+                while let Some(e) = above.filter(|e| *e != actor) {
+                    place = app.world().get::<Transform>(e).unwrap().to_matrix() * place;
+                    above = app.world().get::<ChildOf>(e).map(|c| c.parent());
+                }
+                place
+            };
+            let moves: Vec<_> = skin.joints.iter().zip(inverse).map(|(joint, inverse)| world(*joint) * *inverse).collect();
+            for (j, (joint, inverse)) in skin.joints.iter().zip(inverse).enumerate() {
+                let name = app.world().get::<Name>(*joint);
+                // The rest pose may turn a limb of the bind pose into the T pose, but never stretch it.
+                let turn = Mat3::from_mat4(moves[j]);
+                assert!((turn.transpose() * turn).abs_diff_eq(Mat3::IDENTITY, 1e-3) && turn.determinant() > 0., "{file} {name:?} stretches the skin");
+                // It also stays where the joint above it carries that point of the skin.
+                let mut above = app.world().get::<ChildOf>(*joint).map(|c| c.parent());
+                while let Some(e) = above.filter(|e| *e != actor) {
+                    if let Some(p) = skin.joints.iter().position(|other| *other == e) {
+                        let pivot = inverse.inverse().w_axis.truncate();
+                        let gap = moves[p].transform_point3(pivot).distance(moves[j].transform_point3(pivot));
+                        assert!(gap < 1e-3, "{file} {name:?} is {gap} m from its parent");
+                        break;
+                    }
+                    above = app.world().get::<ChildOf>(e).map(|c| c.parent());
+                }
+            }
+            // Nothing turns the torso, so its bind matrices have to match exactly.
+            for (joint, moved) in skin.joints.iter().zip(&moves) {
+                let torso = app.world().get::<Name>(*joint).is_some_and(|n| ["Hips", "Pelvis", "Spine", "Neck", "Head"].iter().any(|t| n.ends_with(t)));
+                assert!(!torso || moved.abs_diff_eq(Mat4::IDENTITY, 1e-4), "{file}: {moved}");
+            }
         }
         assert!(faces.iter().any(|e| app.world().get::<MorphWeights>(*e).is_some_and(|m| m.weights().len() >= 10)), "{file}");
         let glb = gltf_json(&out.join(file));

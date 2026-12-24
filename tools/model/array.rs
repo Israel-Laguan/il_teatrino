@@ -41,6 +41,9 @@ impl Array {
     /// Read `count` elements that start `stride` bytes apart.
     pub fn read(bytes: &[u8], stride: usize, count: usize, width: usize, component: u64) -> Result<Self> {
         let size = component_size(component)?;
+        if stride < size * width {
+            return Err("a buffer view has a stride smaller than its elements".into());
+        }
         let end = count.checked_sub(1).map_or(Some(0), |last| last.checked_mul(stride)?.checked_add(size * width));
         if end.is_none_or(|end| end > bytes.len()) {
             return Err("an accessor reaches past the end of its buffer view".into());

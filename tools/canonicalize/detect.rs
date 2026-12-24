@@ -99,7 +99,7 @@ fn mixamo(name: &str) -> Guess {
 }
 
 /// VRM files say which node is which, whatever the names are.
-fn vrm_extension(doc: &Value) -> BTreeMap<CanonicalBone, Vec<usize>> {
+fn vrm_extension(doc: &Value, tree: &Tree) -> Result<BTreeMap<CanonicalBone, Vec<usize>>> {
     let mut out: BTreeMap<_, Vec<_>> = BTreeMap::new();
     let bones = &doc["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"];
     let one = bones.as_object().into_iter().flatten().map(|(name, b)| (name.clone(), index(&b["node"])));
@@ -113,11 +113,14 @@ fn vrm_extension(doc: &Value) -> BTreeMap<CanonicalBone, Vec<usize>> {
         if let (Some((bone, fit)), Some(node)) = (vrm(&name), node)
             && best.get(&bone).is_none_or(|b| *b < fit)
         {
+            if !tree.order.contains(&node) {
+                return Err(format!("the VRM extension uses node {node} for {}, which is not in the scene", bone.crosswalk_name()));
+            }
             best.insert(bone, fit);
             out.insert(bone, vec![node]);
         }
     }
-    out
+    Ok(out)
 }
 
 pub fn label(doc: &Value, tree: &Tree, node: usize) -> String {
@@ -149,7 +152,7 @@ pub fn detect(doc: &Value, tree: &Tree, overrides: &[(CanonicalBone, String)]) -
     if joints.is_empty() {
         return Err("the model has no skin, so there is nothing to pose. Export it with its armature".into());
     }
-    let mut conventions = vec![("VRM humanoid", vrm_extension(doc))];
+    let mut conventions = vec![("VRM humanoid", vrm_extension(doc, tree)?)];
     for (name, guess) in [("canonical or VRM names", vrm as fn(&str) -> Guess), ("3ds Max Biped", biped), ("Mixamo", mixamo)] {
         let mut found: BTreeMap<_, (u8, Vec<usize>)> = BTreeMap::new();
         for &i in &tree.order {
@@ -168,10 +171,22 @@ pub fn detect(doc: &Value, tree: &Tree, overrides: &[(CanonicalBone, String)]) -
     }
     let core = |found: &BTreeMap<CanonicalBone, Vec<usize>>| found.keys().filter(|b| b.is_core()).count();
     // The first of equal conventions wins.
-    let (convention, mut found) = conventions.into_iter().rev().max_by_key(|(_, found)| core(found)).unwrap();
+    let best = (0..conventions.len()).rev().max_by_key(|&i| core(&conventions[i].1)).unwrap();
+    let (convention, mut found) = conventions.remove(best);
 
     for (bone, wanted) in overrides {
         found.insert(*bone, vec![find_node(doc, tree, wanted)?]);
+    }
+    // The VRM extension may leave out fingers and eyes that have clear names.
+    for (bone, nodes) in conventions.into_iter().flat_map(|(_, others)| others).filter(|(bone, _)| !bone.is_core()) {
+        let above = std::iter::successors(bone.parent(), |b| b.parent()).find_map(|b| found.get(&b));
+        if let ([node], Some([above])) = (nodes.as_slice(), above.map(Vec::as_slice))
+            && !found.contains_key(&bone)
+            && !found.values().flatten().any(|n| n == node)
+            && tree.ancestors(*node).any(|a| a == *above)
+        {
+            found.insert(bone, nodes);
+        }
     }
     let mut problems = Vec::new();
     let mut bones = BTreeMap::new();
