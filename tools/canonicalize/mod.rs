@@ -8,9 +8,11 @@ pub mod rocketbox;
 
 use crate::Result;
 use crate::document::{Model, index};
+use crate::files::Export;
 use crate::scene::Tree;
 use detect::Rig;
 use il_teatrino_core::CanonicalBone as Bone;
+use il_teatrino_model::ModelReport;
 use il_teatrino_model::tag::actor_tag;
 use normalize::Space;
 use serde_json::{Value, json};
@@ -36,14 +38,30 @@ fn claimed(doc: &Value) -> Option<String> {
     actor_tag(scene.as_deref(), nodes.iter().map(String::as_str)).and_then(|(_, _, tag)| tag["kind"].as_str().map(str::to_owned))
 }
 
-pub fn canonicalize(model: &mut Model, overrides: &[(Bone, String)]) -> Result<Summary> {
-    // The editor always loads the first scene, so put the one that the file selects there.
+/// Returns the finished export called `name`. Nothing is written, and a result that is not a valid actor is an error.
+pub fn convert(mut model: Model, name: &str, overrides: &[(Bone, String)]) -> Result<(Export, Summary, ModelReport)> {
+    let summary = canonicalize(&mut model, overrides)?;
+    let (export, report) = model.export(name)?;
+    if !report.passed {
+        let problems: Vec<_> = report.problems.iter().map(|p| p.message.as_str()).collect();
+        return Err(format!("the result would not be a valid actor: {}", problems.join("; ")));
+    }
+    Ok((export, summary, report))
+}
+
+/// The editor always loads the first scene, so put the one that the file selects there.
+pub fn select_scene(model: &mut Model) -> Result<()> {
     let scene = model.doc.get("scene").map_or(Some(0), index).ok_or("the file selects its scene with something that is not a number")?;
     if scene > 0 {
         let scenes = model.doc["scenes"].as_array_mut().filter(|s| scene < s.len()).ok_or("the file selects a missing scene")?;
         scenes.swap(0, scene);
         model.doc["scene"] = json!(0);
     }
+    Ok(())
+}
+
+pub fn canonicalize(model: &mut Model, overrides: &[(Bone, String)]) -> Result<Summary> {
+    select_scene(model)?;
     if let Some(kind) = claimed(&model.doc) {
         return Err(format!("the model is already tagged as {kind}. Canonicalize the source model instead"));
     }

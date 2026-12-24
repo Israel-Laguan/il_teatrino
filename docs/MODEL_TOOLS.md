@@ -1,6 +1,6 @@
 # Model tools
 
-Three local commands prepare a skinned character for Il Teatrino. They run without Jackdaw, never change the source and never overwrite a file.
+Three local commands prepare a skinned character for Il Teatrino. The same tools also run [in a browser](#in-a-browser). They run without Jackdaw, never change the source and never overwrite a file.
 
 | Command | Use it to |
 | --- | --- |
@@ -100,6 +100,50 @@ Use `--dry-run` to see the losses first and `--json` for the full reports before
 **Check `background --simplify` by eye.** On the two test models it keeps the outline, but shading becomes uneven on collars, necks and mouths. Use it for distant characters only.
 
 KTX2 textures lose their largest levels and are not compressed again, so one without smaller levels is refused if it is too large.
+
+## In a browser
+
+The page in [browser](../browser/) runs the same Rust code as the commands, compiled to WebAssembly. It is not hosted anywhere yet. Build it with stable Rust, clang, llvm and Node 24:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version 0.2.131
+cd browser
+npm ci --ignore-scripts
+npm run wasm
+npm run build
+npx vite preview
+```
+
+Choose a GLB, a glTF with its files, or a folder. The page shows the model and its report, lets you choose the joint of each of the 17 controls, converts, optimizes, lists every loss and offers the result for download. Optimizing uses the converted actor if there is one.
+
+**Models stay on your computer.** A content security policy allows connections only to the page's own files and to data in memory.
+
+Limits:
+
+- The preview does not show KTX2 textures. The downloaded file keeps them.
+- A result with separate textures downloads as a ZIP, which keeps their folders. A single GLB downloads as it is.
+- The browser must support module workers and WebGL 2. It was tried in Chrome only.
+
+### Why WebAssembly
+
+Both versions ran in a Web Worker in Chrome on 2026-12-24. The TypeScript one uses [glTF-Transform](https://gltf-transform.dev/) 4.5.1 with similar settings. It has no counterpart to `canonicalize`, which took 378 ms and 247 MiB on the full avatar.
+
+| Model and step | WASM, ms | TypeScript, ms | WASM, MiB | TypeScript, MiB |
+| --- | --- | --- | --- | --- |
+| Mannequin, inspect | 1 | 9 | 148 | 163 |
+| Mannequin, lossless | 15 | 27 | 208 | 210 |
+| Mannequin, midground and `--simplify` | 35 | 40 | 181 | 214 |
+| Rocketbox low, inspect | 2 | 6 | 163 | 172 |
+| Rocketbox low, lossless | 24 | 41 | 212 | 218 |
+| Rocketbox low, midground and `--simplify` | 30 | 55 | 207 | 240 |
+| Rocketbox full, inspect | 2 | 24 | 140 | 204 |
+| Rocketbox full, lossless | 394 | 549 | 267 | 429 |
+| Rocketbox full, midground and `--simplify` | 388 | 570 | 262 | 487 |
+
+Times are medians of five runs after a first one. A second run put both versions level on the mannequin with midground, so treat small differences there as noise. Memory is the highest use of the whole page process, about 121 MiB of which an empty page needs. The compressed download is 0.86 MB for WASM and 0.11 MB for TypeScript.
+
+Every model that the WASM version wrote here is byte-identical to that of the local commands. `npm test` compares the bytes on both shipped models, also in CI. `npm run bench -- NAME=MODEL.glb` repeats the timing on Linux.
 
 ## Limits
 

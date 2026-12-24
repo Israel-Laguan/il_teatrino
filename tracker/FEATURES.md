@@ -273,19 +273,19 @@ Extract a read-only Rust library that can run without Bevy or Jackdaw. Provide a
 <a id="f-023"></a>
 ### F-023 — Jackdaw inspection and MCP
 
-Show the selected actor's capabilities, missing controls and suggested fixes in Il Teatrino. Expose the same report to MCP. File and editor reports should agree on shared facts and identify anything that needs a loaded scene to verify. Done in PR-007. A check in the live editor is still open.
+Show the selected actor's capabilities, missing controls and suggested fixes in Il Teatrino. Expose the same report to MCP. File and editor reports should agree on shared facts and identify anything that needs a loaded scene to verify. Done in PR-007. A check in the live editor is still open under T-115.
 
 <a id="f-024"></a>
 ### F-024 — Local canonicalization
 
-Provide a local command for mapping supported skinned humanoids to the [v1 contract](../docs/CANONICAL_SKELETON_V1.md). Allow explicit mapping corrections. Preserve the source and validate the exported rig, skinning, animations and facial controls. Report incompatible or unrigged inputs before writing a file. Done in PR-007, see [Model tools](../docs/MODEL_TOOLS.md#canonicalize). Files from Mixamo and VRM exporters are untested.
+Provide a local command for mapping supported skinned humanoids to the [v1 contract](../docs/CANONICAL_SKELETON_V1.md). Allow explicit mapping corrections. Preserve the source and validate the exported rig, skinning, animations and facial controls. Report incompatible or unrigged inputs before writing a file. Done in PR-007, see [Model tools](../docs/MODEL_TOOLS.md#canonicalize). Files from Mixamo and VRM exporters are untested, see T-117.
 
 <a id="f-025"></a>
 ### F-025 — Local optimization
 
-Optimize an existing model independently of canonicalization. Report changes in geometry, textures and file size for each profile. Preserve rig compatibility, materials, animations and morph targets, and disclose any lossy changes before export. Done in PR-007, see [Model tools](../docs/MODEL_TOOLS.md#optimize).
+Optimize an existing model independently of canonicalization. Report changes in geometry, textures and file size for each profile. Preserve rig compatibility, materials, animations and morph targets, and disclose any lossy changes before export. Done in PR-007, see [Model tools](../docs/MODEL_TOOLS.md#optimize). A person still has to review the look of `--simplify` under T-116.
 
 <a id="f-026"></a>
 ### F-026 — Browser application
 
-After the local workflow is proven, let users inspect, preview, adjust mappings and export models in a browser. Keep model data on the device. Reuse the local contracts and verify results against the same fixtures.
+After the local workflow is proven, let users inspect, preview, adjust mappings and export models in a browser. Keep model data on the device. Reuse the local contracts and verify results against the same fixtures. Done in PR-008, see [Model tools](../docs/MODEL_TOOLS.md#in-a-browser). The page is not hosted yet.

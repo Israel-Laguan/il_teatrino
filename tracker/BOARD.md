@@ -36,14 +36,14 @@ _See [prs/](prs/) for PR groupings with file estimates._
 - **M-013** F-020 / T-033 Resources and crowds
 - **M-014** F-021 / T-034 Editor and evidence
 
-The signed build passed 13 Rust tests, five Python checks and 31 live preview bindings. Benchmarking is complete for paired idle crowds. Remaining validation includes the mixed-tier p95 regression, RSS growth, continuous contacts and full-catalog coverage. Only completed acceptance checks are marked in TASKS.
+The signed build passed 13 Rust tests, five Python checks and 31 live preview bindings. Benchmarking is complete for paired idle crowds. PR-008 added mixed-tier timing, repeated loads and full-catalog measurements, see [Verification](../docs/VERIFICATION.md). Remaining validation includes continuous contacts and T-038. Only completed acceptance checks are marked in TASKS.
 
 See [Rocketbox packaging](../docs/ROCKETBOX_PIPELINE.md). Related work includes M-001, M-002, M-004, M-005 and M-006.
 
 ## Backlog
 
 ### M-001: Transactional Preview & Capture
-PR-001 to PR-006 are merged and their plans were removed. See [merged plans](prs/README.md#merged-plans).
+PR-001 to PR-007 are merged and their plans were removed. See [merged plans](prs/README.md#merged-plans).
 
 - **F-001** `feature` Isolated preview layer (keep `.bsn` clean on save while scrubbing cuts)
 - **F-002** `feature` Observable asset/GPU readiness & atomic capture + provenance
@@ -109,20 +109,21 @@ T-011 continues in [PR-014](prs/PR-014.md).
 - **M-010** Animation optimization: **T-030** [Files: 3] [Done]
 - **M-011** Skeleton-aware fitting: **T-031** [Files: 5] [Done]
 - **M-012** Materials and facial direction: **T-032** [Files: 4] [Done]
-- **M-013** Resources and crowds: **T-033** [Files: 4] [PR-008]
+- **M-013** Resources and crowds: **T-033** [Files: 4] [PR-008] [Done]
 - **M-014** Editor and evidence: **T-034** [Files: 5] [Done]
 
 ### 0.5.0 follow-up tasks
-- **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads
-- **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog
-- **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads
-- **T-038** [F-021] [Files: 5] [PR-008] Verify save/reopen parity across operators and per-character memory diagnostics
+- **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads [Done]
+- **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog [Done]
+- **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads [Open: review of the sheet]
+- **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics [Waits for PR-014]
+- **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway
 
 ## v1.0.0 Model Tools
 
 <a id="m-026-m-029"></a>
 ### M-026-M-029: Model Tools Roadmap
-- **PRs:** [PR-007](prs/PR-007.md) (T-039-T-048, ready for review)
+- **PRs:** PR-007 (T-039-T-048), see [merged plans](prs/README.md#merged-plans). T-115 to T-117 are open and have no plan
 - **T-039** [F-022] [Files: 5] [PR-007] Extract shared Rust metadata and inspection rules. Preserve scene and node precedence, including the billboard case. [Done]
 - **T-040** [F-022] [Files: 6] [PR-007] Inventory skins, joints, primitives, materials, textures, animations and morph targets. Report evidence for posing, facial controls, visemes, fingers, sockets and garments. [Done]
 - **T-041** [F-022] [Files: 4] [PR-007] Add local `inspect` text and JSON output for GLB and glTF. Test both shipped rigs, missing resources, invalid tags and unrigged inputs in CI. [Done]
@@ -133,12 +134,15 @@ T-011 continues in [PR-014](prs/PR-014.md).
 - **T-046** [F-024] [Files: 5] [PR-007] Inspect and load exports in regression tests. Check all skins and primitives, inverse binds, five editor poses, finger motion, facial targets and animation playback. [Done]
 - **T-047** [F-025] [Files: 5] [PR-007] Build a standalone `optimize` command using the [Rocketbox packer](../tools/optimize/) as a reference. Define lossless, background, midground and cinematic profiles. [Done]
 - **T-048** [F-025] [Files: 4] [PR-007] Compare input and output reports, texture semantics, geometry budgets and animation fidelity in CI. Exercise original and canonicalized models. [Done]
+- **T-115** [F-023] Check the panel and the three `il_teatrino.model.*` operators in a live Jackdaw editor
+- **T-116** [F-025] Review `--simplify` with textures and motion. `background` shades unevenly on collars, necks and mouths
+- **T-117** [F-024] Run the model tools on files exported by Mixamo and a VRM program. Tests use renamed copies of the mannequin
 
 <a id="m-030"></a>
 ### M-030: Browser Application
-- **PRs:** [PR-008](prs/PR-008.md) (30 files: T-033-T-038, T-049-T-050)
-- **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.
-- **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
+- **PRs:** [PR-008](prs/PR-008.md) (T-033, T-035-T-037, T-049-T-050)
+- **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools. [Done]
+- **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets. [Done]
 
 ## Cuts, Takes and Jackdaw Updates
 

@@ -5,7 +5,7 @@
 ## v1.0.0 Tasks
 
 ### M-001: Transactional Preview & Capture
-> PR-001 to PR-006 are merged and their plans were removed. See [merged plans](prs/README.md#merged-plans).
+> PR-001 to PR-007 are merged and their plans were removed. See [merged plans](prs/README.md#merged-plans).
 
 - [x] **T-001** `[F-001]` [Files: 6] [PR-004] Bind preview writes to stable scene node IDs on an isolated preview layer
 - [x] **T-002** `[F-001]` [Files: 5] [PR-004] Invalidate and rebind pose/clip/material state on glTF respawn
@@ -67,16 +67,17 @@
 - [x] **T-032** `[F-019]` [Files: 4] [PR-006] Preserve texture semantics and expose named morph, gaze and blink controls.
 
 ### M-013: Resources and crowds
-- [ ] **T-033** `[F-020]` [Files: 4] [PR-008] Bound resource ownership, vary crowds deterministically and test repeated unloads.
+- [x] **T-033** `[F-020]` [Files: 4] [PR-008] Bound resource ownership, vary crowds deterministically and test repeated unloads.
 
 ### M-014: Editor and evidence
 - [x] **T-034** `[F-021]` [Files: 5] Verify undoable controls, real editor comparisons, MP4s and a signed extension.
 
 ### 0.5.0 follow-up
-- [ ] **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads. [0.5.0: p95 was 35.8 ms at 25 actors and 33.5 ms at 50, and RSS rose from 901 to 1059 MiB over 20 unloads]
-- [ ] **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog, including the 53- and 64-joint variants.
-- [ ] **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads.
-- [ ] **T-038** [F-021] [Files: 5] [PR-008] Verify save/reopen parity across operators and per-character memory diagnostics.
+- [x] **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads. [0.5.0: p95 was 35.8 ms at 25 actors and 33.5 ms at 50, and RSS rose from 901 to 1059 MiB over 20 unloads. Now measured on another scene, and the growth is free memory kept by glibc, see [Verification](../docs/VERIFICATION.md#memory-over-repeated-loads)]
+- [x] **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog, including the 53- and 64-joint variants. See [Verification](../docs/VERIFICATION.md#rocketbox-catalog).
+- [ ] **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads. [Open: a person looks at the sheet from `heads`. The checks pass, see [Verification](../docs/VERIFICATION.md#rocketbox-heads)]
+- [ ] **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics. [Waits for PR-014, which changes what a scene saves]
+- [ ] **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway, because the seed shifts it like a loop. A change affects saved scenes
 
 ### M-026: Shared model inspection
 - [x] **T-039** [F-022] [Files: 5] [PR-007] Extract shared Rust metadata and inspection rules. Preserve scene and node precedence, including the billboard case.
@@ -86,19 +87,22 @@
 ### M-027: Jackdaw inspection
 - [x] **T-042** [F-023] [Files: 5] [PR-007] Connect loaded rig bindings to the shared report and show selection-specific diagnostics in the panel. Refresh after model replacement.
 - [x] **T-043** [F-023] [Files: 4] [PR-007] Expose `il_teatrino.model.inspect`, `il_teatrino.model.capabilities` and `il_teatrino.model.validate` through MCP. Verify CLI and editor parity.
+- [ ] **T-115** [F-023] Check the panel and the three `il_teatrino.model.*` operators in a live Jackdaw editor
 
 ### M-028: Local canonicalization
 - [x] **T-044** [F-024] [Files: 6] [PR-007] Generalize the [reference importers](../tools/canonicalize/) into a local `canonicalize` command. Detect supported rigs, allow mapping overrides and flag ambiguous joints.
 - [x] **T-045** [F-024] [Files: 5] [PR-007] Normalize coordinates and bind transforms, map the 17 controls, retain native joints and write supported sockets and metadata to a separate output.
 - [x] **T-046** [F-024] [Files: 5] [PR-007] Inspect and load exports in regression tests. Check all skins and primitives, inverse binds, five editor poses, finger motion, facial targets and animation playback.
+- [ ] **T-117** [F-024] Run the model tools on files exported by Mixamo and a VRM program. Tests use renamed copies of the mannequin
 
 ### M-029: Local optimization
 - [x] **T-047** [F-025] [Files: 5] [PR-007] Build a standalone `optimize` command using the [Rocketbox packer](../tools/optimize/) as a reference. Define lossless, background, midground and cinematic profiles.
 - [x] **T-048** [F-025] [Files: 4] [PR-007] Compare input and output reports, texture semantics, geometry budgets and animation fidelity in CI. Exercise original and canonicalized models.
+- [ ] **T-116** [F-025] Review `--simplify` with textures and motion. `background` shades unevenly on collars, necks and mouths
 
 ### M-030: Browser application
-- [ ] **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.
-- [ ] **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
+- [x] **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools.
+- [x] **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets.
 
 ### M-031: Distribution & Documentation Improvements
 - [x] **T-051** [F-027] [Files: 13] [PR-001] Add `release.yml` GitHub Actions workflow + platform-specific build scripts for Linux, macOS, and Windows

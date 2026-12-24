@@ -28,10 +28,15 @@ python3 -m tools.verification.matrix dist/matrix install
 | Scene lifecycle and operators | `lifecycle dist/matrix` | `lifecycle/` |
 | Tutorials in the dock | `walkthrough dist/matrix` | `walkthrough/` |
 | Crowds | `crowd dist/matrix time`, then `draws`, then `report` | `crowd/` |
+| Rocketbox crowds at mixed detail | `crowd dist/matrix mixed` | `crowd/mixed.json` |
+| Memory over repeated loads | `crowd dist/matrix retention` | `crowd/retention.json` |
+| Rocketbox heads | `heads dist/matrix` | `heads/`, with `sheet.png` to look at |
 
 `prepare` creates a separate Jackdaw configuration, project and signing key in `dist/matrix/profile`. Your own profile is not touched, and source models are copied. After a code change, repeat `jd build` and `install`.
 
-Close other heavy programs before `crowd time`. The report holds the system load at each trial so that a busy run can be recognized.
+The last three rows use the four packaged Rocketbox avatars from the demo project. The checks give their copies today's [rig profile](ROCKETBOX.md#upgrade-existing-glbs) first.
+
+Close other heavy programs before `crowd time` and `crowd mixed`. The report holds the system load at each trial so that a busy run can be recognized.
 
 ## Results of 2026-12-22
 
@@ -88,6 +93,83 @@ CROSSWALK in cut view, three trials per size, 30 warm-up frames and 600 measured
 - Other programs were running, and the first 336-actor trial shows it. A run at a load average of about 7 gave means of 19 to 24 ms and 41 to 48 ms.
 - The timings are from the build before the last undo fix, which did not touch rendering or animation.
 - There is no measurement of the previous version, so these numbers do not show a speedup.
+
+### Rocketbox crowds at mixed detail
+
+Measured on 2026-12-24. 25 and 50 actors use the four packaged avatars, their own seeds, four clips and automatic detail. Three trials per size, 30 warm-up frames and 600 measured frames.
+
+| | 25 actors | 50 actors |
+| --- | --- | --- |
+| Low, mid and high detail | 10, 7, 8 | 18, 20, 12 |
+| p50, ms | 19.5, 18.0, 17.8 | 32.0, 31.1, 32.1 |
+| p95, ms | 31.5, 29.6, 26.0 | 50.9, 51.1, 51.8 |
+| p99, ms | 48.3, 40.9, 29.0 | 65.7, 59.5, 64.8 |
+| Maximum, ms | 58.6, 78.4, 31.0 | 115.7, 63.3, 78.9 |
+| Animation p95, ms | 1.8, 1.6, 1.5 | 2.8, 2.9, 2.9 |
+| Load average after measurement | 5.4, 5.4, 6.3 | 6.3, 5.4, 4.9 |
+
+- Animation takes under 3 ms of the frame, so the slow frames come from somewhere else. This check does not show where.
+- The scene differs from the one measured for 0.5.0, so the numbers cannot be compared with it.
+- Other programs were running.
+
+### Memory over repeated loads
+
+Each size was loaded and unloaded 24 times. After every unload, all resource counts were those of the empty scene. The table compares process memory after an unload early and late in the run, as medians of 7 unloads.
+
+| Scene and allocator | 25 actors, MiB | 50 actors, MiB |
+| --- | --- | --- |
+| Mixed detail, default | 1891 to 1783 | 1661 to 1993 |
+| Mixed detail, returns large buffers at once | 686 to 712 | 708 to 720 |
+| Plain models without Il Teatrino, default | 1091 to 1127 | 1057 to 1097 |
+
+**Il Teatrino does not leak here.** With the default allocator, process memory after 50 actors kept growing. With an allocator setting that returns large buffers at once, it stayed flat and far lower. The growth is free memory that glibc keeps in pieces. Plain models load fewer files per cycle, so they show less of it.
+
+To get the lower memory use on Linux, start Jackdaw with these variables. Their effect on frame time was not measured.
+
+```bash
+MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=65536 MALLOC_TRIM_THRESHOLD_=65536 jackdaw
+```
+
+### Rocketbox heads
+
+All 72 checks passed on Adult 01 and Child 01 of both families:
+
+- A tint shows, and clearing it restores the exact picture at all five detail levels, hair included.
+- An expression that only the full head has raises the detail from mid to full. Clearing it restores mid detail and the exact picture.
+- Four gaze directions move both eyes the same way, and centring them restores the exact picture.
+
+**A person still has to look at the sheet.** Hashes cannot judge appearance.
+
+## Rocketbox catalog
+
+This check needs no editor. It measures all 115 avatars of the [v0.1.5 archives](ROCKETBOX_PIPELINE.md#offline-conversion) without packaging them. Unpack `mid.zip`, `full.zip` and `animations.zip` into folders of the same names. The second argument is a folder with the packaged clips.
+
+```bash
+mkdir -p dist
+cargo run --release --manifest-path tools/Cargo.toml --locked --example motion -- RELEASE PACK dist/motion.json
+```
+
+The command writes the report and then fails if an avatar or clip could not be measured.
+
+All avatars bind with 17 controls and 10 fingers: 112 with 80 joints, Police_Female_01 and Police_Male_02 with 64, and Female_Adult_16 with 53.
+
+| Measurement | Result |
+| --- | --- |
+| Slide of a planted foot, walk | median 0.9 cm, worst 4.0 cm (Female_Adult_16) |
+| Slide, stroll, start and turns | worst 1.2 to 1.8 cm |
+| Slide, stop | median 1.9 cm, worst 2.6 cm (Medical_Female_03) |
+| Packaged clip against its source, at keys | at most 0.30 mm |
+| Packaged clip against its source, between keys | at most 0.93 mm (male walk_stop) |
+| Seated, lowest skin below pelvis | 25 to 56.7 cm above the floor |
+| Seated, lowest skin below thighs | 26 to 48 cm above the floor |
+| Seated, soles | 2.7 cm below to 2.3 cm above the floor |
+| Hand to hand against the source body | at most 2.7 cm off (Female_Child_01, work_table) |
+| Hand to head against the source body | at most 1.5 cm off |
+
+- A foot counts as planted within 1.5 cm of the floor and below 0.3 m/s, so a faster slide is not counted.
+- Clip errors are measured on each joint and 10 cm away from it, to include turns.
+- The body differences come from fitting one clip to different proportions. Nothing corrects them. Use [contact windows](ROCKETBOX_PIPELINE.md#mcp-examples) where a hand, seat or foot has to match.
+- Every head has 175 morph targets, 108 of them only at full detail, and conversion keeps transparent materials. All eye targets move the eyes the way their names say on 114 heads. Female_Adult_16 has no eye joints to test.
 
 ## Assets and attribution
 

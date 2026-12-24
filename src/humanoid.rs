@@ -85,6 +85,19 @@ impl IlTeatrinoCharacter {
         (x >> 8) as f32 / 16777216.
     }
 }
+
+#[test]
+fn seeds_give_every_actor_its_own_repeatable_phase() {
+    let phase = |seed| IlTeatrinoCharacter { seed, ..default() }.phase();
+    assert_eq!(phase(0), 0.);
+    // Saved scenes depend on these exact values.
+    assert_eq!([1, 2, 50].map(|s| phase(s) * 16777216.), [6850960., 13701921., 564529.]);
+    let mut crowd: Vec<_> = (1..=50).map(phase).collect();
+    assert!(crowd.iter().all(|p| (0.0..1.).contains(p)));
+    crowd.sort_by(f32::total_cmp);
+    assert!(crowd.windows(2).all(|w| w[0] < w[1]));
+}
+
 #[derive(Component, Default)]
 pub struct RigBindings {
     pub asset_dir: String,
@@ -341,6 +354,19 @@ pub fn close_up(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult 
         true
     })
 }
+/// `current` if no seed is given, and nothing if it is not a whole number that fits.
+fn param_seed(a: &OperatorParameters, current: u32) -> Option<u32> {
+    if a.contains_key("seed") { a.as_int("seed")?.try_into().ok() } else { Some(current) }
+}
+#[test]
+fn an_invalid_seed_is_refused_and_a_missing_one_changes_nothing() {
+    use jackdaw_extension::scene::PropertyValue as V;
+    let seed = |value: Option<V>| param_seed(&OperatorParameters(value.map(|v| ("seed".to_owned(), v)).into_iter().collect()), 7);
+    assert_eq!((seed(None), seed(Some(V::Int(3))), seed(Some(V::String("4".into())))), (Some(7), Some(3), Some(4)));
+    for wrong in [V::Float(1.5), V::String("x".into()), V::Int(-1), V::Int(1 << 32)] {
+        assert_eq!(seed(Some(wrong.clone())), None, "{wrong:?}");
+    }
+}
 #[operator(
     id = "il_teatrino.animation.set",
     allows_undo = false,
@@ -352,10 +378,11 @@ pub fn close_up(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult 
         fade(f64, doc = "Crossfade duration in seconds"),
         speed(f64, doc = "Playback multiplier"),
         once(bool, doc = "Stop at the last sample"),
-        in_place(bool, doc = "Suppress root motion")
+        in_place(bool, doc = "Suppress root motion"),
+        seed(i64, doc = "Shifts the clip, blinks and acting so that a crowd does not move in step. 0 is no shift")
     ),
     label = "Animation",
-    description = "Set clip, speed, once, in_place, previous clip, transition and fade in seconds."
+    description = "Set clip, speed, once, in_place, previous clip, transition and fade in seconds, and a seed from 0 to 4294967295."
 )]
 pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     edit(w, &a, |c| {
@@ -364,6 +391,8 @@ pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRe
         c.transition = param_f32(&a, "transition", c.transition);
         c.once = param_bool(&a, "once", c.once);
         c.in_place = param_bool(&a, "in_place", c.in_place);
+        let Some(seed) = param_seed(&a, c.seed) else { return false };
+        c.seed = seed;
         if let Some(clip) = a.as_str("clip")
             && clip != c.clip
         {

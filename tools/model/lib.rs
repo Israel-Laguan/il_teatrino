@@ -5,6 +5,7 @@ pub mod canonicalize;
 pub mod document;
 pub mod files;
 pub mod meshopt_view;
+pub mod motion;
 #[path = "../optimize/mod.rs"]
 pub mod optimize;
 pub mod scene;

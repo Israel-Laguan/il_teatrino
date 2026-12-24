@@ -1,6 +1,7 @@
-"""Measure 92 and 336 CROSSWALK actors in the live editor. Run after `matrix OUT prepare`.
+"""Measure crowds in the live editor. Run after `matrix OUT prepare`.
 
-python3 -m tools.verification.crowd OUT time | draws | report
+python3 -m tools.verification.crowd OUT time | draws | report     92 and 336 CROSSWALK actors
+python3 -m tools.verification.crowd OUT mixed | retention         25 and 50 Rocketbox actors at mixed detail
 """
 import argparse
 import csv
@@ -8,14 +9,25 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
+import tempfile
+import time
 
-from tools.paths import WORKSPACE
+import numpy as np
+
+from tools.canonicalize import rocketbox_profile
+from tools.paths import DEMO_PROJECT, WORKSPACE
 from tools.verification import matrix_scenes
 from tools.verification.session import Session, memory
 
 COUNTS = [92, 336]
 TRIALS, WARMUP, FRAMES = 3, 30, 600
+MIXED, KINDS, UNLOADS = [25, 50], ['mixed', 'strict', 'plain'], 24
+# glibc then gives large buffers back at once, so what still grows is really in use.
+STRICT = dict(MALLOC_ARENA_MAX='2', MALLOC_MMAP_THRESHOLD_='65536', MALLOC_TRIM_THRESHOLD_='65536')
+AVATARS = {'Female_Adult_01': 'female', 'Male_Adult_01': 'male', 'Female_Child_01': 'female_child', 'Male_Child_01': 'male_child'}
+TIERS = ['low', 'mid', 'high', 'full']
 RESOURCES = ['bound', 'suspended', 'rigs', 'players', 'clips', 'graphs', 'meshes', 'materials', 'sheen_materials', 'images', 'visible_skinned_primitives', 'visible_triangles']
 EMPTY = '''// jackdaw 0.20.2 | bevy 0.20
 #SceneRoot
@@ -103,13 +115,137 @@ def report(out):
         print(r['draw_commands_per_submission'])
 
 
+def copy_rocketbox(project):
+    """Copy the packaged avatars and give them today's rig profile, because the package may be older."""
+    source, target = DEMO_PROJECT/'assets/models/rocketbox/v2', project/'assets/models/rocketbox/v2'
+    shutil.copytree(source, target, dirs_exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=project) as upgraded:
+        rocketbox_profile.run('--out', upgraded, *source.glob('*.glb'))
+        shutil.copytree(upgraded, target, dirs_exist_ok=True)
+
+
+def rocketbox_scene(project, name, actors, eye, target, plain=False, fov=36.):
+    """Actors are (avatar, clip, position, tier, seed). `plain` leaves out every Il Teatrino component except the cut and loads the tier directly."""
+    vec = lambda v: 'glam::Vec3 { x: %.4f, y: %.4f, z: %.4f }' % tuple(v)
+    pieces = []
+    for i, (avatar, clip, position, tier, seed) in enumerate(actors):
+        family = AVATARS[avatar]
+        piece = f'''#Actor{i}
+jackdaw_scene_types::types::GltfSource {{ path: "models/rocketbox/v2/{avatar}.{tier if plain else 'mid'}.glb", scene_index: 0 }}
+bevy_transform::components::transform::Transform {{ translation: {vec(position)} }}
+bevy_camera::visibility::Visibility::Inherited'''
+        if not plain:
+            piece += f'''
+il_teatrino::IlTeatrinoPose {{ preset: "clip", bone_overrides: "" }}
+il_teatrino::stage::IlTeatrinoTrack {{
+ cut: "{name}", start: {vec(position)}, end: {vec(position)}, clip: "models/rocketbox/v2/{family}/{clip}.glb#Animation0", start_sec: 0.0, end_sec: 4.0,
+}}
+il_teatrino::humanoid::IlTeatrinoCharacter {{ avatar: "{avatar}", family: "{family}", clip: "{clip}", lod: "{tier}", in_place: true, seed: {seed} }}'''
+        pieces.append(piece)
+    pieces.append('''#Key
+bevy_light::directional_light::DirectionalLight { illuminance: 8000.0 }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.35, y: 0.35, z: 0.14, w: 0.85 } }''')
+    pieces.append(f'''#Shot
+il_teatrino::IlTeatrinoCut {{
+ name: "{name}", duration_frames: 121, start_eye: {vec(eye)}, end_eye: {vec(eye)},
+ start_target: {vec(target)}, end_target: {vec(target)}, start_fov: {fov}, end_fov: {fov},
+}}''')
+    (project/f'assets/scenes/{name}.bsn').write_text(EMPTY+'bevy_ecs::hierarchy::Children [\n'+'\n--\n'.join(pieces)+'\n]\n')
+
+
+def crowd_scenes(out):
+    """Rows of five from close to far, so that the automatic detail uses every level. The control loads the same files as plain models."""
+    project = out/'profile/project'
+    copy_rocketbox(project)
+    (project/'assets/scenes/empty.bsn').write_text(EMPTY)
+    names = list(AVATARS)
+    for n in MIXED:
+        rows = np.geomspace(2.6, 34., n//5)
+        actors = [(names[i % 4], ['idle', 'walk', 'talk', 'listen'][i//4 % 4], ((i % 5-2)*rows[i//5]*.19, 0., -rows[i//5]), 'auto', i+1) for i in range(n)]
+        rocketbox_scene(project, f'mixed-{n}', actors, (0., 1.3, 0.), (0., .9, -4.))
+        actors = [(a, c, p, TIERS[i % 4], s) for i, (a, c, p, _, s) in enumerate(actors)]
+        rocketbox_scene(project, f'plain-{n}', actors, (0., 1.3, 0.), (0., .9, -4.), plain=True)
+
+
+def settle(editor, count, seconds=60):
+    """Wait until every actor shows the detail it wants. Returns how many use each level."""
+    deadline = time.monotonic()+seconds
+    while True:
+        lod = editor.measure(5)['lod']
+        if len(lod) == count and all(a['ready'] and a['level'] == a['desired'] for a in lod):
+            levels = [a['level'] for a in lod]
+            return {k: levels.count(k) for k in sorted(set(levels))}
+        if any(a['error'] for a in lod) or time.monotonic() > deadline:
+            raise RuntimeError([a for a in lod if a['error'] or not a['ready']] or lod)
+
+
+def mixed(out):
+    crowd_scenes(out)
+    folder = out/'crowd'
+    folder.mkdir(exist_ok=True)
+    trials = []
+    for n in MIXED:
+        for trial in range(TRIALS):
+            with Session(out/'profile', 'empty.bsn', log=f'mixed-{n}-{trial}.log') as editor:
+                load = editor.open(f'mixed-{n}.bsn', f'mixed-{n}', n)
+                levels = settle(editor, n)
+                assert len(levels) >= 3, levels
+                state = editor.measure(FRAMES, WARMUP, advance=True)
+                trials.append(dict(actors=n, trial=trial, load_average=os.getloadavg()[0], load_ms=load, levels=levels, loaded=dict(memory(editor.proc.pid), **brief(state)),
+                                   frame_ms=state['frame_ms'], animation_ms=state['animation_ms']))
+                print(n, trial, 'load average', round(trials[-1]['load_average'], 1), levels, {k: round(v, 1) for k, v in state['frame_ms'].items()}, flush=True)
+    (folder/'mixed.json').write_text(json.dumps(dict(warmup_frames=WARMUP, measured_frames=FRAMES, trials=trials), indent=1)+'\n')
+
+
+def growth(samples, key):
+    """MiB per unload between the medians of the first and last third. The first load fills caches, and single samples vary by more than 100 MiB."""
+    values = [s[key] for s in samples][1:]
+    third = len(values)//3
+    return float(np.median(values[-third:])-np.median(values[:third]))/(len(values)-third)
+
+
+def retention(out):
+    """Load and unload repeatedly. Resource counts must return to the empty scene. Memory is compared with a strict allocator, which shows leaks, and with plain models."""
+    crowd_scenes(out)
+    folder = out/'crowd'
+    folder.mkdir(exist_ok=True)
+    runs = []
+    for n in MIXED:
+        for kind in KINDS:
+            scene = 'plain' if kind == 'plain' else 'mixed'
+            with Session(out/'profile', 'empty.bsn', log=f'retention-{kind}-{n}.log', env=STRICT if kind == 'strict' else ()) as editor:
+                first = dict(memory(editor.proc.pid), **brief(editor.measure(1, WARMUP)))
+                unloads = []
+                for _ in range(UNLOADS):
+                    editor.open(f'{scene}-{n}.bsn', f'{scene}-{n}', n if scene == 'mixed' else 0)
+                    if scene == 'mixed':
+                        settle(editor, n)
+                    else:
+                        deadline = time.monotonic()+60
+                        while (state := editor.measure(5))['players'] != n or not state['visible_skinned_primitives']:
+                            if time.monotonic() > deadline:
+                                raise TimeoutError(brief(state))
+                    loaded = memory(editor.proc.pid)['rss_mib']
+                    editor.client.call('open_scene', path='scenes/empty.bsn')
+                    editor.measure(1, WARMUP)
+                    unloads.append(dict(memory(editor.proc.pid), loaded_rss_mib=loaded, **brief(editor.measure())))
+                changed = {k: [first[k], sorted({u[k] for u in unloads})] for k in RESOURCES if any(u[k] != first[k] for u in unloads)}
+                run = dict(actors=n, kind=kind, changed_counts=changed, mib_per_unload={k: growth(unloads, k) for k in ('rss_mib', 'anonymous_mib', 'file_mib', 'gtt_mib') if first[k] is not None},
+                           first=first, unloads=unloads)
+                runs.append(run)
+                print(n, kind, 'counts that changed:', changed, [round(u['rss_mib']) for u in unloads], {k: round(v, 2) for k, v in run['mib_per_unload'].items()}, flush=True)
+    (folder/'retention.json').write_text(json.dumps(runs, indent=1)+'\n')
+    if leaks := [f"{r['kind']}-{r['actors']}" for r in runs if r['changed_counts']]:
+        raise SystemExit(f'resource counts did not return to the empty scene: {", ".join(leaks)}')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out', type=Path)
-    parser.add_argument('step', choices=['time', 'draws', 'report'])
+    parser.add_argument('step', choices=['time', 'draws', 'report', 'mixed', 'retention'])
     args = parser.parse_args()
     out = args.out.resolve()
-    if args.step != 'report':
+    if args.step in ('time', 'draws'):
         (timing if args.step == 'time' else draws)(out, scenes(out))
     else:
-        report(out)
+        dict(report=report, mixed=mixed, retention=retention)[args.step](out)

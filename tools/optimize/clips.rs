@@ -43,7 +43,7 @@ pub fn error(a: (&Model, &Value), b: (&Model, &Value), tree: &Tree, metres: f64)
     Ok(worst)
 }
 
-fn joint_error(a: &DMat4, b: &DMat4, metres: f64) -> f64 {
+pub fn joint_error(a: &DMat4, b: &DMat4, metres: f64) -> f64 {
     let pivot = ((a.w_axis - b.w_axis).truncate() * metres).length();
     let turned = [(a.x_axis, b.x_axis), (a.y_axis, b.y_axis), (a.z_axis, b.z_axis)];
     // Relative to the longer axis, so a change of size counts whatever the units are.
