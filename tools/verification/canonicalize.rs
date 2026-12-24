@@ -364,6 +364,15 @@ fn vrm_mappings_are_checked_and_completed_from_names() {
     source.doc["extensions"] = json!({"VRMC_vrm": {"humanoid": {"humanBones": bones}}});
     let summary = canonicalize(&mut source.clone(), &[]).unwrap();
     assert_eq!((summary.convention, summary.fingers), ("VRM humanoid", 2));
+    // Two conventions name a left eye.
+    let head = node(&source.doc, "mixamorig:Head");
+    let mut eyes = source.clone();
+    for name in ["eye.L", "mixamorig:LeftEye"] {
+        let eye = list(&eyes.doc, "nodes").len();
+        list_mut(&mut eyes.doc, "nodes").push(json!({"name": name}));
+        list_mut(&mut eyes.doc["nodes"][head], "children").push(json!(eye));
+    }
+    assert!(canonicalize(&mut eyes, &[]).err().unwrap().contains("eye.L could be"));
     source.doc["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"]["neck"]["node"] = json!(999);
     assert!(canonicalize(&mut source, &[]).err().unwrap().contains("uses node 999 for neck"));
 }

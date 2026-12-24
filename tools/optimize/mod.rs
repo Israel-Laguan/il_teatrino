@@ -6,7 +6,8 @@ pub mod textures;
 
 use crate::Result;
 use crate::canonicalize::{detect, normalize};
-use crate::document::{Export, Model};
+use crate::document::Model;
+use crate::files::Export;
 use crate::scene::Tree;
 use il_teatrino_model::ModelReport;
 use serde_json::{Value, json};

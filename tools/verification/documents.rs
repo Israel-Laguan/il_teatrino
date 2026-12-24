@@ -33,6 +33,10 @@ fn a_model_reads_only_files_beside_it() {
     }
     let model = parse(json!({"images": [{"uri": "maps/skin%20tone.png"}]}), &dir).unwrap();
     assert_eq!(model.images[0].uri.as_deref(), Some("maps/skin tone.png"));
+
+    // Two spellings of one file are written once. Extras may hold anything.
+    let model = parse(json!({"extras": [1], "scenes": [{}], "images": [{"uri": "./maps/skin tone.png"}, {"uri": "maps//./skin tone.png"}]}), &dir).unwrap();
+    model.export("out.glb").unwrap().0.write(&tmp.path().join("out")).unwrap();
 }
 
 #[test]
@@ -98,6 +102,11 @@ fn damaged_entries_are_errors() {
     let here = Path::new("");
     for (doc, reason) in [
         (json!({"textures": ["skin"]}), "textures holds something that is not an object"),
+        (
+            json!({"accessors": [{"count": 3, "type": "VEC3", "componentType": 5126}, {"count": 3, "type": "SCALAR", "componentType": 5126}],
+                "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "targets": [{"POSITION": 1}]}]}]}),
+            "POSITION needs 3 numbers",
+        ),
         (json!({"accessors": [{"count": 1, "type": "MAT3", "componentType": 5121}]}), "whole numbers"),
         (
             json!({"buffers": [{"uri": "data:,abcdefgh"}], "bufferViews": [{"buffer": 0, "byteLength": 8, "byteStride": 2}],

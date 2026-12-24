@@ -1,14 +1,15 @@
 //! Read GLB and glTF files into plain values, and write them back as one GLB that Bevy can load.
 use crate::array::{Array, component_size};
+use crate::files::{Export, encode_uri, relative, resource};
 use crate::{Result, meshopt_view};
 use gltf::binary::Glb;
 use il_teatrino_model::report::UNSUPPORTED;
-use il_teatrino_model::{ModelReport, decode_data, decode_uri, inspect};
+use il_teatrino_model::{ModelReport, inspect};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
-use std::fs::{self, File};
-use std::io::{Cursor, Write};
-use std::path::{Component, Path, PathBuf};
+use std::fs;
+use std::io::Cursor;
+use std::path::Path;
 
 const DECODED: [&str; 3] = ["EXT_meshopt_compression", "KHR_mesh_quantization", "EXT_texture_webp"];
 
@@ -31,9 +32,6 @@ pub struct Model {
     /// Bytes read, with the files beside the model.
     pub size: usize,
 }
-
-/// A finished export: file names relative to the output directory. The model comes last.
-pub struct Export(Vec<(String, Vec<u8>)>);
 
 pub fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
     value[key].as_array().map_or(&[], Vec::as_slice)
@@ -65,19 +63,6 @@ fn width(kind: &Value) -> Result<usize> {
         Some("MAT4") => 16,
         _ => return Err(format!("unknown accessor type {kind}")),
     })
-}
-
-fn resource(dir: &Path, uri: &str) -> Result<Vec<u8>> {
-    if uri.starts_with("data:") {
-        return decode_data(uri).ok_or_else(|| "a data URI is damaged".into());
-    }
-    let name = decode_uri(uri);
-    // The output embeds or copies what it reads, so a model must not be able to name any file on this computer.
-    if name.contains('\\') || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
-        return Err(format!("{uri} is outside the model's directory. Move the file next to the model"));
-    }
-    let file = dir.join(name);
-    fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
 fn slice<'a>(buffers: &'a [Vec<u8>], view: &Value) -> Result<&'a [u8]> {
@@ -154,6 +139,17 @@ fn dequantize(doc: &Value, arrays: &mut [Array]) -> Result<()> {
 
 /// Later steps index vertices without checking, so a damaged file has to stop here.
 fn check_meshes(doc: &Value, arrays: &[Array]) -> Result<()> {
+    for (name, i, morph) in attributes(doc) {
+        let width = match name.split('_').next() {
+            Some("POSITION" | "NORMAL") => 3,
+            Some("TANGENT") => 4 - usize::from(morph),
+            Some("JOINTS" | "WEIGHTS") => 4,
+            _ => continue,
+        };
+        if arrays[i].width != width {
+            return Err(format!("a mesh is damaged: {name} needs {width} numbers per vertex"));
+        }
+    }
     for p in list(doc, "meshes").iter().flat_map(|m| list(m, "primitives")) {
         let vertices = index(&p["attributes"]["POSITION"]).map_or(0, |i| arrays[i].len());
         let sets = std::iter::once(&p["attributes"]).chain(list(p, "targets")).filter_map(Value::as_object).flat_map(|s| s.values());
@@ -189,9 +185,9 @@ impl Model {
         if !doc["asset"]["version"].is_string() {
             return Err("not a glTF file: asset.version is missing".into());
         }
-        // The steps below write into these entries.
+        // The steps below write into these entries, but not into `extras` and the names of extensions.
         let damaged = |v: &Value| v.as_array().is_some_and(|a| a.iter().any(|item| !item.is_object()));
-        if let Some((key, _)) = doc.as_object().into_iter().flatten().find(|(key, v)| !key.starts_with("extensions") && damaged(v)) {
+        if let Some((key, _)) = doc.as_object().into_iter().flatten().find(|(key, v)| !key.starts_with("ext") && damaged(v)) {
             return Err(format!("the file is damaged: {key} holds something that is not an object"));
         }
         let used: BTreeSet<_> = ["extensionsUsed", "extensionsRequired"].iter().flat_map(|k| list(&doc, k)).filter_map(Value::as_str).collect();
@@ -237,7 +233,7 @@ impl Model {
                 Some(uri) => load(uri)?,
                 None => view.and_then(|i| views.get(i)).ok_or("an image has no data")?.clone(),
             };
-            let uri = uri.filter(|u| !u.starts_with("data:")).map(|u| decode_uri(&u));
+            let uri = uri.filter(|u| !u.starts_with("data:")).map(|u| relative(&u)).transpose()?;
             images.push(Image { bytes, uri });
         }
         let size = bytes.len() + files.values().sum::<usize>();
@@ -450,45 +446,5 @@ impl Model {
         }
         files.push((name.to_owned(), bytes));
         Ok((Export(files), report))
-    }
-}
-
-fn encode_uri(path: &str) -> String {
-    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.~/".contains(&b);
-    path.bytes().map(|b| if plain(b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
-}
-
-impl Export {
-    pub fn size(&self) -> usize {
-        self.0.iter().map(|(_, bytes)| bytes.len()).sum()
-    }
-
-    /// Write everything into `out`. Existing files are never replaced, but an identical image is reused.
-    pub fn write(&self, out: &Path) -> Result<PathBuf> {
-        let (model, images) = self.0.split_last().ok_or("nothing to write")?;
-        let target = out.join(&model.0);
-        if target.exists() {
-            return Err(format!("{} already exists", target.display()));
-        }
-        let mut missing = Vec::new();
-        for (name, bytes) in images {
-            let file = out.join(name);
-            match fs::read(&file) {
-                Ok(old) if old == *bytes => {}
-                Ok(_) => return Err(format!("{} already exists with other contents", file.display())),
-                Err(_) => missing.push((file, bytes)),
-            }
-        }
-        missing.push((target.clone(), &model.1));
-        for (file, bytes) in missing {
-            let fail = |e: std::io::Error| format!("{}: {e}", file.display());
-            fs::create_dir_all(file.parent().unwrap_or(out)).map_err(fail)?;
-            let mut open = File::create_new(&file).map_err(fail)?;
-            if let Err(e) = open.write_all(bytes) {
-                let _ = fs::remove_file(&file);
-                return Err(fail(e));
-            }
-        }
-        Ok(target)
     }
 }

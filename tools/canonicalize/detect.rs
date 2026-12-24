@@ -178,14 +178,19 @@ pub fn detect(doc: &Value, tree: &Tree, overrides: &[(CanonicalBone, String)]) -
         found.insert(*bone, vec![find_node(doc, tree, wanted)?]);
     }
     // The VRM extension may leave out fingers and eyes that have clear names.
-    for (bone, nodes) in conventions.into_iter().flat_map(|(_, others)| others).filter(|(bone, _)| !bone.is_core()) {
+    let mut named: BTreeMap<_, BTreeSet<usize>> = BTreeMap::new();
+    for (bone, nodes) in conventions.into_iter().flat_map(|(_, others)| others).filter(|(bone, _)| !bone.is_core() && !found.contains_key(bone)) {
+        named.entry(bone).or_default().extend(nodes);
+    }
+    for (bone, mut nodes) in named {
         let above = std::iter::successors(bone.parent(), |b| b.parent()).find_map(|b| found.get(&b));
-        if let ([node], Some([above])) = (nodes.as_slice(), above.map(Vec::as_slice))
-            && !found.contains_key(&bone)
-            && !found.values().flatten().any(|n| n == node)
-            && tree.ancestors(*node).any(|a| a == *above)
-        {
-            found.insert(bone, nodes);
+        let Some(&[above]) = above.map(Vec::as_slice) else { continue };
+        nodes.retain(|&n| !found.values().flatten().any(|used| *used == n) && tree.ancestors(n).any(|a| a == above));
+        if nodes.iter().any(|n| joints.contains(n)) {
+            nodes.retain(|n| joints.contains(n));
+        }
+        if !nodes.is_empty() {
+            found.insert(bone, nodes.into_iter().collect());
         }
     }
     let mut problems = Vec::new();

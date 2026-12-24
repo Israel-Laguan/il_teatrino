@@ -3,6 +3,7 @@ pub mod array;
 #[path = "../canonicalize/mod.rs"]
 pub mod canonicalize;
 pub mod document;
+pub mod files;
 pub mod meshopt_view;
 #[path = "../optimize/mod.rs"]
 pub mod optimize;
