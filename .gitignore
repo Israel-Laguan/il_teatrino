@@ -9,3 +9,6 @@ __pycache__/
 *.jdext
 checksums-*.txt
 release-metadata.json
+/browser/node_modules/
+/browser/pkg/
+/browser/dist/

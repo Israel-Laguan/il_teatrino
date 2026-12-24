@@ -7,7 +7,7 @@
     ["MouthSmileLeft", "AU_12_L_LipCornerPuller", "SR_34_Mouth_Smile_Left"],
     ["MouthSmileRight", "AU_12_R_LipCornerPuller", "SR_35_Mouth_Smile_Right"],
     ["EyeBlinkLeft", "AU_43_L_EyeClosed", "SR_05_Eye_Left_Blink"],
-    ["EyeBlinkRight", "AU_43_R_EyeClosed", "SR_14_Eye_Right_Blink"],
+    ["EyeBlinkRight", "AU_43_R_EyeClosed", "SR_12_Eye_Right_Blink"],
     ["AU_12_LipCornerPuller", "MouthSmileLeft"],
     ["AU_12_LipCornerPuller", "MouthSmileRight"]
   ]

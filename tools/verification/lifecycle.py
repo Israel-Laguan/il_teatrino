@@ -5,14 +5,13 @@ python3 -m tools.verification.lifecycle OUT
 import json
 from pathlib import Path
 import re
-import shutil
 import sys
 
 import numpy as np
 from PIL import Image
 
-from tools.paths import DEMO_PROJECT, REPO_ROOT
-from tools.verification.crowd import EMPTY
+from tools.paths import REPO_ROOT
+from tools.verification.crowd import EMPTY, copy_rocketbox
 from tools.verification.matrix import SMALL, sha
 from tools.verification.session import Session
 
@@ -88,7 +87,7 @@ def lifecycle(editor, out, seg):
 def materials(editor, out):
     """One actor, a green default and a red override for the night cut, seen at every level of detail."""
     project = out/'profile/project'
-    shutil.copytree(DEMO_PROJECT/'assets/models/rocketbox/v2', project/'assets/models/rocketbox/v2', dirs_exist_ok=True)
+    copy_rocketbox(project)
     cut = lambda name: f'''#{name}
 il_teatrino::IlTeatrinoCut {{
  name: "{name}", duration_frames: 48,

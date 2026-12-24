@@ -64,7 +64,7 @@ The [standalone workspace](docs/DEVELOPMENT.md) includes the editor extension wi
 
 ### Running the checks
 
-The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. Pull requests limited to the README, docs, tracker or tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests, pushes to `main` and manual dispatches. Every run checks the workflow, Rust formatting, Jackdaw and Bevy versions in `Cargo.lock`, and the two shipped models. It also builds the browser model tools and compares them with the local commands. Pull requests limited to the README, docs, tracker, browser or Python tools skip the Bevy build. Pushes to `main` also publish an LCOV artifact and a coverage summary.
 
 The [release workflow](.github/workflows/release.yml) runs on `main` for source, build, and release changes, but skips documentation-only changes. After validation and successful Linux, Apple Silicon macOS, and Windows builds, it creates the version tag and GitHub Release automatically.
 

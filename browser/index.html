@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <!-- Only this page's own files and data in memory can be loaded, so a model cannot leave the browser. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' blob:; img-src 'self' blob: data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Il Teatrino model tools</title>
+  <link rel="stylesheet" href="/src/style.css">
+  <link rel="icon" href="data:,">
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <header>
+    <h1>Il Teatrino model tools</h1>
+    <p>Check a character, turn it into an Il Teatrino actor and make it smaller. Everything runs in this browser. Your files are not uploaded.</p>
+  </header>
+  <main>
+    <section aria-labelledby="choose">
+      <h2 id="choose">Choose a model</h2>
+      <div class="row">
+        <label>GLB file, or a glTF file with the files beside it
+          <input id="files" type="file" multiple accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2">
+        </label>
+        <label>Or a folder, if the textures are in subfolders
+          <input id="folder" type="file" webkitdirectory>
+        </label>
+        <label id="models" hidden>Model <select id="model"></select></label>
+      </div>
+    </section>
+    <div id="messages">
+      <p id="status" role="status">No model chosen.</p>
+      <p id="error" role="alert"></p>
+    </div>
+
+    <div id="work" hidden>
+      <div class="pair">
+        <section aria-labelledby="before">
+          <h2 id="before">Before</h2>
+          <canvas id="before-view" tabindex="0" aria-label="Preview of the chosen model. Arrow keys move the view, Shift and arrow keys turn it."></canvas>
+          <p id="before-note" class="note"></p>
+          <pre id="before-report" tabindex="0" aria-label="Report of the chosen model"></pre>
+        </section>
+        <section aria-labelledby="after">
+          <h2 id="after">After</h2>
+          <canvas id="after-view" tabindex="0" aria-label="Preview of the result. Arrow keys move the view, Shift and arrow keys turn it."></canvas>
+          <p id="after-note" class="note">Nothing converted yet.</p>
+          <pre id="after-report" tabindex="0" aria-label="Report of the result"></pre>
+        </section>
+      </div>
+
+      <section id="result" aria-labelledby="result-title" hidden>
+        <h2 id="result-title">Result</h2>
+        <pre id="summary" tabindex="0" aria-label="What was changed"></pre>
+        <h3>What is lost</h3>
+        <ul id="losses"></ul>
+        <ul id="downloads"></ul>
+      </section>
+
+      <form id="convert" aria-labelledby="convert-title">
+        <h2 id="convert-title">Turn it into an actor</h2>
+        <p>Joints are found from their names. Choose one yourself where the automatic choice is missing or wrong, then convert again.</p>
+        <fieldset>
+          <legend>Joint of each control</legend>
+          <div id="controls"></div>
+        </fieldset>
+        <button>Convert</button>
+      </form>
+
+      <form id="optimize" aria-labelledby="optimize-title">
+        <h2 id="optimize-title">Make it smaller</h2>
+        <p id="optimize-source"></p>
+        <div class="row">
+          <label>Profile
+            <select id="profile">
+              <option value="lossless">Lossless: removes only unused data</option>
+              <option value="cinematic">Cinematic: textures up to 2048 px, clips within 0.1 mm</option>
+              <option value="midground">Midground: textures up to 1024 px, clips within 0.5 mm</option>
+              <option value="background">Background: textures up to 512 px, clips within 2 mm</option>
+            </select>
+          </label>
+          <label class="check"><input id="simplify" type="checkbox" disabled> Also reduce triangles, mostly on the body</label>
+        </div>
+        <button>Optimize</button>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

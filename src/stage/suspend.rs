@@ -289,7 +289,7 @@ mod tests {
         let second = actor(&mut app, "b");
         frames(&mut app, 3);
         app.world_mut().get_mut::<Transform>(first.3).unwrap().rotation = Quat::from_rotation_y(1.);
-        for (cut, on, off) in [("b", second, first), ("a", first, second), ("b", second, first), ("a", first, second)] {
+        for (cut, on, off) in [("b", second, first), ("a", first, second)].repeat(12) {
             app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some(cut.into());
             frames(&mut app, 4);
             let world = app.world();

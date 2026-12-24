@@ -18,10 +18,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `inspect`, `canonicalize` and `optimize` commands for GLB and glTF models. Conversion supports humanoid rigs with canonical, VRM, 3ds Max Biped or Mixamo joints. See [Model tools](docs/MODEL_TOOLS.md).
 - The selected model's capabilities, problems and fixes in the panel, and through `il_teatrino.model.inspect`, `model.capabilities` and `model.validate`.
 - Live editor checks for the scene lifecycle, the tutorials, the 12 Matrix cuts and crowds. See [Verification](docs/VERIFICATION.md).
+- The model tools as a local web page, with a preview and a selector for each joint. See [In a browser](docs/MODEL_TOOLS.md#in-a-browser).
+- A `seed` for `il_teatrino.animation.set`, so that actors with the same clip do not move together.
+- Crowd checks at mixed detail, memory checks over repeated loads, and measurements of motion and heads across the Rocketbox catalog.
 - Rocketbox anatomy checks before fitting, contact target diagnostics, and a report of facial channels a model lacks.
 
 ### Fixed
 
+- Treat the native right blink of Rocketbox heads as a blink, so that it is not added to other blinks. [Upgrade existing GLBs](docs/ROCKETBOX.md#upgrade-existing-glbs) to get this.
 - Preserve textured clothing during cut staging and rebinding.
 - Validate scene assemblies and rig targets, and preserve checked undo and redo behavior.
 - Correct cut interpolation, camera validation, morph overrides, and particle limits.

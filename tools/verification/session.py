@@ -14,7 +14,7 @@ clock = time.perf_counter
 
 
 def memory(pid):
-    """Process RSS and the GPU memory the kernel attributes to it, without double counting duplicated handles."""
+    """Process RSS and the GPU memory the kernel attributes to it, without double counting duplicated handles. Anonymous memory is what the process allocated itself, file memory is mapped programs and assets."""
     proc = Path('/proc')/str(pid)
     fields = dict(line.split(':', 1) for line in (proc/'status').read_text().splitlines())
     shared, dedicated = {}, {}
@@ -28,7 +28,8 @@ def memory(pid):
                 n, *unit = data[key].split()
                 clients[data['drm-client-id']] = int(n)*dict(KiB=1024, MiB=1048576, GiB=1073741824, B=1)[unit[0] if unit else 'B']
     total = lambda clients: sum(clients.values())/1048576 if clients else None
-    return dict(rss_mib=int(fields['VmRSS'].split()[0])/1024, gtt_mib=total(shared), vram_mib=total(dedicated))
+    mib = lambda key: int(fields[key].split()[0])/1024
+    return dict(rss_mib=mib('VmRSS'), anonymous_mib=mib('RssAnon'), file_mib=mib('RssFile'), gtt_mib=total(shared), vram_mib=total(dedicated))
 
 
 def environment(profile):

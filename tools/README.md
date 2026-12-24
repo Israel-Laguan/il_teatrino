@@ -7,7 +7,7 @@ Run Python modules from the repository root with `python3 -m tools.<group>.<modu
 | Directory | Purpose | Guide |
 | --- | --- | --- |
 | [inspect](inspect/) | Report what a model contains and can do | [Model tools](../docs/MODEL_TOOLS.md#inspect) |
-| [model](model/) | Read, change and write glTF files, shared by the commands | |
+| [model](model/) | Read, change and write glTF files and measure motion, shared by the commands and the [browser page](../docs/MODEL_TOOLS.md#in-a-browser) | |
 | [canonicalize](canonicalize/) | Convert skinned humanoids. Retarget the reference suit, add canonical controls and rig metadata, and import motion | [Model tools](../docs/MODEL_TOOLS.md#canonicalize), [example avatar conversion](../docs/ROCKETBOX.md), [CMU](../docs/CMU.md) |
 | [optimize](optimize/) | Shrink any model with a checked profile. Build level-of-detail packages, textures and shared clips for the example avatars | [Model tools](../docs/MODEL_TOOLS.md#optimize), [offline conversion](../docs/ROCKETBOX_PIPELINE.md#offline-conversion) |
 | [generators](generators/) | Generate canonical mannequins, garments and props | [Skeleton contract](../docs/CANONICAL_SKELETON_V1.md) |
@@ -83,4 +83,5 @@ These modules start the real editor with its own configuration, project and sign
 | [matrix.py](verification/matrix.py) | Render all 12 Matrix cuts in Ragatta and Jackdaw and compare them |
 | [lifecycle.py](verification/lifecycle.py) | Undo, redo, save and reopen real scenes, change detail levels, and describe every operator |
 | [walkthrough.py](verification/walkthrough.py) | Follow the cut and character tutorials by clicking in the dock |
-| [crowd.py](verification/crowd.py) | Measure 92 and 336 actors |
+| [heads.py](verification/heads.py) | Check tint, full-only expressions and gaze on the packaged Rocketbox heads |
+| [crowd.py](verification/crowd.py) | Measure 92 and 336 actors, Rocketbox crowds at mixed detail, and memory over repeated loads |

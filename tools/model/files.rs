@@ -25,12 +25,22 @@ pub(crate) fn relative(uri: &str) -> Result<String> {
     Ok(name.split('/').filter(|part| !matches!(*part, "" | ".")).collect::<Vec<_>>().join("/"))
 }
 
-pub(crate) fn resource(dir: &Path, uri: &str) -> Result<Vec<u8>> {
+/// Reads a file that a model names. It gets the plain relative name, never a path outside the model's directory.
+pub type Resolve<'a> = dyn Fn(&str) -> Result<Vec<u8>> + 'a;
+
+/// Reads the files in the model's own directory.
+pub fn beside(dir: &Path) -> impl Fn(&str) -> Result<Vec<u8>> {
+    move |name| {
+        let file = dir.join(name);
+        fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))
+    }
+}
+
+pub(crate) fn resource(resolve: &Resolve, uri: &str) -> Result<Vec<u8>> {
     if uri.starts_with("data:") {
         return decode_data(uri).ok_or_else(|| "a data URI is damaged".into());
     }
-    let file = dir.join(relative(uri)?);
-    fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))
+    resolve(&relative(uri)?)
 }
 
 pub(crate) fn encode_uri(path: &str) -> String {
@@ -42,6 +52,10 @@ pub(crate) fn encode_uri(path: &str) -> String {
 pub struct Export(pub(crate) Vec<(String, Vec<u8>)>);
 
 impl Export {
+    pub fn files(&self) -> &[(String, Vec<u8>)] {
+        &self.0
+    }
+
     pub fn size(&self) -> usize {
         self.0.iter().map(|(_, bytes)| bytes.len()).sum()
     }

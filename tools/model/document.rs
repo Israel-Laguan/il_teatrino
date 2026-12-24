@@ -1,6 +1,6 @@
 //! Read GLB and glTF files into plain values, and write them back as one GLB that Bevy can load.
 use crate::array::{Array, component_size};
-use crate::files::{Export, encode_uri, relative, resource};
+use crate::files::{Export, Resolve, beside, encode_uri, relative, resource};
 use crate::{Result, meshopt_view};
 use gltf::binary::Glb;
 use il_teatrino_model::report::UNSUPPORTED;
@@ -178,10 +178,10 @@ pub fn mime(bytes: &[u8]) -> Option<&'static str> {
 impl Model {
     pub fn read(path: &Path) -> Result<Self> {
         let bytes = fs::read(path).map_err(|e| e.to_string())?;
-        Self::parse(&bytes, path.parent().unwrap_or(Path::new("")))
+        Self::parse(&bytes, &beside(path.parent().unwrap_or(Path::new(""))))
     }
 
-    pub fn parse(bytes: &[u8], dir: &Path) -> Result<Self> {
+    pub fn parse(bytes: &[u8], resolve: &Resolve) -> Result<Self> {
         let glb = bytes.starts_with(b"glTF").then(|| Glb::from_slice(bytes)).transpose().map_err(|e| format!("not a valid GLB: {e}"))?;
         let (json, mut blob) = glb.map_or((bytes.into(), None), |g| (g.json, g.bin));
         let mut doc: Value = serde_json::from_slice(&json).map_err(|e| format!("not a glTF file: {e}"))?;
@@ -200,7 +200,7 @@ impl Model {
 
         let mut files = HashMap::new();
         let mut load = |uri: &str| -> Result<Vec<u8>> {
-            let data = resource(dir, uri)?;
+            let data = resource(resolve, uri)?;
             // Embedded data is already part of the model's own size.
             if !uri.starts_with("data:") {
                 files.insert(relative(uri)?, data.len());

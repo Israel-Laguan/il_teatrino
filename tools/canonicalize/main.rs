@@ -1,6 +1,6 @@
 //! Convert skinned humanoids into Il Teatrino actors. The sources are never changed.
 use il_teatrino_core::CanonicalBone;
-use model_tools::canonicalize::canonicalize;
+use model_tools::canonicalize;
 use model_tools::document::Model;
 use model_tools::{Result, glb_name, shown};
 use std::path::{Path, PathBuf};
@@ -38,13 +38,7 @@ fn options() -> Option<Options> {
 }
 
 fn convert(file: &Path, options: &Options) -> Result<()> {
-    let mut model = Model::read(file)?;
-    let summary = canonicalize(&mut model, &options.map)?;
-    let (export, report) = model.export(&glb_name(file)?)?;
-    if !report.passed {
-        let problems: Vec<_> = report.problems.iter().map(|p| p.message.as_str()).collect();
-        return Err(format!("the result would not be a valid actor: {}", problems.join("; ")));
-    }
+    let (export, summary, _) = canonicalize::convert(Model::read(file)?, &glb_name(file)?, &options.map)?;
     if options.dry_run {
         print!("{} — can be converted\n{summary}", shown(file));
     } else {

@@ -1,6 +1,7 @@
 //! Reading damaged, unusual and hostile files.
 use model_tools::array::{Array, Data};
 use model_tools::document::Model;
+use model_tools::files::beside;
 use model_tools::meshopt_view;
 use serde_json::{Value, json};
 use std::fs;
@@ -9,7 +10,7 @@ use std::path::Path;
 
 fn parse(mut doc: Value, dir: &Path) -> Result<Model, String> {
     doc["asset"] = json!({"version": "2.0"});
-    Model::parse(doc.to_string().as_bytes(), dir)
+    Model::parse(doc.to_string().as_bytes(), &beside(dir))
 }
 
 fn picture(shade: u8, format: image::ImageFormat) -> Vec<u8> {
@@ -37,7 +38,7 @@ fn a_model_reads_only_files_beside_it() {
     // Two spellings of one file are counted and written once. Extras and unknown lists may hold anything.
     let images = json!([{"uri": "./maps/skin tone.png"}, {"uri": "maps//./skin tone.png"}]);
     let doc = json!({"asset": {"version": "2.0"}, "extras": [1], "customData": [1], "scenes": [{}], "images": images}).to_string();
-    let model = Model::parse(doc.as_bytes(), &dir).unwrap();
+    let model = Model::parse(doc.as_bytes(), &beside(&dir)).unwrap();
     assert_eq!(model.size, doc.len() + fs::read(dir.join("maps/skin tone.png")).unwrap().len());
     model.export("out.glb").unwrap().0.write(&tmp.path().join("out")).unwrap();
 }

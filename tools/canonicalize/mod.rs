@@ -8,9 +8,11 @@ pub mod rocketbox;
 
 use crate::Result;
 use crate::document::{Model, index};
+use crate::files::Export;
 use crate::scene::Tree;
 use detect::Rig;
 use il_teatrino_core::CanonicalBone as Bone;
+use il_teatrino_model::ModelReport;
 use il_teatrino_model::tag::actor_tag;
 use normalize::Space;
 use serde_json::{Value, json};
@@ -34,6 +36,17 @@ fn claimed(doc: &Value) -> Option<String> {
     let nodes: Vec<_> = crate::document::list(doc, "nodes").iter().filter_map(raw).collect();
     let scene = raw(&doc["scenes"][0]);
     actor_tag(scene.as_deref(), nodes.iter().map(String::as_str)).and_then(|(_, _, tag)| tag["kind"].as_str().map(str::to_owned))
+}
+
+/// Returns the finished export called `name`. Nothing is written, and a result that is not a valid actor is an error.
+pub fn convert(mut model: Model, name: &str, overrides: &[(Bone, String)]) -> Result<(Export, Summary, ModelReport)> {
+    let summary = canonicalize(&mut model, overrides)?;
+    let (export, report) = model.export(name)?;
+    if !report.passed {
+        let problems: Vec<_> = report.problems.iter().map(|p| p.message.as_str()).collect();
+        return Err(format!("the result would not be a valid actor: {}", problems.join("; ")));
+    }
+    Ok((export, summary, report))
 }
 
 pub fn canonicalize(model: &mut Model, overrides: &[(Bone, String)]) -> Result<Summary> {

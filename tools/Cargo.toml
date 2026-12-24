@@ -7,6 +7,13 @@ publish = false
 
 # Keep the portable checks and offline tools independent of Bevy and Jackdaw.
 [workspace]
+# One lock file, so the browser and the commands use the same image and mesh code.
+members = ["../browser/wasm"]
+
+[profile.browser]
+inherits = "release"
+lto = true
+codegen-units = 1
 
 [lib]
 name = "model_tools"
@@ -75,3 +82,7 @@ path = "release/tests.rs"
 [[example]]
 name = "exports"
 path = "verification/exports.rs"
+
+[[example]]
+name = "motion"
+path = "verification/motion.rs"

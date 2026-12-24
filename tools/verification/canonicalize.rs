@@ -8,6 +8,7 @@ use gltf::Gltf;
 use model_tools::array::Array;
 use model_tools::canonicalize::{Summary, canonicalize};
 use model_tools::document::{Model, index, list, list_mut, remove};
+use model_tools::files::beside;
 use model_tools::scene::{Clip, Tree, difference};
 use serde_json::{Value, json};
 use std::fs;
@@ -199,8 +200,8 @@ fn compressed_input_is_unpacked() {
     let mut broken = packed.clone();
     let start = 28 + u32::from_le_bytes(broken[12..16].try_into().unwrap()) as usize;
     broken[start] = 0;
-    assert_eq!(Model::parse(&broken, Path::new("")).err().unwrap(), "meshopt data is damaged");
-    assert!(Model::parse(&packed[..packed.len() / 2], Path::new("")).is_err());
+    assert_eq!(Model::parse(&broken, &beside(Path::new(""))).err().unwrap(), "meshopt data is damaged");
+    assert!(Model::parse(&packed[..packed.len() / 2], &beside(Path::new(""))).is_err());
 }
 
 fn run(args: &[&str]) -> Output {

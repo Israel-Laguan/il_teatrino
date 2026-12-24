@@ -4,11 +4,10 @@ This directory contains PR planning documents for Il Teatrino development. Each 
 
 ## Active PRs by Category
 
-### v1.0.0 — Model Tools (M-026-M-030)
+### v1.0.0 — Validation & Browser (M-011-M-014, M-030)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-007](./PR-007.md) | Model Tools Pipeline | 69 | Ready for Review | T-039-T-048 | M-026-M-029 |
-| [PR-008](./PR-008.md) | Validation Boundaries & Browser | 30 | Not Started; T-034 complete | T-033-T-038, T-049-T-050 | M-011-M-014, M-030 |
+| [PR-008](./PR-008.md) | Validation Boundaries & Browser | 55 | Built, no pull request yet | T-033, T-035-T-037, T-049-T-050 | M-011-M-014, M-030 |
 
 ### Cuts, Takes and Jackdaw Updates (M-032-M-034)
 No release version is assigned yet.
@@ -30,7 +29,7 @@ No release version is assigned yet.
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-114. Their remaining work is in [TASKS.md](../TASKS.md).
+**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-118. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
 
 ## PR Dependencies
 
@@ -57,11 +56,11 @@ Stable Jackdaw release
     └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now
 ```
 
-**Suggested order:** T-095 and T-096, PR-014, PR-009, PR-010, PR-011, PR-012, PR-016, PR-013. PR-007, the independent parts of PR-009, and T-103 can run alongside.
+**Suggested order:** T-095 and T-096, PR-014, PR-009, PR-010, PR-011, PR-012, PR-016, PR-013. The independent parts of PR-009 and T-103 can run alongside.
 
 ## Merged Plans
 
-A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.md), then add it to this table. Read an old plan with `git show ecf956d:tracker/prs/PR-006.md`.
+A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.md), then add it to this table. Read an old plan with `git show ecf956d:tracker/prs/PR-006.md`, or `9f8fc23` for PR-007.
 
 | Plan | Merged as |
 |------|-----------|
@@ -71,6 +70,7 @@ A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.
 | PR-004 Preview, Capture & Canonical Rigs | [#10](https://github.com/Israel-Laguan/il_teatrino/pull/10) |
 | PR-005 Appearance & Distribution | [#11](https://github.com/Israel-Laguan/il_teatrino/pull/11) |
 | PR-006 Performance, Capture Reliability & Validation | [#12](https://github.com/Israel-Laguan/il_teatrino/pull/12) |
+| PR-007 Model Tools Pipeline | [#14](https://github.com/Israel-Laguan/il_teatrino/pull/14) |
 
 ## PR Creation Guidelines
 
