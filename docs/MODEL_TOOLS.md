@@ -16,7 +16,7 @@ cargo run --manifest-path tools/Cargo.toml --locked --bin canonicalize -- --out 
 cargo run --manifest-path tools/Cargo.toml --locked --bin optimize -- --profile midground --out small converted/hero.glb
 ```
 
-Each accepts several GLB or glTF files. The exit code is 1 if any file failed and 2 for wrong arguments. `inspect` only prints its report. `canonicalize` and `optimize` write GLB files, and copy textures stored beside a model to the same place beside the output. Both refuse a model that names files outside its own directory, but follow symbolic links that you keep there. `inspect` reads every file that the model names, as the editor does, and only reports sizes.
+Each accepts several GLB or glTF files. The exit code is 1 if any file failed and 2 for wrong arguments. `inspect` only prints its report. `canonicalize` and `optimize` write GLB files, and copy textures stored beside a model to the same place beside the output. Both refuse a model that names files outside its own directory, but follow symbolic links that you keep there. `inspect` reads every file that the model names, as the editor does, but never prints what they contain.
 
 ## Inspect
 

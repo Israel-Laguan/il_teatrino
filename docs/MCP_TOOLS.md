@@ -104,7 +104,7 @@ Omit `entity` to use the selected actor. The file always has `model` and `loaded
 | `model.capabilities` | `capabilities` |
 | `model.validate` | `passed`, `problems` and `needs_scene` |
 
-`model.validate` finishes for a bad model too, so read `passed`. It covers the file, and the bindings once the scene has them. If `loaded` is null, nothing is bound yet, so the actor cannot be posed even when `passed` is true. The operators cancel if the target is ambiguous, the model cannot be read or `path` does not end in `.json`.
+`model.validate` finishes for a bad model too, so read `passed`. It covers the file and, once `loaded` is not null, the 17 controls and the finger joints of the rig profile. Everything else that needs the scene is listed in `needs_scene`. While `loaded` is null, a `performance` does not play yet, but `pose.set_bone` still finds a joint by its name. The operators cancel if the target is ambiguous, the model cannot be read or `path` does not end in `.json`.
 
 ## Practical limits
 

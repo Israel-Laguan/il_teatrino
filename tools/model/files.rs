@@ -5,15 +5,21 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
+/// Whether Windows opens a hidden stream or a device instead of a file with this name.
+fn reserved(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let port = stem.strip_prefix("COM").or(stem.strip_prefix("LPT")).and_then(|n| n.parse::<char>().ok());
+    name.contains(':') || matches!(&*stem, "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || port.is_some_and(|n| "0123456789¹²³".contains(n))
+}
+
 /// The plain name of a file that a model names, so that `./skin.png` and `skin.png` are one file.
 pub(crate) fn relative(uri: &str) -> Result<String> {
     let name = decode_uri(uri);
     // The output embeds or copies what it reads, so a model must not be able to name any file on this computer.
-    // On Windows a colon names a hidden stream of a file.
-    if name.contains('\\')
-        || cfg!(windows) && name.contains(':')
-        || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
-    {
+    if cfg!(windows) && name.split('/').any(reserved) {
+        return Err(format!("Windows cannot store a file called {uri}. Rename the file"));
+    }
+    if name.contains('\\') || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
         return Err(format!("{uri} is outside the model's directory. Move the file next to the model"));
     }
     Ok(name.split('/').filter(|part| !matches!(*part, "" | ".")).collect::<Vec<_>>().join("/"))
@@ -72,5 +78,14 @@ impl Export {
             }
         }
         Ok(target)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn windows_devices_and_streams_are_not_files() {
+        assert!(["NUL", "con.png", "Com1.tar.gz", "lpt³", "aux .png", "skin:rough.png"].into_iter().all(super::reserved));
+        assert!(!["skin.png", "console.png", "com.png", "com10.png", "null", ".."].into_iter().any(super::reserved));
     }
 }

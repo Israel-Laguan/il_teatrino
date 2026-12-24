@@ -122,13 +122,15 @@ fn load(uri: &str, resolve: &dyn Fn(&str) -> Option<Vec<u8>>, problems: &mut Vec
     data
 }
 
+const PACKED: &str = "EXT_meshopt_compression";
+
 /// Whether buffer `i` only stands in for compressed data. Such a buffer has no data of its own, and marking it is optional.
-fn is_fallback(buffer: &Value, i: usize, views: &[Value]) -> bool {
-    const PACKED: &str = "EXT_meshopt_compression";
-    let users: Vec<_> = views.iter().filter(|v| index(&v["buffer"]) == Some(i)).collect();
-    let stands_in = !users.is_empty() && users.iter().all(|v| v["extensions"][PACKED].is_object());
-    let holds_data = views.iter().any(|v| index(&v["extensions"][PACKED]["buffer"]) == Some(i));
-    (stands_in || buffer["extensions"][PACKED]["fallback"] == true) && !holds_data
+fn is_fallback(doc: &Value, i: usize) -> bool {
+    let (views, buffers) = (list(doc, "bufferViews"), list(doc, "buffers"));
+    let source = |v: &Value| index(&v["extensions"][PACKED]["buffer"]).filter(|&b| b < buffers.len());
+    let mut users = views.iter().filter(|v| index(&v["buffer"]) == Some(i)).peekable();
+    let known = users.peek().is_some() || buffers[i]["extensions"][PACKED]["fallback"] == true;
+    known && users.all(|v| source(v).is_some() && index(&v["extensions"][PACKED]["byteLength"]).is_some()) && !views.iter().any(|v| source(v) == Some(i))
 }
 
 /// The data of each buffer that an image needs. Too little data is a problem, because the loader would refuse the file or draw nothing.
@@ -143,7 +145,7 @@ fn buffers<'a>(doc: &Value, blob: Option<&'a [u8]>, resolve: &dyn Fn(&str) -> Op
             Some(uri) => load(uri, resolve, problems).map(Cow::Owned),
             None => blob.filter(|_| i == 0).map(Cow::Borrowed),
         };
-        let fallback = uri.is_none() && is_fallback(buffer, i, views);
+        let fallback = uri.is_none() && is_fallback(doc, i);
         let (length, found) = (index(&buffer["byteLength"]).unwrap_or(0), data.as_ref().map(|d| d.len()));
         if !fallback && (uri.is_none() || found.is_some()) && found.unwrap_or(0) < length {
             let message = format!("buffer {i} has {} of its {length} bytes", found.unwrap_or(0));
@@ -151,10 +153,13 @@ fn buffers<'a>(doc: &Value, blob: Option<&'a [u8]>, resolve: &dyn Fn(&str) -> Op
         }
         out.push(data.filter(|_| wanted.contains(&i)));
     }
+    let too_long = |range: &Value| {
+        let end = index(&range["byteLength"]).and_then(|n| n.checked_add(index(&range["byteOffset"]).unwrap_or(0)));
+        let length = index(&range["buffer"]).and_then(|b| index(&list(doc, "buffers").get(b)?["byteLength"]));
+        end.zip(length).is_some_and(|(end, length)| end > length)
+    };
     for (i, view) in views.iter().enumerate() {
-        let end = index(&view["byteLength"]).and_then(|n| n.checked_add(index(&view["byteOffset"]).unwrap_or(0)));
-        let length = index(&view["buffer"]).and_then(|b| index(&list(doc, "buffers").get(b)?["byteLength"]));
-        if end.zip(length).is_some_and(|(end, length)| end > length) {
+        if too_long(view) || too_long(&view["extensions"][PACKED]) {
             problems.push(Problem::new("damaged_resource", format!("buffer view {i} reaches past the end of its buffer"), "Export the model again."));
         }
     }
