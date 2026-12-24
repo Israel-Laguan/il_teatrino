@@ -305,7 +305,7 @@ fn normalize_relative(path: &str) -> String {
     parts.join("/")
 }
 
-async fn read_source_bytes(server_source: &bevy::asset::io::AssetSource, rel: &std::path::Path) -> Option<Vec<u8>> {
+pub(crate) async fn read_source_bytes(server_source: &bevy::asset::io::AssetSource, rel: &std::path::Path) -> Option<Vec<u8>> {
     let mut reader = server_source.reader().read(rel).await.ok()?;
     let mut bytes = Vec::new();
     reader.read_to_end(&mut bytes).await.ok()?;

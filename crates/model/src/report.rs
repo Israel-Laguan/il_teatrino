@@ -178,7 +178,7 @@ impl fmt::Display for ModelReport {
             }
         }
         for p in &self.problems {
-            writeln!(f, "  problem: {} {}", p.message, p.fix)?;
+            writeln!(f, "  problem: {}. {}", p.message, p.fix)?;
         }
         Ok(())
     }

@@ -100,7 +100,7 @@ fn posing(names: &Names, doc: &Value, claimed: bool, problems: &mut Vec<Problem>
     let evidence = format!("{} of 17 controls, {} skins", controls.len(), skins.len());
     if skins.is_empty() {
         if claimed {
-            problems.push(Problem::new("unrigged", "The tag declares a humanoid but the file has no skin.", "Export the model with its armature."));
+            problems.push(Problem::new("unrigged", "The tag declares a humanoid but the file has no skin", "Export the model with its armature."));
         }
         return capability(Status::Missing, "the file has no skin", missing, "Rig the model before using it as an actor.");
     }
@@ -178,7 +178,7 @@ pub(crate) fn evaluate(
     if tag.get("rig").is_some() && rig.is_none() {
         problems.push(Problem::new(
             "invalid_rig",
-            "The rig bindings are malformed, so all of them are ignored.",
+            "The rig bindings are malformed, so all of them are ignored",
             "Compare the rig object with the v1 contract.",
         ));
     }
