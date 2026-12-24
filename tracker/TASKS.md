@@ -186,7 +186,7 @@ No plan or release version is assigned yet.
 ### M-023: Timeline, editor and MCP
 - [ ] **T-077** [F-037] [Files: 7] [PR-012] Edit an actor's face, eyes and gaze, hands and grips in sections of Jackdaw's normal popover
 - [ ] **T-078** [F-037] [Files: 7] [PR-012] Add the controls for those sections: expression presets, sliders, gaze picker, gesture presets, grip controls
-- [ ] **T-079** [F-038] [Files: 8] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014
+- [ ] **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014
 - [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering
 
 ### M-025: Extended shapes, evidence and benchmarks
