@@ -9,7 +9,11 @@ use std::path::{Component, Path, PathBuf};
 pub(crate) fn relative(uri: &str) -> Result<String> {
     let name = decode_uri(uri);
     // The output embeds or copies what it reads, so a model must not be able to name any file on this computer.
-    if name.contains('\\') || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir)) {
+    // On Windows a colon names a hidden stream of a file.
+    if name.contains('\\')
+        || cfg!(windows) && name.contains(':')
+        || !Path::new(&name).components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+    {
         return Err(format!("{uri} is outside the model's directory. Move the file next to the model"));
     }
     Ok(name.split('/').filter(|part| !matches!(*part, "" | ".")).collect::<Vec<_>>().join("/"))
@@ -53,13 +57,18 @@ impl Export {
             }
         }
         missing.push((target.clone(), &model.1));
-        for (file, bytes) in missing {
-            let fail = |e: std::io::Error| format!("{}: {e}", file.display());
-            fs::create_dir_all(file.parent().unwrap_or(out)).map_err(fail)?;
-            let mut open = File::create_new(&file).map_err(fail)?;
-            if let Err(e) = open.write_all(bytes) {
-                let _ = fs::remove_file(&file);
-                return Err(fail(e));
+        let mut made = Vec::new();
+        for (file, bytes) in &missing {
+            let written = fs::create_dir_all(file.parent().unwrap_or(out)).and_then(|()| File::create_new(file)).and_then(|mut open| {
+                made.push(file);
+                open.write_all(bytes)
+            });
+            if let Err(e) = written {
+                // Leave nothing behind that would stop the next attempt.
+                for file in made {
+                    let _ = fs::remove_file(file);
+                }
+                return Err(format!("{}: {e}", file.display()));
             }
         }
         Ok(target)

@@ -58,16 +58,16 @@ pub fn canonicalize(model: &mut Model, overrides: &[(Bone, String)]) -> Result<S
     let controls = controls::add(model, &tree, &worlds, &rig)?;
     let clips = motion::rebake(model, &source, &tree, &space, &frames, &controls)?;
     motion::add_bind_clip(model, controls.root);
-    let aliases = tag(model, &rig, &worlds, &controls)?;
+    let aliases = tag(model, &tree, &rig, &worlds, &controls)?;
     model.prune();
     let finger_controls = controls.drivers.len() - Bone::CORE_BONES.len();
     let (convention, decoded, fingers) = (rig.convention, model.decoded.clone(), controls.fingers.len());
     Ok(Summary { convention, joints, space, decoded, fingers, finger_controls, aliases, clips })
 }
 
-fn tag(model: &mut Model, rig: &Rig, worlds: &[glam::DMat4], controls: &controls::Controls) -> Result<usize> {
+fn tag(model: &mut Model, tree: &Tree, rig: &Rig, worlds: &[glam::DMat4], controls: &controls::Controls) -> Result<usize> {
     let name = |b: Bone| rig.bones.get(&b).and_then(|i| model.doc["nodes"][*i]["name"].as_str());
-    let (floor, top) = normalize::extent(model);
+    let (floor, top) = normalize::extent(model, tree);
     let height = |b: Bone| worlds[rig.bones[&b]].w_axis.y;
     let native = name(Bone::Pelvis) == Some("Bip01 Pelvis");
     let mut bindings = if native { rocketbox::profile(&model.doc, "")? } else { json!({}) };

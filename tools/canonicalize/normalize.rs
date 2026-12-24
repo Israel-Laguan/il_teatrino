@@ -188,10 +188,10 @@ fn vertices(model: &mut Model, binds: &[DMat4]) -> Result<()> {
     Ok(())
 }
 
-/// Lowest and highest point of the skinned meshes, after baking.
-pub fn extent(model: &Model) -> (f64, f64) {
+/// Lowest and highest point of the skinned meshes in the scene, after baking.
+pub fn extent(model: &Model, tree: &Tree) -> (f64, f64) {
     let mut out = (f64::INFINITY, f64::NEG_INFINITY);
-    for node in list(&model.doc, "nodes").iter().filter(|n| !n["skin"].is_null()) {
+    for node in tree.order.iter().map(|&i| &model.doc["nodes"][i]).filter(|n| !n["skin"].is_null()) {
         let Some(mesh) = index(&node["mesh"]) else { continue };
         for a in list(&model.doc["meshes"][mesh], "primitives").iter().filter_map(|p| model.array(&p["attributes"]["POSITION"]).ok()) {
             let (min, max) = a.bounds();

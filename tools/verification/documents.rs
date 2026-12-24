@@ -34,10 +34,11 @@ fn a_model_reads_only_files_beside_it() {
     let model = parse(json!({"images": [{"uri": "maps/skin%20tone.png"}]}), &dir).unwrap();
     assert_eq!(model.images[0].uri.as_deref(), Some("maps/skin tone.png"));
 
-    // Two spellings of one file are written once. Extras and unknown lists may hold anything.
-    let model =
-        parse(json!({"extras": [1], "customData": [1], "scenes": [{}], "images": [{"uri": "./maps/skin tone.png"}, {"uri": "maps//./skin tone.png"}]}), &dir)
-            .unwrap();
+    // Two spellings of one file are counted and written once. Extras and unknown lists may hold anything.
+    let images = json!([{"uri": "./maps/skin tone.png"}, {"uri": "maps//./skin tone.png"}]);
+    let doc = json!({"asset": {"version": "2.0"}, "extras": [1], "customData": [1], "scenes": [{}], "images": images}).to_string();
+    let model = Model::parse(doc.as_bytes(), &dir).unwrap();
+    assert_eq!(model.size, doc.len() + fs::read(dir.join("maps/skin tone.png")).unwrap().len());
     model.export("out.glb").unwrap().0.write(&tmp.path().join("out")).unwrap();
 }
 
@@ -61,6 +62,26 @@ fn webp_and_its_png_fallback_stay_apart() {
     let model = parse(doc, tmp.path()).unwrap();
     assert_eq!(model.images.iter().map(|i| i.uri.as_deref()).collect::<Vec<_>>(), [Some("skin.png"), None, Some("skin.png")]);
     model.export("out.glb").unwrap();
+}
+
+#[test]
+fn a_failed_write_leaves_no_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir(tmp.path().join("maps")).unwrap();
+    for file in ["a.png", "maps/b.png"] {
+        fs::write(tmp.path().join(file), picture(9, image::ImageFormat::Png)).unwrap();
+    }
+    let model = parse(json!({"scenes": [{}], "images": [{"uri": "a.png"}, {"uri": "maps/b.png"}]}), tmp.path()).unwrap();
+    assert!(model.export("a.png").err().unwrap().contains("both called a.png"));
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).unwrap();
+    // A file where the second image needs a folder.
+    fs::write(out.join("maps"), "mine").unwrap();
+    let export = model.export("out.glb").unwrap().0;
+    assert!(export.write(&out).is_err());
+    assert!(fs::read_dir(&out).unwrap().count() == 1 && fs::read(out.join("maps")).unwrap() == b"mine");
+    fs::remove_file(out.join("maps")).unwrap();
+    export.write(&out).unwrap();
 }
 
 #[cfg(target_os = "linux")]

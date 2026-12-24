@@ -344,6 +344,14 @@ fn the_selected_scene_and_its_loose_meshes_are_converted() {
     let mut elsewhere = source.clone();
     elsewhere.doc["nodes"][lamp]["mesh"] = json!(0);
     assert!(canonicalize(&mut elsewhere, &[]).err().unwrap().contains("shares its vertices"));
+    // A giant in the other scene does not make this actor taller.
+    let mut giant = source.clone();
+    let points = giant.push("VEC3", Array::floats(3, vec![0., 0., 0., 0., 0., 900., 0., 900., 0.]));
+    list_mut(&mut giant.doc, "meshes").push(json!({"primitives": [{"attributes": {"POSITION": points}}]}));
+    (giant.doc["nodes"][lamp]["mesh"], giant.doc["nodes"][lamp]["skin"]) = (json!(mesh + 1), json!(0));
+    canonicalize(&mut giant, &[]).unwrap();
+    let height = |m: &Model| m.doc["scenes"][0]["extras"]["il_teatrino"]["rig"]["height_m"].clone();
+    assert_eq!(height(&giant), height(&out));
     let mut unclear = source.clone();
     unclear.doc["scene"] = json!("1");
     assert!(canonicalize(&mut unclear, &[]).err().unwrap().contains("not a number"));

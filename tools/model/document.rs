@@ -202,7 +202,9 @@ impl Model {
         let mut load = |uri: &str| -> Result<Vec<u8>> {
             let data = resource(dir, uri)?;
             // Embedded data is already part of the model's own size.
-            files.insert(uri.to_owned(), if uri.starts_with("data:") { 0 } else { data.len() });
+            if !uri.starts_with("data:") {
+                files.insert(relative(uri)?, data.len());
+            }
             Ok(data)
         };
         let mut buffers = Vec::new();
@@ -440,6 +442,9 @@ impl Model {
         let mut files: Vec<(String, Vec<u8>)> = Vec::new();
         for image in &self.images {
             let Some(uri) = &image.uri else { continue };
+            if uri == name {
+                return Err(format!("an image and the model are both called {name}"));
+            }
             match files.iter().find(|(name, _)| name == uri) {
                 None => files.push((uri.clone(), image.bytes.clone())),
                 Some((_, bytes)) if *bytes == image.bytes => {}
