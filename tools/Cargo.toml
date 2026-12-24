@@ -21,6 +21,10 @@ name = "inspect"
 path = "inspect/main.rs"
 
 [[bin]]
+name = "optimize"
+path = "optimize/main.rs"
+
+[[bin]]
 name = "rocketbox-profile"
 path = "canonicalize/rocketbox_profile.rs"
 
@@ -40,12 +44,17 @@ path = "verification/fixtures.rs"
 name = "models"
 path = "verification/models.rs"
 
+[[test]]
+name = "optimize"
+path = "verification/optimize.rs"
+
 [dependencies]
 glam = "0.33"
 gltf = { version = "1.4", default-features = false }
 il_teatrino_core = { package = "core", path = "../crates/core" }
 il_teatrino_model = { path = "../crates/model" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+ktx2 = "0.5"
 meshopt = "0.6"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
@@ -53,7 +62,6 @@ toml = "1"
 
 [dev-dependencies]
 gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
-ktx2 = "0.5"
 tempfile = "3"
 
 [[test]]

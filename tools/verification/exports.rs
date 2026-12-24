@@ -4,6 +4,7 @@ mod support;
 
 use model_tools::canonicalize::canonicalize;
 use model_tools::document::Model;
+use model_tools::optimize::{PROFILES, optimize};
 use std::path::Path;
 use support::{Storage, add_clip, mixamo_mannequin, native_rocketbox};
 
@@ -12,6 +13,8 @@ fn main() {
     let write = |mut source: Model, name: &str| {
         canonicalize(&mut source, &[]).unwrap();
         source.export(name).unwrap().0.write(Path::new(&out)).unwrap();
+        let small = Path::new(&out).join("small");
+        optimize(&source, name, &PROFILES[3], true).unwrap().0.write(&small).unwrap();
     };
     let mut avatar = native_rocketbox();
     add_clip(&mut avatar, "Bip01 Pelvis", &["Bip01 R UpperArm", "Bip01 Head"], 30.);

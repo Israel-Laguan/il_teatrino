@@ -4,6 +4,8 @@ pub mod array;
 pub mod canonicalize;
 pub mod document;
 pub mod meshopt_view;
+#[path = "../optimize/mod.rs"]
+pub mod optimize;
 pub mod scene;
 
 pub type Result<T> = std::result::Result<T, String>;

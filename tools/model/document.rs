@@ -28,6 +28,8 @@ pub struct Model {
     pub images: Vec<Image>,
     /// What was unpacked while reading.
     pub decoded: Vec<&'static str>,
+    /// Bytes read, with the files beside the model.
+    pub size: usize,
 }
 
 /// A finished export: file names relative to the output directory. The model comes last.
@@ -207,10 +209,17 @@ impl Model {
         }
         let decoded: Vec<_> = DECODED.into_iter().filter(|name| used.contains(name)).collect();
 
+        let mut files = HashMap::new();
+        let mut load = |uri: &str| -> Result<Vec<u8>> {
+            let data = resource(dir, uri)?;
+            // Embedded data is already part of the model's own size.
+            files.insert(uri.to_owned(), if uri.starts_with("data:") { 0 } else { data.len() });
+            Ok(data)
+        };
         let mut buffers = Vec::new();
         for (i, buffer) in list(&doc, "buffers").iter().enumerate() {
             buffers.push(match buffer["uri"].as_str() {
-                Some(uri) => resource(dir, uri)?,
+                Some(uri) => load(uri)?,
                 // A buffer without data is the fallback of a compressed one.
                 None if i == 0 => blob.take().map(Vec::from).unwrap_or_default(),
                 None => Vec::new(),
@@ -234,7 +243,7 @@ impl Model {
             let uri = remove(image, "uri").and_then(|u| u.as_str().map(str::to_owned));
             let view = remove(image, "bufferView").as_ref().and_then(index);
             let bytes = match &uri {
-                Some(uri) => resource(dir, uri)?,
+                Some(uri) => load(uri)?,
                 None => view.and_then(|i| views.get(i)).ok_or("an image has no data")?.clone(),
             };
             // Paths that leave the model's directory cannot be recreated in the output, so those images are embedded.
@@ -242,7 +251,8 @@ impl Model {
             let uri = uri.filter(|u| !u.contains([':', '\\']) && Path::new(u).components().all(|c| matches!(c, Component::Normal(_))));
             images.push(Image { bytes, uri });
         }
-        let mut model = Self { doc, arrays, images, decoded };
+        let size = bytes.len() + files.values().sum::<usize>();
+        let mut model = Self { doc, arrays, images, decoded, size };
         model.convert_webp()?;
         for key in ["extensionsUsed", "extensionsRequired"] {
             let kept: Vec<_> = list(&model.doc, key).iter().filter(|e| !e.as_str().is_some_and(|e| DECODED.contains(&e))).cloned().collect();

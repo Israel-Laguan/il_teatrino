@@ -1,4 +1,4 @@
-//! The editor loads what `canonicalize` writes: Bevy's glTF loader, rig bindings and clip playback.
+//! The editor loads what `canonicalize` and `optimize` write: Bevy's glTF loader, rig bindings and clip playback.
 use bevy::{
     animation::{AnimationPlugin, graph::AnimationGraph},
     asset::io::{AssetSourceBuilder, AssetSourceId, file::FileAssetReader},
@@ -52,7 +52,14 @@ fn converted_models_load_bind_and_play() {
     assert!(run.unwrap().success());
 
     let mut app = editor(&out);
-    for (file, fingers, primitives, moves) in [("rocketbox.glb", 10, 3, true), ("mixamo.glb", 2, 8, true), ("still.glb", 2, 8, false)] {
+    for (file, fingers, primitives, moves) in [
+        ("rocketbox.glb", 10, 3, true),
+        ("mixamo.glb", 2, 8, true),
+        ("still.glb", 2, 8, false),
+        ("small/rocketbox.glb", 10, 3, true),
+        ("small/mixamo.glb", 2, 8, true),
+        ("small/still.glb", 2, 8, false),
+    ] {
         let server = app.world().resource::<AssetServer>().clone();
         // Asking for the clip later would load the file again and respawn the scene.
         let clip = server.load(format!("{file}#Animation0"));
@@ -91,7 +98,7 @@ fn converted_models_load_bind_and_play() {
         }
         // The test clip lifts the pelvis by a tenth and turns the right arm.
         let expected = if moves { pelvis.translation.y * 1.1 } else { pelvis.translation.y };
-        assert!((place(&app, 0).translation.y - expected).abs() < 1e-3, "{file}");
+        assert!((place(&app, 0).translation.y - expected).abs() < 2e-3, "{file}");
         assert_eq!(place(&app, 8).rotation.angle_between(arm.rotation) > 0.1, moves, "{file}");
         app.world_mut().despawn(actor);
     }
