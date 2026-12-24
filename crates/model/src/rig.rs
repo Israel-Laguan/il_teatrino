@@ -1,6 +1,6 @@
 //! Optional `rig` bindings authored in the model's tag. No asset pack is required.
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -42,14 +42,20 @@ impl RigProfile {
                 }
             }
         }
-        // One joint cannot belong to two parts, because `bone` would hide the later one.
-        let eyes: std::collections::HashSet<_> = profile.eyes.iter().flatten().chain(&profile.eye_bones).collect();
-        let mouth: std::collections::HashSet<_> = profile.mouth_bones.iter().collect();
-        let twins = profile.eyes.as_ref().is_some_and(|[left, right]| left == right);
-        let unique = eyes.is_disjoint(&mouth) && seen.is_disjoint(&eyes) && seen.is_disjoint(&mouth);
+        Some(profile)
+    }
+
+    /// Joints that are listed for more than one part. `bone` picks one part and hides the others, so the report warns about
+    /// them. Existing models keep the rest of their bindings.
+    pub fn conflicts(&self) -> BTreeSet<&str> {
+        let fingers: BTreeSet<_> = self.fingers.values().flatten().map(String::as_str).collect();
+        let eyes: BTreeSet<_> = self.eyes.iter().flatten().chain(&self.eye_bones).map(String::as_str).collect();
+        let mouth: BTreeSet<_> = self.mouth_bones.iter().map(String::as_str).collect();
+        let twin = self.eyes.iter().filter(|[left, right]| left == right).map(|[left, _]| left.as_str());
         // `bone` always takes these two for hands.
-        let hands = ["hand.L", "hand.R"].iter().any(|hand| seen.iter().chain(&eyes).chain(&mouth).any(|name| *name == hand));
-        (unique && !twins && !hands && eyes.union(&mouth).all(|name| !name.is_empty())).then_some(profile)
+        let hands = ["hand.L", "hand.R"].into_iter().filter(|hand| [&fingers, &eyes, &mouth].iter().any(|part| part.contains(hand)));
+        let shared = (&(&fingers & &eyes) | &(&fingers & &mouth)).into_iter().chain(&eyes & &mouth);
+        shared.chain(twin).chain(hands).collect()
     }
 
     pub fn finger(&self, side: &str, digit: &str) -> Option<&[String; 3]> {
@@ -129,12 +135,26 @@ mod tests {
         for chain in [json!(["a", "b"]), json!(["a", "a", "c"]), json!(["a;b", "b", "c"]), json!(["a", "b=c", "d"])] {
             assert!(RigProfile::from_tag(&json!({"rig":{"fingers":{"thumb.R":chain}}})).is_none());
         }
-        for part in
-            [json!({"eyes":["a","a"]}), json!({"eyes":["a","b"]}), json!({"mouth_bones":["c"]}), json!({"eye_bones":[""]}), json!({"mouth_bones":["hand.L"]})]
-        {
-            let mut rig = part;
-            rig["fingers"] = json!({"thumb.R":["b","c","d"]});
-            assert!(RigProfile::from_tag(&json!({"rig":rig})).is_none(), "{rig}");
+    }
+
+    #[test]
+    fn joints_with_two_parts_are_named_but_keep_the_other_bindings() {
+        let rig = |mut part: serde_json::Value| {
+            part["fingers"] = json!({"thumb.R":["b","c","d"]});
+            part["in_place_clips"] = json!(["walk"]);
+            RigProfile::from_tag(&json!({"rig":part})).unwrap()
+        };
+        for (part, name) in [
+            (json!({"eyes":["a","a"]}), "a"),
+            (json!({"eyes":["a","b"]}), "b"),
+            (json!({"mouth_bones":["c"]}), "c"),
+            (json!({"mouth_bones":["hand.L"]}), "hand.L"),
+            (json!({"eye_bones":["m"],"mouth_bones":["m"]}), "m"),
+        ] {
+            let rig = rig(part);
+            assert!(rig.conflicts().into_iter().eq([name]) && rig.in_place_clips == ["walk"]);
         }
+        // Eyelids belong to the eyes.
+        assert!(rig(json!({"eyes":["a","e"],"eye_bones":["a"]})).conflicts().is_empty());
     }
 }

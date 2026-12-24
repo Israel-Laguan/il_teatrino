@@ -137,8 +137,14 @@ fn posing(names: &Names, doc: &Value, reachable: &[usize], claimed: bool, proble
         }
     }
     // A control that carries no skin joint would turn without moving the body.
-    let joints: BTreeSet<_> = skins.iter().flat_map(|(_, s)| list(s, "joints")).filter_map(index).collect();
-    let idle: Vec<_> = controls.iter().filter(|(_, nodes)| !joints.iter().any(|&j| nodes.iter().any(|&n| j == n || names.descends(j, n)))).collect();
+    let mut moving = BTreeSet::new();
+    for joint in skins.iter().flat_map(|(_, s)| list(s, "joints")).filter_map(index) {
+        let mut next = Some(joint);
+        while let Some(node) = next.filter(|n| moving.insert(*n)) {
+            next = names.parents.get(&node).copied();
+        }
+    }
+    let idle: Vec<_> = controls.iter().filter(|(_, nodes)| !nodes.iter().any(|n| moving.contains(n))).collect();
     if !idle.is_empty() {
         faults.push(format!("no skin follows {}", idle.iter().map(|(b, _)| b.crosswalk_name()).collect::<Vec<_>>().join(", ")));
     }
@@ -197,6 +203,12 @@ pub(crate) fn evaluate(
         ));
     }
     let rig = rig.unwrap_or_default();
+    let conflicts = rig.conflicts();
+    if !conflicts.is_empty() {
+        let names = conflicts.into_iter().collect::<Vec<_>>().join(", ");
+        let message = format!("The rig bindings use {names} for more than one part, and only one of them applies");
+        problems.push(Problem::new("invalid_rig", message, "List each joint for one part. The hand controls are always hands."));
+    }
 
     let alias = "Name the morph targets after the channels, or map them in rig.aliases.";
     let (nodes, meshes) = (list(doc, "nodes"), list(doc, "meshes"));

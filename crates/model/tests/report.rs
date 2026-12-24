@@ -192,6 +192,9 @@ fn capabilities_need_the_scene_to_use_the_data() {
     let r = report(&doc);
     assert_eq!(r.capabilities["gaze"].status, Status::Verified);
     assert_eq!(r.capabilities["sockets"].missing, ["hand_r (attached to hand.R, not hand.L)"]);
+    doc["scenes"][0]["extras"]["il_teatrino"]["rig"]["mouth_bones"] = json!(["head"]);
+    let r = report(&doc);
+    assert!(!r.passed && codes(&r) == ["invalid_rig"] && r.problems[0].message.contains("use head for more than one part"), "{r}");
 }
 
 #[test]

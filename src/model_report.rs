@@ -203,7 +203,7 @@ pub(crate) fn model_capabilities(In(a): In<OperatorParameters>, w: &mut World) -
     label = "Validate model",
     params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output .json file path")),
     writes_disk,
-    description = "Write passed, the problems with a fix for each, and what still needs a loaded scene. Finishes for a bad model too, so read passed."
+    description = "Write passed, the problems with a fix for each, and what still needs a loaded scene. Finishes for a bad model too, so read passed. If loaded is null, passed covers only the file."
 )]
 pub(crate) fn validate_model(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     write(w, &a, |report, loaded| {
