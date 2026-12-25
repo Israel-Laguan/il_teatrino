@@ -116,6 +116,12 @@ fn missing_channels_are_named_per_control() {
     assert_eq!(channels::missing(&c, &profile, &rig, &both), [format!("gazeXL: {each}"), format!("converge: {each}")]);
     let jointed = RigProfile::from_tag(&json!({"rig":{"eyes":["i0","jaw"]}})).unwrap();
     assert!(channels::missing(&c, &jointed, &rig, &[]).is_empty());
+    // One eye has a joint, the other one shapes of its own.
+    let half = RigProfile::from_tag(&json!({"rig":{"eyes":["i0","none"]}})).unwrap();
+    c.performance = json!({"version":3,"eyes":{"converge":0},"tracks":{"gazeXL":[[0,1]],"gazeXR":[[0,1]]}}).to_string();
+    let right = il_teatrino_model::channels::GAZE.into_iter().filter(|k| k.ends_with("Right")).map(String::from).collect::<Vec<_>>();
+    assert!(channels::missing(&c, &half, &rig, &right).is_empty());
+    assert_eq!(channels::missing(&c, &half, &rig, &[]), [format!("gazeXR: {each}"), format!("look: {}", right.join(", "))]);
     c.performance = json!({"version":3,"eyes":{},"tracks":{"gazeX":[[0,1]]}}).to_string();
     c.gaze_y = 0.5;
     assert!(channels::missing(&c, &jointed, &rig, &[]).is_empty());

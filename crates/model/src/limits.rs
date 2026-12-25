@@ -97,10 +97,6 @@ impl Limits {
 
     /// Weights from 0 to 1. Returns how far the jaw is open.
     pub fn apply(&self, x: &mut [f32]) -> f32 {
-        let tongue = most(x, &self.tongue);
-        let jaw = TONGUE * tongue * tongue;
-        // An open mouth has nothing to press on.
-        let shut = 1. - (most(x, &self.jaw).max(jaw) * 4.).min(1.);
         // The same movement under several names.
         for group in &self.groups {
             let mut used = 0f32;
@@ -108,9 +104,13 @@ impl Limits {
                 for &i in same {
                     x[i] *= 1. - used;
                 }
-                used = used.max(most(x, same));
+                used += most(x, same);
             }
         }
+        let tongue = most(x, &self.tongue);
+        let jaw = TONGUE * tongue * tongue;
+        // An open mouth has nothing to press on.
+        let shut = 1. - (most(x, &self.jaw).max(jaw) * 4.).min(1.);
         for Corner { press, frown, others } in &self.corners {
             let more = CORNER * shut * most(x, press);
             let room = 1. - others.iter().map(|same| most(x, same)).sum::<f32>();
@@ -194,6 +194,15 @@ mod tests {
         assert_eq!((x("EyeSquintLeft"), x("EyeWideLeft"), x("EyeSquintRight")), (0., 0., 0.8));
         let x = run(&[("JawOpen", 0.6), ("AU_26", 1.)]);
         assert!(x("JawOpen") == 0.6 && (x("AU_26") - 0.4).abs() < 1e-6);
+        // Three names share one movement, and a tongue that another name replaces does not open the jaw.
+        let group = ["JawOpen", "AU_26", "AU_27", "TongueOut"].map(str::to_owned);
+        let mut x = [0.5, 0.6, 1., 0.];
+        Limits::new(&group, &[group[..3].to_vec()]).apply(&mut x);
+        assert!(x[0] == 0.5 && (x[1] - 0.3).abs() < 1e-6 && (x[2] - 0.2).abs() < 1e-6, "{x:?}");
+        let names = ["AU_19", "TongueOut", "JawOpen"].map(str::to_owned);
+        let mut x = [1., 1., 0.];
+        Limits::new(&names, &[names[..2].to_vec()]).apply(&mut x);
+        assert_eq!(x, [1., 0., 0.]);
         // Whatever does not conflict stays.
         let x = run(&[("JawOpen", 0.5), ("EyeSquintLeft", 1.), ("MouthShrugLower", 0.4)]);
         assert_eq!((x("JawOpen"), x("EyeSquintLeft"), x("MouthShrugLower"), x("MouthShrugUpper")), (0.5, 1., 0.4, 0.));

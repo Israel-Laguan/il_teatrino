@@ -12,7 +12,8 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
     let turns = |k: &str| has(k) || face::BOTH_EYES.iter().any(|(both, each)| each.contains(&k) && own(both));
     // The new gaze also turns the eye joints.
     let score = read_score(&c.performance, profile).filter(|_| !c.performance.is_empty());
-    let jointed = profile.eyes.as_ref().is_some_and(|eyes| eyes.iter().all(|n| rig.bones.contains_key(n)));
+    let joints = [0, 1].map(|eye| profile.eyes.as_ref().is_some_and(|eyes| rig.bones.contains_key(&eyes[eye])));
+    let jointed = joints == [true; 2];
     let turned = jointed && score.as_ref().is_some_and(|(_, s)| s.look.is_some());
     let mut need = |control: &str, channels: &[&str]| {
         let absent: Vec<_> = channels.iter().copied().filter(|k| if channels == GAZE { !turns(k) } else { !has(k) }).collect();
@@ -56,10 +57,11 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
                 }
             }
             _ if gaze::TRACKS.as_flattened().contains(&k) => {
-                let side = if k.ends_with('L') { "Left" } else { "Right" };
+                let eye = usize::from(k.ends_with('R'));
+                let side = ["Left", "Right"][eye];
                 if s.look.is_none() {
                     need(k, &["eyes or look in the performance"]);
-                } else if !jointed && !GAZE.iter().filter(|shape| shape.ends_with(side)).all(|shape| own(shape)) {
+                } else if !joints[eye] && !GAZE.iter().filter(|shape| shape.ends_with(side)).all(|shape| own(shape)) {
                     need(k, &["eye joints, or shapes for each eye"]);
                 }
             }
@@ -103,8 +105,8 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
         if !rig.bones.contains_key("head") {
             need("look", &["head joint"]);
         }
-        let absent: Vec<_> = GAZE.into_iter().filter(|k| !turns(k)).collect();
-        if !jointed && !absent.is_empty() {
+        let absent: Vec<_> = GAZE.into_iter().filter(|k| !joints[usize::from(k.ends_with("Right"))] && !turns(k)).collect();
+        if !absent.is_empty() {
             need("look", &absent);
         }
         // The shapes of one eye, not of both.
@@ -116,7 +118,7 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
         if !absent.is_empty() {
             need("gaze target", &absent);
         }
-        if !profile.eyes.as_ref().is_some_and(|eyes| eyes.iter().all(|n| rig.bones.contains_key(n))) || !rig.bones.contains_key("head") {
+        if !jointed || !rig.bones.contains_key("head") {
             out.push("gaze target: head or eye joints".into());
         }
     }
