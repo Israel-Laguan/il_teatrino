@@ -450,6 +450,11 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<SetBoneOp>();
         registrar.register_operator::<hands::FingerOp>();
         registrar.register_operator::<hands::WristOp>();
+        registrar.register_operator::<hands::interact::PickUpPropOp>();
+        registrar.register_operator::<hands::interact::HoldPropOp>();
+        registrar.register_operator::<hands::interact::RepositionPropOp>();
+        registrar.register_operator::<hands::interact::ReleasePropOp>();
+        registrar.register_operator::<hands::interact::HandoffPropOp>();
         registrar.register_operator::<performance::LoadOp>();
         registrar.register_operator::<performance::CopyActingOp>();
         registrar.register_operator::<performance::ExportActingOp>();

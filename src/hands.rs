@@ -1,72 +1,29 @@
 //! Grip points are in prop metres. The hand frame has a mirrored X axis.
 use super::*;
 use humanoid::RigBindings;
-use il_teatrino_core::{Grasp, HandProfile, twist_of};
+use il_teatrino_core::{Grasp, HandProfile, Shape, twist_of};
 use il_teatrino_model::rig::DIGITS;
 use performance::Score;
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+pub mod grip;
+pub mod interact;
 pub mod skin;
-/// Bars up to twice this thick, in distances from wrist to knuckles, are held as a handle.
-const HANDLE: f32 = 0.35;
-#[derive(Clone)]
-pub struct Grip {
-    pub path: String,
-    pub pose: Transform,
-    pub points: [Option<Vec3>; 2],
-    pub half: Vec3,
-    pub driver: Option<usize>,
-}
-fn vector(v: &serde_json::Value) -> Option<Vec3> {
-    let p = Vec3::from_array(serde_json::from_value(v.clone()).ok()?);
-    p.is_finite().then_some(p)
-}
-pub fn parse(v: &serde_json::Value) -> Option<Grip> {
-    let path = v["path"].as_str()?;
-    if !asset_paths::project_model(path) {
-        return None;
-    }
-    let mut points = [None; 2];
-    for (i, k) in ["L", "R"].iter().enumerate() {
-        if let Some(p) = v.get(*k) {
-            points[i] = Some(vector(p)?)
-        }
-    }
-    if points == [None; 2] {
-        return None;
-    }
-    let driver = match v["driver"].as_str() {
-        Some("L") => Some(0),
-        Some("R") => Some(1),
-        None | Some("actor") => None,
-        _ => return None,
-    };
-    if driver.is_some_and(|i| points[i].is_none()) {
-        return None;
-    }
-    let half = vector(&v["half"])?;
-    if half.min_element() <= 0. {
-        return None;
-    }
-    let angles = v.get("rotation").map_or(Some(Vec3::ZERO), vector)? * PI / 180.;
-    Some(Grip {
-        path: path.into(),
-        pose: Transform::from_translation(vector(&v["position"])?).with_rotation(Quat::from_euler(EulerRot::XYZ, angles.x, angles.y, angles.z)),
-        points,
-        half,
-        driver,
-    })
-}
 /// Left and right hand, measured from the joints that the scene has.
 #[derive(Component)]
 pub struct HandRig {
     hands: [HandProfile; 2],
     held: [Fit; 2],
-    /// Both hands around a handle, with the half extents and the skin that they were solved for.
-    grasps: Option<(Vec3, skin::Parts, [Option<Grasp>; 2])>,
+    solved: Option<Solved>,
 }
-/// The digits around a held prop, with the prop's turn in the hand and its size.
-#[derive(Clone, Copy, Default)]
-struct Fit(Quat, Vec3, [[Quat; 3]; 5]);
+/// The palm-first grips of a prop, with the bars and the skin that they were solved for.
+struct Solved {
+    bars: Vec<Option<grip::Bar>>,
+    skin: skin::Parts,
+    grasps: Vec<Option<Grasp>>,
+}
+/// The digits around a held prop, with the prop's turn in the hand and its shape from the grip point.
+#[derive(Clone, Default)]
+struct Fit(Quat, Option<Shape>, [[Quat; 3]; 5]);
 pub fn measure(
     mut cmds: Commands,
     actors: Query<(Entity, Ref<RigBindings>, Option<Ref<RigProfile>>)>,
@@ -91,7 +48,7 @@ pub fn measure(
                 }),
             )
         });
-        cmds.entity(root).insert(HandRig { hands, held: default(), grasps: None });
+        cmds.entity(root).insert(HandRig { hands, held: default(), solved: None });
     }
 }
 /// A joint in the frame of one above it, with every joint between them at rest.
@@ -113,9 +70,10 @@ impl HandRig {
         self.held[i].2[digit][segment]
     }
     // Fitting takes many steps, so keep the result while the prop does not turn in the hand.
-    fn close(&mut self, i: usize, prop: Quat, half: Vec3) {
-        if self.held[i].1 != half || self.held[i].0.dot(prop).abs() < 1. - 1e-6 {
-            self.held[i] = Fit(prop, half, self.hands[i].close(prop, half));
+    fn close(&mut self, i: usize, prop: Quat, middle: Vec3, shape: Shape) {
+        if self.held[i].1.as_ref() != Some(&shape) || self.held[i].0.dot(prop).abs() < 1. - 1e-6 {
+            self.held[i] = Fit(prop, None, self.hands[i].close(prop, middle, &shape));
+            self.held[i].1 = Some(shape);
         }
     }
     /// Millimetres and degrees, for reports.
@@ -142,116 +100,58 @@ impl HandRig {
         json!({"L": hand(&self.hands[0]), "R": hand(&self.hands[1])})
     }
 }
+/// A prop that follows the performance of an actor.
 #[derive(Component)]
-pub struct Held(Entity, String, Transform);
-pub fn sync(mut cmds: Commands, server: Res<AssetServer>, actors: Query<(Entity, &Score, &RigBindings, &HandRig)>, props: Query<(Entity, &Held, &ChildOf)>) {
-    for (e, h, parent) in &props {
-        if !actors
-            .get(h.0)
-            .is_ok_and(|(root, s, r, hands)| s.grip.as_ref().is_some_and(|g| g.path == h.1 && g.local(hands) == h.2 && parent.parent() == g.parent(root, r)))
-        {
+pub struct Held {
+    pub root: Entity,
+    path: String,
+    /// Where the grip put it. None if it is placed every frame.
+    local: Option<Transform>,
+}
+#[cfg(test)]
+impl Held {
+    pub fn test(root: Entity) -> Self {
+        Self { root, path: String::new(), local: None }
+    }
+}
+pub fn sync(
+    mut cmds: Commands,
+    server: Res<AssetServer>,
+    actors: Query<(Entity, &Score, &RigBindings, &HandRig)>,
+    mut props: Query<(Entity, &mut Held, &mut Transform, &ChildOf)>,
+) {
+    let mut kept = vec![];
+    for (e, mut held, mut transform, parent) in &mut props {
+        let grip = actors.get(held.root).ok().and_then(|(root, s, r, hands)| Some((s.grip.as_ref()?, root, r, hands)));
+        let Some((g, root, _, hands)) = grip.filter(|(g, root, r, _)| g.path == held.path && g.parent(*root, r) == parent.parent()) else {
             cmds.entity(e).despawn();
+            continue;
+        };
+        kept.push(root);
+        // A better fit moves the prop. Loading the model again would hide it for some frames.
+        let local = (!g.timed()).then(|| g.local(hands));
+        if held.local != local {
+            if let Some(local) = local {
+                *transform = local;
+            }
+            held.local = local;
         }
     }
     for (root, s, r, hands) in &actors {
-        let Some(g) = &s.grip else { continue };
+        let Some(g) = s.grip.as_ref().filter(|_| !kept.contains(&root)) else { continue };
         let local = g.local(hands);
-        let parent = g.parent(root, r);
-        if props.iter().any(|(_, h, p)| h.0 == root && h.1 == g.path && h.2 == local && p.parent() == parent) {
-            continue;
-        }
         cmds.spawn((
-            Held(root, g.path.clone(), local),
+            Held { root, path: g.path.clone(), local: (!g.timed()).then_some(local) },
             canonical::PropSocketRoot { base: root, socket: "performance".into(), path: g.path.clone() },
             WorldAssetRoot(server.load(format!("{}#Scene0", g.path))),
             local,
-            ChildOf(parent),
+            ChildOf(g.parent(root, r)),
         ));
-    }
-}
-impl Grip {
-    fn parent(&self, root: Entity, r: &RigBindings) -> Entity {
-        self.driver.and_then(|i| r.bones.get(["hand.L", "hand.R"][i]).copied()).unwrap_or(root)
-    }
-    fn local(&self, hands: &HandRig) -> Transform {
-        if let Some(i) = self.driver {
-            let rot = self.pose.rotation;
-            Transform::from_translation(hands.hands[i].contact(rot, self.half) - rot * self.points[i].unwrap()).with_rotation(rot)
-        } else {
-            self.pose
-        }
-    }
-    /// Whether two hands hold a bar along Z that they can wrap. They grip it palm first.
-    // shortcut: one hand, wide props and bars along other axes still use `HandProfile::close`. Move them over in PR-010.
-    fn handle(&self, hands: &HandRig) -> bool {
-        let thick = self.half.x.max(self.half.y);
-        self.driver.is_none()
-            && self.points.iter().all(Option::is_some)
-            && self.half.z > thick
-            && hands.hands.iter().all(|h| h.measured && thick <= HANDLE * h.size())
-    }
-    /// Turn a hand in the prop's frame so that its palm crosses the longest side. At rest the fingers point along X, away from
-    /// the body, the palm faces down and the thumb is on the +Z side.
-    fn wrist(&self, i: usize, prop: Quat) -> Quat {
-        let side = if i == 0 { 1. } else { -1. };
-        let quarter = |n: f32| Quat::from_rotation_y(n * FRAC_PI_2);
-        // Along X, and for props without a longest side, the palm comes from above.
-        let (base, turns): (_, &[f32]) = if self.half.z > self.half.x.max(self.half.y) {
-            (Quat::IDENTITY, &[0., 2.])
-        } else if self.half.y > self.half.x.max(self.half.z) {
-            // Upright, with the thumb at the top and the palm on any of the four sides.
-            (Quat::from_mat3(&Mat3::from_cols(Vec3::Z * side, Vec3::X * side, Vec3::Y)), &[0., 1., 2., 3.])
-        } else {
-            return quarter(-side);
-        };
-        // Fingers point forward and a little inward, as the arms reach. Fixed to the actor, so a grip never flips while it moves.
-        let ahead = |q: Quat| (prop * q * (Vec3::X * side)).dot(Vec3::new(-0.5 * side, 0., 1.));
-        turns.iter().map(|n| quarter(*n) * base).max_by(|a, b| ahead(*a).total_cmp(&ahead(*b))).unwrap()
-    }
-    /// Fit a hand to the prop. Return where the wrist goes, unless this hand carries the prop.
-    pub fn target(&self, hands: &mut HandRig, i: usize, primary: Option<Transform>) -> Option<(Vec3, Quat)> {
-        let point = self.points[i]?;
-        if self.driver == Some(i) {
-            hands.close(i, self.pose.rotation, self.half);
-            return None;
-        }
-        let prop = if self.driver.is_some() { primary?.mul_transform(self.local(hands)) } else { self.pose };
-        let hand = hands.hands[i];
-        // From the measured palm to the one that `wrist` assumes.
-        let side = if i == 0 { 1. } else { -1. };
-        let level = Quat::from_mat3(&Mat3::from_cols(hand.along * side, -hand.normal, -hand.across)).inverse();
-        let turn = self.wrist(i, prop.rotation) * level;
-        if self.handle(hands)
-            && let Some((half, _, grasps)) = &hands.grasps
-            && *half == self.half
-            && let Some(grasp) = grasps[i]
-        {
-            // The palm comes from above. Keep the thumb on the side where `wrist` has it.
-            let over = if (turn * hand.across).z < 0. { Quat::from_rotation_z(PI) } else { Quat::from_rotation_x(PI) };
-            // No prop has this size, so another grip is fitted again.
-            hands.held[i] = Fit(Quat::IDENTITY, Vec3::ZERO, grasp.turns);
-            let rot = prop.rotation * (grasp.handle * over).inverse();
-            return Some((prop.transform_point(point) - rot * grasp.middle, rot));
-        }
-        hands.close(i, turn.inverse(), self.half);
-        let rot = prop.rotation * turn;
-        Some((prop.transform_point(point) - rot * hand.contact(turn.inverse(), self.half), rot))
     }
 }
 #[cfg(test)]
 pub fn plain_hands() -> HandRig {
-    HandRig { hands: [true, false].map(|left| HandProfile::measure(left, [None; 5])), held: default(), grasps: None }
-}
-#[test]
-fn grip_alignment() {
-    let g = parse(&json!({"path":"props/test.glb","L":[0,0,0],"R":[0,0,0.2],"half":[0.015,0.015,0.18],"position":[0,1,0]})).unwrap();
-    for i in 0..2 {
-        let mut hands = plain_hands();
-        let (p, q) = g.target(&mut hands, i, None).unwrap();
-        // The palm lies on the surface, above the grip point.
-        let above = p + q * hands.hands[i].palm - g.pose.transform_point(g.points[i].unwrap());
-        assert!(above.distance(Vec3::Y * 0.015) < 1e-6, "{above}");
-    }
+    HandRig { hands: [true, false].map(|left| HandProfile::measure(left, [None; 5])), held: default(), solved: None }
 }
 #[test]
 fn hands_are_measured_at_rest() {
@@ -301,35 +201,6 @@ fn hands_are_measured_at_rest() {
     app.update();
     assert_eq!(app.world().get::<HandRig>(root).unwrap().report()["L"]["measured"], false);
 }
-#[test]
-fn palms_cross_the_longest_side() {
-    let at = |half: [f32; 3], turn: f32| {
-        let g = json!({"path":"props/test.glb","L":[0,0,0],"R":[0,0,0],"half":half,"position":[0,1,0],"rotation":[0,turn,0]});
-        [0, 1].map(|i| parse(&g).unwrap().target(&mut plain_hands(), i, None).unwrap().1)
-    };
-    let close = |a: Vec3, b: Vec3| assert!(a.distance(b) < 1e-5, "{a} instead of {b}");
-    // A bar held in front, whichever way the prop was modelled. Fingers point forward, palms down and thumbs inward.
-    for hands in [at([0.2, 0.01, 0.01], 0.), at([0.01, 0.01, 0.2], 90.), at([0.01, 0.01, 0.2], -90.)] {
-        for (q, side) in hands.into_iter().zip([1., -1.]) {
-            close(q * Vec3::X * side, Vec3::Z);
-            close(q * Vec3::NEG_Y, Vec3::NEG_Y);
-            close(q * Vec3::Z, Vec3::NEG_X * side);
-        }
-    }
-    // An upright pole. Palms face each other and the thumbs are at the top.
-    for (q, side) in at([0.01, 0.2, 0.01], 0.).into_iter().zip([1., -1.]) {
-        close(q * Vec3::X * side, Vec3::Z);
-        close(q * Vec3::NEG_Y, Vec3::NEG_X * side);
-        close(q * Vec3::Z, Vec3::Y);
-    }
-    // Props along X or without a longest side keep the turn that saved scores were made with.
-    for half in [[0.2, 0.01, 0.01], [0.1, 0.1, 0.1]] {
-        for (q, y) in at(half, 30.).into_iter().zip([-60f32, 120.]) {
-            assert!(q.angle_between(Quat::from_rotation_y(y.to_radians())) < 1e-3);
-        }
-    }
-}
-
 // Local deltas after clip evaluation, persisted with the pose.
 #[operator(
     id = "il_teatrino.hand.finger",

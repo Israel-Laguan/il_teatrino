@@ -2,7 +2,7 @@
 use super::*;
 use il_teatrino_model::channels::{BLINK, GAZE};
 
-const GESTURES: [&str; 9] = ["fist", "point", "open", "pinch", "grip", "victory", "thumbUp", "relaxed", "talk"];
+const GESTURES: [&str; 10] = ["fist", "point", "open", "pinch", "grip", "close", "victory", "thumbUp", "relaxed", "talk"];
 
 /// `morphs` holds the names of the current LOD. Each entry reads `authored control: what is missing`.
 pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, morphs: &[String]) -> Vec<String> {
@@ -48,7 +48,7 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
                 }
             }
             _ if has(k) => {}
-            "gripL" | "gripR" if !s.grip.as_ref().is_some_and(|g| g.points[usize::from(k == "gripR")].is_some()) => need(k, &["grip target"]),
+            "gripL" | "gripR" | "closeL" | "closeR" if !s.grip.as_ref().is_some_and(|g| g.has(usize::from(k.ends_with('R')))) => need(k, &["grip target"]),
             _ => {
                 if let Some((_, spec)) = EXPRESSIONS.iter().find(|e| e.0 == k) {
                     let bases = spec.split_whitespace().filter_map(|pair| pair.split_once('=')).map(|(base, _)| base);
@@ -67,6 +67,11 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
                     need(k, &[k]);
                 }
             }
+        }
+    }
+    for (k, hand) in ["hand.L", "hand.R"].into_iter().enumerate() {
+        if s.grip.as_ref().is_some_and(|g| g.timed() && g.has(k)) && !rig.bones.contains_key(hand) {
+            need("grip hold", &[hand]);
         }
     }
     if s.gaze.is_some() {

@@ -152,6 +152,16 @@ fn apply_aim_at(
 /// How far the upper arm may move towards a hand target that is out of reach, as a part of its length.
 const SHOULDER: f32 = 0.15;
 
+/// Where an elbow points while the hand grips, for the direction from the shoulder to the hand. Both are in the frame of the
+/// chest. In front of the body it is down and outwards, beside the hip backwards, and above the head forwards. No rule works for
+/// every direction, and near the one where it fails the elbow swings around. That one is behind the neck, where no hand goes.
+fn elbow(reach: Vec3, right: bool) -> Vec3 {
+    let mirror = Vec3::new(if right { -1. } else { 1. }, 1., 1.);
+    let front = Vec3::new(0.3, -0.4, 0.85).normalize();
+    let out = Vec3::new(0.15, -0.3, 0.).reject_from_normalized(front).normalize();
+    (reach * mirror).try_normalize().map_or(out, |reach| Quat::from_rotation_arc(front, reach) * out) * mirror
+}
+
 /// How far a joint is turned from its rest, in the actor's axes.
 fn turned(e: Entity, root: Entity, rig: &RigBindings, parents: &Query<&ChildOf>, bones: &Query<&mut Transform>) -> Option<Quat> {
     let rest = std::iter::successors(Some(e), |e| parents.get(*e).ok().map(ChildOf::parent).filter(|p| *p != root))
@@ -193,6 +203,7 @@ pub fn apply(
     rigs_only: Query<&RigBindings>,
     cuts: Query<&IlTeatrinoCut>,
     parents: Query<&ChildOf>,
+    props: Query<(Entity, &hands::Held)>,
     mut bones: Query<&mut Transform>,
 ) {
     let frame = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref()).map_or(0., |c| state.t * c.duration_frames.saturating_sub(1) as f32);
@@ -302,6 +313,7 @@ pub fn apply(
             let grip = score.and_then(|s| s.grip.as_ref()).filter(|_| track.is_some_and(|t| Some(&t.cut) == state.cut_name.as_ref()));
             if !c.contacts.is_empty() || grip.is_some() {
                 let mut targets = std::collections::BTreeMap::new();
+                let mut held = None;
                 for entry in c.contacts.split(';').map(str::trim).filter(|s| !s.is_empty()) {
                     let parsed = parse_bone_overrides(entry).pop().filter(|(_, p)| p.iter().all(|v| v.is_finite()));
                     let Some((key, p)) = parsed else {
@@ -328,17 +340,18 @@ pub fn apply(
                 }
                 let mut wrists = [None; 2];
                 if let (Some(g), Some(s), Some(hands)) = (grip, score, &mut hands) {
-                    let primary = g.driver.and_then(|i| rig.bones.get(["hand.L", "hand.R"][i])).and_then(|e| world_pose(*e, Some(root), &parents, &bones));
+                    let base = ["hand.L", "hand.R"].map(|name| rig.bones.get(name).and_then(|e| world_pose(*e, Some(root), &parents, &bones)));
+                    let phases = [0, 1].map(|i| s.grip_phase(i, frame));
+                    let scene = world_pose(root, None, &parents, &bones).unwrap_or_default();
+                    let plan = g.plan(hands, phases, frame, scene, base);
                     for (i, name) in ["hand.L", "hand.R"].into_iter().enumerate() {
-                        let weight = s.get(["gripL", "gripR"][i], frame).clamp(0., 1.);
-                        if weight > 0.
-                            && let Some((pos, q)) = g.target(hands, i, primary)
-                            && let Some(base) = rig.bones.get(name).and_then(|e| world_pose(*e, Some(root), &parents, &bones))
-                        {
-                            targets.insert(name, base.translation.lerp(pos, weight).to_array());
-                            wrists[i] = Some((base.rotation.slerp(q, weight), weight));
+                        if let Some((to, weight)) = plan.wrists[i] {
+                            targets.insert(name, to.translation.to_array());
+                            wrists[i] = Some((to.rotation, weight));
                         }
                     }
+                    diag.contact_problems.extend(plan.problem);
+                    held = plan.prop;
                 }
                 let elbows = [("elbow.L", "hand.L"), ("elbow.R", "hand.R")].map(|(elbow, hand)| {
                     let point = targets.remove(elbow)?;
@@ -386,9 +399,8 @@ pub fn apply(
                     let bend = if let Some(point) = hand.and_then(|i| elbows[i]) {
                         point
                     } else if let Some((_, weight)) = wrist {
-                        // Down and outwards from the chest.
                         let chest = rig.bones.get("chest").and_then(|e| turned(*e, root, rig, &parents, &bones)).unwrap_or_default();
-                        let down = ta.translation + chest * Vec3::new(if side == "R" { -0.15 } else { 0.15 }, -0.3, 0.);
+                        let down = ta.translation + chest * elbow(chest.inverse() * (Vec3::from_array(xyz) - ta.translation), side == "R") * 0.3;
                         tb.translation.lerp(down, weight)
                     } else {
                         tb.translation
@@ -449,6 +461,19 @@ pub fn apply(
                         clamped,
                         degenerate: false,
                     });
+                }
+                // The arm may not reach as far as planned, and the prop stays in the hand.
+                if let Some((at, carried)) = held
+                    && let Some(e) = props.iter().find(|(_, h)| h.root == root).map(|(e, _)| e)
+                {
+                    let hand = carried.and_then(|(i, held)| {
+                        let hand = rig.bones.get(["hand.L", "hand.R"][i])?;
+                        Some(world_pose(*hand, Some(root), &parents, &bones)?.mul_transform(held))
+                    });
+                    if let Ok(mut tr) = bones.get_mut(e) {
+                        let to = hand.unwrap_or(at);
+                        tr.set_if_neq(Transform { scale: tr.scale, ..to });
+                    }
                 }
             }
         }

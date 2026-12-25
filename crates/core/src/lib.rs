@@ -11,6 +11,7 @@ pub mod grasp;
 pub mod group;
 pub mod hand;
 pub mod history;
+pub mod hold;
 mod lighting;
 pub mod model;
 pub mod particles;
@@ -18,6 +19,7 @@ pub mod policy;
 pub mod pose;
 pub mod rig;
 pub mod sequence;
+pub mod shape;
 pub mod status;
 
 pub use action::PathSpan;
@@ -30,12 +32,14 @@ pub use diff::{Diff, ReconcileError, SideEffect, reconcile};
 pub use grasp::{Grasp, Skin};
 pub use hand::{Digit, HandProfile, WRIST_LIMITS, twist_of};
 pub use history::{History, UndoWatch};
+pub use hold::{Carried, Carry, Hold, Phase};
 pub use model::*;
 pub use particles::Particle;
 pub use policy::{PressureLevel, ResourceBlockReason, ResourcePolicy, ResourceSnapshot};
 pub use pose::PoseVariation;
 pub use rig::{AimAt, ContactConstraint, ContactLimb, LookAt, RigTarget, Socket, SocketOffsetMode, solve_two_bone_ik};
 pub use sequence::{state_at, state_at_anchor};
+pub use shape::{Part, Shape, Solid};
 pub use status::{OperationKind, OperationStatus, OperationStatusMap, can_capture, can_edit, can_load_scene, can_reload_session, can_start};
 
 #[derive(Debug, thiserror::Error)]

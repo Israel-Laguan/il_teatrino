@@ -1,4 +1,5 @@
 //! Palm and finger measurements of one hand, from its joints at rest. Positions are metres in the hand's frame.
+use crate::{Part, Shape};
 use glam::{Mat4, Quat, Vec3};
 
 /// The middle of the palm, from the wrist to the knuckles.
@@ -134,16 +135,17 @@ impl HandProfile {
 }
 
 impl HandProfile {
-    /// The middle of a held box in the hand's frame. `prop` is the turn of the box in that frame.
-    pub fn contact(&self, prop: Quat, half: Vec3) -> Vec3 {
-        let reach = |axis: Vec3| (prop.inverse() * axis).abs().dot(half);
-        let palm = self.palm + self.normal * reach(self.normal);
+    /// Where the grip point of a held part goes in the hand's frame. `part` is seen from that point, and `prop` is the turn of
+    /// the prop in the frame of the hand.
+    pub fn contact(&self, prop: Quat, part: &Part) -> Vec3 {
+        let reach = |axis: Vec3| part.reach(prop.inverse() * axis);
+        let palm = self.palm + self.normal * reach(-self.normal);
         if !self.measured {
             return palm;
         }
         // Handles lie below the knuckles. Wide props move on until the thumb fits around the near edge.
         let size = self.size();
-        palm + self.along * ((0.5 * size + reach(self.along)).clamp(0.8 * size, 1.1 * size) - GRIP * size)
+        palm + self.along * ((0.5 * size + reach(-self.along)).clamp(0.8 * size, 1.1 * size) - GRIP * size)
     }
 
     /// From the wrist to the knuckles.
@@ -151,21 +153,18 @@ impl HandProfile {
         self.palm.dot(self.along) / GRIP
     }
 
-    /// Close every digit around a held box until it touches. The results turn the joints from rest.
-    // shortcut: a prop is one box, and a thumb can sink up to 1 cm into boxes too wide for the hand. Use contact shapes (PR-010).
-    pub fn close(&self, prop: Quat, half: Vec3) -> [[Quat; 3]; 5] {
-        let (middle, into, size) = (self.contact(prop, half), prop.inverse(), self.size());
-        // Distance to the box at five points of every segment. Inside is negative.
+    /// Close every digit around a held prop until it touches. The results turn the joints from rest. The grip point is at
+    /// `middle` in the hand's frame, and `shape` is seen from it. This only knows the bones. `Skin::wrap` is more exact.
+    pub fn close(&self, prop: Quat, middle: Vec3, shape: &Shape) -> [[Quat; 3]; 5] {
+        let (into, size) = (prop.inverse(), self.size());
+        // Distance to the prop at five points of every segment. Inside is negative.
         let distances = |digit: &Digit, swing: Quat, bends: [f32; 3]| {
             let (mut at, mut turn) = (digit.knuckle, digit.rotation * swing);
             std::array::from_fn::<[f32; 5], 3, _>(|i| {
                 turn *= Quat::from_rotation_z(bends[i].to_radians() + if i == 0 { 0. } else { digit.bend[i] });
                 let (start, bone) = (at, turn * Vec3::X * digit.lengths[i]);
                 at += bone;
-                std::array::from_fn(|k| {
-                    let q = (into * (start + bone * (k + 1) as f32 / 5. - middle)).abs() - half;
-                    q.max(Vec3::ZERO).length() + q.max_element().min(0.)
-                })
+                std::array::from_fn(|k| shape.gap(into * (start + bone * (k + 1) as f32 / 5. - middle)))
             })
         };
         std::array::from_fn(|d| {
@@ -322,7 +321,9 @@ mod tests {
             let hand = HandProfile::measure(side > 0., digits);
             let angle = |turns: [Quat; 3]| turns.map(|q| q.angle_between(Quat::IDENTITY).to_degrees());
             let bar = |r: f32| Vec3::new(r, r, 0.2);
-            let (thin, thick) = (hand.close(Quat::IDENTITY, bar(0.01)), hand.close(Quat::IDENTITY, bar(0.03)));
+            let part = |half: Vec3| Part { solid: crate::Solid::Box { half }, at: Vec3::ZERO, turn: Quat::IDENTITY };
+            let close = |hand: &HandProfile, half: Vec3| hand.close(Quat::IDENTITY, hand.contact(Quat::IDENTITY, &part(half)), &Shape::cuboid(half));
+            let (thin, thick) = (close(&hand, bar(0.01)), close(&hand, bar(0.03)));
             for d in [1, 4] {
                 assert!(angle(thin[d]).iter().sum::<f32>() > angle(thick[d]).iter().sum::<f32>() + 20.);
             }
@@ -331,11 +332,11 @@ mod tests {
             let lean = finger(side, 0.03, [10.; 3])
                 .map(|m| Mat4::from_translation(Vec3::Z * 0.03) * Mat4::from_rotation_x(0.2) * Mat4::from_translation(Vec3::Z * -0.03) * m);
             let hand = HandProfile::measure(side > 0., [None, Some(lean), None, None, digits[4]]);
-            let axis = hand.digits[1].unwrap().rotation * hand.close(Quat::IDENTITY, bar(0.01))[1][0] * Vec3::Z;
+            let axis = hand.digits[1].unwrap().rotation * close(&hand, bar(0.01))[1][0] * Vec3::Z;
             assert!(axis.dot(hand.across).abs() > 0.9999, "{axis}");
             // The palm touches the prop, however the prop is turned.
             for (prop, half) in [(Quat::IDENTITY, bar(0.01)), (Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), Vec3::new(0.01, 0.2, 0.01))] {
-                let away = hand.contact(prop, half) - hand.palm;
+                let away = hand.contact(prop, &part(half)) - hand.palm;
                 assert!((away.dot(hand.normal) - 0.01).abs() < 1e-5 && away.dot(hand.across).abs() < 1e-6);
             }
         }

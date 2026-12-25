@@ -42,7 +42,7 @@ fn project_grips_round_trip_as_v2() {
     for path in ["/bad.glb", "props/../bad.gltf", "user://bad.glb", "prop.glb#Scene1"] {
         assert!(read_score(&performance(path).to_string(), &profile).is_none());
     }
-    assert!(read_score(r#"{"version":3}"#, &profile).is_none());
+    assert!(read_score(r#"{"version":4}"#, &profile).is_none());
     assert_eq!(read_score(r#"{"version":1}"#, &profile).unwrap().0, json!({"version":1}));
 }
 
@@ -144,4 +144,24 @@ fn face_playback_depends_only_on_the_sampled_time() {
     assert_eq!(forward, backward);
     assert!(forward.iter().any(|w| w[0] > 0.5) && forward.iter().any(|w| w[0] == 0.), "the aliased eyelid blinks");
     assert!(forward.iter().all(|w| w[2] > 0.29));
+}
+
+#[test]
+fn holds_need_version_3_and_replace_the_grip_tracks() {
+    let profile = RigProfile::default();
+    let read = |version: u32, grip: Value, tracks: Value| {
+        let mut g = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0],"position":[0,1,0]});
+        g.as_object_mut().unwrap().extend(grip.as_object().unwrap().clone());
+        read_score(&json!({"version":version,"grip":g,"tracks":tracks}).to_string(), &profile).map(|(_, s)| s)
+    };
+    let holds = json!({"holds":[{"hand":"L","start":20,"strength":0.5}]});
+    assert!(read(2, holds.clone(), json!({})).is_none());
+    assert!(read(3, holds.clone(), json!({"gripL":[[0,1]]})).is_none());
+    let s = read(3, holds, json!({"closeL":[[0,0.5]]})).unwrap();
+    assert_eq!((s.grip_phase(0, 30.).reach, s.grip_phase(0, 30.).close, s.grip_phase(1, 30.)), (1., 0.25, Phase::default()));
+    // A track moves everything at once, unless the digits have their own.
+    let s = read(2, json!({}), json!({"gripL":[[0,0.6]]})).unwrap();
+    assert_eq!(s.grip_phase(0, 0.), Phase::even(0.6, 0.6));
+    let s = read(2, json!({}), json!({"gripL":[[0,1]],"closeL":[[0,0.2]]})).unwrap();
+    assert_eq!(s.grip_phase(0, 0.), Phase::even(1., 0.2));
 }
