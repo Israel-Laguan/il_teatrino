@@ -16,7 +16,7 @@ No release version is assigned yet.
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-012](./PR-012.md) | Eye Controls & Editor | 38 | Ready for Review; live checks open | T-062, T-074-T-078 | M-019, M-023 |
+| [PR-012](./PR-012.md) | Eye Controls & Editor | 35 | Ready for Review; live checks open | T-062, T-074-T-078 | M-019, M-023 |
 | [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 27 | Not Started | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
