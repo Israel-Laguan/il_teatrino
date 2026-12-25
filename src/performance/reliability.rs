@@ -236,6 +236,8 @@ fn every_refusal_has_a_reason() {
     };
     let old = before(&app);
     app.world_mut().spawn((stage::core_eval::ImportedCut, IlTeatrinoCut { name: "imported".into(), ..default() }, camera::IlTeatrinoLens::default()));
+    let broken = IlTeatrinoCut { name: "broken".into(), start_fov: f32::NAN, ..default() };
+    app.world_mut().spawn((stage::core_eval::ImportedCut, broken, camera::IlTeatrinoLens::default()));
     type Op = fn(&mut App, Params) -> (bool, Vec<String>);
     let me = ("entity", json!(FILE));
     type Case<'a> = (Op, Vec<(&'a str, Value)>, &'a str);
@@ -274,6 +276,7 @@ fn every_refusal_has_a_reason() {
         (call::<CreateCutFromCameraOp>, vec![("name", json!("new"))], "there is no 3D viewport"),
         // As a 32-bit number it is infinite.
         (call::<camera::SetLensOp>, vec![("name", json!("imported")), ("start_focal_mm", json!(1e39))], "a number is not finite"),
+        (call::<camera::SetLensOp>, vec![("name", json!("broken")), ("start_focal_mm", json!(50))], "a number is not finite"),
         (call::<SetBoneOp>, vec![me.clone(), ("bone", json!("tail"))], "no joint tail"),
         (call::<ApplyPresetOp>, vec![me.clone(), ("preset", json!("dance"))], "there is no preset dance"),
     ];

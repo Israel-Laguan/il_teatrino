@@ -859,8 +859,9 @@ fn to_json<T: Reflect>(world: &World, value: &T) -> Option<serde_json::Value> {
 fn adopt_cut<T: Component + Reflect + Clone>(world: &mut World, imported: Entity, value: &T) -> OperatorResult {
     let (cut, lens) = (world.get::<IlTeatrinoCut>(imported).cloned(), world.get::<camera::IlTeatrinoLens>(imported).cloned());
     let Some(cut) = cut else { return OperatorResult::Cancelled };
-    // Otherwise the copy would stay without the edit.
-    if to_json(world, value).is_none_or(|v| has_null(&v)) {
+    // Otherwise a part of the copy would stay without the edit. A camera in the manifest can be broken as well.
+    let parts = [to_json(world, value), to_json(world, &cut), lens.as_ref().map_or(Some(serde_json::Value::Bool(true)), |l| to_json(world, l))];
+    if parts.iter().any(|v| v.as_ref().is_none_or(has_null)) {
         return refused(world, "cut", "a number is not finite");
     }
     let done = jackdaw_extension::op::with_history_span(world, "Edit imported cut", |world| {
