@@ -248,11 +248,11 @@ def capture(out, names, port):
 def overview(folder):
     """Two frames of every scene for the guide, and what the sheets were when a person last looked at them."""
     tile, font = 320, ImageFont.truetype('DejaVuSans.ttf', 15)
-    out = Image.new('RGB', (tile*6, (tile+24)*4), '#141922')
+    out = Image.new('RGB', (tile*4, (tile+24)*5), '#141922')
     draw = ImageDraw.Draw(out)
     manifest = {}
     for i, (name, demo) in enumerate(DEMOS.items()):
-        x, y = i % 3*tile*2, i//3*(tile+24)
+        x, y = i % 2*tile*2, i//2*(tile+24)
         draw.text((x+8, y+3), demo['title'], fill='#e6eaf0', font=font)
         for k, frame in enumerate([demo['frames'][2], demo['frames'][4]]):
             with Image.open(folder/f'{name}-acting-{frame}.png') as picture:
