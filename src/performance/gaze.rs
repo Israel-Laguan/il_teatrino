@@ -459,31 +459,42 @@ pub fn apply(
         let (shapes, rest) = pose(&s.eyes, goals);
         // A key for one of the shapes itself takes over the whole eye.
         let keyed = ["Left", "Right"].map(|side| s.curves.keys().any(|k| k.starts_with("EyeLook") && (face::base(k) == k || k.ends_with(side))));
+        // The upper lids come down with the eyes.
+        let lower = [0, 1].map(|i| if s.eyes[i].lid && !keyed[i] { (LID * -goals[i].y).clamp(0., 1.) } else { 0. });
         for face in &s.faces {
             let Ok(mut holder) = holders.get_mut(face.mesh) else { continue };
             for (name, slot) in face.names.iter().zip(holder.weights_mut()) {
                 if name.starts_with("EyeLook") && !keyed[usize::from(name.ends_with("Right") && face::base(name) != name)] {
                     *slot = shapes.iter().filter(|(n, _)| n == name).map(|(_, w)| *w).fold(0., f32::max);
                 }
-                // The upper lids come down with the eyes.
-                let of = |i: usize| if s.eyes[i].lid && !keyed[i] { (LID * -goals[i].y).clamp(0., 1.) } else { 0. };
-                let lower = match name.strip_prefix(face::base(name)) {
-                    Some("Left") => of(0),
-                    Some("Right") => of(1),
-                    _ => of(0).max(of(1)),
-                };
-                match face::base(name) {
-                    "EyeBlink" => *slot += (1. - *slot) * lower,
-                    // As the limits do for any other blink.
-                    "EyeWide" | "EyeSquint" if face.limits.is_some() => *slot *= 1. - lower,
-                    _ => {}
-                }
             }
+            lower_lids(&face.names, holder.weights_mut(), lower, face.limits.is_some());
         }
         for i in 0..2 {
             if let (Some(eye), Some(by), false) = (j.eyes[i], rest[i], keyed[i]) {
                 turn(&mut cmds, eye, facing * by * facing.inverse(), parents, &mut bones);
             }
+        }
+    }
+}
+
+/// Bring the lids of the left and the right eye down by these shares. With `limits`, that takes back a wide or squinting eye, as any
+/// other blink does.
+fn lower_lids(names: &[String], weights: &mut [f32], lower: [f32; 2], limits: bool) {
+    let most = lower[0].max(lower[1]);
+    // A blink without a side closes both eyes.
+    let shared = names.iter().any(|n| n == "EyeBlink");
+    for (name, slot) in names.iter().zip(weights) {
+        let base = face::base(name);
+        let own = match name.strip_prefix(base) {
+            Some("Left") => lower[0],
+            Some("Right") => lower[1],
+            _ => most,
+        };
+        match base {
+            "EyeBlink" => *slot += (1. - *slot) * own,
+            "EyeWide" | "EyeSquint" if limits => *slot *= 1. - if shared { most } else { own },
+            _ => {}
         }
     }
 }

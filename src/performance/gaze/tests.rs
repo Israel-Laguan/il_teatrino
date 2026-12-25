@@ -423,3 +423,19 @@ fn eyes_of_a_real_head_meet_at_the_target() {
         assert!(y == 0. || (y < 0.) == (0.05..0.5).contains(&lid), "{lid} at {y}");
     }
 }
+
+#[test]
+fn a_lid_that_comes_down_takes_back_a_wide_eye() {
+    let lids = |names: &[&str], limits: bool| {
+        let names: Vec<_> = names.iter().map(|n| n.to_string()).collect();
+        let mut weights: Vec<_> = names.iter().map(|n| if n.starts_with("EyeBlink") { 0. } else { 1. }).collect();
+        // Only the left eye looks down.
+        lower_lids(&names, &mut weights, [0.25, 0.], limits);
+        weights
+    };
+    let sides = ["EyeBlinkLeft", "EyeBlinkRight", "EyeWideLeft", "EyeWideRight", "EyeSquint"];
+    assert_eq!(lids(&sides, true), [0.25, 0., 0.75, 1., 0.75]);
+    assert_eq!(lids(&sides, false), [0.25, 0., 1., 1., 1.]);
+    // One blink for both eyes also closes the right one.
+    assert_eq!(lids(&["EyeBlink", "EyeWideLeft", "EyeWideRight", "EyeSquintRight"], true), [0.25, 0.75, 0.75, 0.75]);
+}
