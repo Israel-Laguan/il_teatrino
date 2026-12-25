@@ -228,7 +228,12 @@ mod tests {
         let shown = at(&[half], 0., Gesture::bends).unwrap();
         assert_eq!((shown[1].0, shown[1].1[0], shown[2].1[1]), (0.5, 85. / 4. + 7., 25.));
         // Weights of any size, or none.
-        for (mix, bend) in [(vec![(Gesture::Fist, 1e38)], 85.), (vec![(Gesture::Fist, f32::MAX), (Gesture::Open, f32::MAX)], 42.5), (vec![], 0.), (vec![(Gesture::Fist, 0.)], 0.)] {
+        for (mix, bend) in [
+            (vec![(Gesture::Fist, 1e38)], 85.),
+            (vec![(Gesture::Fist, f32::MAX), (Gesture::Open, f32::MAX)], 42.5),
+            (vec![], 0.),
+            (vec![(Gesture::Fist, 0.)], 0.),
+        ] {
             let beats = [0., 20.].map(|frame| Beat { mix: mix.clone(), ..beat(frame, Gesture::Fist, 1.) });
             assert_eq!(at(&beats, 15., Gesture::bends).unwrap()[1].1[0], bend);
         }
