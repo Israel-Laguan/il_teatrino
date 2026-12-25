@@ -7,14 +7,14 @@ The report gives distances. A person has to judge the sheet.
 import argparse
 import json
 from pathlib import Path
-import shutil
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from tools.canonicalize.import_rocketbox import load_asset, world_matrices
 from tools.canonicalize.retarget_to_canonical_v1 import read_accessor, write_glb
-from tools.paths import DEMO_PROJECT, REPO_ROOT
+from tools.generators import props
+from tools.paths import REPO_ROOT
 from tools.verification.crowd import AVATARS, copy_rocketbox, rocketbox_scene
 from tools.verification.session import Session
 
@@ -327,9 +327,7 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     copy_rocketbox(project)
     copy_mannequin(project)
-    for path, *_ in PROPS.values():
-        (project/'assets/models'/path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(DEMO_PROJECT/'assets/models'/path, project/'assets/models'/path)
+    props.build(project/'assets/models')
     actors = [*AVATARS, 'mannequin']
     bodies = {a: Body(model_path(project, a)) for a in actors}
     specs = {(a, p): grip(bodies[a], p) for a in actors for p in PROPS}

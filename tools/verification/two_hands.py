@@ -14,7 +14,7 @@ import numpy as np
 
 from tools.canonicalize.import_rocketbox import load_asset
 from tools.canonicalize.retarget_to_canonical_v1 import read_accessor, write_glb
-from tools.paths import DEMO_PROJECT
+from tools.generators import props
 from tools.verification.crowd import AVATARS, copy_rocketbox
 from tools.verification.grip_solver import HANDLE, Hand, Prop, arc, bend_digits, close_fingers, crowding, difference, euler, gaps, grasp, opposite, pincer, unscaled
 from tools.verification.hands import PROPS, REFERENCE_ARM, SIZE, Body, matrices, model_path, scene, sheet
@@ -42,7 +42,8 @@ OWN = {('Male_Adult_01', 'palms up'): (58., 'L', .318, -.181, (0., -.058, .139))
 
 def long_baton(project):
     """The shipped baton with a longer and thicker handle."""
-    doc, blob, _ = load_asset(DEMO_PROJECT/'assets/models/canonical/prop_baton.glb')
+    props.build(project/'assets/models')
+    doc, blob, _ = load_asset(project/'assets/models/canonical/prop_baton.glb')
     index = doc['meshes'][0]['primitives'][0]['attributes']['POSITION']
     points = read_accessor(doc, blob, index).reshape(-1, 24, 3).astype(float)
     half = np.array(PROPS[NAME][1])

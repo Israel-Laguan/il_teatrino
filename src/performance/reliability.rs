@@ -224,7 +224,8 @@ fn every_refusal_has_a_reason() {
     let old = before(&app);
     type Op = fn(&mut App, Params) -> (bool, Vec<String>);
     let me = ("entity", json!(FILE));
-    let cases: Vec<(Op, Vec<(&str, Value)>, &str)> = vec![
+    type Case<'a> = (Op, Vec<(&'a str, Value)>, &'a str);
+    let cases: Vec<Case> = vec![
         (call::<LoadOp>, vec![me.clone()], "json is missing"),
         (call::<LoadOp>, vec![me.clone(), ("json", json!("{"))], "not JSON"),
         (call::<LoadOp>, vec![me.clone(), ("json", json!(r#"{"version":2,"look":[]}"#))], "look or eyes needs version 3"),

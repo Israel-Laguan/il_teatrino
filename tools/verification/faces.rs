@@ -102,7 +102,9 @@ impl<'a> Player<'a> {
             let lips: Vec<_> = (0..head.rest.len()).map(|v| shapes.each_ref().map(|s| mean(s, v))).collect();
             let of = |k: &str| -> Vec<[f32; 3]> {
                 let all: Vec<_> = (0..channels.len()).filter(|i| channels[*i] == k).collect();
-                (0..head.rest.len()).map(|v| (all.iter().map(|i| head.moves[*i][v].as_vec3()).sum::<glam::Vec3>() / all.len().max(1) as f32).to_array()).collect()
+                (0..head.rest.len())
+                    .map(|v| (all.iter().map(|i| head.moves[*i][v].as_vec3()).sum::<glam::Vec3>() / all.len().max(1) as f32).to_array())
+                    .collect()
             };
             let rest: Vec<_> = head.rest.iter().map(|p| p.as_vec3().to_array()).collect();
             let (jaw, close, pp) = (of("JawOpen"), of("MouthClose"), of("PP"));
@@ -171,7 +173,8 @@ impl<'a> Player<'a> {
         let down: Vec<_> = (0..n).map(|v| -self.of(opens, v).y).collect();
         let most = down.iter().copied().fold(0., f64::max);
         let is_soft: Vec<_> = (0..n).map(|v| soft.iter().any(|k| self.of(&[k], v).length() > 0.0005)).collect();
-        let (moving, still): (Vec<_>, Vec<_>) = ((0..n).filter(|v| is_soft[*v] && down[*v] > most * 0.4).collect(), (0..n).filter(|v| is_soft[*v] && down[*v] < most * 0.2).collect());
+        let (moving, still): (Vec<_>, Vec<_>) =
+            ((0..n).filter(|v| is_soft[*v] && down[*v] > most * 0.4).collect(), (0..n).filter(|v| is_soft[*v] && down[*v] < most * 0.2).collect());
         let near = |v: &usize| {
             let at = self.head.rest[*v];
             let other = still.iter().copied().min_by(|a, b| self.head.rest[*a].distance_squared(at).total_cmp(&self.head.rest[*b].distance_squared(at)))?;
