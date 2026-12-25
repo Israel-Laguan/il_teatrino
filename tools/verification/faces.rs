@@ -97,7 +97,7 @@ impl<'a> Player<'a> {
         let mut limits = Limits::new(&channels, &head.profile.exclusive_groups);
         let size = |i: usize| head.moves[i].iter().map(|m| m.length_squared() as f32).sum::<f32>().sqrt();
         let shapes = ["MouthClose", "JawOpen"].map(|k| (0..channels.len()).filter(|i| channels[*i] == k).collect::<Vec<_>>());
-        if shapes.iter().all(|s| !s.is_empty()) {
+        if !shapes[1].is_empty() {
             let mean = |s: &Vec<usize>, v: usize| s.iter().map(|i| head.moves[*i][v].y as f32).sum::<f32>() / s.len() as f32;
             let lips: Vec<_> = (0..head.rest.len()).map(|v| shapes.each_ref().map(|s| mean(s, v))).collect();
             let of = |k: &str| -> Vec<[f32; 3]> {
@@ -109,7 +109,9 @@ impl<'a> Player<'a> {
             let rest: Vec<_> = head.rest.iter().map(|p| p.as_vec3().to_array()).collect();
             let (jaw, close, pp) = (of("JawOpen"), of("MouthClose"), of("PP"));
             let found = Lips::find(&rest, &jaw, &of("MouthPucker"));
-            if let Some(share) = limits::closing(&lips) {
+            if !shapes[0].is_empty()
+                && let Some(share) = limits::closing(&lips)
+            {
                 limits = limits.with_closing(found.as_ref().map_or(share, |l| l.closing(share, &rest, &jaw, &close)));
             }
             limits = limits.with_room(found.map_or(0., |l| l.room(&rest, &jaw, &pp)));

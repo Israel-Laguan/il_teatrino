@@ -394,7 +394,8 @@ pub fn inspect_hands(In(params): In<OperatorParameters>, world: &mut World) -> O
             })
             .collect();
         let beats = score.map(|s| s.gestures[i].as_slice()).unwrap_or_default();
-        let beat = beats.iter().rfind(|b| b.frame <= frame).map(|b| {
+        // The first key counts before its frame too.
+        let beat = beats.iter().rfind(|b| b.frame <= frame).or(beats.first()).map(|b| {
             let mix: serde_json::Map<_, _> = b.mix.iter().map(|(g, w)| (g.name().to_owned(), json!(w))).collect();
             json!({"frame": b.frame, "pose": mix, "weight": b.weight})
         });

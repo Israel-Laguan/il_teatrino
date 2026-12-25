@@ -54,6 +54,7 @@ fn film(app: &mut App, actor: Entity) -> Vec<Vec<f32>> {
 fn same(a: &[Vec<f32>], b: &[Vec<f32>], what: &str) {
     for ((a, b), frame) in a.iter().zip(b).zip(FRAMES) {
         assert_eq!(a.len(), b.len(), "{what}, frame {frame}");
+        assert!(a.iter().chain(b).all(|v| v.is_finite()), "{what}, frame {frame}");
         let off = a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0., f32::max);
         assert_eq!(off, 0., "{what}, frame {frame}");
     }
@@ -188,30 +189,38 @@ fn inspecting_changes_nothing_and_says_what_plays() {
     let before = state(&mut app);
     let folder = std::env::temp_dir().join(format!("il-teatrino-inspect-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let mut read = |name: &str, op: fn(&mut App, Params) -> (bool, Vec<String>)| {
+    let read = |app: &mut App, name: &str, op: fn(&mut App, Params) -> (bool, Vec<String>)| {
         let path = folder.join(format!("{name}.json"));
         let look = |app: &App| app.world().entity(actor).archetype().id();
-        let before = look(&app);
-        let (done, said) = op(&mut app, &[("entity", json!(FILE)), ("path", json!(path.to_str().unwrap()))]);
+        let before = look(app);
+        let (done, said) = op(app, &[("entity", json!(FILE)), ("path", json!(path.to_str().unwrap()))]);
         assert!(done && said.is_empty(), "{name}: {said:?}");
-        assert_eq!(look(&app), before);
+        assert_eq!(look(app), before);
         serde_json::from_slice::<Value>(&std::fs::read(path).unwrap()).unwrap()
     };
-    let hand = read("hands", call::<hands::InspectHandsOp>);
+    let hand = read(&mut app, "hands", call::<hands::InspectHandsOp>);
     assert_eq!((&hand["frame"], &hand["hands"]["L"]["gesture"]["pose"]), (&json!(58.), &json!({"fist": 1.})));
     assert_eq!(hand["hands"]["R"]["offsets_deg"]["wrist"], json!([0., 0., 12.]));
     assert_eq!(hand["hands"]["L"]["offsets_deg"]["fingers"], json!({"index": [[0., 5., 20.], [0., 0., 0.], [0., 0., 0.]]}));
     assert!(hand["hands"]["R"]["measured"]["measured"] == true && hand["hands"]["R"]["grip"]["touches"] == true);
-    let grip = read("grip", call::<hands::interact::InspectGripOp>);
+    // Before its first key, a hand already has that gesture.
+    let late = json!({"version":3,"gestures":{"L":[{"frame":80,"pose":"fist"}]}}).to_string();
+    let played = std::mem::replace(&mut app.world_mut().get_mut::<Character>(actor).unwrap().performance, late);
+    show(&mut app, 58.);
+    let early = read(&mut app, "early", call::<hands::InspectHandsOp>);
+    assert_eq!((&early["hands"]["L"]["gesture"]["frame"], &early["hands"]["L"]["next_gesture_frame"]), (&json!(80.), &json!(80.)));
+    app.world_mut().get_mut::<Character>(actor).unwrap().performance = played;
+    ready(&mut app);
+    let grip = read(&mut app, "grip", call::<hands::interact::InspectGripOp>);
     assert_eq!((&grip["carried_by"], &grip["hands"]["L"]["touches"], &grip["hands"]["L"]["hold"]["end"]), (&json!("L"), &json!(true), &Value::Null));
     assert_eq!(grip["grip"]["path"], "props/none.glb");
     let problems = |v: &Value| v["problems"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()[..6].to_owned()).collect::<Vec<_>>();
     assert_eq!(problems(&grip), ["hand.R"]);
-    let contacts = read("contacts", call::<humanoid::InspectContactsOp>);
+    let contacts = read(&mut app, "contacts", call::<humanoid::InspectContactsOp>);
     assert_eq!(problems(&contacts), ["foot.R", "hand.R"]);
     let active: Vec<_> = contacts["targets"].as_array().unwrap().iter().map(|t| (t["limb"].as_str().unwrap(), t["active"] == true)).collect();
     assert_eq!(active, [("foot.L", false), ("hand.L", true)]);
-    let face = read("face", call::<InspectOp>);
+    let face = read(&mut app, "face", call::<InspectOp>);
     assert_eq!(face["performance"]["version"], 3);
     std::fs::remove_dir_all(folder).unwrap();
     assert_eq!(state(&mut app), before);
@@ -226,6 +235,7 @@ fn every_refusal_has_a_reason() {
         (c.performance.clone(), c.face.clone(), c.contacts.clone(), p.bone_overrides.clone())
     };
     let old = before(&app);
+    app.world_mut().spawn((stage::core_eval::ImportedCut, IlTeatrinoCut { name: "imported".into(), ..default() }, camera::IlTeatrinoLens::default()));
     type Op = fn(&mut App, Params) -> (bool, Vec<String>);
     let me = ("entity", json!(FILE));
     type Case<'a> = (Op, Vec<(&'a str, Value)>, &'a str);
@@ -262,6 +272,8 @@ fn every_refusal_has_a_reason() {
         (call::<humanoid::SetLodOp>, vec![me.clone(), ("mode", json!("best"))], "best is not a mode"),
         (call::<CreateCutFromCameraOp>, vec![("name", json!("c"))], "there is already a cut c"),
         (call::<CreateCutFromCameraOp>, vec![("name", json!("new"))], "there is no 3D viewport"),
+        // As a 32-bit number it is infinite.
+        (call::<camera::SetLensOp>, vec![("name", json!("imported")), ("start_focal_mm", json!(1e39))], "a number is not finite"),
         (call::<SetBoneOp>, vec![me.clone(), ("bone", json!("tail"))], "no joint tail"),
         (call::<ApplyPresetOp>, vec![me.clone(), ("preset", json!("dance"))], "there is no preset dance"),
     ];
@@ -279,5 +291,18 @@ fn every_refusal_has_a_reason() {
     ] {
         let (done, said) = op(&mut app, &params);
         assert!(!done && said.iter().any(|s| s.contains("no cut is active")), "{said:?}");
+    }
+}
+
+#[test]
+fn a_face_keeps_its_limits_when_the_last_other_region_goes() {
+    let gestures = json!({"L":[{"frame":0,"pose":"fist"}]});
+    for limits in [true, false] {
+        let (mut app, actor, _) = scene(json!({"version":3,"faceLimits":limits,"gestures":gestures}));
+        app.world_mut().get_mut::<Character>(actor).unwrap().face_limits = !limits;
+        app.world_mut().get_mut::<Character>(actor).unwrap().face = "EyeBlinkLeft=1;EyeSquintLeft=0.8".into();
+        let c = app.world().get::<Character>(actor).unwrap().clone();
+        let new = region::reset(&c, RigProfile::or_empty(app.world().get(actor)), region::Region::Hand(0)).unwrap();
+        assert_eq!((new.performance.as_str(), new.face.as_str(), new.face_limits), ("", c.face.as_str(), limits));
     }
 }

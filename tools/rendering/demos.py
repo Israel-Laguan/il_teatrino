@@ -276,7 +276,12 @@ def assets(folder):
         path, url = downloads/name, KTX if name.endswith('.bz2') else RELEASE+name
         if not path.exists():
             print('download', url, flush=True)
-            subprocess.run(['curl', '-fsSL', '--retry', '3', '--output', path, url], check=True)
+            # A download that stops halfway leaves no file that looks complete.
+            part = path.with_name(name+'.part')
+            subprocess.run(['curl', '-fsSL', '--retry', '3', '--output', part, url], check=True)
+            if (found := digest(part)) != expected:
+                raise SystemExit(f'{url} has the checksum {found}, not {expected}')
+            part.rename(path)
         if (found := digest(path)) != expected:
             raise SystemExit(f'{path} has the checksum {found}, not {expected}')
     source, decoder = downloads/'meshoptimizer', downloads/'decoder.so'

@@ -77,14 +77,13 @@ fn without(performance: &str, profile: &RigProfile, region: Region) -> Result<St
     Ok(v)
 }
 
-/// Clear a region as one undo step.
-pub fn clear(w: &mut World, a: &OperatorParameters, region: Region) -> OperatorResult {
-    let Some(root) = one_actor(w, a, "reset") else { return OperatorResult::Cancelled };
-    let Some(mut c) = w.get::<Character>(root).cloned() else { return refused(w, "reset", NO_ACTOR) };
-    c.performance = match without(&c.performance, RigProfile::or_empty(w.get(root)), region) {
-        Ok(performance) => performance,
-        Err(reason) => return refused(w, "reset", &reason),
-    };
+/// An actor without one region.
+pub fn reset(old: &Character, profile: &RigProfile, region: Region) -> Result<Character, String> {
+    let mut c = Character { performance: without(&old.performance, profile, region)?, ..old.clone() };
+    // The performance decided about the limits of the face, and the face stays.
+    if c.performance.is_empty() && !old.performance.is_empty() && !c.face.is_empty() {
+        c.face_limits = serde_json::from_str::<Value>(&old.performance).is_ok_and(|v| v["faceLimits"] == true);
+    }
     match region {
         Region::Face => {
             c.face.clear();
@@ -94,6 +93,17 @@ pub fn clear(w: &mut World, a: &OperatorParameters, region: Region) -> OperatorR
         Region::Eyes => (c.gaze_x, c.gaze_y) = (0., 0.),
         _ => {}
     }
+    Ok(c)
+}
+
+/// Clear a region as one undo step.
+pub fn clear(w: &mut World, a: &OperatorParameters, region: Region) -> OperatorResult {
+    let Some(root) = one_actor(w, a, "reset") else { return OperatorResult::Cancelled };
+    let Some(c) = w.get::<Character>(root) else { return refused(w, "reset", NO_ACTOR) };
+    let c = match reset(c, RigProfile::or_empty(w.get(root)), region) {
+        Ok(c) => c,
+        Err(reason) => return refused(w, "reset", &reason),
+    };
     let offsets = if let Region::Hand(i) = region { hands::without_offsets(w, root, i) } else { None };
     // The offsets are in another component.
     let done = jackdaw_extension::op::with_history_span(w, "Reset region", |w| {

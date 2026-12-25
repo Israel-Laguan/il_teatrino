@@ -195,6 +195,13 @@ def scenes(stage, project):
     call('wait', frames=5)
     old = stage.document()
     stage.check('an imported cut is not in the document', 'second' not in old)
+    try:
+        # As a 32-bit number it is infinite.
+        said = editor.op('cut.set_lens', history=True, name='second', start_focal_mm=1e39)
+    except RuntimeError as e:
+        said = str(e)
+    call('wait', frames=5)
+    stage.check('a refused edit does not copy the cut', 'not finite' in said and stage.document() == old, said[:300])
     editor.op('cut.set_lens', history=True, name='second', start_focal_mm=85.)
     call('wait', frames=5)
     new = stage.document()

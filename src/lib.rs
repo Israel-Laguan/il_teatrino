@@ -835,10 +835,8 @@ pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, e
     if world.entity(entity).contains::<stage::core_eval::ImportedCut>() {
         return adopt_cut(world, entity, value);
     }
-    let registry = world.resource::<AppTypeRegistry>().clone();
-    let json = |v: &T| serde_json::to_value(bevy::reflect::serde::TypedReflectSerializer::new(v, &registry.read()));
-    let Ok(new) = json(value) else { return OperatorResult::Cancelled };
-    let old = world.get::<T>(entity).and_then(|v| json(v).ok());
+    let Some(new) = to_json(world, value) else { return OperatorResult::Cancelled };
+    let old = world.get::<T>(entity).and_then(|v| to_json(world, v));
     let Some(edits) = changed_fields(old, new) else { return OperatorResult::Cancelled };
     // The fields are one undo step.
     let label = format!("Edit {}", value.reflect_short_type_path());
@@ -851,11 +849,20 @@ pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, e
     if finished { OperatorResult::Finished } else { OperatorResult::Cancelled }
 }
 
+fn to_json<T: Reflect>(world: &World, value: &T) -> Option<serde_json::Value> {
+    let registry = world.resource::<AppTypeRegistry>().read();
+    serde_json::to_value(bevy::reflect::serde::TypedReflectSerializer::new(value, &registry)).ok()
+}
+
 /// The first edit of a cut from a loaded core scene copies its camera to the document, as one undo step. `stage::core_eval::sync_cuts`
 /// then removes the imported one, and brings it back after undo.
 fn adopt_cut<T: Component + Reflect + Clone>(world: &mut World, imported: Entity, value: &T) -> OperatorResult {
     let (cut, lens) = (world.get::<IlTeatrinoCut>(imported).cloned(), world.get::<camera::IlTeatrinoLens>(imported).cloned());
     let Some(cut) = cut else { return OperatorResult::Cancelled };
+    // Otherwise the copy would stay without the edit.
+    if to_json(world, value).is_none_or(|v| has_null(&v)) {
+        return refused(world, "cut", "a number is not finite");
+    }
     let done = jackdaw_extension::op::with_history_span(world, "Edit imported cut", |world| {
         let Some(entity) = add_cut_node(world, &cut) else { return false };
         // The edit comes last, over one of the two.
