@@ -16,13 +16,12 @@ No release version is assigned yet.
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-011](./PR-011.md) | Facial & Gesture Controls | 39 | Ready for Review; live checks open | T-060-T-062, T-072-T-073 | M-015, M-020 |
 | [PR-012](./PR-012.md) | Eye Controls & Editor | 30 | Not Started | T-074-T-078 | M-019, M-023 |
 | [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 27 | Not Started | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-123. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
+**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-124. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
 
 ## PR Dependencies
 
@@ -30,24 +29,20 @@ File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 T-095 + T-096 (spikes)
     └── PR-014 (Cuts and Takes)
         ├── T-038, which has no plan yet
-        ├── PR-012 (Eyes and Editor): per-cut values
         └── PR-016 (Compare and Video)
 
-PR-011 (Facial)
-    └── PR-012 (Editor) benefits from facial controls
-
-PR-014 + PR-016 + PR-011 + PR-012
+PR-014 + PR-016 + PR-012
     └── PR-013 (MCP & Demos)
 
 Stable Jackdaw release
     └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now
 ```
 
-**Suggested order:** PR-011, T-095 and T-096, PR-014, PR-012, PR-016, PR-013. T-103 can run alongside.
+**Suggested order:** PR-012, T-095 and T-096, PR-014, PR-016, PR-013. T-103 can run alongside.
 
 ## Merged Plans
 
-A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.md), then add it to this table. Read an old plan with `git show ecf956d:tracker/prs/PR-006.md`, `9f8fc23` for PR-007, `f28c80e` for PR-008, `0f44599` for PR-009 or `7cbadca` for PR-010.
+A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.md), then add it to this table. Read an old plan with `git show ecf956d:tracker/prs/PR-006.md`, `9f8fc23` for PR-007, `f28c80e` for PR-008, `0f44599` for PR-009, `7cbadca` for PR-010 or `972a71c` for PR-011.
 
 | Plan | Merged as |
 |------|-----------|
@@ -61,6 +56,7 @@ A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.
 | PR-008 Validation Boundaries & Browser Application | [#15](https://github.com/Israel-Laguan/il_teatrino/pull/15) |
 | PR-009 Hand Rig & Diagnostics | [#16](https://github.com/Israel-Laguan/il_teatrino/pull/16) |
 | PR-010 Grasping & Interaction | [#17](https://github.com/Israel-Laguan/il_teatrino/pull/17) |
+| PR-011 Facial & Gesture Controls | [#18](https://github.com/Israel-Laguan/il_teatrino/pull/18) |
 
 ## PR Creation Guidelines
 
