@@ -160,7 +160,7 @@ No plan or release version is assigned yet.
 ## v1.1.0 Tasks — Hands, Prop Contact and Silent Acting
 
 > **Roadmap:** See [Silent acting 1.1.0](FEATURES.md#v110-roadmap).
-> **PR Groupings:** See [PR-009](prs/PR-009.md) through [PR-013](prs/PR-013.md)
+> **PR Groupings:** See [PR-010](prs/PR-010.md) through [PR-013](prs/PR-013.md). PR-009 is [merged](prs/README.md#merged-plans)
 
 ### M-015: Rig discovery, expressions
 - [ ] **T-060** [F-033] [Files: 8] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics
@@ -168,7 +168,7 @@ No plan or release version is assigned yet.
 - [ ] **T-062** [F-033] [Files: 6] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping
 
 ### M-019: Eyes and hand foundations
-- [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands). [A person still has to review the hand sheets]
+- [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands). [The review of the hand sheets is T-119]
 - [x] **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths
 - [x] **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits. Poses save per actor. Different ones per cut come with T-097
 - [x] **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination. Poses save per actor. Different ones per cut come with T-097
@@ -176,6 +176,10 @@ No plan or release version is assigned yet.
 - [ ] **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
 - [ ] **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
 - [ ] **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
+
+- [ ] **T-119** [F-030] A person reviews the phone, finger and wrist sheets from `hands` and `hand_controls`, and the palm-first grip while the hands move. [Left open by PR-009. Needs the live editor]
+- [ ] **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set. [Left open by PR-009: an older local model file has no rig data. Without the variable the test is skipped]
+- [ ] **T-121** [F-031] Hold a bar with the palms up. [Only a prototype in `tools/verification/two_hands.py` and `palm_grip.py`]
 
 ### M-020: Natural hand gestures
 - [ ] **T-072** [F-034] [Files: 6] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip
