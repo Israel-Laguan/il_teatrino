@@ -214,9 +214,9 @@ An automated test turns the chest once around while a hand holds on to a prop th
 
 Fitted once to the skin of `Female_Adult_01.low.glb`, for both hands, and rendered outside the editor. **Nobody has looked at them in the editor yet.** `hand_controls` captures them.
 
-- `fist`, `point` and `victory`: the thumb touches the fingers below it within 0.7 mm. In `victory`, the ring finger is up to 3.5 mm inside the right thumb.
+- `fist`, `point` and `victory`: the thumb touches the fingers below it within 0.7 mm.
 - `pinch`, `precision`, `write`: the thumb touches what it holds. In `write`, thumb and index finger are about 6 mm apart, around the pen.
-- Fingers stop at the palm. A fit took up to 0.13 s per gesture and hand in a release build, once per skin.
+- Fingers stop at the palm. A fit took up to 0.15 s per gesture and hand in a release build, once per skin.
 
 ### Faces
 
