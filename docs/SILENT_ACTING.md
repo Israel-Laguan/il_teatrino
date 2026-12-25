@@ -9,7 +9,7 @@ Select an actor that is in the current cut, and open **Acting** from Jackdaw's W
 | Hands | Key a gesture for one hand or both. Bend single fingers and the wrist |
 | Grips | Pick up, hold, move, release or hand over a prop. The performance needs a [grip](#grips) first |
 
-Sliders of the actor save when you let them go. The other settings wait for their button. Each change is one undo step, and the same commands are in [MCP](MCP_TOOLS.md). If a command cannot be done, the window says why. Finger and wrist angles and the eye limits apply to the whole cut, everything else to the current frame.
+Sliders of the actor save when you let them go. The other settings wait for their button. Each change is one undo step, and the same commands are in [MCP](MCP_TOOLS.md). If a command cannot be done, the window says why. Eye limits apply to the whole performance, and finger and wrist angles to the actor in every cut. Everything else applies to the current frame.
 
 In the **Il Teatrino** panel, the **Performance** buttons key the current frame, and **Clear tracks** removes the actor's score. Use the Inspector performance field or MCP for precise edits.
 

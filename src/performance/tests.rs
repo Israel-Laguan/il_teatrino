@@ -112,9 +112,14 @@ fn missing_channels_are_named_per_control() {
     c.performance = json!({"version":3,"eyes":{},"tracks":{"gazeXL":[[0,1]]}}).to_string();
     rig.bones.insert("head".into(), Entity::PLACEHOLDER);
     let both = ["EyeLookLeft", "EyeLookRight", "EyeLookUp", "EyeLookDown"].map(String::from);
-    assert_eq!(channels::missing(&c, &profile, &rig, &both), ["converge: eye joints, or shapes for each eye"]);
+    let each = "eye joints, or shapes for each eye";
+    assert_eq!(channels::missing(&c, &profile, &rig, &both), [format!("gazeXL: {each}"), format!("converge: {each}")]);
     let jointed = RigProfile::from_tag(&json!({"rig":{"eyes":["i0","jaw"]}})).unwrap();
     assert!(channels::missing(&c, &jointed, &rig, &[]).is_empty());
+    c.performance = json!({"version":3,"eyes":{},"tracks":{"gazeX":[[0,1]]}}).to_string();
+    c.gaze_y = 0.5;
+    assert!(channels::missing(&c, &jointed, &rig, &[]).is_empty());
+    c.gaze_y = 0.;
     c.performance = json!({"version":3,"tracks":{"gazeXL":[[0,1]]}}).to_string();
     assert_eq!(channels::missing(&c, &jointed, &rig, &[]), ["gazeXL: eyes or look in the performance"]);
     c.performance = "{".into();

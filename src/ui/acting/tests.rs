@@ -160,6 +160,23 @@ fn the_window_shows_the_selected_actor() {
 }
 
 #[test]
+fn controls_follow_the_mouse() {
+    let mut app = window_app();
+    app.update();
+    let world = app.world_mut();
+    let mut all = world.query::<(Entity, &Number)>();
+    let [head, ease] = ["head", "ease"].map(|key| all.iter(world).find(|(_, n)| n.0 == key).unwrap().0);
+    for (source, value) in [(head, 0.8f32), (ease, 7.)] {
+        world.trigger(ValueChange { source, value, is_final: false });
+    }
+    world.flush();
+    assert_eq!(world.get::<SliderValue>(head).unwrap().0, 0.8);
+    assert_eq!(*world.get::<NumberInputValue>(ease).unwrap(), NumberInputValue::F32(7.));
+    let form = world.resource::<Form>();
+    assert_eq!((form.number("head"), form.number("ease")), (0.8, 7.));
+}
+
+#[test]
 fn one_hand_does_not_stop_the_other() {
     let mut done = vec![];
     assert!(any(vec!["left", "right"], |hand| {

@@ -85,6 +85,16 @@ impl Limits {
 
     /// Weights from 0 to 1. Returns how far the jaw is open.
     pub fn apply(&self, x: &mut [f32]) -> f32 {
+        let tongue = most(x, &self.tongue);
+        let jaw = TONGUE * tongue * tongue;
+        // An open mouth has nothing to press on. This comes before the groups, which share a frown under several names.
+        let shut = 1. - (most(x, &self.jaw).max(jaw) * 4.).min(1.);
+        for [press, frown] in &self.corners {
+            let more = CORNER * shut * most(x, press);
+            for &i in frown {
+                x[i] = (x[i] + more).min(1.);
+            }
+        }
         // The same movement under several names.
         for group in &self.groups {
             let mut used = 0f32;
@@ -98,17 +108,8 @@ impl Limits {
         for (i, blinks) in &self.lids {
             x[*i] *= 1. - most(x, blinks);
         }
-        let tongue = most(x, &self.tongue);
         for &i in &self.jaw {
-            x[i] = x[i].max(TONGUE * tongue * tongue);
-        }
-        // An open mouth has nothing to press on.
-        let shut = 1. - (most(x, &self.jaw) * 4.).min(1.);
-        for [press, frown] in &self.corners {
-            let more = CORNER * shut * most(x, press);
-            for &i in frown {
-                x[i] = (x[i] + more).min(1.);
-            }
+            x[i] = x[i].max(jaw);
         }
         let sum = |x: &[f32], list: &[(usize, f32)]| list.iter().map(|(i, share)| x[*i] * share).sum::<f32>();
         // A chin that pushes the lower lip up takes the upper lip along, as far as there is no room.
@@ -194,6 +195,11 @@ mod tests {
         };
         assert_eq!(run([0., 0.6, 0., 0., 0.2]), [0., 0.6, 0., 0.3, 0.2]);
         assert_eq!(run([0.25, 0.6, 0.6, 0., 0.]), [0.25, 0.6, 0.6, 0., 0.]);
+        // The same frown under two names is not more than one.
+        let group = vec!["MouthFrownLeft".to_owned(), "AU_15".to_owned()];
+        let mut x = [0.6, 0., 1.];
+        Limits::new(&["MouthPressLeft", "MouthFrownLeft", "AU_15"].map(str::to_owned), &[group]).apply(&mut x);
+        assert!(x[1] + x[2] < 1.001, "{x:?}");
     }
 
     #[test]

@@ -332,7 +332,7 @@ impl Scene<'_, '_> {
             let middle = self.scores.get(root).ok().and_then(|s| Some(s.grip.as_ref()?.middle())).unwrap_or_default();
             return Some(world_pose(e, None, &self.parents, bones)?.transform_point(middle));
         }
-        if let Some((e, _)) = self.sockets.iter().find(|(_, socket)| socket.base == root) {
+        if let Some((e, _)) = self.sockets.iter().find(|(_, socket)| socket.base == root && socket.socket.starts_with("hand")) {
             return self.at(e, bones);
         }
         let socket = self.placed.get(root).ok()?.sockets.iter().find(|s| s.joint.starts_with("hand."))?;
@@ -467,13 +467,17 @@ pub fn apply(
                 }
                 // The upper lids come down with the eyes.
                 let of = |i: usize| if s.eyes[i].lid && !keyed[i] { (LID * -goals[i].y).clamp(0., 1.) } else { 0. };
-                let lower = match name.as_str() {
-                    "EyeBlinkLeft" => of(0),
-                    "EyeBlinkRight" => of(1),
-                    "EyeBlink" => of(0).max(of(1)),
-                    _ => continue,
+                let lower = match name.strip_prefix(face::base(name)) {
+                    Some("Left") => of(0),
+                    Some("Right") => of(1),
+                    _ => of(0).max(of(1)),
                 };
-                *slot += (1. - *slot) * lower;
+                match face::base(name) {
+                    "EyeBlink" => *slot += (1. - *slot) * lower,
+                    // As the limits do for any other blink.
+                    "EyeWide" | "EyeSquint" if face.limits.is_some() => *slot *= 1. - lower,
+                    _ => {}
+                }
             }
         }
         for i in 0..2 {

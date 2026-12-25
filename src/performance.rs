@@ -845,6 +845,10 @@ fn without_key(performance: &str, profile: &RigProfile, channel: &str, frame: f3
         }
         if keys.is_empty() {
             v.as_object_mut()?.remove("look");
+            // Tracks of one eye need one of the two fields.
+            if v["eyes"].is_null() && gaze::TRACKS.as_flattened().iter().any(|k| v["tracks"].get(*k).is_some()) {
+                v["eyes"] = json!({});
+            }
         }
         let v = v.to_string();
         return read_score(&v, profile).map(|_| v);

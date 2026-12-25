@@ -203,7 +203,7 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
         range(c, body, "Strength", [0., 1.], Number("gesture weight"));
         numbers(c, body, "Frames", &["gesture ease"], &form);
         buttons(c, body, &[("Key gesture", Action::Gesture), ("Remove gesture key", Action::NoGesture)]);
-        let fingers = card(c, body, "Single fingers and wrist, for the whole cut", true);
+        let fingers = card(c, body, "Single fingers and wrist, for every cut", true);
         list(c, fingers, "Finger", "finger", &il_teatrino_model::rig::DIGITS, &form);
         numbers(c, fingers, "Bend", &["base", "middle", "tip"], &form);
         numbers(c, fingers, "Spread, oppose", &["spread", "oppose"], &form);
@@ -383,9 +383,21 @@ pub(super) fn missing(w: &mut World, mut shown: Local<Option<Entity>>) {
 }
 
 /// A slider or number has moved.
-pub(super) fn moved(event: On<ValueChange<f32>>, waiting: Query<&Number>, live: Query<&Live>, mut form: ResMut<Form>, mut commands: Commands) {
-    if let Ok(key) = waiting.get(event.source) {
+pub(super) fn moved(
+    event: On<ValueChange<f32>>,
+    waiting: Query<(&Number, Has<SliderValue>)>,
+    live: Query<&Live>,
+    mut form: ResMut<Form>,
+    mut commands: Commands,
+) {
+    if let Ok((key, slider)) = waiting.get(event.source) {
         form.numbers.insert(key.0, event.value);
+        // Neither control changes its own value.
+        if slider {
+            commands.entity(event.source).insert(SliderValue(event.value));
+        } else {
+            commands.entity(event.source).insert(NumberInputValue::F32(event.value));
+        }
         return;
     }
     let Ok(live) = live.get(event.source).cloned() else { return };

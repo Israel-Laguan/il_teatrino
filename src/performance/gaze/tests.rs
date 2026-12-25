@@ -138,6 +138,9 @@ fn keys_keep_the_rest_of_a_score() {
     let v = read(without_key(&v.to_string(), &profile, "look", 0.).unwrap());
     assert_eq!(v["look"].as_array().unwrap().len(), 1);
     assert!(read(without_key(&v.to_string(), &profile, "look", 20.).unwrap()).get("look").is_none());
+    // A track of one eye goes on without the look.
+    let v = json!({"version":3,"look":[{"frame":0,"at":"camera"}],"tracks":{"gazeXL":[[0,1]]}}).to_string();
+    assert_eq!(read(without_key(&v, &profile, "look", 0.).unwrap()), json!({"version":3,"eyes":{},"tracks":{"gazeXL":[[0,1]]}}));
 }
 
 #[test]
@@ -238,6 +241,12 @@ fn the_middle_of_a_prop_is_the_target() {
         "carry":[{"frame":0,"by":"world","position":[0.3,1.2,1]},{"frame":50,"by":"world","position":[-0.4,1.6,1]}]});
     let trinity = figure(&mut app, "Trinity", Vec3::new(0., 0., 2.), PI, json!({"version":3,"grip":grip,"look":[{"frame":0,"at":"prop"}]}));
     let prop = app.world_mut().spawn((hands::Held::test(trinity), Transform::from_xyz(0.1, 1.4, 0.4), ChildOf(trinity))).id();
+    // Hair is an attachment as well, but not a prop.
+    let hair = canonical::PropSocketRoot { base: neo, socket: "head_top".into(), path: String::new() };
+    app.world_mut().spawn((hair, Transform::default(), ChildOf(neo)));
+    let bald = figure(&mut app, "Bald", Vec3::new(1., 0., 1.), 0., json!({"version":3,"look":[{"frame":0,"at":{"prop":"Neo"},"head":1}]}));
+    show(&mut app, 0.);
+    assert!(facing(&app, bald).distance(Vec3::Z) < 1e-3);
     for x in [0.1, -0.3] {
         app.world_mut().get_mut::<Transform>(prop).unwrap().translation.x = x;
         show(&mut app, 0.);
@@ -396,7 +405,8 @@ fn eyes_of_a_real_head_meet_at_the_target() {
     assert!(app.world().get::<Score>(actor).unwrap().eyes.iter().all(|e| e.jointed && e.shapes.iter().flatten().count() == 4));
     for (x, y, z) in [(0., 0., 0.25), (0.1, -0.1, 0.5), (-0.3, 0.2, 1.), (1.5, -0.4, 2.), (-0.1, 0., 6.)] {
         let target = at + Quat::from_rotation_y(turn) * Vec3::new(x, 1.6 + y, 0.1 + z);
-        app.world_mut().get_mut::<Character>(actor).unwrap().performance = json!({"version":3,"look":[{"frame":0,"at":target.to_array()}]}).to_string();
+        app.world_mut().get_mut::<Character>(actor).unwrap().performance =
+            json!({"version":3,"faceLimits":true,"tracks":{"EyeWideLeft":[[0,1]]},"look":[{"frame":0,"at":target.to_array()}]}).to_string();
         show(&mut app, 0.);
         show(&mut app, 0.);
         for (place, ahead) in eyeballs(&app, actor) {
@@ -407,6 +417,9 @@ fn eyes_of_a_real_head_meet_at_the_target() {
         let face = app.world().get::<RigBindings>(actor).unwrap().faces[0];
         let names = &app.world().get::<Score>(actor).unwrap().faces.iter().find(|f| f.mesh == face).unwrap().names;
         let lid = app.world().get::<MorphWeights>(face).unwrap().weights()[names.iter().position(|n| n == "EyeBlinkLeft").unwrap()];
+        let wide = app.world().get::<MorphWeights>(face).unwrap().weights()[names.iter().position(|n| n == "EyeWideLeft").unwrap()];
+        // The lid that comes down takes back a wide eye, as a blink does.
+        assert!((wide - (1. - lid)).abs() < 1e-5, "{wide} with {lid}");
         assert!(y == 0. || (y < 0.) == (0.05..0.5).contains(&lid), "{lid} at {y}");
     }
 }

@@ -336,6 +336,10 @@ pub(crate) fn edit_performance(
     what: &str,
     change: impl FnOnce(&str, &RigProfile) -> Result<String, String>,
 ) -> OperatorResult {
+    if character(world, args).is_none_or(|e| world.get::<IlTeatrinoCharacter>(e).is_none()) {
+        refuse(world, what, "there is no single actor with this name, or none is selected");
+        return OperatorResult::Cancelled;
+    }
     let mut refused = None;
     let result = edit_with_profile(world, args, |c, profile| match change(&c.performance, profile) {
         Ok(performance) => {

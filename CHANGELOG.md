@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- [Eyes and gaze](docs/SILENT_ACTING.md#eyes-and-gaze): `look` aims each eye at the camera, an actor's eyes, a held prop, an object or a point, and the head follows. `eyes` sets how far they turn and converge. Scores without these fields play as before. See the [measurements](docs/VERIFICATION.md#eyes).
+- [Eyes and gaze](docs/SILENT_ACTING.md#eyes-and-gaze): `look` aims each eye at the camera, an actor's eyes, a held prop, an object or a point, and the head follows. `eyes` sets how far they turn and converge. The gaze of scores without these fields plays as in 1.0.0. See the [measurements](docs/VERIFICATION.md#eyes).
 - `il_teatrino.gaze.look` and `il_teatrino.gaze.limits`, and tracks for single eyes.
 - An **Acting** window with the face, eyes, hands and grips of the selected actor. See [Silent acting](docs/SILENT_ACTING.md).
 - [Grips](docs/SILENT_ACTING.md#grips) with contact shapes (boxes, cylinders, capsules, spheres and several of them together), a separate `closeL` and `closeR` strength, and timed holds in version 3 of the performance JSON.
