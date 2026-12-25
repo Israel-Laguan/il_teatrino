@@ -327,7 +327,7 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 
 - **Older scenes look the same.** All 120 pictures of the ten demo scenes are equal to those of `1b5cf6a`, pixel for pixel. The move to settings per cut is one undo step, and the scene plays the same without it.
 - **Older scores play the same.** 25 scores of versions 1, 2 and 3 were compared with `1b5cf6a` on the packaged avatar and on the full heads of the four demo avatars: 20,625 frames, no difference in joints, faces and props. Each score played in a scene of two cuts with their own actors, from the first cut to the second and back.
-- **One actor, two cuts:** place, clip, pose, face, performance, contacts and the held prop differ. 20 commands for actors were called in each of the two cuts. Each left the other cut alone, was one undo step and could be redone. Everything is the same after saving, closing, opening and a restart.
+- **One actor, two cuts:** place, clip, pose, face, performance, contacts and the held prop differ. 20 commands for actors were called in 22 ways in each of the two cuts. Each left the other cut alone, was one undo step and could be redone. Everything is the same after saving, closing, opening and a restart.
 - **`cut.change`** wrote settings for three nodes as one undo step. With an old fingerprint or one wrong value it wrote nothing.
 - **Objects:** a clip with curved keys moves an object within 0.1 mm of Jackdaw's own playback, at six times.
 - **Refused commands:** 33 cases of commands for actors, cuts, capture, core scenes, materials, models and mannequins say why.

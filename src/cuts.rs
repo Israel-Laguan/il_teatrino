@@ -486,15 +486,16 @@ pub fn write<T: Component + Reflect + Clone + Default>(world: &mut World, node: 
             here.insert(group.key(&name), value);
         }
     }
+    let named = world.get_resource::<EditCut>().is_some_and(|c| c.0.is_some());
+    let cut = match cut {
+        Ok(cut) => Some(cut),
+        // Who an actor is can change without a cut, but a name that no cut has is a mistake.
+        Err(_) if here.is_empty() && fixed.is_some() && !named => None,
+        Err(reason) => return Some(refused(world, group.name, &reason)),
+    };
     if here.is_empty() && fixed.is_none() {
         return Some(OperatorResult::Finished);
     }
-    // Who an actor is can change without a cut.
-    let cut = match cut {
-        Ok(cut) => Some(cut),
-        Err(_) if here.is_empty() => None,
-        Err(reason) => return Some(refused(world, group.name, &reason)),
-    };
     let done = jackdaw_extension::op::with_history_span(world, format!("Edit {}", group.name), |world| {
         let node_done = fixed.is_none_or(|fixed| write_document(world, node, &fixed).is_finished());
         let Some(cut) = cut.filter(|_| node_done && !here.is_empty()) else { return node_done };

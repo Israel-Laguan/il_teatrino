@@ -2,7 +2,7 @@
 
 A cut stores what differs from the scene. One actor can stand elsewhere, wear something else, act differently or hold another prop in each cut, and changing one cut never changes another.
 
-**An empty value comes from the scene.** If you change the actor itself, every cut without a value of its own follows. A cut with its own value keeps it.
+**A value that is not set comes from the scene.** If you change the actor itself, every cut without a value of its own follows. A cut with its own value keeps it.
 
 ## What a cut can set
 
@@ -18,7 +18,7 @@ A cut stores what differs from the scene. One actor can stand elsewhere, wear so
 | `light` | `start_intensity`, `end_intensity`, `start_color`, `end_color` |
 | `clip` | `name` and `start_sec` of a [clip of the object](#objects-with-a-jackdaw-clip) |
 
-Camera, lens, length and notes are on the cut itself. The model, body shape, detail level and seed of an actor are the same everywhere.
+Camera, lens, length and notes are on the cut itself. The model, body shape, detail level and `seed` of an actor are the same everywhere. The seed of its `variation` is another one.
 
 Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while the cut is active, or [`cut.change`](MCP_TOOLS.md#example-read-and-change-a-cut) for several things at once.
 
@@ -27,7 +27,7 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 - An actor with a track is in shot where a cut sets `shown`. Without a way of its own it stands where the scene has it, and its clip plays from the start.
 - An actor without a track is in every cut. If a cut gives it a way, it stays in all other cuts, where it was.
 
-**A copy of an actor starts out of shot.** Jackdaw's Duplicate gives it a new id, so no cut has settings for it yet. Set `shown` and a `track` for it.
+**A copy of an actor with a track starts out of shot.** Jackdaw's Duplicate gives it a new id, so no cut has settings for it yet. Set `shown` and a `track` for it.
 
 ## Older scenes
 

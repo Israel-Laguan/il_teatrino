@@ -14,11 +14,11 @@ pub fn read(world: &mut World, cut: Entity) -> Value {
     }
     for (e, id, name) in nodes {
         let values = settings.nodes.get(&id);
-        let known = ["track", "pose", "character", "wardrobe"].iter().any(|g| has(world, e, g));
-        if !known && values.is_none() {
+        let now = effective(world, e, values, &own);
+        // Only whether it is in shot: nothing here can differ between cuts.
+        if values.is_none() && now.as_object().is_none_or(|n| n.len() < 2) {
             continue;
         }
-        let now = effective(world, e, values, &own);
         let shown = now[SHOWN] != false;
         let set: serde_json::Map<_, _> = values.into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), serde_json::from_str(v).ok()?))).collect();
         for (k, v) in values.into_iter().flatten() {
@@ -52,15 +52,6 @@ pub fn fingerprint(state: &Value) -> String {
     let nodes: Vec<_> = state["nodes"].as_array().into_iter().flatten().map(|n| json!([n["id"], n["shown"], n["now"], n["set_here"]])).collect();
     let all = json!([cut, state["lens"], nodes]).to_string();
     blake3::hash(all.as_bytes()).to_hex()[..16].to_owned()
-}
-fn has(world: &World, e: Entity, group: &str) -> bool {
-    match group {
-        "track" => world.get::<IlTeatrinoTrack>(e).is_some(),
-        "pose" => world.get::<IlTeatrinoPose>(e).is_some(),
-        "character" => world.get::<IlTeatrinoCharacter>(e).is_some(),
-        "wardrobe" => world.get::<IlTeatrinoWardrobe>(e).is_some(),
-        _ => false,
-    }
 }
 fn effective(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrinoCut) -> Value {
     fn part<T: Component + Reflect + Clone>(world: &World, e: Entity, values: Option<&Values>, out: &mut Value) {

@@ -19,7 +19,7 @@ This would change if a settings map on the cut does not survive save, reopen and
 - Pose and outfit sit on the actor, so every cut shares them. [C] Material slots are the exception: they already hold a default plus per-cut values ([material_slots.rs](../src/performance/material_slots.rs#L11)). [C]
 - The core crate already models sparse per-cut overrides ([model.rs](../crates/core/src/model.rs#L432)), but not per-cut clothes. [C] For imported scenes the editor applies position, visibility and lights from them, but not pose, clip or face values ([core_eval.rs](../src/stage/core_eval.rs#L152)). [C]
 - A photo's record holds the camera, materials and file fingerprints, but not the cut's settings, so it cannot restore the cut ([capture.rs](../src/capture.rs#L766)). [C] Capturing to the same path replaces the earlier photo. [C]
-- Cuts are found by a name stored inside them ([lib.rs](../src/lib.rs#L973)). [C] Jackdaw's plain Duplicate leaves two cuts with the same inner name, each with its own node id, and the first wins. [R]
+- Cuts are found by a name stored inside them. [C] Jackdaw's plain Duplicate leaves two cuts with the same inner name, each with its own node id. The first won, until PR-014 made commands refuse such a name. [R]
 - Since PR-013, commands for actors give a reason when they refuse. [R] Commands for cuts, capture, core scenes, materials, lights and `canonical.*` still mostly return only "cancelled". [C]
 
 ## Comparison
@@ -204,7 +204,7 @@ Jackdaw had no release after 0.20.2, and `main` showed no sequencer work as of 2
 
 What was learned:
 
-- **`set_component` cannot write an empty value yet.** It takes the `null` of an empty `Option` for a number that is not finite and cancels, without a reason ([has_null](../src/lib.rs#L888)). With Jackdaw's `component.set` alone, the same value is written, saved and undone correctly. PR-014 stores plain text instead, so it needs no empty values.
+- **`set_component` cannot write an empty value yet.** It takes the `null` of an empty `Option` for a number that is not finite and cancels, without a reason (`has_null` in `src/lib.rs`). With Jackdaw's `component.set` alone, the same value is written, saved and undone correctly. PR-014 stores plain text instead, so it needs no empty values.
 - The file writes an empty value as `core::option::Option::None` and reads it back.
 - A node id stays the same after undoing a delete. The entry of a deleted actor stays on the cut meanwhile. A scene that has no ids yet gets new ones at each opening, until it is saved.
 - **Old scenes can be moved over when they open.** Writing the settings from the `SceneOpened` event works, and is one undo step. The scene then counts as changed. `component.remove` refuses if nothing is selected, so an old track has to be emptied instead of removed.

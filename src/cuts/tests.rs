@@ -463,3 +463,31 @@ fn a_clip_wins_only_where_it_has_keys() {
     app.world_mut().spawn((track("skew", Interpolation::Step), ChildOf(clip)));
     assert!(clips::read(app.world(), door, "Open").unwrap_err().contains("Transform.skew"));
 }
+
+#[test]
+fn clearing_needs_the_name_of_a_setting() {
+    use change::exists;
+    assert!(["shown", "character.clip", "track.via", "light.end_color", "material.Paint", "clip.start_sec"].into_iter().all(exists));
+    assert!(!["clip", "character.clp", "character.seed", "track.cut", "shoes.size", "clip.speed", "material."].into_iter().any(exists));
+}
+#[test]
+fn a_cut_that_does_not_exist_is_refused_even_without_a_change() {
+    let mut app = stage();
+    app.init_resource::<jackdaw_extension::op::OperatorWarnings>();
+    let e = app.world_mut().spawn((SceneNodeId(9), character(""))).id();
+    app.world_mut().insert_resource(EditCut(Some("typo".into())));
+    assert!(!write(app.world_mut(), e, &character("")).unwrap().is_finished());
+    assert!(app.world().resource::<jackdaw_extension::op::OperatorWarnings>().0[0].contains("no cut typo"));
+}
+#[test]
+fn a_cut_reports_materials_and_lights_that_only_the_scene_sets() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let slots = material_slots::MaterialSlots { slots: [("Paint".to_owned(), "#111111".to_owned())].into(), ..default() };
+    let car = app.world_mut().spawn((SceneNodeId(9), slots)).id();
+    app.world_mut().spawn((SceneNodeId(10), Name::new("Empty")));
+    let before = state::read(app.world_mut(), a);
+    assert_eq!((before["nodes"].as_array().unwrap().len(), &before["nodes"][0]["now"]["material"]["Paint"]), (1, &json!("#111111")));
+    app.world_mut().get_mut::<material_slots::MaterialSlots>(car).unwrap().slots.clear();
+    assert_ne!(state::read(app.world_mut(), a)["fingerprint"], before["fingerprint"]);
+}

@@ -73,6 +73,25 @@ pub fn check(world: &World, e: Entity, key: &str, value: &Value) -> Result<(), S
     }
 }
 
+/// Whether a cut can have this setting on some node.
+pub(super) fn exists(key: &str) -> bool {
+    fn field<T: Reflect + Default>(name: &str) -> bool {
+        Group::of::<T>().is_some_and(|g| !g.is_fixed(name)) && object(&T::default(), &[]).get(name).is_some()
+    }
+    match key.split_once('.') {
+        None => key == SHOWN,
+        Some(("material", slot)) => !slot.is_empty(),
+        Some(("clip", _)) => [clips::CLIP, clips::START].contains(&key),
+        Some(("track", name)) => field::<IlTeatrinoTrack>(name),
+        Some(("pose", name)) => field::<IlTeatrinoPose>(name),
+        Some(("variation", name)) => field::<IlTeatrinoPoseVariation>(name),
+        Some(("character", name)) => field::<IlTeatrinoCharacter>(name),
+        Some(("wardrobe", name)) => field::<IlTeatrinoWardrobe>(name),
+        Some(("light", name)) => field::<IlTeatrinoLightKey>(name),
+        _ => false,
+    }
+}
+
 /// `{"character": {"clip": "walk"}, "shown": true}` and `{"character.clip": "walk"}` mean the same.
 fn flat(changes: &Value) -> Result<Vec<(String, Value)>, String> {
     let mut out = vec![];
@@ -164,7 +183,9 @@ fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Changes, Stri
             for (k, value) in changes {
                 if value.is_null() {
                     // Back to what the scene says.
-                    values.remove(&k);
+                    if values.remove(&k).is_none() && !exists(&k) {
+                        return Err(format!("{name} {k}: a cut has no such setting"));
+                    }
                     continue;
                 }
                 check(world, e, &k, &value).map_err(|e| format!("{name} {k}: {e}"))?;

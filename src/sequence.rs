@@ -82,7 +82,9 @@ impl Keyed for Quat {
         self.slerp(to, t)
     }
     fn sum(parts: [(Self, f32); 6]) -> Self {
-        Quat::from_vec4(parts.into_iter().map(|(q, k)| Vec4::from(q) * k).sum()).normalize()
+        // As in the timeline of the editor, the signs of the keys count. Opposite ones can meet at zero, which is no turn.
+        let sum: Vec4 = parts.into_iter().map(|(q, k)| Vec4::from(q) * k).sum();
+        sum.try_normalize().map_or(parts[0].0, Quat::from_vec4)
     }
 }
 /// The value of sorted keys at a time. The first and last keys hold before and after.
@@ -132,5 +134,7 @@ fn keys_hold_step_and_curve() {
     assert!((sample(&bend, 0.5, Between::Cubic).unwrap().x - 0.625).abs() < 1e-6);
     let turns = [(0., Quat::IDENTITY), (1., Quat::from_rotation_y(1.)), (2., Quat::from_rotation_y(1.5))];
     assert!((sample(&turns, 0.4, Between::Cubic).unwrap().length() - 1.).abs() < 1e-6);
+    let flip = [(0., Quat::IDENTITY), (1., -Quat::IDENTITY)];
+    assert!(sample(&flip, 0.5, Between::Cubic).unwrap().is_normalized());
     assert_eq!(sample::<Vec3>(&[], 0., Between::Linear), None);
 }

@@ -125,7 +125,7 @@
 
 ### M-032: Cuts and Takes
 - [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes [In review: part 1 of PR-014]
-- [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes [In review: part 1 of PR-014]
+- [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, with Jackdaw clips for objects [In review: part 1 of PR-014]
 - [ ] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal [In review: part 1 of PR-014]
 - [ ] **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step
 - [ ] **T-101** [F-041] [PR-014] Create a take when a photo is taken. Load, choose and retake. Never overwrite a photo

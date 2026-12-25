@@ -239,14 +239,22 @@ pub fn apply_keyed_lights(
 pub fn apply_cut_lights(
     on_stage: Res<cuts::OnStage>,
     active: Res<ActiveCutState>,
+    core: Option<Res<CoreFrameState>>,
     mut lights: Query<
-        (&SceneNodeId, Option<&IlTeatrinoLightKey>, Option<&mut DirectionalLight>, Option<&mut PointLight>, Option<&mut SpotLight>),
+        (&SceneNodeId, Option<&IlTeatrinoLightKey>, Option<&CoreLightBinding>, Option<&mut DirectionalLight>, Option<&mut PointLight>, Option<&mut SpotLight>),
         Or<(With<DirectionalLight>, With<PointLight>, With<SpotLight>)>,
     >,
 ) {
-    for (id, own, dir, point, spot) in &mut lights {
+    let scene = core.as_ref().and_then(|c| c.state.as_ref()?.active_scene());
+    for (id, own, binding, dir, point, spot) in &mut lights {
         let Some(values) = on_stage.values(Some(id)).filter(|v| v.keys().any(|k| k.starts_with("light."))) else { continue };
-        let (intensity, color) = evaluate_light_key(&cuts::over(&own.cloned().unwrap_or_default(), Some(values)), active.t);
+        let mut key = own.cloned().unwrap_or_default();
+        // What the cut leaves out comes from the manifest, as it is at this frame.
+        if let Some(light) = binding.and_then(|b| scene?.lights.get(&b.light_id)) {
+            (key.start_intensity, key.end_intensity) = (light.intensity, light.intensity);
+            (key.start_color, key.end_color) = (light.color_hex.clone(), light.color_hex.clone());
+        }
+        let (intensity, color) = evaluate_light_key(&cuts::over(&key, Some(values)), active.t);
         write_light(intensity, color, dir, point, spot);
     }
 }
@@ -593,6 +601,10 @@ mod tests {
         app.update();
         let (own, lit) = seen(&app);
         assert_eq!((own.translation, lit), (Some(Vec3::Y * 4.), 6.));
+        // Only the colour is set, so the brightness is the one of the manifest.
+        app.world_mut().get_mut::<cuts::CutSettings>(cut).unwrap().nodes.insert("10".into(), values(&[("light.start_color", "\"#ff0000\"")]));
+        app.update();
+        assert_eq!(seen(&app).1, 100.);
         // Turn and size still come from the manifest.
         assert_eq!((own.rotation, own.scale), (from_manifest.rotation, Some(Vec3::splat(2.))));
     }
