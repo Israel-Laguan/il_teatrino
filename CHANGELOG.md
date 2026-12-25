@@ -15,8 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `il_teatrino.hand.finger` limits each angle to what a finger can do. Saved offsets keep their values, and `il_teatrino.pose.set_bone` has no limits.
 - Hand targets just out of reach pull the upper arm along, by at most 15% of its length.
 - Elbows of gripping arms point backwards beside the hip and forwards above the head. They no longer swing around when a hand reaches down beside the body.
-- New scores start at version 3 of the performance JSON, with `faceLimits`. Version 1.0.0 refuses them. Existing scores play as before. Adding a gesture to one raises it to version 3, without `faceLimits`.
-- `il_teatrino.hand.gesture` keys the new [gestures](docs/SILENT_ACTING.md#gestures). A hand with gesture tracks from an older score keeps those.
+- New scores start at version 3 of the performance JSON, with `faceLimits`. Version 1.0.0 refuses them. Existing scores play as before, except on models whose [face names](docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings) are recognized now. Adding a new gesture to one raises it to version 3, without `faceLimits`. A hand that has gesture tracks keeps using them, at the same version.
+- `il_teatrino.hand.gesture` keys the new [gestures](docs/SILENT_ACTING.md#gestures).
 - Face shapes with a [known name](docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings) from ARKit, FACS, SRanipal, Oculus or Headbox play without an alias in the model. A score that named such a channel had no effect on these models before.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 
