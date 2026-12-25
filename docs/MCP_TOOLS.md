@@ -131,6 +131,11 @@ The first command turns a grip that follows the actor into one that stays in the
 ```text
 call_operator
 {"id":"il_teatrino.cut.apply","history":false,"params":{"name":"shot_01","t":0.25}}
+```
+
+Let the editor draw the frame, then call the command. If it is refused with `this frame is not shown yet` in the log, call it again.
+
+```text
 call_operator
 {"id":"il_teatrino.grip.pick_up","history":true,"params":{"entity":"Actor0","side":"right","approach":20.0}}
 ```
