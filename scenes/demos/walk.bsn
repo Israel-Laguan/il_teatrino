@@ -1,0 +1,27 @@
+// jackdaw 0.20.2 | bevy 0.20
+#SceneRoot
+bevy_transform::components::transform::Transform
+bevy_camera::visibility::Visibility::Visible
+bevy_ecs::hierarchy::Children [
+#Actor0
+jackdaw_scene_types::types::GltfSource { path: "models/rocketbox/v2/Male_Adult_01.mid.glb", scene_index: 0 }
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.0000, y: 0.0000, z: -2.8000 }, rotation: glam::Quat { x: 0.0, y: 0.00000, z: 0.0, w: 1.00000 } }
+bevy_camera::visibility::Visibility::Inherited
+il_teatrino::IlTeatrinoPose { preset: "clip", bone_overrides: "" }
+il_teatrino::stage::IlTeatrinoTrack { cut: "walk", start: glam::Vec3 { x: 0.0000, y: 0.0000, z: -2.8000 }, end: glam::Vec3 { x: 0.0000, y: 0.0000, z: 0.4000 }, start_sec: 0.0, end_sec: 4.0 }
+il_teatrino::humanoid::IlTeatrinoCharacter { avatar: "Male_Adult_01", family: "male", clip: "walk", lod: "cinematic", in_place: true, layer: "talk", mask: "upper_arm.R,forearm.R,hand.R", weight: 1.0, seed: 0, contacts: "", performance: "{\"version\":3,\"faceLimits\":true,\"visemes\":[{\"startSec\":0.6,\"endSec\":0.76,\"viseme\":\"PP\",\"weight\":0.9},{\"startSec\":0.76,\"endSec\":0.92,\"viseme\":\"aa\",\"weight\":0.9},{\"startSec\":0.92,\"endSec\":1.08,\"viseme\":\"nn\",\"weight\":0.9},{\"startSec\":1.08,\"endSec\":1.24,\"viseme\":\"E\",\"weight\":0.9},{\"startSec\":1.24,\"endSec\":1.4,\"viseme\":\"FF\",\"weight\":0.9},{\"startSec\":1.4,\"endSec\":1.56,\"viseme\":\"O\",\"weight\":0.9},{\"startSec\":1.56,\"endSec\":1.72,\"viseme\":\"DD\",\"weight\":0.9},{\"startSec\":1.72,\"endSec\":1.88,\"viseme\":\"I\",\"weight\":0.9},{\"startSec\":1.88,\"endSec\":2.04,\"viseme\":\"PP\",\"weight\":0.9},{\"startSec\":2.04,\"endSec\":2.2,\"viseme\":\"U\",\"weight\":0.9},{\"startSec\":2.2,\"endSec\":2.36,\"viseme\":\"SS\",\"weight\":0.9},{\"startSec\":2.36,\"endSec\":2.52,\"viseme\":\"aa\",\"weight\":0.9},{\"startSec\":2.52,\"endSec\":2.68,\"viseme\":\"RR\",\"weight\":0.9},{\"startSec\":2.68,\"endSec\":2.84,\"viseme\":\"E\",\"weight\":0.9},{\"startSec\":2.84,\"endSec\":3.0,\"viseme\":\"TH\",\"weight\":0.9},{\"startSec\":3.0,\"endSec\":3.16,\"viseme\":\"O\",\"weight\":0.9},{\"startSec\":3.16,\"endSec\":3.32,\"viseme\":\"CH\",\"weight\":0.9},{\"startSec\":3.32,\"endSec\":3.48,\"viseme\":\"I\",\"weight\":0.9},{\"startSec\":3.48,\"endSec\":3.64,\"viseme\":\"PP\",\"weight\":0.9},{\"startSec\":3.64,\"endSec\":3.8,\"viseme\":\"aa\",\"weight\":0.9}],\"look\":[{\"frame\":0,\"at\":\"none\"},{\"frame\":24,\"at\":\"camera\",\"head\":0.6},{\"frame\":84,\"at\":\"none\"},{\"frame\":108,\"at\":\"camera\"}],\"gestures\":{\"R\":[{\"frame\":0,\"pose\":\"relaxed\"},{\"frame\":30,\"pose\":\"talk\"},{\"frame\":60,\"pose\":\"present\",\"ease\":14},{\"frame\":100,\"pose\":\"relaxed\",\"ease\":14}],\"L\":[{\"frame\":0,\"pose\":\"relaxed\"}]},\"tracks\":{\"autoBlink\":[[0,1]],\"saccade\":[[0,1]],\"happy\":[[15,0],[30,0.45]]}}" }
+--
+#Key
+bevy_light::directional_light::DirectionalLight { illuminance: 7000.0 }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.35, y: 0.35, z: 0.14, w: 0.85 } }
+--
+#Fill
+bevy_light::directional_light::DirectionalLight { illuminance: 2200.0 }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.2, y: -0.5, z: -0.12, w: 0.83 } }
+--
+#Shot
+il_teatrino::IlTeatrinoCut {
+ name: "walk", beat: "Walk and talk", duration_frames: 121, start_eye: glam::Vec3 { x: 0.3000, y: 1.5000, z: -1.0000 }, end_eye: glam::Vec3 { x: 0.3000, y: 1.5000, z: 2.2000 },
+ start_target: glam::Vec3 { x: -0.1200, y: 1.3800, z: -2.7500 }, end_target: glam::Vec3 { x: -0.1200, y: 1.3800, z: 0.4500 }, start_fov: 40.0, end_fov: 40.0,
+}
+]

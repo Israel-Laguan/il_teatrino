@@ -80,7 +80,7 @@ For the extension checks, install rustfmt and Clippy plus the platform build dep
 
 ```bash
 cargo fmt --all --check
-cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace --all-targets
 cargo test --locked --workspace --doc
 cargo run --manifest-path tools/Cargo.toml --locked --bin inspect -- tests/assets/models/*/*/*.glb

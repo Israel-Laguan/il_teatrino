@@ -140,7 +140,7 @@ impl JackdawExtension for MyExtension {
                 .add_systems(PostUpdate, constraints::apply.after(bevy::app::AnimationSystems).before(stage::pose))
                 .add_systems(PostUpdate, constraints::restore.after(stage::restore).before(bevy::app::AnimationSystems))
                 .add_systems(PostUpdate, performance::restore.after(stage::restore).before(constraints::restore))
-                .add_systems(PostUpdate, (detail::expressions, performance::apply).chain().after(constraints::apply).before(stage::pose))
+                .add_systems(PostUpdate, (detail::expressions, performance::limit, performance::apply).chain().after(constraints::apply).before(stage::pose))
                 .add_systems(PostUpdate, hands::place.after(stage::pose).before(stage::preview::apply))
                 .add_systems(PostUpdate, stage::preview::apply.after(stage::pose).before(TransformSystems::Propagate))
                 .add_systems(PostUpdate, performance::gaze::apply.after(stage::preview::apply).before(TransformSystems::Propagate))
@@ -161,6 +161,7 @@ impl JackdawExtension for MyExtension {
                 .add_systems(
                     Update,
                     (
+                        stage::core_eval::sync_cuts.before(stage::core_eval::evaluate_active_cut),
                         stage::core_eval::evaluate_active_cut,
                         stage::core_eval::sync_core_placements.after(stage::core_eval::evaluate_active_cut),
                         stage::core_eval::apply_keyed_lights.after(stage::core_eval::evaluate_active_cut),
@@ -463,6 +464,8 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<SetBoneOp>();
         registrar.register_operator::<hands::FingerOp>();
         registrar.register_operator::<hands::WristOp>();
+        registrar.register_operator::<hands::InspectHandsOp>();
+        registrar.register_operator::<hands::interact::InspectGripOp>();
         registrar.register_operator::<hands::interact::PickUpPropOp>();
         registrar.register_operator::<hands::interact::HoldPropOp>();
         registrar.register_operator::<hands::interact::RepositionPropOp>();
@@ -478,6 +481,7 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<model_report::ModelCapabilitiesOp>();
         registrar.register_operator::<model_report::ValidateModelOp>();
         registrar.register_operator::<performance::SetExpressionOp>();
+        registrar.register_operator::<performance::BlendExpressionsOp>();
         registrar.register_operator::<performance::SetVisemeOp>();
         registrar.register_operator::<performance::SetChannelOp>();
         registrar.register_operator::<performance::GestureOp>();
@@ -499,6 +503,7 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<humanoid::LayerOp>();
         registrar.register_operator::<humanoid::FaceOp>();
         registrar.register_operator::<humanoid::ContactOp>();
+        registrar.register_operator::<humanoid::InspectContactsOp>();
         registrar.register_operator::<ApplyPresetOp>();
         registrar.register_operator::<PresetSeatedOp>();
         registrar.register_operator::<PresetWaveOp>();
@@ -726,6 +731,30 @@ pub(crate) fn refuse(world: &mut World, what: &str, reason: &str) {
     jackdaw_extension::op::warn_caller(world, format!("il-teatrino {what}: {reason}"));
 }
 
+pub(crate) fn refused(world: &mut World, what: &str, reason: &str) -> OperatorResult {
+    refuse(world, what, reason);
+    OperatorResult::Cancelled
+}
+pub(crate) const NO_ACTOR: &str = "there is no single actor with this name, or none is selected";
+pub(crate) const NO_CUT: &str = "no cut is active";
+pub(crate) const NOT_READY: &str = "the actor has no rig bindings yet. It needs an IlTeatrinoCharacter, a skin and an animation player";
+/// The actor that a command is for, or tell the caller why there is none.
+pub(crate) fn one_actor(world: &mut World, params: &OperatorParameters, what: &str) -> Option<Entity> {
+    let found = character(world, params);
+    if found.is_none() {
+        refuse(world, what, NO_ACTOR);
+    }
+    found
+}
+/// Write what an inspection found to the `path` of the caller. Operators cannot return data.
+pub(crate) fn write_json(world: &mut World, params: &OperatorParameters, what: &str, data: &serde_json::Value) -> OperatorResult {
+    let Some(path) = params.as_str("path").filter(|p| p.ends_with(".json")) else { return refused(world, what, "path must end in .json") };
+    match jackdaw_extension::document::write_atomic(std::path::Path::new(path), data.to_string().as_bytes()) {
+        Ok(()) => OperatorResult::Finished,
+        Err(e) => refused(world, what, &format!("{path} cannot be written: {e}")),
+    }
+}
+
 fn param_f32(params: &OperatorParameters, key: &str, default: f32) -> f32 {
     params.as_float(key).map(|v| v as f32).unwrap_or(default)
 }
@@ -742,21 +771,16 @@ fn param_bool(params: &OperatorParameters, key: &str, default: bool) -> bool {
     description = "Spawn an IlTeatrinoCut initialized from the current viewport camera"
 )]
 fn create_cut_from_camera(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some((eye, target, fov)) = viewport_view(world) else { return OperatorResult::Cancelled };
+    if let Some(name) = params.as_str("name")
+        && world.query::<&IlTeatrinoCut>().iter(world).any(|c| c.name == name)
+    {
+        // Every other command finds a cut by its name.
+        return refused(world, "cut", &format!("there is already a cut {name}"));
+    }
+    let Some((eye, target, fov)) = viewport_view(world) else { return refused(world, "cut", "there is no 3D viewport") };
     let mut names = world.query::<(Entity, &Name)>();
     let free = |name: &String| !names.iter(world).any(|(_, n)| n.as_str() == name);
     let name = params.as_str("name").map(str::to_string).or_else(|| (1..).map(|i| format!("CUT-{i:02}")).find(free)).unwrap();
-    let existing: Vec<_> = names.iter(world).map(|(e, _)| e).collect();
-    let (yaw, pitch, roll) = Transform::from_translation(eye).looking_at(target, Vec3::Y).rotation.to_euler(EulerRot::YXZ);
-    let rot = Vec3::new(yaw, pitch, roll).map(f32::to_degrees);
-    // A plainly spawned entity has no node in the document, so saving would drop it.
-    // shortcut: undo takes two steps, the settings and then the node, until Jackdaw lets extensions group edits.
-    if !matches!(world.operator("entity.add.empty").param("name", name.clone()).param("pos", eye).param("rot", rot).call(), Ok(OperatorResult::Finished)) {
-        return OperatorResult::Cancelled;
-    }
-    let Some(entity) = names.iter(world).find(|(e, n)| n.as_str() == name && !existing.contains(e)).map(|(e, _)| e) else {
-        return OperatorResult::Cancelled;
-    };
     let cut = IlTeatrinoCut {
         name: name.clone(),
         beat: "shot".to_string(),
@@ -769,11 +793,29 @@ fn create_cut_from_camera(In(params): In<OperatorParameters>, world: &mut World)
         end_target: target,
         end_fov: fov,
     };
-    if !set_component(world, entity, &cut).is_finished() {
-        return OperatorResult::Cancelled;
+    // The node and its settings are one undo step.
+    let done = jackdaw_extension::op::with_history_span(world, "Create cut", |world| {
+        add_cut_node(world, &cut).is_some_and(|entity| set_component(world, entity, &cut).is_finished())
+    });
+    if !done {
+        return refused(world, "cut", "the cut cannot be added to the scene");
     }
     *world.resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some(name), t: 0.0 };
     OperatorResult::Finished
+}
+
+/// Add an empty node for a cut to the document. A plainly spawned entity has none, so saving would drop it.
+fn add_cut_node(world: &mut World, cut: &IlTeatrinoCut) -> Option<Entity> {
+    let mut names = world.query::<(Entity, &Name)>();
+    let existing: Vec<_> = names.iter(world).map(|(e, _)| e).collect();
+    let (yaw, pitch, roll) = Transform::from_translation(cut.start_eye).looking_at(cut.start_target, Vec3::Y).rotation.to_euler(EulerRot::YXZ);
+    let rot = Vec3::new(yaw, pitch, roll).map(f32::to_degrees);
+    let add = world.operator("entity.add.empty").param("name", cut.name.clone()).param("pos", cut.start_eye).param("rot", rot);
+    if !matches!(add.call(), Ok(OperatorResult::Finished)) {
+        return None;
+    }
+    // Jackdaw may have changed a name that is taken.
+    names.iter(world).find(|(e, n)| n.as_str().starts_with(&cut.name) && !existing.contains(e)).map(|(e, _)| e)
 }
 
 /// Eye, target and vertical field of view in degrees.
@@ -790,15 +832,11 @@ fn viewport_view(world: &mut World) -> Option<(Vec3, Vec3, f32)> {
 /// This records an undo step by itself. An operator that also allowed undo would record the same change again, so none does.
 pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, entity: Entity, value: &T) -> OperatorResult {
     // Cuts of a loaded core scene have no node in the document, where `component.set` reports success and changes nothing.
-    // shortcut: these edits cannot be undone or saved, until Jackdaw lets extensions record history.
     if world.entity(entity).contains::<stage::core_eval::ImportedCut>() {
-        world.entity_mut(entity).insert(value.clone());
-        return OperatorResult::Finished;
+        return adopt_cut(world, entity, value);
     }
-    let registry = world.resource::<AppTypeRegistry>().clone();
-    let json = |v: &T| serde_json::to_value(bevy::reflect::serde::TypedReflectSerializer::new(v, &registry.read()));
-    let Ok(new) = json(value) else { return OperatorResult::Cancelled };
-    let old = world.get::<T>(entity).and_then(|v| json(v).ok());
+    let Some(new) = to_json(world, value) else { return OperatorResult::Cancelled };
+    let old = world.get::<T>(entity).and_then(|v| to_json(world, v));
     let Some(edits) = changed_fields(old, new) else { return OperatorResult::Cancelled };
     // The fields are one undo step.
     let label = format!("Edit {}", value.reflect_short_type_path());
@@ -809,6 +847,31 @@ pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, e
         })
     });
     if finished { OperatorResult::Finished } else { OperatorResult::Cancelled }
+}
+
+fn to_json<T: Reflect>(world: &World, value: &T) -> Option<serde_json::Value> {
+    let registry = world.resource::<AppTypeRegistry>().read();
+    serde_json::to_value(bevy::reflect::serde::TypedReflectSerializer::new(value, &registry)).ok()
+}
+
+/// The first edit of a cut from a loaded core scene copies its camera to the document, as one undo step. `stage::core_eval::sync_cuts`
+/// then removes the imported one, and brings it back after undo.
+fn adopt_cut<T: Component + Reflect + Clone>(world: &mut World, imported: Entity, value: &T) -> OperatorResult {
+    let (cut, lens) = (world.get::<IlTeatrinoCut>(imported).cloned(), world.get::<camera::IlTeatrinoLens>(imported).cloned());
+    let Some(cut) = cut else { return OperatorResult::Cancelled };
+    // Otherwise a part of the copy would stay without the edit. A camera in the manifest can be broken as well.
+    let parts = [to_json(world, value), to_json(world, &cut), lens.as_ref().map_or(Some(serde_json::Value::Bool(true)), |l| to_json(world, l))];
+    if parts.iter().any(|v| v.as_ref().is_none_or(has_null)) {
+        return refused(world, "cut", "a number is not finite");
+    }
+    let done = jackdaw_extension::op::with_history_span(world, "Edit imported cut", |world| {
+        let Some(entity) = add_cut_node(world, &cut) else { return false };
+        // The edit comes last, over one of the two.
+        set_component(world, entity, &cut).is_finished()
+            && lens.is_none_or(|lens| set_component(world, entity, &lens).is_finished())
+            && set_component(world, entity, value).is_finished()
+    });
+    if done { OperatorResult::Finished } else { refused(world, "cut", "the imported cut cannot be added to the scene") }
 }
 
 /// The fields to write. Jackdaw undoes a write of the whole component to what the scene file holds, and a field that the file
@@ -1173,11 +1236,9 @@ fn commit_pose(world: &mut World, root: Entity, preset: &str, spec: &str) -> Ope
     description = "Set bone on a named pose entity. XYZ degrees added to the current rotation, or absolute local rotation if relative=false."
 )]
 fn set_bone(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let (Some(root), Some(bone)) = (character(world, &params), params.as_str("bone")) else { return OperatorResult::Cancelled };
-    if bone.contains([';', '=']) {
-        return OperatorResult::Cancelled;
-    }
-    let Some(e) = joint(world, root, bone) else { return OperatorResult::Cancelled };
+    let Some(root) = one_actor(world, &params, "pose") else { return OperatorResult::Cancelled };
+    let Some(bone) = params.as_str("bone").filter(|b| !b.contains([';', '='])) else { return refused(world, "pose", "bone must name a joint") };
+    let Some(e) = joint(world, root, bone) else { return refused(world, "pose", &format!("the actor has no joint {bone}, or several")) };
     let Some(tf) = world.get::<Transform>(e) else { return OperatorResult::Cancelled };
     let rest = world.get::<RestBoneRotation>(e);
     let Some(pose) = world.get::<IlTeatrinoPose>(root) else { return OperatorResult::Cancelled };
@@ -1202,15 +1263,15 @@ fn without_joint(spec: &str, bone: &str) -> String {
 }
 
 fn preset_for(params: &OperatorParameters, world: &mut World, preset: &str) -> OperatorResult {
-    let Some(root) = character(world, params) else { return OperatorResult::Cancelled };
+    let Some(root) = one_actor(world, params, "pose") else { return OperatorResult::Cancelled };
     let spec = match preset {
         "seated_chin_on_right_palm" => "thigh.L=-90,0,0;thigh.R=-90,0,0;shin.L=90,0,0;shin.R=90,0,0;upper_arm.R=70,0,0;forearm.R=100,0,0",
         "wave_left" => "upper_arm.L=90,0,-25;forearm.L=65,0,0",
         "" => "",
-        _ => return OperatorResult::Cancelled,
+        _ => return refused(world, "pose", &format!("there is no preset {preset}. Use wave_left or seated_chin_on_right_palm")),
     };
-    if parse_bone_overrides(spec).iter().any(|(bone, _)| joint(world, root, bone).is_none()) {
-        return OperatorResult::Cancelled;
+    if let Some((bone, _)) = parse_bone_overrides(spec).iter().find(|(bone, _)| joint(world, root, bone).is_none()) {
+        return refused(world, "pose", &format!("the actor has no joint {bone}"));
     }
     commit_pose(world, root, preset, spec)
 }
@@ -1222,7 +1283,7 @@ fn preset_for(params: &OperatorParameters, world: &mut World, preset: &str) -> O
     description = "Apply raw-name preset to one pose entity"
 )]
 fn apply_preset(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(key) = params.as_str("preset") else { return OperatorResult::Cancelled };
+    let Some(key) = params.as_str("preset") else { return refused(world, "pose", "preset is missing") };
     preset_for(&params, world, key)
 }
 #[operator(

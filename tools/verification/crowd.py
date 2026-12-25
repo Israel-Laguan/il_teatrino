@@ -19,7 +19,7 @@ import numpy as np
 from tools.canonicalize import rocketbox_profile
 from tools.paths import DEMO_PROJECT, WORKSPACE
 from tools.verification import matrix_scenes
-from tools.verification.session import Session, memory
+from tools.verification.session import EMPTY, Session, memory
 
 COUNTS = [92, 336]
 TRIALS, WARMUP, FRAMES = 3, 30, 600
@@ -29,11 +29,6 @@ STRICT = dict(MALLOC_ARENA_MAX='2', MALLOC_MMAP_THRESHOLD_='65536', MALLOC_TRIM_
 AVATARS = {'Female_Adult_01': 'female', 'Male_Adult_01': 'male', 'Female_Child_01': 'female_child', 'Male_Child_01': 'male_child'}
 TIERS = ['low', 'mid', 'high', 'full']
 RESOURCES = ['bound', 'suspended', 'rigs', 'players', 'clips', 'graphs', 'meshes', 'materials', 'sheen_materials', 'images', 'visible_skinned_primitives', 'visible_triangles']
-EMPTY = '''// jackdaw 0.20.2 | bevy 0.20
-#SceneRoot
-bevy_transform::components::transform::Transform
-bevy_camera::visibility::Visibility::Visible
-'''
 
 
 def scenes(out):

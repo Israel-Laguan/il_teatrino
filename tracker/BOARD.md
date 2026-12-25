@@ -211,10 +211,10 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 - **T-119** [F-030] Review by a person: the phone, finger and wrist sheets, and the palm-first grip while the hands move [Left open by PR-009]
 - **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set [Left open by PR-009]
 - **T-121** [F-031] Hold a bar with the palms up [Prototype only]
-- **T-122** [F-031] Live check of the PR-010 grips, with undo and redo of the `grip.*` commands, and a person reviews `props.png` and `sheet.png` [Left open by PR-010]
-- **T-123** [F-034] Live check of the PR-011 gestures and face limits, and a person reviews the sheets [Left open by PR-011]
-- **T-124** [F-033] Known limits of PR-011: `face.set` without face limits or names without a side, lips in `PP`, and untested FACS and SRanipal models
-- **T-125** [F-035] Live check of PR-012 with the packed extension, saving and the whole Acting window, and a review by a person [Commands, undo and redo are checked]
+- **T-122** [F-031] Let a hand reach a prop that the other hand carries with a hanging arm, and a person reviews `props.png` and `sheet.png` [Left open by PR-010. Found in the live check of PR-013]
+- **T-123** [F-034] A person reviews the gesture sheets and the faces [Left open by PR-011. The live checks were done in PR-013]
+- **T-124** [F-033] Test the face names on a model that was made with only FACS or SRanipal shapes [The other points were fixed in PR-013]
+- **T-125** [F-035] A person reviews eyes, lids and head turns [Left open by PR-012. The live checks were done in PR-013]
 - **T-074** [F-035] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits [Done. Live check: T-125]
 - **T-075** [F-035] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed [Done. Live check: T-125]
 - **T-076** [F-035] [PR-012] Implement coordinated neck and head movement with eye movement precedence [Done. Live check: T-125]
@@ -240,15 +240,15 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 - **F-038** `feature` MCP serialization & reliability (full operator coverage, undo/redo, serialization)
 - **T-077** [F-037] [PR-012] Edit an actor's face, eyes and gaze, hands and grips in a docked window [Done. Live check: T-125]
 - **T-078** [F-037] [PR-012] Add the controls for them: expression presets, sliders, gaze picker, gesture presets, grip controls [Done. Live check: T-125]
-- **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014
-- **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering
+- **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014 [Done]
+- **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering [Done, except for settings per cut: PR-014]
 
 <a id="m-025"></a>
 ### M-025: Extended shapes, evidence and benchmarks
 - **F-039** `feature` Integrated cinematic demonstrations
 - **F-040** `feature` Validation & rendered evidence
-- **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction
-- **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108
+- **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [Scenes done. Open: a review by a person]
+- **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [Sheets done. Open: videos]
 
 ## Distribution & Documentation
 

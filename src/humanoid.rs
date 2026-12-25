@@ -23,6 +23,8 @@ pub struct IlTeatrinoCharacter {
     pub mask: String,
     pub weight: f32,
     pub face: String,
+    /// Keep the weights in `face` from working against each other, as `faceLimits` does in a performance.
+    pub face_limits: bool,
     pub performance: String,
     pub blink: bool,
     pub gaze_x: f32,
@@ -52,6 +54,7 @@ impl Default for IlTeatrinoCharacter {
             mask: String::new(),
             weight: 1.,
             face: String::new(),
+            face_limits: false,
             performance: String::new(),
             blink: false,
             gaze_x: 0.,
@@ -325,8 +328,14 @@ pub fn advance(time: Res<Time>, transport: Res<Transport>, mut state: ResMut<Act
     }
 }
 
-pub(crate) fn edit(world: &mut World, args: &OperatorParameters, change: impl FnOnce(&mut IlTeatrinoCharacter) -> bool) -> OperatorResult {
-    edit_with_profile(world, args, |c, _| change(c))
+/// Change an actor as one undo step, or tell the caller why not.
+pub(crate) fn edit(
+    world: &mut World,
+    args: &OperatorParameters,
+    what: &str,
+    change: impl FnOnce(&mut IlTeatrinoCharacter) -> Result<(), String>,
+) -> OperatorResult {
+    edit_with_profile(world, args, what, |c, _| change(c))
 }
 
 /// Change the performance of an actor as one undo step, or tell the caller why not.
@@ -336,36 +345,22 @@ pub(crate) fn edit_performance(
     what: &str,
     change: impl FnOnce(&str, &RigProfile) -> Result<String, String>,
 ) -> OperatorResult {
-    if character(world, args).is_none_or(|e| world.get::<IlTeatrinoCharacter>(e).is_none()) {
-        refuse(world, what, "there is no single actor with this name, or none is selected");
-        return OperatorResult::Cancelled;
-    }
-    let mut refused = None;
-    let result = edit_with_profile(world, args, |c, profile| match change(&c.performance, profile) {
-        Ok(performance) => {
-            c.performance = performance;
-            true
-        }
-        Err(reason) => {
-            refused = Some(reason);
-            false
-        }
-    });
-    if let Some(reason) = refused {
-        refuse(world, what, &reason);
-    }
-    result
+    edit_with_profile(world, args, what, |c, profile| {
+        c.performance = change(&c.performance, profile)?;
+        Ok(())
+    })
 }
 
 pub(crate) fn edit_with_profile(
     world: &mut World,
     args: &OperatorParameters,
-    change: impl FnOnce(&mut IlTeatrinoCharacter, &RigProfile) -> bool,
+    what: &str,
+    change: impl FnOnce(&mut IlTeatrinoCharacter, &RigProfile) -> Result<(), String>,
 ) -> OperatorResult {
-    let Some(root) = character(world, args) else { return OperatorResult::Cancelled };
-    let Some(mut c) = world.get::<IlTeatrinoCharacter>(root).cloned() else { return OperatorResult::Cancelled };
-    if !change(&mut c, RigProfile::or_empty(world.get(root))) {
-        return OperatorResult::Cancelled;
+    let Some(root) = one_actor(world, args, what) else { return OperatorResult::Cancelled };
+    let Some(mut c) = world.get::<IlTeatrinoCharacter>(root).cloned() else { return refused(world, what, NO_ACTOR) };
+    if let Err(reason) = change(&mut c, RigProfile::or_empty(world.get(root))) {
+        return refused(world, what, &reason);
     }
     set_component(world, root, &c)
 }
@@ -385,18 +380,18 @@ pub(crate) fn edit_with_profile(
     description = "Set mode (auto/cinematic/full/high/mid/low), near, medium, far in pixels and hysteresis."
 )]
 pub fn set_lod(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "detail", |c| {
         c.lod = a.as_str("mode").unwrap_or("auto").into();
         c.near = param_f32(&a, "near", c.near);
         c.medium = param_f32(&a, "medium", c.medium);
         c.far = param_f32(&a, "far", c.far);
         c.hysteresis = param_f32(&a, "hysteresis", c.hysteresis);
-        matches!(c.lod.as_str(), "auto" | "cinematic" | "full" | "high" | "mid" | "low")
-            && c.near.is_finite()
-            && c.near > c.medium
-            && c.medium > c.far
-            && c.far > 0.
-            && (0.0..0.5).contains(&c.hysteresis)
+        let ordered = c.near.is_finite() && c.near > c.medium && c.medium > c.far && c.far > 0.;
+        match c.lod.as_str() {
+            "auto" | "cinematic" | "full" | "high" | "mid" | "low" if ordered && (0.0..0.5).contains(&c.hysteresis) => Ok(()),
+            "auto" | "cinematic" | "full" | "high" | "mid" | "low" => Err("near, medium and far must decrease, and hysteresis must be below 0.5".into()),
+            mode => Err(format!("{mode} is not a mode. Use auto, cinematic, full, high, mid or low")),
+        }
     })
 }
 #[operator(
@@ -407,9 +402,9 @@ pub fn set_lod(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     description = "Use full facial geometry and high textures."
 )]
 pub fn close_up(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "detail", |c| {
         c.lod = "cinematic".into();
-        true
+        Ok(())
     })
 }
 /// `current` if no seed is given, and nothing if it is not a whole number that fits.
@@ -443,14 +438,13 @@ fn an_invalid_seed_is_refused_and_a_missing_one_changes_nothing() {
     description = "Set clip, speed, once, in_place, previous clip, transition and fade in seconds, and a seed from 0 to 4294967295."
 )]
 pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "animation", |c| {
         c.speed = param_f32(&a, "speed", c.speed);
         c.fade = param_f32(&a, "fade", c.fade);
         c.transition = param_f32(&a, "transition", c.transition);
         c.once = param_bool(&a, "once", c.once);
         c.in_place = param_bool(&a, "in_place", c.in_place);
-        let Some(seed) = param_seed(&a, c.seed) else { return false };
-        c.seed = seed;
+        c.seed = param_seed(&a, c.seed).ok_or("seed must be a whole number from 0 to 4294967295")?;
         if let Some(clip) = a.as_str("clip")
             && clip != c.clip
         {
@@ -460,7 +454,8 @@ pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRe
         if let Some(prev) = a.as_str("previous") {
             c.previous = prev.into();
         }
-        c.speed.is_finite() && c.fade.is_finite() && c.fade >= 0. && c.transition.is_finite() && c.transition >= 0.
+        let valid = c.speed.is_finite() && c.fade.is_finite() && c.fade >= 0. && c.transition.is_finite() && c.transition >= 0.;
+        valid.then_some(()).ok_or_else(|| "speed, fade or transition is not valid".into())
     })
 }
 #[operator(
@@ -476,11 +471,11 @@ pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRe
     description = "Set layer clip, comma-separated mask of exact bone names, and weight 0..1. Empty clip clears."
 )]
 pub fn layer(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "layer", |c| {
         c.layer = a.as_str("clip").unwrap_or("").into();
         c.mask = a.as_str("mask").unwrap_or("").into();
         c.weight = param_f32(&a, "weight", 1.);
-        (0.0..=1.).contains(&c.weight)
+        (0.0..=1.).contains(&c.weight).then_some(()).ok_or_else(|| "weight must be from 0 to 1".into())
     })
 }
 #[operator(
@@ -488,38 +483,54 @@ pub fn layer(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     allows_undo = false,
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        weights(String, doc = "Morph target weights"),
+        weights(String, doc = "Morph target weights. A name without a side sets both sides"),
+        limits(bool, doc = "Keep the weights from working against each other, as faceLimits does in a performance. A performance decides for itself"),
         gaze_x(f64, doc = "Gaze x"),
         gaze_y(f64, doc = "Gaze y"),
         blink(bool, doc = "Enable blinking"),
         tint(String, doc = "Hex tint")
     ),
     label = "Expression",
-    description = "Set weights as name=value;name=value, blink, gaze_x, gaze_y (-1..1), or tint (#RRGGBB)."
+    description = "Set weights as name=value;name=value, limits, blink, gaze_x, gaze_y (-1..1), or tint (#RRGGBB)."
 )]
 pub fn face(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    let morphs = character(w, &a).map(|e| performance::morphs(w, e)).unwrap_or_default();
+    edit_with_profile(w, &a, "face", |c, profile| {
         if let Some(s) = a.as_str("weights") {
-            if !s
-                .split(';')
-                .filter(|v| !v.is_empty())
-                .all(|pair| pair.split_once('=').is_some_and(|(k, v)| !k.is_empty() && v.parse::<f32>().is_ok_and(|v| (0.0..=1.).contains(&v))))
-            {
-                return false;
-            }
-            c.face = s.into();
+            c.face = sided(s, &morphs, profile)?;
         }
         if let Some(s) = a.as_str("tint") {
             if !s.is_empty() && Srgba::hex(s).is_err() {
-                return false;
+                return Err("tint must be a colour as #RRGGBB".into());
             }
             c.tint = s.into();
         }
+        c.face_limits = param_bool(&a, "limits", c.face_limits);
         c.blink = param_bool(&a, "blink", c.blink);
         c.gaze_x = param_f32(&a, "gaze_x", c.gaze_x);
         c.gaze_y = param_f32(&a, "gaze_y", c.gaze_y);
-        [c.gaze_x, c.gaze_y].iter().all(|v| (-1.0..=1.).contains(v))
+        [c.gaze_x, c.gaze_y].iter().all(|v| (-1.0..=1.).contains(v)).then_some(()).ok_or_else(|| "gaze_x and gaze_y must be from -1 to 1".into())
     })
+}
+/// Check the weights of a face, and write a name without a side as both sides if the face only has those. Playback takes names as
+/// they are, so faces that are already saved stay the same.
+fn sided(weights: &str, morphs: &[String], profile: &RigProfile) -> Result<String, String> {
+    let has = |k: &str| morphs.iter().any(|n| n == k || profile.channel(n).eq_ignore_ascii_case(k));
+    let mut out = vec![];
+    for pair in weights.split(';').filter(|p| !p.is_empty()) {
+        let (k, v) = pair.split_once('=').filter(|(k, _)| !k.is_empty()).ok_or_else(|| format!("{pair} is not a name with a weight, as JawOpen=0.3"))?;
+        if !v.parse::<f32>().is_ok_and(|v| (0.0..=1.).contains(&v)) {
+            return Err(format!("the weight of {k} must be from 0 to 1"));
+        }
+        let sides = ["Left", "Right"].map(|side| format!("{k}{side}"));
+        // `MouthLeft` is a direction and not a side.
+        if !has(k) && sides.iter().any(|s| has(s) && il_teatrino_model::face::base(s) == k) {
+            out.extend(sides.map(|side| format!("{side}={v}")));
+        } else {
+            out.push(pair.to_owned());
+        }
+    }
+    Ok(out.join(";"))
 }
 #[operator(
     id = "il_teatrino.contact.set",
@@ -529,12 +540,41 @@ pub fn face(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     description = "Set targets as foot.L=x,y,z;hand.R=x,y,z in actor-local metres. elbow.L and elbow.R set where an elbow points. Empty releases."
 )]
 pub fn contact(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "contacts", |c| {
         c.contacts = a.as_str("targets").unwrap_or("").into();
         let parsed = parse_bone_overrides(&c.contacts);
-        parsed.len() == c.contacts.split(';').filter(|s| !s.is_empty()).count()
-            && parsed.iter().all(|(name, p)| constraints::window(name).is_some() && p.iter().all(|v| v.is_finite()))
+        if parsed.len() != c.contacts.split(';').filter(|s| !s.is_empty()).count() || parsed.iter().any(|(_, p)| p.iter().any(|v| !v.is_finite())) {
+            return Err("write each target as hand.L=x,y,z or hand.L@0.2:0.8=x,y,z, separated by semicolons".into());
+        }
+        match parsed.iter().find(|(name, _)| constraints::window(name).is_none()) {
+            Some((name, _)) => Err(format!("{name} is not foot, hand, elbow with .L or .R, or pelvis, or its window is not from 0 to 1")),
+            None => Ok(()),
+        }
     })
+}
+#[operator(
+    id = "il_teatrino.contact.inspect",
+    allows_undo = false,
+    label = "Inspect contacts",
+    params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path, ending in .json")),
+    writes_disk,
+    description = "Write the contact targets of an actor, which of them count at the current frame, how far each limb is from its target, and what could not be applied."
+)]
+pub fn inspect_contacts(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
+    let Some(root) = one_actor(w, &a, "contacts") else { return OperatorResult::Cancelled };
+    let Some(frame) = performance::cursor(w) else { return refused(w, "contacts", NO_CUT) };
+    let t = w.resource::<ActiveCutState>().t;
+    let Some(c) = w.get::<IlTeatrinoCharacter>(root) else { return refused(w, "contacts", NO_ACTOR) };
+    let targets: Vec<_> = parse_bone_overrides(&c.contacts)
+        .into_iter()
+        .filter_map(|(key, at)| {
+            let (limb, start, end) = constraints::window(key)?;
+            Some(json!({"limb": limb, "from": start, "to": end, "target": at, "active": (start..=end).contains(&t)}))
+        })
+        .collect();
+    let found = w.get::<constraints::ConstraintDiagnostics>(root).cloned().unwrap_or_default();
+    let data = json!({"frame": frame, "t": t, "targets": targets, "residuals": found.contact_residuals, "problems": found.contact_problems});
+    write_json(w, &a, "contacts", &data)
 }
 #[operator(id = "il_teatrino.animation.play", allows_undo = false, label = "Play", params(), description = "Play active cut at 30 authored frames per second.")]
 pub fn play(_: In<OperatorParameters>, mut t: ResMut<Transport>, mut state: ResMut<ActiveCutState>) -> OperatorResult {
@@ -558,9 +598,9 @@ pub fn pause(_: In<OperatorParameters>, mut t: ResMut<Transport>) -> OperatorRes
     description = "Toggle deterministic blinking on the selected actor."
 )]
 pub fn blink(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "blink", |c| {
         c.blink = !c.blink;
-        true
+        Ok(())
     })
 }
 #[operator(
@@ -571,9 +611,9 @@ pub fn blink(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     description = "Toggle root motion for locomotion clips."
 )]
 pub fn travel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "travel", |c| {
         c.in_place = !c.in_place;
-        true
+        Ok(())
     })
 }
 
@@ -613,15 +653,15 @@ pub fn select(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     description = "Crossfade from the current motion to wave at the cut cursor."
 )]
 pub fn wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let Some(root) = character(w, &a) else { return OperatorResult::Cancelled };
-    let Some(track) = w.get::<IlTeatrinoTrack>(root) else { return OperatorResult::Cancelled };
+    let Some(root) = one_actor(w, &a, "wave") else { return OperatorResult::Cancelled };
+    let Some(track) = w.get::<IlTeatrinoTrack>(root) else { return refused(w, "wave", "the actor has no track") };
     let start = track.seconds(w.resource::<ActiveCutState>().t);
-    edit(w, &a, |c| {
+    edit(w, &a, "wave", |c| {
         c.previous = c.clip.clone();
         c.clip = "wave".into();
         c.transition = start;
         c.once = true;
-        true
+        Ok(())
     })
 }
 #[operator(
@@ -632,9 +672,9 @@ pub fn wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     description = "Toggle a bilateral smile."
 )]
 pub fn smile(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "smile", |c| {
         c.face = if c.face.is_empty() { "MouthSmileLeft=0.9;MouthSmileRight=0.9".into() } else { String::new() };
-        true
+        Ok(())
     })
 }
 #[operator(
@@ -645,7 +685,7 @@ pub fn smile(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     description = "Toggle a wave on the right arm."
 )]
 pub fn upper_wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    edit(w, &a, |c| {
+    edit(w, &a, "wave", |c| {
         if c.layer.is_empty() {
             c.layer = "wave".into();
             c.mask = "upper_arm.R,forearm.R,hand.R".into();
@@ -653,6 +693,19 @@ pub fn upper_wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResul
         } else {
             c.layer.clear();
         }
-        true
+        Ok(())
     })
+}
+
+#[test]
+fn a_name_without_a_side_sets_both() {
+    let profile = RigProfile::from_tag(&json!({"rig":{"aliases":{"AK_44":"MouthSmileLeft","AK_45":"MouthSmileRight"}}})).unwrap();
+    let morphs = ["AK_44", "AK_45", "JawOpen", "MouthLeft", "HB_Smile"].map(String::from);
+    let run = |s: &str| sided(s, &morphs, &profile).unwrap();
+    assert_eq!(run("MouthSmile=0.7;JawOpen=0.2"), "MouthSmileLeft=0.7;MouthSmileRight=0.7;JawOpen=0.2");
+    // Whatever the face has or does not have stays as it is written.
+    for same in ["MouthSmileLeft=1", "HB_Smile=0.5", "AK_44=1", "mouthleft=1", "Mouth=1", "Wink=1", ""] {
+        assert_eq!(run(same), same);
+    }
+    assert_eq!(sided("MouthSmile=1", &[], &profile).unwrap(), "MouthSmile=1");
 }

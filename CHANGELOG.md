@@ -18,13 +18,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - New scores start at version 3 of the performance JSON, with `faceLimits`. Version 1.0.0 refuses them. Existing scores play as before, except on models whose [face names](docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings) are recognized now. Adding a new gesture to one raises it to version 3, without `faceLimits`. A hand that has gesture tracks keeps using them, at the same version.
 - `il_teatrino.hand.gesture` keys the new [gestures](docs/SILENT_ACTING.md#gestures).
 - Face shapes with a [known name](docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings) from ARKit, FACS, SRanipal, Oculus or Headbox play without an alias in the model. A score that named such a channel had no effect on these models before.
-- A refused gesture, gaze or grip command tells its MCP caller the reason, not only the log.
+- A refused command for an actor tells its MCP caller the reason, not only the log. `il_teatrino.performance.load` names the field that is wrong. Finger and wrist angles that are limited are reported too.
+- Creating a cut and changing a model are one undo step each, instead of two.
+- `il_teatrino.cut.create_from_camera` refuses a name that another cut has.
+- `il_teatrino.face.set` saves a name without a side as both sides, if the face only has those. Such names had no effect before. Saved scenes stay as they are.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 
 ### Added
 
 - [Eyes and gaze](docs/SILENT_ACTING.md#eyes-and-gaze): `look` aims each eye at the camera, an actor's eyes, a held prop, an object or a point, and the head follows. `eyes` sets how far they turn and converge. The gaze of scores without these fields plays as in 1.0.0. See the [measurements](docs/VERIFICATION.md#eyes).
 - `il_teatrino.gaze.look` and `il_teatrino.gaze.limits`, and tracks for single eyes.
+- `il_teatrino.hand.inspect`, `grip.inspect` and `contact.inspect`, which describe an actor at the current frame. See [Look before you change](docs/MCP_TOOLS.md#example-look-before-you-change).
+- `il_teatrino.face.blend`, which keys a mix of expressions and lets the others fade out.
+- A `region` for `il_teatrino.performance.reset`: the face, the eyes, one hand or the grip.
+- `limits` for `il_teatrino.face.set`, the face limits without a performance.
+- Ten [example scenes](docs/SILENT_ACTING.md#example-scenes) of silent acting, and a tool that makes comparison sheets of them.
 - An **Acting** window with the face, eyes, hands and grips of the selected actor. See [Silent acting](docs/SILENT_ACTING.md).
 - [Grips](docs/SILENT_ACTING.md#grips) with contact shapes (boxes, cylinders, capsules, spheres and several of them together), a separate `closeL` and `closeR` strength, and timed holds in version 3 of the performance JSON.
 - `il_teatrino.grip.pick_up`, `grip.hold`, `grip.reposition`, `grip.release` and `grip.handoff`. See [Pick up a prop](docs/MCP_TOOLS.md#example-pick-up-a-prop).
@@ -45,6 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- Edits to the cuts of a loaded core scene can be undone and are saved. The first edit copies the camera of the cut into the document.
 - Treat the native right blink of Rocketbox heads as a blink, so that it is not added to other blinks. [Upgrade existing GLBs](docs/ROCKETBOX.md#upgrade-existing-glbs) to get this.
 - Preserve textured clothing during cut staging and rebinding.
 - Validate scene assemblies and rig targets, and preserve checked undo and redo behavior.

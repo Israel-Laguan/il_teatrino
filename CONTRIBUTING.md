@@ -52,7 +52,7 @@ cargo fmt --all --check
 All code must pass Clippy with warnings as errors:
 
 ```bash
-cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
 ### Documentation

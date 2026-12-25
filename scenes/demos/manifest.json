@@ -1,0 +1,143 @@
+{
+ "note": "The sheets are not in git. Another graphics driver draws them with other checksums.",
+ "downloads": {
+  "mid.zip": "888440e6a7eadec8133ba3dff52b7f5bb85dd8941751752a4225e1d9d7735359",
+  "low.zip": "62cd6a94a89cf39b881d3d277c6d2214c310b610c608070031d9f223abc20a3e",
+  "high.zip": "5fec4dc9c4005ea9a24739f97d4c716301e0b8eccd9d0e15a1bc3044a6d2e5e5",
+  "full.zip": "a9c6b53e496c389498ad7db5bf4418f7cb5aaaa36af4c8136f9a4b13d5d1cfa1",
+  "animations.zip": "7a7393b4a99b693ed82b77b6f24e0bed4c73ed591253f4b87b5b5aaf144e1d63",
+  "ktx.tar.bz2": "a8781bad05f9624edbf910b7f258cd0a4ba7d3e63b49ecc0a0ab440bf6a0a245"
+ },
+ "scenes": {
+  "wave": {
+   "title": "Look, smile and wave",
+   "frames": [
+    0,
+    30,
+    42,
+    52,
+    62,
+    112
+   ],
+   "scene_sha256": "b70a012a49e41df2512daa227aca230f8c86d7c8631ca26c135019faf26335ae",
+   "sheet_sha256": "fe666c864111bc8b9148bb06427d96768f9bc68a95aa6983a7da8c16c0cf3a1a"
+  },
+  "walk": {
+   "title": "Walk and talk",
+   "frames": [
+    0,
+    24,
+    48,
+    72,
+    96,
+    120
+   ],
+   "scene_sha256": "107b86cc2ad4402d53ae3955c18087bd087b20aeeabc024abf4d6b42f3ce1535",
+   "sheet_sha256": "11e9176bde6c848725cd8548c187d9f41f4ba2210aa3699b60b875ebfc1db5b3"
+  },
+  "phone-read": {
+   "title": "Pick up a phone and read",
+   "frames": [
+    0,
+    26,
+    40,
+    58,
+    78,
+    116
+   ],
+   "scene_sha256": "46988f913d79de169e71ba727531386970c7bd20d97e617850355f1ffd1bd7fb",
+   "sheet_sha256": "0722e3b2d252e0aa65a9930b26a5bb757a4f5ef6d38864c8644b7ef771869b9f"
+  },
+  "phone-react": {
+   "title": "React to a message",
+   "frames": [
+    0,
+    34,
+    48,
+    70,
+    92,
+    116
+   ],
+   "scene_sha256": "43435a85e1e71966700558b7fa12315266a4352a1f66a2ac3fc106ada3743211",
+   "sheet_sha256": "858e537d629d4e8fdac8b97838c306efea8369b4a8cf0b5b8c06158a35875e79"
+  },
+  "baton": {
+   "title": "A baton in both hands",
+   "frames": [
+    0,
+    24,
+    48,
+    72,
+    96,
+    120
+   ],
+   "scene_sha256": "9c51105a2bf07b5740356b8b3f12e1557c330fd44864318886808559034a2d74",
+   "sheet_sha256": "33f82396fc107389004deb1ce691d301b258e8df06f3385ec6ee29e8e63d130d"
+  },
+  "eye-contact": {
+   "title": "One looks away and back",
+   "frames": [
+    0,
+    30,
+    52,
+    66,
+    90,
+    116
+   ],
+   "scene_sha256": "a65afdadcc899c3ae8599fe41109b823ae221915cf9ad7e64b03345fe36d4f82",
+   "sheet_sha256": "a5fdce1184e71b0e190b1ed236bd6b757fa080b49a799fb513be2a1d9528a764"
+  },
+  "point": {
+   "title": "A child follows a pointing hand",
+   "frames": [
+    0,
+    28,
+    40,
+    58,
+    84,
+    116
+   ],
+   "scene_sha256": "7d2cbdd9f797b78a71fa9491ff414100b0d93f00327a3a827d1e6bb4af50a294",
+   "sheet_sha256": "cb6c509a79767bcf30d7f55c586acf64ee70349a31253ef14c7728c6b22ee581"
+  },
+  "handoff": {
+   "title": "From hand to hand and down",
+   "frames": [
+    0,
+    30,
+    46,
+    66,
+    90,
+    120
+   ],
+   "scene_sha256": "c55a2bcaeec10bb0445421b5ec27a014a70bac6b667b15e0eda72f5af37cfdf6",
+   "sheet_sha256": "2f610fcf9b6503f32b8b3b63ba48b98a44eb6fb94059ef3bac03ac60b946b12b"
+  },
+  "talk": {
+   "title": "Silent talking in close-up",
+   "frames": [
+    8,
+    22,
+    40,
+    58,
+    80,
+    108
+   ],
+   "scene_sha256": "cf04e5217c73859dff4503d940168204a661a42527152901af73f38a936d4ec2",
+   "sheet_sha256": "5edc8dc20cd0a40741b84805027761bf55ac6d22280b47697d533951a8edc705"
+  },
+  "news": {
+   "title": "Good news turns bad",
+   "frames": [
+    0,
+    26,
+    46,
+    66,
+    90,
+    120
+   ],
+   "scene_sha256": "5f6af340f4edc6d1e06f6b1769654f811cdf7ab7f0d886aed3d196c597e74a1f",
+   "sheet_sha256": "cad3a1db22b1b1751cb567c726f5b689a8a7d60ef28584165ca6e352f528a246"
+  }
+ }
+}

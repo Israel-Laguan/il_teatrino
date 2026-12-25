@@ -1,4 +1,4 @@
-"""Hold a baton and a phone in both hands, measure the skin against the prop, and move the arms in the live editor. Run after `matrix OUT prepare`.
+"""Hold a baton and a phone in both hands, measure the skin against the prop, and move the arms in the live editor. Run after `session OUT` or `matrix OUT prepare`.
 
 python3 -m tools.verification.hands OUT --label before
 
@@ -7,16 +7,16 @@ The report gives distances. A person has to judge the sheet.
 import argparse
 import json
 from pathlib import Path
-import shutil
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from tools.canonicalize.import_rocketbox import load_asset, world_matrices
 from tools.canonicalize.retarget_to_canonical_v1 import read_accessor, write_glb
-from tools.paths import DEMO_PROJECT, REPO_ROOT
+from tools.generators.props import build as build_props
+from tools.paths import REPO_ROOT
 from tools.verification.crowd import AVATARS, copy_rocketbox, rocketbox_scene
-from tools.verification.session import Session
+from tools.verification.session import SMALL as WINDOW, Session
 
 SIZE = 512
 MANNEQUIN = 'models/canonical/hands/mannequin.glb'
@@ -320,6 +320,7 @@ def props(editor, folder, project, actor, body, spec):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
+    parser.add_argument('--port', type=int, default=15740)
     parser.add_argument('--label', default='hands', help='Folder below OUT/hands, to keep the pictures of an earlier build.')
     args = parser.parse_args()
     out = args.out.resolve()
@@ -327,9 +328,7 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
     copy_rocketbox(project)
     copy_mannequin(project)
-    for path, *_ in PROPS.values():
-        (project/'assets/models'/path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(DEMO_PROJECT/'assets/models'/path, project/'assets/models'/path)
+    build_props(project/'assets/models')
     actors = [*AVATARS, 'mannequin']
     bodies = {a: Body(model_path(project, a)) for a in actors}
     specs = {(a, p): grip(bodies[a], p) for a in actors for p in PROPS}
@@ -337,7 +336,7 @@ def main():
         y, z = spec['position'][1:]
         scene(project, actor, f'hands-{actor}-{prop}', (0., y+.16, z+.62), (0., y-.5, z+.36), (0., y+.02, z-.04))
     report = {}
-    with Session(out/'profile', 'empty.bsn', log='hands.log') as editor:
+    with Session(out/'profile', 'empty.bsn', log='hands.log', port=args.port, size=WINDOW) as editor:
         for (actor, prop), spec in specs.items():
             name = f'hands-{actor}-{prop}'
             editor.open(f'{name}.bsn', name, 1)

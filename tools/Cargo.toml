@@ -86,3 +86,7 @@ path = "verification/exports.rs"
 [[example]]
 name = "motion"
 path = "verification/motion.rs"
+
+[[example]]
+name = "faces"
+path = "verification/faces.rs"

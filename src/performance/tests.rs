@@ -67,8 +67,8 @@ fn custom_fingers_and_channels_use_the_actors_profile() {
     }}))
     .unwrap();
     let score = json!({"tracks":{"joint-c":[[0,-0.3]],"native_open":[[0,0.5]]}});
-    assert!(compile(&score, &RigProfile::default()).is_none());
-    assert!(compile(&json!({"tracks":{"native_open":[[0,1]],"JawOpen":[[0,0]]}}), &profile).is_none());
+    assert!(compile(&score, &RigProfile::default()).is_err());
+    assert!(compile(&json!({"tracks":{"native_open":[[0,1]],"JawOpen":[[0,0]]}}), &profile).is_err());
     let mut app = App::new();
     app.init_resource::<Assets<Mesh>>().add_systems(Update, bind);
     let tip = app.world_mut().spawn(Transform::default()).id();
@@ -219,7 +219,7 @@ fn stage(performance: Value, sizes: &[(&str, f32)]) -> (App, Entity, Entity) {
     use bevy::mesh::morph::MorphAttributes;
     let mut app = App::new();
     app.init_resource::<Assets<Mesh>>().init_resource::<ActiveCutState>();
-    app.add_systems(Update, (restore, learn, bind, detail::expressions, apply).chain());
+    app.add_systems(Update, (restore, learn, bind, detail::expressions, limit, apply).chain());
     let morphs = sizes.iter().map(|(_, size)| MorphAttributes { position: Vec3::X * *size, ..default() }).collect();
     let names = sizes.iter().map(|(name, _)| (*name).to_owned()).collect();
     let mesh = Mesh::new(bevy::render::render_resource::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::default())
@@ -263,6 +263,68 @@ fn face_limits_are_opt_in() {
     assert!(limited[1] < 0.05 && limited[5] == 0. && limited[4] == 1.);
     // Both sides of the frown move as far.
     assert!((limited[2] * 2. - limited[3]).abs() < 1e-5 && limited[3] > 0.64);
+}
+
+#[test]
+fn faces_without_a_performance_can_have_limits() {
+    let shapes = [("jawOpen", 1.), ("MouthClose", 1.), ("EyeBlinkLeft", 1.), ("EyeSquintLeft", 1.)];
+    let run = |face_limits: bool, performance: &str| {
+        let (mut app, face, _) = stage(json!({}), &shapes);
+        let mut c = app.world_mut().query::<&mut Character>().single_mut(app.world_mut()).unwrap();
+        *c = Character { face: "MouthClose=1;EyeBlinkLeft=1;EyeSquintLeft=0.8".into(), face_limits, performance: performance.into(), ..default() };
+        // Again and again, because limits must not add up.
+        (0..4).for_each(|f| show(&mut app, f as f32));
+        app.world().get::<MorphWeights>(face).unwrap().weights().to_vec()
+    };
+    assert_eq!(run(false, ""), [0., 1., 1., 0.8]);
+    let limited = run(true, "");
+    assert!(limited[1] > 0. && limited[1] < 0.05 && limited[2..] == [1., 0.], "{limited:?}");
+    // A performance decides for itself.
+    assert_eq!(run(true, r#"{"version":3}"#), [0., 1., 1., 0.8]);
+    assert_eq!(run(false, r#"{"version":3,"faceLimits":true}"#), limited);
+}
+
+#[test]
+fn a_mix_replaces_the_expressions_before_it() {
+    let profile = RigProfile::default();
+    let run = |old: Value, mix: &str, frame: f32, ease: f32| -> Value {
+        serde_json::from_str(&blend(&if old.is_null() { String::new() } else { old.to_string() }, &profile, mix, frame, ease).unwrap()).unwrap()
+    };
+    let first = run(Value::Null, "happy=0.6; surprised=0.3", 20., 10.);
+    assert_eq!(
+        first,
+        json!({"version":3,"faceLimits":true,"tracks":{"happy":[[10.,0.],[20.,0.6]],"surprised":[[10.,0.],[20.,0.3]]}})
+            .to_string()
+            .parse::<Value>()
+            .map(rounded)
+            .unwrap()
+    );
+    // What played before fades out, from where it was. Other tracks stay.
+    let mut old = first;
+    old["tracks"]["JawOpen"] = json!([[0, 0.2]]);
+    let next = run(old.clone(), "sad=1", 60., 15.);
+    let score = compile(&next, &profile).unwrap();
+    let at = |k: &str, f: f32| score.get(k, f);
+    assert_eq!([at("happy", 45.), at("happy", 60.), at("surprised", 60.), at("sad", 45.), at("sad", 60.), at("sad", 99.)], [0.6, 0., 0., 0., 1., 1.]);
+    assert_eq!((next["tracks"]["JawOpen"].clone(), next["tracks"].get("angry")), (old["tracks"]["JawOpen"].clone(), None));
+    // A key in between is not lost, and the same call again changes nothing.
+    let close = run(next.clone(), "sad=0.5", 62., 30.);
+    assert_eq!(compile(&close, &profile).unwrap().get("sad", 60.), 1.);
+    assert_eq!(run(close.clone(), "sad=0.5", 62., 30.), close);
+    let calm = run(close, "neutral=1", 90., 10.);
+    let calm = compile(&calm, &profile).unwrap();
+    assert!(EXPRESSIONS.iter().skip(1).all(|(k, _)| calm.get(k, 90.) == 0.));
+    // An old score keeps its version, because these are old tracks.
+    assert_eq!(run(json!({"version":1,"tracks":{"happy":[[0,1]]}}), "sad=1", 9., 3.)["version"], 1);
+}
+/// JSON keeps the digits of an f32.
+fn rounded(v: Value) -> Value {
+    match v {
+        Value::Number(n) if n.is_f64() => json!(n.as_f64().unwrap() as f32),
+        Value::Array(a) => a.into_iter().map(rounded).collect(),
+        Value::Object(o) => o.into_iter().map(|(k, v)| (k, rounded(v))).collect::<serde_json::Map<_, _>>().into(),
+        v => v,
+    }
 }
 
 #[test]

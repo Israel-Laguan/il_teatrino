@@ -1,5 +1,8 @@
-"""Run the real editor in a throwaway profile, so no existing project, tab, key or extension is touched."""
-import importlib.util
+"""Run the real editor in a throwaway profile, so no existing project, tab, key or extension is touched.
+
+python3 -m tools.verification.session OUT     Make the profile for `hands`, `two_hands`, `hand_controls` and `acting`, without the Matrix scenes
+"""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -9,8 +12,16 @@ import subprocess
 import time
 
 from tools.paths import JACKDAW_HOME, REPO_ROOT, WORKSPACE
+from tools.verification.mcp import Client
 
 clock = time.perf_counter
+# Software rendering is slow. Captures do not depend on the window, so checks that only capture use a small one.
+SMALL = '1024x600'
+EMPTY = '''// jackdaw 0.20.2 | bevy 0.20
+#SceneRoot
+bevy_transform::components::transform::Transform
+bevy_camera::visibility::Visibility::Visible
+'''
 
 
 def memory(pid):
@@ -66,11 +77,7 @@ def install_extension(profile):
 
 class Session:
     def __init__(self, profile, scene, *, size='1920x1080', port=15740, log='editor.log', env=()):
-        spec = importlib.util.spec_from_file_location('mcp', WORKSPACE/'matrix-lab/mcp.py')
-        mcp = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mcp)
         self.profile, self.project = profile, profile/'project'
-        mcp.project = self.project
         env = dict(environment(profile), JACKDAW_OPEN_PROJECT=str(self.project), JACKDAW_REMOTE_PORT=str(port), JACKDAW_WINDOW_SIZE=size, **dict(env))
         # The client starts `jd` from the inherited PATH.
         os.environ.update({k: env[k] for k in ('PATH', 'JACKDAW_CONFIG_DIR', 'XDG_DATA_HOME')})
@@ -91,7 +98,7 @@ class Session:
                     raise TimeoutError('editor startup')
                 time.sleep(.1)
             time.sleep(1)
-            self.client = mcp.Client()
+            self.client = Client(self.project)
         except BaseException:
             self.close()
             raise
@@ -166,3 +173,19 @@ class Session:
         self.op('cut.capture', path=str(path), width=width, height=height, cel=cel)
         self.wait_file(manifest, 60)
         return json.loads(manifest.read_text())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('out', type=Path)
+    out = parser.parse_args().out.resolve()
+    if (out/'profile').exists():
+        # Keep the scenes, and only take the extension that was built last.
+        install_extension(out/'profile')
+    else:
+        (create_profile(out/'profile')/'assets/scenes/empty.bsn').write_text(EMPTY)
+    print(out/'profile')
+
+
+if __name__ == '__main__':
+    main()

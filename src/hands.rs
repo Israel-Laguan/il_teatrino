@@ -270,21 +270,23 @@ fn hands_are_measured_at_rest() {
     description = "Set left/right finger curl in degrees on top of the pose or clip. Finger: thumb, index, middle, ring or little. Parameters: base, middle, tip, spread, and oppose for the thumb. Values beyond what a finger can do are limited with a warning."
 )]
 pub fn finger(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = character(world, &params) else { return OperatorResult::Cancelled };
-    let Some(profile) = world.get::<RigProfile>(root) else { return OperatorResult::Cancelled };
+    let Some(root) = one_actor(world, &params, "finger") else { return OperatorResult::Cancelled };
     let (side, digit) = (params.as_str("side").unwrap_or(""), params.as_str("finger").unwrap_or(""));
-    let Some(names) = profile.finger(side, digit) else {
-        return OperatorResult::Cancelled;
-    };
-    if names.iter().any(|n| joint(world, root, n).is_none()) {
-        return OperatorResult::Cancelled;
+    if !matches!(side, "left" | "right") || !DIGITS.contains(&digit) {
+        return refused(world, "finger", "side must be left or right, and finger one of thumb, index, middle, ring and little");
     }
-    let Some(pose) = world.get::<IlTeatrinoPose>(root) else { return OperatorResult::Cancelled };
+    let Some(names) = world.get::<RigProfile>(root).and_then(|p| p.finger(side, digit)).cloned() else {
+        return refused(world, "finger", &format!("the model names no joints for the {side} {digit}"));
+    };
+    if let Some(name) = names.iter().find(|n| joint(world, root, n).is_none()) {
+        return refused(world, "finger", &format!("the actor has no joint {name}, or several"));
+    }
     let hand = hand_profile(world, root, side == "left");
     let limits = hand.finger_limits(DIGITS.iter().position(|d| *d == digit).unwrap());
-    let Some([base, middle, tip, spread, oppose]) = limited(&params, ["base", "middle", "tip", "spread", "oppose"], limits) else {
+    let Some([base, middle, tip, spread, oppose]) = limited(world, "finger", &params, ["base", "middle", "tip", "spread", "oppose"], limits) else {
         return OperatorResult::Cancelled;
     };
+    let Some(pose) = world.get::<IlTeatrinoPose>(root) else { return refused(world, "finger", NO_ACTOR) };
     let mut spec = pose.bone_overrides.clone();
     for ((name, curl), splay) in names.iter().zip([base, middle, tip]).zip([spread, 0., 0.]) {
         spec = without_joint(&spec, name);
@@ -302,15 +304,16 @@ pub fn finger(In(params): In<OperatorParameters>, world: &mut World) -> Operator
 fn hand_profile(world: &World, root: Entity, left: bool) -> HandProfile {
     world.get::<HandRig>(root).map_or_else(|| HandProfile::measure(left, [None; 5]), |rig| rig.hands[usize::from(!left)])
 }
-/// Read angles in degrees. None if one is not a number.
-fn limited<const N: usize>(params: &OperatorParameters, keys: [&str; N], limits: [[f32; 2]; N]) -> Option<[f32; N]> {
+/// Read angles in degrees, and tell the caller which of them are limited. None if one is not a number.
+fn limited<const N: usize>(world: &mut World, what: &str, params: &OperatorParameters, keys: [&str; N], limits: [[f32; 2]; N]) -> Option<[f32; N]> {
     let mut values = keys.map(|k| param_f32(params, k, 0.));
     if values.iter().any(|v| !v.is_finite()) {
+        refuse(world, what, "an angle is not a number");
         return None;
     }
     for ((value, key), [low, high]) in values.iter_mut().zip(keys).zip(limits) {
         if *value < low || *value > high {
-            warn!("{key} is limited to {:.1} degrees instead of {value}", value.clamp(low, high));
+            refuse(world, what, &format!("{key} is limited to {:.1} degrees instead of {value}", value.clamp(low, high)));
             *value = value.clamp(low, high);
         }
     }
@@ -334,21 +337,77 @@ fn degrees(q: Quat) -> [f32; 3] {
     description = "Bend and turn a wrist in degrees on top of the pose, clip or grip. Each call replaces the hand's offset, and omitting all angles clears it. Values beyond what a wrist can do are limited with a warning."
 )]
 pub fn wrist(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(root) = character(world, &params) else { return OperatorResult::Cancelled };
+    let Some(root) = one_actor(world, &params, "wrist") else { return OperatorResult::Cancelled };
     let (left, [forearm, hand]) = match params.as_str("side") {
         Some("left") => (true, ["forearm.L", "hand.L"]),
         Some("right") => (false, ["forearm.R", "hand.R"]),
-        _ => return OperatorResult::Cancelled,
+        _ => return refused(world, "wrist", "side must be left or right"),
     };
-    let (Some(_), Some(e)) = (joint(world, root, forearm), joint(world, root, hand)) else { return OperatorResult::Cancelled };
-    let (Some(place), Some(pose)) = (world.get::<Transform>(e), world.get::<IlTeatrinoPose>(root)) else { return OperatorResult::Cancelled };
-    let Some(angles) = limited(&params, ["flexion", "deviation", "twist"], il_teatrino_core::WRIST_LIMITS) else {
+    let (Some(_), Some(e)) = (joint(world, root, forearm), joint(world, root, hand)) else {
+        return refused(world, "wrist", &format!("the actor has no joint {forearm} or {hand}"));
+    };
+    let Some(angles) = limited(world, "wrist", &params, ["flexion", "deviation", "twist"], il_teatrino_core::WRIST_LIMITS) else {
         return OperatorResult::Cancelled;
     };
+    let (Some(place), Some(pose)) = (world.get::<Transform>(e), world.get::<IlTeatrinoPose>(root)) else { return refused(world, "wrist", NO_ACTOR) };
     let profile = hand_profile(world, root, left);
     let axis = place.translation.normalize_or(profile.along);
     let (preset, spec) = (pose.preset.clone(), set_wrist(&pose.bone_overrides, [forearm, hand], &profile, axis, angles.map(f32::to_radians)));
     commit_pose(world, root, &preset, &spec)
+}
+/// The pose of an actor without the finger and wrist angles of one hand: its preset and its joints.
+pub fn without_offsets(world: &World, root: Entity, i: usize) -> Option<(String, String)> {
+    let pose = world.get::<IlTeatrinoPose>(root)?;
+    let (forearm, hand) = [("forearm.L", "hand.L"), ("forearm.R", "hand.R")][i];
+    let profile = hand_profile(world, root, i == 0);
+    let axis = joint(world, root, hand).and_then(|e| world.get::<Transform>(e)).map_or(profile.along, |t| t.translation.normalize_or(profile.along));
+    let mut spec = set_wrist(&pose.bone_overrides, [forearm, hand], &profile, axis, [0.; 3]);
+    let side = ["left", "right"][i];
+    for name in DIGITS.iter().filter_map(|digit| world.get::<RigProfile>(root)?.finger(side, digit)).flatten() {
+        spec = without_joint(&spec, name);
+    }
+    Some((pose.preset.clone(), spec))
+}
+#[operator(
+    id = "il_teatrino.hand.inspect",
+    allows_undo = false,
+    label = "Inspect hands",
+    params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path, ending in .json")),
+    writes_disk,
+    description = "Write both hands of an actor: palm and fingers as measured, the angles that hand.finger, hand.wrist and pose.set_bone saved, and the gesture and the grip at the current frame."
+)]
+pub fn inspect_hands(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let Some(root) = one_actor(world, &params, "hands") else { return OperatorResult::Cancelled };
+    let Some(frame) = performance::cursor(world) else { return refused(world, "hands", NO_CUT) };
+    let Some(rig) = world.get::<HandRig>(root) else { return refused(world, "hands", NOT_READY) };
+    let measured = rig.report();
+    let saved = world.get::<IlTeatrinoPose>(root).map(|p| parse_bone_overrides(&p.bone_overrides)).unwrap_or_default();
+    // Joints as x, y and z in degrees. Fingers curl around z and spread around y.
+    let angle = |name: &str| saved.iter().rfind(|(n, _)| *n == name).map(|(_, v)| *v);
+    let score = world.get::<Score>(root);
+    let hands = [("L", "left"), ("R", "right")].into_iter().enumerate().map(|(i, (key, side))| {
+        let fingers: serde_json::Map<_, _> = DIGITS
+            .iter()
+            .filter_map(|digit| {
+                let chain = world.get::<RigProfile>(root)?.finger(side, digit)?.each_ref().map(|n| angle(n));
+                chain.iter().any(Option::is_some).then(|| (digit.to_string(), json!(chain.map(Option::unwrap_or_default))))
+            })
+            .collect();
+        let beats = score.map(|s| s.gestures[i].as_slice()).unwrap_or_default();
+        // The first key counts before its frame too.
+        let beat = beats.iter().rfind(|b| b.frame <= frame).or(beats.first()).map(|b| {
+            let mix: serde_json::Map<_, _> = b.mix.iter().map(|(g, w)| (g.name().to_owned(), json!(w))).collect();
+            json!({"frame": b.frame, "pose": mix, "weight": b.weight})
+        });
+        let next = beats.iter().find(|b| b.frame > frame).map(|b| b.frame);
+        let tracks: Vec<_> = performance::hand_tracks(score, i, frame);
+        let offsets = json!({"forearm": angle(&format!("forearm.{key}")), "wrist": angle(&format!("hand.{key}")), "fingers": fingers});
+        let hand = json!({"measured": measured[key], "offsets_deg": offsets, "gesture": beat, "next_gesture_frame": next, "gesture_tracks": tracks,
+            "grip": score.map(|s| interact::phase(s, i, frame))});
+        (key.to_owned(), hand)
+    });
+    let data = json!({"frame": frame, "hands": hands.collect::<serde_json::Map<_, _>>()});
+    write_json(world, &params, "hands", &data)
 }
 /// The rig has no twist joints, so the forearm takes half of the twist. Its own bend stays.
 fn set_wrist(spec: &str, [forearm, hand]: [&str; 2], profile: &HandProfile, axis: Vec3, [flexion, deviation, twist]: [f32; 3]) -> String {

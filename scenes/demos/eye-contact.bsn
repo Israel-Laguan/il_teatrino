@@ -1,0 +1,35 @@
+// jackdaw 0.20.2 | bevy 0.20
+#SceneRoot
+bevy_transform::components::transform::Transform
+bevy_camera::visibility::Visibility::Visible
+bevy_ecs::hierarchy::Children [
+#Actor0
+jackdaw_scene_types::types::GltfSource { path: "models/rocketbox/v2/Female_Adult_01.mid.glb", scene_index: 0 }
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: -0.3600, y: 0.0000, z: 0.0000 }, rotation: glam::Quat { x: 0.0, y: 0.40674, z: 0.0, w: 0.91355 } }
+bevy_camera::visibility::Visibility::Inherited
+il_teatrino::IlTeatrinoPose { preset: "clip", bone_overrides: "" }
+il_teatrino::stage::IlTeatrinoTrack { cut: "eye-contact", start: glam::Vec3 { x: -0.3600, y: 0.0000, z: 0.0000 }, end: glam::Vec3 { x: -0.3600, y: 0.0000, z: 0.0000 }, start_sec: 3.0, end_sec: 7.0 }
+il_teatrino::humanoid::IlTeatrinoCharacter { avatar: "Female_Adult_01", family: "female", clip: "talk", lod: "cinematic", in_place: true, seed: 0, contacts: "", performance: "{\"version\":3,\"faceLimits\":true,\"visemes\":[{\"startSec\":0.2,\"endSec\":0.36,\"viseme\":\"PP\",\"weight\":0.9},{\"startSec\":0.36,\"endSec\":0.52,\"viseme\":\"aa\",\"weight\":0.9},{\"startSec\":0.52,\"endSec\":0.68,\"viseme\":\"nn\",\"weight\":0.9},{\"startSec\":0.68,\"endSec\":0.84,\"viseme\":\"E\",\"weight\":0.9},{\"startSec\":0.84,\"endSec\":1.0,\"viseme\":\"FF\",\"weight\":0.9},{\"startSec\":1.0,\"endSec\":1.16,\"viseme\":\"O\",\"weight\":0.9},{\"startSec\":1.16,\"endSec\":1.32,\"viseme\":\"DD\",\"weight\":0.9},{\"startSec\":1.32,\"endSec\":1.48,\"viseme\":\"I\",\"weight\":0.9},{\"startSec\":1.48,\"endSec\":1.64,\"viseme\":\"PP\",\"weight\":0.9},{\"startSec\":1.64,\"endSec\":1.8,\"viseme\":\"U\",\"weight\":0.9},{\"startSec\":1.8,\"endSec\":1.96,\"viseme\":\"SS\",\"weight\":0.9},{\"startSec\":1.96,\"endSec\":2.12,\"viseme\":\"aa\",\"weight\":0.9},{\"startSec\":2.12,\"endSec\":2.28,\"viseme\":\"RR\",\"weight\":0.9},{\"startSec\":2.28,\"endSec\":2.44,\"viseme\":\"E\",\"weight\":0.9},{\"startSec\":2.44,\"endSec\":2.6,\"viseme\":\"TH\",\"weight\":0.9},{\"startSec\":2.6,\"endSec\":2.76,\"viseme\":\"O\",\"weight\":0.9},{\"startSec\":2.76,\"endSec\":2.92,\"viseme\":\"CH\",\"weight\":0.9},{\"startSec\":2.92,\"endSec\":3.08,\"viseme\":\"I\",\"weight\":0.9},{\"startSec\":3.08,\"endSec\":3.24,\"viseme\":\"PP\",\"weight\":0.9},{\"startSec\":3.24,\"endSec\":3.4,\"viseme\":\"aa\",\"weight\":0.9}],\"look\":[{\"frame\":0,\"at\":{\"eyes\":\"Actor1\"},\"head\":0.4}],\"gestures\":{\"R\":[{\"frame\":0,\"pose\":\"talk\"},{\"frame\":70,\"pose\":\"relaxed\"}],\"L\":[{\"frame\":0,\"pose\":\"relaxed\"}]},\"tracks\":{\"autoBlink\":[[0,1]],\"saccade\":[[0,1]],\"worried\":[[25,0],[40,0.6],[82,0.6],[100,0]],\"subtle_smile\":[[82,0],[100,1]]}}" }
+--
+#Actor1
+jackdaw_scene_types::types::GltfSource { path: "models/rocketbox/v2/Male_Adult_01.mid.glb", scene_index: 0 }
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.3600, y: 0.0000, z: 0.0000 }, rotation: glam::Quat { x: 0.0, y: -0.40674, z: 0.0, w: 0.91355 } }
+bevy_camera::visibility::Visibility::Inherited
+il_teatrino::IlTeatrinoPose { preset: "clip", bone_overrides: "" }
+il_teatrino::stage::IlTeatrinoTrack { cut: "eye-contact", start: glam::Vec3 { x: 0.3600, y: 0.0000, z: 0.0000 }, end: glam::Vec3 { x: 0.3600, y: 0.0000, z: 0.0000 }, start_sec: 2.0, end_sec: 6.0 }
+il_teatrino::humanoid::IlTeatrinoCharacter { avatar: "Male_Adult_01", family: "male", clip: "listen", lod: "cinematic", in_place: true, seed: 8, contacts: "", performance: "{\"version\":3,\"faceLimits\":true,\"look\":[{\"frame\":0,\"at\":{\"eyes\":\"Actor0\"},\"head\":0.4},{\"frame\":46,\"at\":[1.1,0.7,1.7],\"head\":0.7},{\"frame\":84,\"at\":{\"eyes\":\"Actor0\"},\"head\":0.5}],\"tracks\":{\"autoBlink\":[[0,1]],\"saccade\":[[0,1]],\"embarrassed\":[[34,0],[46,0.9],[89,0.9],[104,0]],\"happy\":[[89,0],[104,0.6]]}}" }
+--
+#Key
+bevy_light::directional_light::DirectionalLight { illuminance: 7000.0 }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.35, y: 0.35, z: 0.14, w: 0.85 } }
+--
+#Fill
+bevy_light::directional_light::DirectionalLight { illuminance: 2200.0 }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.2, y: -0.5, z: -0.12, w: 0.83 } }
+--
+#Shot
+il_teatrino::IlTeatrinoCut {
+ name: "eye-contact", beat: "One looks away and back", duration_frames: 121, start_eye: glam::Vec3 { x: 0.0000, y: 1.5500, z: 1.7500 }, end_eye: glam::Vec3 { x: 0.0000, y: 1.5500, z: 1.7500 },
+ start_target: glam::Vec3 { x: 0.0000, y: 1.4500, z: 0.0000 }, end_target: glam::Vec3 { x: 0.0000, y: 1.4500, z: 0.0000 }, start_fov: 40.0, end_fov: 40.0,
+}
+]

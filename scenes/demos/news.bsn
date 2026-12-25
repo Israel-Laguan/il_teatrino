@@ -1,0 +1,27 @@
+// jackdaw 0.20.2 | bevy 0.20
+#SceneRoot
+bevy_transform::components::transform::Transform
+bevy_camera::visibility::Visibility::Visible
+bevy_ecs::hierarchy::Children [
+#Actor0
+jackdaw_scene_types::types::GltfSource { path: "models/rocketbox/v2/Male_Adult_01.mid.glb", scene_index: 0 }
+bevy_transform::components::transform::Transform { translation: glam::Vec3 { x: 0.0000, y: 0.0000, z: 0.0000 }, rotation: glam::Quat { x: 0.0, y: 0.00000, z: 0.0, w: 1.00000 } }
+bevy_camera::visibility::Visibility::Inherited
+il_teatrino::IlTeatrinoPose { preset: "clip", bone_overrides: "" }
+il_teatrino::stage::IlTeatrinoTrack { cut: "news", start: glam::Vec3 { x: 0.0000, y: 0.0000, z: 0.0000 }, end: glam::Vec3 { x: 0.0000, y: 0.0000, z: 0.0000 }, start_sec: 9.0, end_sec: 13.0 }
+il_teatrino::humanoid::IlTeatrinoCharacter { avatar: "Male_Adult_01", family: "male", clip: "talk", lod: "cinematic", in_place: true, seed: 0, contacts: "", performance: "{\"version\":3,\"faceLimits\":true,\"look\":[{\"frame\":0,\"at\":\"camera\"},{\"frame\":80,\"at\":[0.15,0.4,1.0],\"head\":0.8,\"follow\":22}],\"gestures\":{\"R\":[{\"frame\":0,\"pose\":\"talk\"},{\"frame\":44,\"pose\":\"open\"},{\"frame\":84,\"pose\":\"fist\",\"ease\":24}],\"L\":\"mirror\"},\"tracks\":{\"autoBlink\":[[0,1]],\"saccade\":[[0,1]],\"broad_smile\":[[8,0],[22,0.9],[38,0.9],[46,0]],\"surprised\":[[38,0],[46,0.8],[58,0.8],[72,0]],\"worried\":[[58,0],[72,0.9],[86,0.9],[104,0]],\"sad\":[[86,0],[104,1]]}}" }
+--
+#Key
+bevy_light::directional_light::DirectionalLight { illuminance: 7000.0 }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.35, y: 0.35, z: 0.14, w: 0.85 } }
+--
+#Fill
+bevy_light::directional_light::DirectionalLight { illuminance: 2200.0 }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.2, y: -0.5, z: -0.12, w: 0.83 } }
+--
+#Shot
+il_teatrino::IlTeatrinoCut {
+ name: "news", beat: "Good news turns bad", duration_frames: 121, start_eye: glam::Vec3 { x: 0.2000, y: 1.5500, z: 1.5000 }, end_eye: glam::Vec3 { x: 0.2000, y: 1.5500, z: 1.5000 },
+ start_target: glam::Vec3 { x: 0.0000, y: 1.3600, z: 0.0500 }, end_target: glam::Vec3 { x: 0.0000, y: 1.3600, z: 0.0500 }, start_fov: 38.0, end_fov: 38.0,
+}
+]

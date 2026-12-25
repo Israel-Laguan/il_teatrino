@@ -17,6 +17,8 @@ const TONGUE: f32 = 0.65;
 /// `MouthPress` pushes the corner of the lower lip through the upper one. This much `MouthFrown` takes about half of that back and
 /// leaves the lips closed.
 const CORNER: f32 = 0.5;
+/// How far a face may push its lips through each other at the worst place, as a part of what `JawOpen` opens. About 1.3 mm.
+const UNEVEN: f32 = 0.08;
 
 /// The places of the channels in one mesh. Several morphs can play the same channel.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -29,6 +31,9 @@ pub struct Limits {
     lower: Vec<usize>,
     upper: Vec<usize>,
     corners: Vec<Corner>,
+    /// The `PP` viseme, and how much `JawOpen` keeps its lips from going through each other.
+    pops: Vec<usize>,
+    room: f32,
     /// Shapes that move a lid, with the blinks of the same eye.
     lids: Vec<(usize, Vec<usize>)>,
     groups: Vec<Vec<Vec<usize>>>,
@@ -66,7 +71,8 @@ impl Limits {
                 at(&format!("{k}{side}")).into_iter().map(move |i| (i, blinks.clone()))
             })
         });
-        let corners = ["", "Left", "Right"].map(|side| {
+        // Only for shapes of one side, as in ARKit. The press and the frown of FACS have none, and there it would cross the lips more.
+        let corners = ["Left", "Right"].map(|side| {
             let frown = format!("MouthFrown{side}");
             let others = exclusive.iter().filter(|g| g.contains(&frown)).flatten().filter(|k| **k != frown).map(|k| at(k));
             Corner { press: at(&format!("MouthPress{side}")), frown: at(&frown), others: others.collect() }
@@ -80,6 +86,8 @@ impl Limits {
             lower: at("MouthShrugLower"),
             upper: at("MouthShrugUpper"),
             corners: corners.into(),
+            pops: at("PP"),
+            room: 0.,
             lids: lids.filter(|(_, blinks)| !blinks.is_empty()).collect(),
             groups: exclusive.iter().map(|g| g.iter().map(|k| at(k)).filter(|k| !k.is_empty()).collect::<Vec<_>>()).filter(|g| g.len() > 1).collect(),
         }
@@ -92,6 +100,12 @@ impl Limits {
                 *to = share;
             }
         }
+        self
+    }
+
+    /// Let the jaw make room for the lips of `PP`. See [`Lips::room`].
+    pub fn with_room(mut self, room: f32) -> Self {
+        self.room = room;
         self
     }
 
@@ -108,7 +122,7 @@ impl Limits {
             }
         }
         let tongue = most(x, &self.tongue);
-        let jaw = TONGUE * tongue * tongue;
+        let jaw = (TONGUE * tongue * tongue).max(self.room * most(x, &self.pops));
         // An open mouth has nothing to press on.
         let shut = 1. - (most(x, &self.jaw).max(jaw) * 4.).min(1.);
         for Corner { press, frown, others } in &self.corners {
@@ -152,6 +166,63 @@ pub fn closing(lips: &[[f32; 2]]) -> Option<f32> {
     // A little less than all the way, because the lips do not close evenly.
     let share = 1.06 * (mean(0) - down) / -mean(1);
     (0.7..=1.7).contains(&share).then_some(share)
+}
+
+/// Places where the lips of a face touch at rest, and what its shapes do there.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Lips {
+    /// The upper and the lower vertex.
+    pairs: Vec<[usize; 2]>,
+    /// How far the jaw parts them at most.
+    open: f32,
+}
+
+impl Lips {
+    /// `jaw` and `pucker` are the movements of `JawOpen` and `MouthPucker`. Both move the lower lip, but only lips pucker.
+    pub fn find(rest: &[[f32; 3]], jaw: &[[f32; 3]], pucker: &[[f32; 3]]) -> Option<Self> {
+        if rest.len() != jaw.len() || rest.len() != pucker.len() {
+            return None;
+        }
+        let open = jaw.iter().map(|m| -m[1]).fold(0., f32::max);
+        let square = |a: &[f32; 3], b: &[f32; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>();
+        // The jaw of the reference heads opens by about 17 mm, so this is half a millimetre, and the pairs are within 2.5.
+        let lips = || (0..rest.len()).filter(|v| square(&pucker[*v], &[0.; 3]) > (open * 0.03).powi(2));
+        let upper: Vec<_> = lips().filter(|v| -jaw[*v][1] < open * 0.2).collect();
+        let lower = lips().filter(|v| -jaw[*v][1] > open * 0.4);
+        let near = |low: usize| {
+            let to = |v: &usize| square(&rest[*v], &rest[low]);
+            let up = upper.iter().copied().min_by(|a, b| to(a).total_cmp(&to(b)))?;
+            (to(&up) < (open * 0.15).powi(2)).then_some([up, low])
+        };
+        let pairs: Vec<_> = lower.filter_map(near).collect();
+        (pairs.len() >= 6).then_some(Self { pairs, open })
+    }
+
+    /// The largest value of every pair: how far a movement pushes the lower vertex up against the upper one.
+    fn worst(&self, by: impl Fn([usize; 2]) -> f32) -> f32 {
+        self.pairs.iter().map(|p| by(*p)).fold(0., f32::max)
+    }
+
+    /// The part for [`Limits::with_closing`], raised if this face closes so unevenly that its lips would cross too far.
+    pub fn closing(&self, share: f32, rest: &[[f32; 3]], jaw: &[[f32; 3]], close: &[[f32; 3]]) -> f32 {
+        // With the jaw open, `MouthClose` plays at this weight.
+        let needed = self.pairs.iter().filter_map(|[u, l]| {
+            let meets = close[*l][1] - close[*u][1];
+            let apart = rest[*u][1] - rest[*l][1] + jaw[*u][1] - jaw[*l][1];
+            (meets > 0.).then(|| (1. + PRESS) * meets / (apart + self.open * UNEVEN).max(self.open * 0.1))
+        });
+        // Up to there, `MouthClose` plays in full with an open jaw.
+        needed.filter(|n| *n > 1. + PRESS).fold(share, f32::max)
+    }
+
+    /// How much `JawOpen` the `PP` viseme needs, so that the lips press on each other but do not cross.
+    pub fn room(&self, rest: &[[f32; 3]], jaw: &[[f32; 3]], pp: &[[f32; 3]]) -> f32 {
+        let room = self.worst(|[u, l]| {
+            let cross = rest[l][1] - rest[u][1] + pp[l][1] - pp[u][1] - self.open * PRESS;
+            cross / (jaw[u][1] - jaw[l][1]).max(self.open * 0.1)
+        });
+        room.min(0.25)
+    }
 }
 
 /// Factors for the left and the right shape of a pair that moves one side further than the other. They keep the mean strength.
@@ -237,6 +308,62 @@ mod tests {
         limits.apply(&mut x);
         assert!((x[1] - 1.03 / share).abs() < 1e-5);
         assert_eq!((closing(&[[0., 0.]]), closing(&[[1., 1.]]), closing(&[])), (None, None, None));
+    }
+
+    /// Lips of eight pairs, 10 units apart from the next, that a jaw opens by 17. The last three are not lips.
+    fn mouth(rise: [f32; 8]) -> [Vec<[f32; 3]>; 4] {
+        let each = |upper: &dyn Fn(usize) -> [f32; 3], lower: &dyn Fn(usize) -> [f32; 3], rest: [[f32; 3]; 3]| {
+            (0..8).flat_map(|i| [upper(i), lower(i)]).chain(rest).collect::<Vec<_>>()
+        };
+        let x = |i: usize| i as f32 * 10.;
+        [
+            each(&|i| [x(i), 0.5, 0.], &|i| [x(i), 0., 0.], [[0., 1., 0.], [0., 0., 0.], [30., 40., 0.]]),
+            each(&|_| [0.; 3], &|_| [0., -17., 0.], [[0.; 3], [0., -17., 0.], [0.; 3]]),
+            // Teeth do not pucker.
+            each(&|_| [0., 0., 3.], &|_| [0., 0., 3.], [[0.; 3], [0.; 3], [0., 0., 3.]]),
+            each(&|_| [0.; 3], &|i| [0., rise[i], 0.], [[0.; 3], [0., 99., 0.], [0.; 3]]),
+        ]
+    }
+
+    #[test]
+    fn the_jaw_makes_room_for_pressed_lips() {
+        let [rest, jaw, pucker, pp] = mouth([1., 1., 1., 3., 1., 1., 1., 1.]);
+        let lips = Lips::find(&rest, &jaw, &pucker).unwrap();
+        assert_eq!(lips.pairs, (0..8).map(|i| [i * 2, i * 2 + 1]).collect::<Vec<_>>());
+        let room = lips.room(&rest, &jaw, &pp);
+        // The worst pair crosses by 3 - 0.5, and may cross by 3% of 17.
+        assert!((room - (2.5 - 0.51) / 17.).abs() < 1e-5, "{room}");
+        assert_eq!(lips.room(&rest, &jaw, &mouth([0.5; 8])[3]), 0.);
+        let limits = Limits::new(&["JawOpen", "PP"].map(str::to_owned), &[]).with_room(room);
+        for (set, jaw) in [([0., 1.], room), ([0., 0.5], room / 2.), ([0.6, 1.], 0.6), ([0., 0.], 0.)] {
+            let mut x = set;
+            limits.apply(&mut x);
+            assert_eq!(x, [jaw, set[1]]);
+        }
+        // Without lips that touch there is nothing to measure.
+        assert!(Lips::find(&rest[..6], &jaw[..6], &pucker[..6]).is_none() && Lips::find(&rest, &jaw[..6], &pucker).is_none());
+    }
+
+    #[test]
+    fn a_face_that_closes_unevenly_closes_less() {
+        let [rest, jaw, pucker, even] = mouth([18.; 8]);
+        let lips = Lips::find(&rest, &jaw, &pucker).unwrap();
+        assert_eq!(lips.closing(1.1, &rest, &jaw, &even), 1.1);
+        let uneven = &mouth([18., 18., 18., 18., 18., 18., 18., 24.])[3];
+        let share = lips.closing(1.1, &rest, &jaw, uneven);
+        let weight = (1. + PRESS) / share;
+        let cross = 24. * weight - 17. - 0.5;
+        assert!(share > 1.1 && (cross - 17. * UNEVEN).abs() < 1e-3, "{share}, {cross}");
+        // A shape that plays in full with an open jaw stays, if its lips do not cross there.
+        assert_eq!(lips.closing(0.8, &rest, &jaw, &mouth([12., 12., 12., 12., 12., 12., 12., 18.5])[3]), 0.8);
+    }
+
+    #[test]
+    fn shapes_for_both_corners_are_not_corrected() {
+        // FACS has one press and one frown, which move the lips in another way.
+        let mut x = [0.6, 0.2];
+        Limits::new(&["MouthPress", "MouthFrown"].map(str::to_owned), &[]).apply(&mut x);
+        assert_eq!(x, [0.6, 0.2]);
     }
 
     #[test]
