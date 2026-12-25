@@ -11,13 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Maintain the cut evaluation crate in this repository instead of fetching it from Ragatta.
 - Capture publishes a complete batch or nothing. It refuses missing asset digests, cancels when the sample changes, and writes the sample record last.
 - Share material variants between actors, skip unchanged poses, and suspend actors that no camera or shadow has needed for 30 frames.
-- **Held props look different.** Hands with at least two mapped fingers besides the thumb are measured, so palm and fingers meet the prop, and the forearm takes half of the twist. Two hands with all five digits grip a thin bar along Z palm first, unless it is attached to one of them. Saved scenes load unchanged, but hands on held props move. See [Hands](docs/VERIFICATION.md#hands).
+- **Held props look different.** Hands with at least two mapped fingers besides the thumb are measured, so palm and fingers meet the prop, and the forearm takes half of the twist. Hands with all five digits grip a thin bar palm first, unless it has a `driver` and a `rotation`, and close on the skin around other props. A prop with a `driver` but no `rotation` also moves in its hand. Saved scenes load unchanged, but hands on held props move. See [Hands](docs/VERIFICATION.md#hands).
 - `il_teatrino.hand.finger` limits each angle to what a finger can do. Saved offsets keep their values, and `il_teatrino.pose.set_bone` has no limits.
 - Hand targets just out of reach pull the upper arm along, by at most 15% of its length.
+- Elbows of gripping arms point backwards beside the hip and forwards above the head. They no longer swing around when a hand reaches down beside the body.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 
 ### Added
 
+- [Grips](docs/SILENT_ACTING.md#grips) with contact shapes (boxes, cylinders, capsules, spheres and several of them together), a separate `closeL` and `closeR` strength, and timed holds in version 3 of the performance JSON.
+- `il_teatrino.grip.pick_up`, `grip.hold`, `grip.reposition`, `grip.release` and `grip.handoff`. See [Pick up a prop](docs/MCP_TOOLS.md#example-pick-up-a-prop).
+- A report when two hands are too close to each other on a prop.
 - `inspect`, `canonicalize` and `optimize` commands for GLB and glTF models. Conversion supports humanoid rigs with canonical, VRM, 3ds Max Biped or Mixamo joints. See [Model tools](docs/MODEL_TOOLS.md).
 - The selected model's capabilities, problems and fixes in the panel, and through `il_teatrino.model.inspect`, `model.capabilities` and `model.validate`.
 - Live editor checks for the scene lifecycle, the tutorials, the 12 Matrix cuts and crowds. See [Verification](docs/VERIFICATION.md).

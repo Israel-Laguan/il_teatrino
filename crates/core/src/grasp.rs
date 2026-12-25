@@ -1,5 +1,5 @@
 //! Palm-first grip: lay a handle across the palm, move the thumb over it, then close the fingers until the skin touches.
-use crate::HandProfile;
+use crate::{HandProfile, Shape};
 use glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
 
 /// Skin this close to the handle touches it, in metres.
@@ -49,22 +49,24 @@ pub struct Grasp {
 /// Degrees that a digit turns from rest: base, middle, tip, spread and opposition.
 type Bends = [f32; 5];
 
-/// A box in the frame of the hand.
+/// The part of a prop that a hand wraps, in the frame of the hand.
 #[derive(Clone, Copy)]
-struct Handle {
+struct Handle<'a> {
     turn: Quat,
     middle: Vec3,
+    /// Of the box around it.
     half: Vec3,
+    /// The whole prop, in the frame of the handle.
+    shape: &'a Shape,
 }
 
-impl Handle {
+impl Handle<'_> {
     fn local(&self, p: Vec3) -> Vec3 {
         self.turn.inverse() * (p - self.middle)
     }
     /// Distance to the surface. Negative is inside.
     fn gap(&self, p: Vec3) -> f32 {
-        let q = self.local(p).abs() - self.half;
-        q.max(Vec3::ZERO).length() + q.max_element().min(0.)
+        self.shape.gap(self.local(p))
     }
     fn nearest(&self, points: impl Iterator<Item = Vec3>) -> f32 {
         points.map(|p| self.gap(p)).fold(f32::MAX, f32::min)
@@ -176,11 +178,12 @@ impl Skin {
         self.palm.iter().chain(&self.between).map(|p| p.at(&thumb)).chain(self.fingers.iter().copied()).collect()
     }
 
-    /// Hold a handle with these half extents, long along Z. None if there is no palm below it.
-    pub fn grasp(&self, half: Vec3) -> Option<Grasp> {
+    /// Hold a handle with these half extents, long along Z. `shape` is the whole prop from the point to hold, with the same
+    /// axes. None if there is no palm below it.
+    pub fn grasp(&self, half: Vec3, shape: &Shape) -> Option<Grasp> {
         let start = self.straight(THUMB);
         let mut thumb = start;
-        let mut handle = self.lay(&self.bed(self.pose(THUMB, thumb)), half)?;
+        let mut handle = self.lay(&self.bed(self.pose(THUMB, thumb)), half, shape)?;
         // The ball of the thumb pushes the handle up, so press and lay in turn.
         for _ in 0..5 {
             thumb = self.press(&handle, start, thumb);
@@ -188,14 +191,68 @@ impl Skin {
             if handle.nearest(bed.iter().copied()).abs() < TOUCH {
                 break;
             }
-            handle = self.lay(&bed, half)?;
+            handle = self.lay(&bed, half, shape)?;
         }
         let turns = std::array::from_fn(|d| self.turns(d, if d == THUMB { thumb } else { self.close(d, &handle) }));
         Some(Grasp { handle: handle.turn, middle: handle.middle, turns })
     }
 
+    /// Hold a prop that is too wide or too short to be a handle, without turning it. It starts with its grip point at `middle`
+    /// and moves until it touches the hand. None if there is no skin. `shape` is seen from that point, and `turn` is the prop in the frame of the hand.
+    pub fn wrap(&self, turn: Quat, middle: Vec3, shape: &Shape) -> Option<Grasp> {
+        let mut handle = Handle { turn, middle, half: Vec3::ZERO, shape };
+        let mut thumb = self.straight(THUMB);
+        if self.palm.is_empty() {
+            return None;
+        }
+        // The ball of the thumb moves the prop, as for a handle.
+        for _ in 0..3 {
+            let bed = self.bed(self.pose(THUMB, thumb));
+            for _ in 0..50 {
+                let gap = handle.nearest(bed.iter().copied());
+                handle.middle -= self.hand.normal * gap;
+                if gap.abs() < TOUCH {
+                    break;
+                }
+            }
+            thumb = self.lean(&handle, thumb);
+            if handle.nearest(self.bed(self.pose(THUMB, thumb)).into_iter()).abs() < TOUCH {
+                break;
+            }
+        }
+        let turns = std::array::from_fn(|d| self.turns(d, if d == THUMB { thumb } else { self.close(d, &handle) }));
+        Some(Grasp { handle: turn, middle: handle.middle, turns })
+    }
+
+    /// No skin of the thumb's last segment is further from its joint, give or take what blending adds.
+    fn thumb_reach(&self) -> f32 {
+        let still = self.pose(THUMB, self.straight(THUMB));
+        self.points(THUMB, 2, still).map(|p| p.distance(still[2].translation.into())).fold(0., f32::max) + 0.002
+    }
+
+    /// The thumb that touches a wide prop with its last segment and does not sink in, bent as little as possible.
+    fn lean(&self, handle: &Handle, last: Bends) -> Bends {
+        let (start, reach) = (self.straight(THUMB), self.thumb_reach());
+        self.search(start, last, |bends, bound| {
+            let segments = self.pose(THUMB, bends);
+            let bent: f32 = bends.iter().zip(start).map(|(a, b)| (a - b).abs()).sum::<f32>() * 0.02;
+            // The joints alone rule out most poses: too far away, or inside the prop.
+            let joint = handle.gap(segments[2].translation.into());
+            let least = bent + (joint - reach).max(0.) * 1000. + (-joint).max(0.) * 5000.;
+            if least >= bound {
+                return least;
+            }
+            let mut total = bent + handle.nearest(self.points(THUMB, 2, segments)).max(0.) * 1000.;
+            if total < bound {
+                let all = self.points(THUMB, 0, segments).chain(self.palm.iter().chain(&self.between).map(|p| p.at(&segments)));
+                total += (-handle.nearest(all)).max(0.) * 5000.;
+            }
+            total
+        })
+    }
+
     /// The lowest place over the skin, from the heel of the hand to the gap between thumb and index finger.
-    fn lay(&self, bed: &[Vec3], half: Vec3) -> Option<Handle> {
+    fn lay<'a>(&self, bed: &[Vec3], half: Vec3, shape: &'a Shape) -> Option<Handle<'a>> {
         let HandProfile { along, across, normal, .. } = self.hand;
         let (sin, cos) = DIAGONAL.to_radians().sin_cos();
         let (long, aside) = (along * sin - across * cos, along * cos + across * sin);
@@ -238,7 +295,7 @@ impl Skin {
         let z = (long + normal * (a * sin - b * cos)).normalize();
         let y = (normal - along * a - across * b).reject_from_normalized(z).normalize();
         let turn = Quat::from_mat3(&glam::Mat3::from_cols(y.cross(z), y, z));
-        let mut handle = Handle { turn, middle: along * ahead + normal * height(&top, a, b) + y * half.y, half };
+        let mut handle = Handle { turn, middle: along * ahead + normal * height(&top, a, b) + y * half.y, half, shape };
         // The footprint of a sloping handle differs a little, so close or open what is left.
         for _ in 0..20 {
             let gap = handle.nearest(bed.iter().copied());
@@ -255,12 +312,9 @@ impl Skin {
         let up = handle.turn * Vec3::Y;
         let still = self.pose(THUMB, start);
         let under: Vec<_> = self.bed(still).into_iter().filter(|p| handle.local(*p).y < 0.002 - handle.half.y).collect();
-        // No skin of the last segment is further from its joint, give or take what blending adds.
-        let reach = self.points(THUMB, 2, still).map(|p| p.distance(still[2].translation.into())).fold(0., f32::max) + 0.002;
-        let low = [-20., start[1], start[2], -30., 0.];
-        let high = [50., start[1] + 60., start[2] + 80., 30., 45.];
+        let reach = self.thumb_reach();
         // Every term is positive, so stop once a pose cannot be better than the bound.
-        let cost = |bends: Bends, bound: f32| {
+        self.search(start, last, |bends, bound| {
             let segments = self.pose(THUMB, bends);
             // The thumb curls around Z, so its pad faces Y.
             let pad = (1. + Vec3::from(segments[2].matrix3.y_axis).normalize().dot(up)) * 8.;
@@ -271,7 +325,9 @@ impl Skin {
             let Some((gap, at)) = self.points(THUMB, 2, segments).map(|p| (handle.gap(p), p)).min_by(|a, b| a.0.total_cmp(&b.0)) else { return f32::MAX };
             let near = handle.local(at);
             // Keep 5 mm away from the edges.
-            let aside = (near.x.abs() - handle.half.x + 0.005).max(0.) + (handle.half.y - near.y).max(0.);
+            // The top of a round handle falls off to its sides.
+            let top = handle.half.y - handle.shape.gap(Vec3::new(near.x, handle.half.y, near.z)).max(0.);
+            let aside = (near.x.abs() - handle.half.x + 0.005).max(0.) + (top - near.y).max(0.);
             let mut total = gap.abs() * 1000. + aside * 2000. + pad;
             if total >= bound {
                 return total;
@@ -290,7 +346,13 @@ impl Skin {
             });
             let apart = across.min_by(|a, b| a.0.total_cmp(&b.0)).map_or(0., |found| found.1);
             total + (apart - 2. * handle.half.y).max(0.) * 300.
-        };
+        })
+    }
+
+    /// The cheapest thumb within its limits. `cost` may stop early at anything above its bound.
+    fn search(&self, start: Bends, last: Bends, cost: impl Fn(Bends, f32) -> f32) -> Bends {
+        let low = [-20., start[1], start[2], -30., 0.];
+        let high = [50., start[1] + 60., start[2] + 80., 30., 45.];
         let steps = |i: usize, step: usize| (0..=(high[i] - low[i]) as usize).step_by(step).map(move |v| low[i] + v as f32);
         let mut best = (cost(last, f32::MAX), last);
         for oppose in steps(4, 9) {
@@ -367,6 +429,7 @@ impl Skin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Part, Solid};
 
     const RADIUS: f32 = 0.008;
 
@@ -396,10 +459,18 @@ mod tests {
     #[test]
     fn a_handle_lies_in_the_palm_and_every_digit_touches_it() {
         let half = Vec3::new(0.015, 0.015, 0.2);
+        let round = |solid| Shape::new(vec![Part { solid, at: Vec3::ZERO, turn: Quat::IDENTITY }]).unwrap();
+        for shape in [&Shape::cuboid(half).unwrap(), &round(Solid::Cylinder { radius: 0.015, half: 0.2 }), &round(Solid::Capsule { radius: 0.015, half: 0.2 })]
+        {
+            wraps(half, shape);
+        }
+    }
+
+    fn wraps(half: Vec3, shape: &Shape) {
         let [left, right] = [1., -1.].map(|side| {
             let skin = skin(side);
-            let found = skin.grasp(half).unwrap();
-            let handle = Handle { turn: found.handle, middle: found.middle, half };
+            let found = skin.grasp(half, shape).unwrap();
+            let handle = Handle { turn: found.handle, middle: found.middle, half, shape };
             // It leaves between thumb and index finger, closer to the fingertips than it enters.
             let long = found.handle * Vec3::Z;
             assert!(long.dot(skin.hand.across) < -0.8 && long.dot(skin.hand.along) > 0.2, "{long}");
@@ -426,8 +497,30 @@ mod tests {
     }
 
     #[test]
+    fn wide_props_touch_without_sinking_in() {
+        for side in [1., -1.] {
+            let skin = skin(side);
+            for solid in [Solid::Box { half: Vec3::new(0.04, 0.02, 0.1) }, Solid::Box { half: Vec3::splat(0.03) }, Solid::Sphere { radius: 0.035 }] {
+                let shape = Shape::new(vec![Part { solid, at: Vec3::ZERO, turn: Quat::IDENTITY }]).unwrap();
+                let found = skin.wrap(Quat::IDENTITY, Vec3::new(0.06 * side, -0.08, 0.), &shape).unwrap();
+                let handle = Handle { turn: found.handle, middle: found.middle, half: Vec3::ZERO, shape: &shape };
+                for d in 0..5 {
+                    let [a, b, c]: [_; 3] = std::array::from_fn(|s| skin.rest[d][s] * Affine3A::from_quat(found.turns[d][s]));
+                    let segments = [a, a * b, a * b * c];
+                    let gap = handle.nearest(skin.points(d, 0, segments));
+                    assert!(gap > -0.001, "{solid:?}, digit {d}: {gap}");
+                    if d == THUMB {
+                        let palm = handle.nearest(skin.bed(segments).into_iter());
+                        assert!(palm.abs() < 0.001 && gap < 0.003, "{solid:?}: palm {palm}, thumb {gap}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn no_skin_gives_no_grasp() {
         let empty = Skin { palm: vec![], fingers: vec![], ..skin(1.) };
-        assert!(empty.grasp(Vec3::new(0.015, 0.015, 0.2)).is_none());
+        assert!(empty.grasp(Vec3::new(0.015, 0.015, 0.2), &Shape::cuboid(Vec3::new(0.015, 0.015, 0.2)).unwrap()).is_none());
     }
 }

@@ -31,7 +31,7 @@ python3 -m tools.verification.matrix dist/matrix install
 | Rocketbox crowds at mixed detail | `crowd dist/matrix mixed` | `crowd/mixed.json` |
 | Memory over repeated loads | `crowd dist/matrix retention` | `crowd/retention.json` |
 | Rocketbox heads | `heads dist/matrix` | `heads/`, with `sheet.png` to look at |
-| Grips, elbows and reach | `hands dist/matrix --label NAME` | `hands/NAME/`, with `sheet.png` and `arms.png` to look at |
+| Grips, elbows and reach | `hands dist/matrix --label NAME` | `hands/NAME/`, with `sheet.png`, `props.png` and `arms.png` to look at |
 | Finger and wrist controls | `hand_controls dist/matrix` | `hands/controls/`, with sheets of Female_Adult_01, Female_Child_01 and the mannequin to look at |
 
 `prepare` creates a separate Jackdaw configuration, project and signing key in `dist/matrix/profile`. Your own profile is not touched, and source models are copied. After a code change, repeat `jd build` and `install`.
@@ -185,6 +185,26 @@ python3 -m tools.verification.two_hands dist/matrix --hold 'palms down' --actor 
 - `palms up` is a prototype. The extension does not hold a baton that way.
 
 The mannequin is a copy with a one-frame clip. The shipped file has no clip, so it gets no rig bindings and does not grip. Not tested in the editor: a prop attached to one hand while the other holds on. **The numbers cannot judge appearance, so a person still has to review the sheets.**
+
+#### Shapes, holds and handoffs
+
+The grips changed after the measurements above, and **the live editor checks have not been repeated yet**. `hands` now also covers one hand, a carried prop, a round prop, and a pick-up, handoff and release with undo and redo.
+
+Without the editor, the solver was run once on the skin of the shipped `Female_Adult_01.low.glb`, the only packaged avatar in this repository. The numbers are the distance of the nearest vertex to the prop in mm, for both hands. Negative is inside. The triangles of this level are large, so a palm can touch between its vertices.
+
+| Prop | Thumb | Fingers | Palm |
+| --- | --- | --- | --- |
+| Bar, 3 cm square | 0.0 | -0.2 to 0.0 | 1.5 to 2.2 |
+| Cylinder, 3 cm thick | 0.5 | -0.3 to 0.2 | 4.0 to 4.1 |
+| Cylinder, 4.8 cm thick | 1.5 to 1.7 | -0.3 to -0.1 | 1.0 to 1.6 |
+| Phone, by bone lengths as before | -1.8 | 2.3 to 3.8 | 3.3 |
+| Phone, on the skin | 0.0 | -0.3 to -0.1 | 0.2 |
+| Box, 10 cm wide | 0.0 | -0.3 to 0.4 | 0.2 |
+| Ball, 7 cm | 0.1 | -0.3 to -0.2 | 1.7 to 2.1 |
+
+Fitting a wide prop took 13 to 182 ms per hand in a release build, once per skin and prop.
+
+An automated test turns the chest once around while a hand holds on to a prop that stays in place. No joint turns more than 6° per half degree, except when the hand is behind the neck. With the previous elbow rule the same test found 10.5°.
 
 ## Rocketbox catalog
 

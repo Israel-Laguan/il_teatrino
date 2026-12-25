@@ -4,6 +4,7 @@ mod texture_replacement;
 use super::*;
 use bevy::mesh::morph::MorphWeights;
 use humanoid::{IlTeatrinoCharacter as Character, RigBindings};
+use il_teatrino_core::Phase;
 use il_teatrino_model::channels::{EXPRESSIONS, VISEMES as V};
 use rig::Bone;
 use serde_json::Value;
@@ -26,7 +27,7 @@ fn presets() -> &'static BTreeMap<String, Vec<(usize, f32)>> {
 type Curves = BTreeMap<String, Vec<(f32, f32)>>;
 #[derive(Component, Default)]
 pub struct Score {
-    pub grip: Option<hands::Grip>,
+    pub grip: Option<hands::grip::Grip>,
     gaze: Option<Value>,
     curves: Curves,
     cues: Vec<(f32, f32, usize, f32)>,
@@ -72,14 +73,14 @@ fn compile(v: &Value, profile: &RigProfile) -> Option<Score> {
         }
         s.gaze = Some(target.clone());
     }
-    if v.get("version").is_some() && v["version"] != 1 && v["version"] != 2 {
+    if v.get("version").is_some() && ![1, 2, 3].iter().any(|n| v["version"] == *n) {
         return None;
     }
     if let Some(g) = v.get("grip") {
-        if v["version"] != 2 {
+        if v["version"] != 3 && (v["version"] != 2 || hands::grip::Grip::is_new(g)) {
             return None;
         }
-        s.grip = Some(hands::parse(g)?);
+        s.grip = Some(hands::grip::parse(g).inspect_err(|e| debug!("il-teatrino grip: {e}")).ok()?);
     }
     let opt = |k: &str, d| v.get(k).map_or(Some(d), num);
     s.offset = opt("offsetSec", 0.)?;
@@ -120,6 +121,10 @@ fn compile(v: &Value, profile: &RigProfile) -> Option<Score> {
             }
         }
     }
+    // Holds and tracks would both move the hand.
+    if s.grip.as_ref().is_some_and(|g| g.timed()) && ["gripL", "gripR"].iter().any(|k| s.curves.contains_key(*k)) {
+        return None;
+    }
     Some(s)
 }
 fn smooth(x: f32) -> f32 {
@@ -142,6 +147,20 @@ impl Score {
     }
     pub fn get(&self, k: &str, f: f32) -> f32 {
         self.curves.get(k).map_or(0., |c| sample(c, f))
+    }
+    /// How far a hand is in its grip. `closeL` and `closeR` close the digits less than the hand reaches.
+    pub fn grip_phase(&self, i: usize, f: f32) -> Phase {
+        let Some(g) = self.grip.as_ref().filter(|g| g.has(i)) else { return Phase::default() };
+        let close = ["closeL", "closeR"][i];
+        let close = self.curves.contains_key(close).then(|| self.get(close, f).clamp(0., 1.));
+        if g.timed() {
+            let mut phase = g.hold(i, f).map(|h| h.phase(f)).unwrap_or_default();
+            phase.oppose *= close.unwrap_or(1.);
+            phase.close *= close.unwrap_or(1.);
+            return phase;
+        }
+        let grip = self.get(["gripL", "gripR"][i], f).clamp(0., 1.);
+        Phase::even(grip, close.unwrap_or(grip))
     }
     fn speech(&self, f: f32) -> [f32; 15] {
         let mut out = [0f32; 15];
@@ -238,6 +257,7 @@ pub fn apply(
             continue;
         }
         let get = |k: &str| s.get(k, f);
+        let grips = [0, 1].map(|i| s.grip_phase(i, f));
         let speech = s.speech(f);
         let strength = speech[1..].iter().sum::<f32>();
         let closure = speech[1];
@@ -340,8 +360,8 @@ pub fn apply(
             if let Bone::Finger { left, digit: d, segment } = *role {
                 let (fist, point, open, pinch) =
                     if left { (get("fistL"), get("pointL"), get("openL"), get("pinchL")) } else { (get("fistR"), get("pointR"), get("openR"), get("pinchR")) };
-                let grip = s.grip.as_ref().filter(|g| g.points[usize::from(!left)].is_some());
-                let hold = if grip.is_some() { get(if left { "gripL" } else { "gripR" }).clamp(0., 1.) } else { 0. };
+                let phase = grips[usize::from(!left)];
+                let hold = phase.open;
                 let gesture = |l: &str, r: &str| get(if left { l } else { r });
                 let victory = gesture("victoryL", "victoryR");
                 let thumb = gesture("thumbUpL", "thumbUpR");
@@ -363,7 +383,9 @@ pub fn apply(
                 } else {
                     1.05
                 };
-                let held = hands.map_or(Quat::IDENTITY, |h| Quat::IDENTITY.slerp(h.hold(usize::from(!left), d, segment), hold));
+                let held = hands.map_or(Quat::IDENTITY, |h| {
+                    Quat::IDENTITY.slerp(h.hold(usize::from(!left), d, segment), if (d, segment) == (0, 0) { phase.oppose } else { phase.close })
+                });
                 let spread = if segment == 0 {
                     match d {
                         1 => 0.14 * victory,
@@ -397,7 +419,7 @@ fn gx_active(s: &Score) -> bool {
     allows_undo = false,
     label = "Load performance",
     params(entity(String, doc = "Target name. Omit to use selection."), json(String, doc = "JSON document as a string")),
-    description = "Replace silent tracks and viseme sequence with version 1 or 2 JSON. Empty object resets."
+    description = "Replace silent tracks and viseme sequence with version 1, 2 or 3 JSON. Empty object resets."
 )]
 pub fn load(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     humanoid::edit_with_profile(w, &a, |c, profile| {
@@ -563,7 +585,7 @@ pub fn set_viseme(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResul
 )]
 pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let n = a.as_str("gesture").unwrap_or("point");
-    if !matches!(n, "fist" | "point" | "open" | "pinch" | "grip" | "victory" | "thumbUp" | "relaxed" | "talk") {
+    if !matches!(n, "fist" | "point" | "open" | "pinch" | "grip" | "close" | "victory" | "thumbUp" | "relaxed" | "talk") {
         return OperatorResult::Cancelled;
     }
     let side = match a.as_str("side").unwrap_or("right") {

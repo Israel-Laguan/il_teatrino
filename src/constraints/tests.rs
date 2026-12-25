@@ -263,3 +263,214 @@ fn the_forearm_does_not_flip_when_a_twist_passes_half_a_turn() {
     let largest = steps.fold(0f32, f32::max);
     assert!(largest < 20., "{largest} degrees at once");
 }
+
+/// An actor with two arms that hang, in a place of its own, and a performance.
+fn two_arms(grip: serde_json::Value) -> (App, Entity, [Entity; 2], Entity) {
+    let mut app = App::new();
+    app.insert_resource(ActiveCutState { cut_name: Some("c".into()), t: 0. });
+    app.add_systems(PostUpdate, (stage::restore, restore, apply, stage::pose, hands::place).chain());
+    app.world_mut().spawn(IlTeatrinoCut { name: "c".into(), duration_frames: 201, ..default() });
+    let place = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
+    let root = app.world_mut().spawn((Name::new("actor"), place, IlTeatrinoCharacter::default())).id();
+    let mut rig = RigBindings::default();
+    let mut joint = |app: &mut App, name: String, at: Vec3, turn: Quat, parent: Entity| {
+        let e = app.world_mut().spawn((Name::new(name.clone()), Transform::from_translation(at).with_rotation(turn), ChildOf(parent))).id();
+        rig.named_bones.push((name.clone(), e));
+        rig.bones.insert(name, e);
+        rig.rest.insert(e, Quat::IDENTITY);
+        e
+    };
+    let hands = [("L", 1.), ("R", -1.)].map(|(name, side)| {
+        // Down, with the elbows a little bent to the front.
+        let upper = joint(&mut app, format!("upper_arm.{name}"), Vec3::new(0.18 * side, 1.4, 0.), Quat::from_rotation_z(-1.3 * side), root);
+        let lower = joint(&mut app, format!("forearm.{name}"), Vec3::X * 0.28 * side, Quat::from_rotation_y(-0.5 * side), upper);
+        joint(&mut app, format!("hand.{name}"), Vec3::X * 0.25 * side, Quat::IDENTITY, lower)
+    });
+    let raw = json!({"version":3,"grip":grip}).to_string();
+    let score = performance::read_score(&raw, &RigProfile::default()).unwrap().1;
+    app.world_mut().entity_mut(root).insert((rig, score, IlTeatrinoTrack { cut: "c".into(), ..default() }, hands::plain_hands()));
+    let prop = app.world_mut().spawn((hands::Held::test(root), Transform::IDENTITY, ChildOf(root))).id();
+    (app, root, hands, prop)
+}
+/// The place of an entity in the scene at a frame.
+fn at(app: &mut App, frame: f32, entities: &[Entity]) -> Vec<Transform> {
+    app.world_mut().resource_mut::<ActiveCutState>().t = frame / 200.;
+    app.update();
+    let place = |e: &Entity| {
+        let mut t = *app.world().get::<Transform>(*e).unwrap();
+        let mut e = *e;
+        while let Some(p) = app.world().get::<ChildOf>(e) {
+            e = p.parent();
+            t = app.world().get::<Transform>(e).unwrap().mul_transform(t);
+        }
+        t
+    };
+    entities.iter().map(place).collect()
+}
+
+#[test]
+fn a_prop_is_picked_up_passed_on_and_put_down() {
+    // In front of the actor, who stands turned in the scene.
+    let actor = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
+    let place = |x: f32, y: f32, z: f32| actor.transform_point(Vec3::new(x, y, z)).to_array();
+    let turn = [0., 1f32.to_degrees() + 90., 0.];
+    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0.1],"R":[0,0,-0.1],
+        "holds":[{"hand":"R","start":30,"end":90},{"hand":"L","start":80,"end":150,"approach":20}],
+        "carry":[{"frame":0,"by":"world","position":place(-0.1,1.1,0.3),"rotation":turn},{"frame":35,"by":"R"},
+            {"frame":85,"by":"L","position":place(0.,1.2,0.3),"rotation":turn},{"frame":140,"by":"world","position":place(0.15,1.,0.3),"rotation":turn}]});
+    let (mut app, root, [left, right], prop) = two_arms(grip);
+    let all = [left, right, prop];
+    let frames: Vec<_> = (0..=400).map(|f| at(&mut app, f as f32 / 2., &all)).collect();
+    let gap = |a: Vec3, b: [f32; 3]| a.distance(b.into());
+    for f in [0, 60, 70] {
+        assert!(gap(frames[f][2].translation, place(-0.1, 1.1, 0.3)) < 1e-4, "frame {}", f as f32 / 2.);
+    }
+    assert!(gap(frames[170][2].translation, place(0., 1.2, 0.3)) < 1e-3);
+    for f in [280, 300, 400] {
+        assert!(gap(frames[f][2].translation, place(0.15, 1., 0.3)) < 1e-3, "frame {}", f as f32 / 2.);
+    }
+    // In between, the prop went with the hand.
+    assert!(gap(frames[120][2].translation, place(-0.1, 1.1, 0.3)) > 0.1);
+    // Nothing jumps, also when the prop changes hands.
+    let fine: Vec<_> = (0..=1600).map(|f| at(&mut app, f as f32 / 8., &all)).collect();
+    for (f, pair) in fine.windows(2).enumerate() {
+        for (i, name) in ["left hand", "right hand", "prop"].into_iter().enumerate() {
+            let (moved, turned) =
+                (pair[0][i].translation.distance(pair[1][i].translation), pair[0][i].rotation.angle_between(pair[1][i].rotation).to_degrees());
+            assert!(moved < 0.025 && turned < 6., "{name} moves {moved} m and {turned} degrees after frame {}", f as f32 / 8.);
+        }
+    }
+    // While a hand holds on, the prop does not move in it.
+    let fixed = |hand: usize, from: usize, to: usize| {
+        let inside = |f: usize| frames[f][hand].rotation.inverse() * (frames[f][2].translation - frames[f][hand].translation);
+        for f in from..=to {
+            assert!(inside(f).distance(inside(from)) < 2e-3, "hand {hand} slips at frame {}", f as f32 / 2.);
+        }
+    };
+    fixed(1, 60, 178);
+    fixed(0, 160, 300);
+    let diag = app.world().get::<ConstraintDiagnostics>(root).cloned().unwrap_or_default();
+    assert!(diag.contact_problems.is_empty(), "{:?}", diag.contact_problems);
+    // Any frame looks the same, whichever was shown before.
+    for f in [380, 171, 65, 169, 300, 10, 200] {
+        for (found, expected) in at(&mut app, f as f32 / 2., &all).iter().zip(&frames[f]) {
+            assert!(
+                found.translation.distance(expected.translation) < 1e-5 && found.rotation.angle_between(expected.rotation) < 2e-3,
+                "frame {}",
+                f as f32 / 2.
+            );
+        }
+    }
+}
+
+#[test]
+fn arms_do_not_jump_when_the_body_turns_away_from_a_prop() {
+    // A static prop at several places, while the chest makes a full turn.
+    let mut worst = (0f32, String::new());
+    for place in [[0.6, 2., 1.2], [0.3, 1.2, 0.5], [0.9, 2.6, 0.4], [-0.4, 1.6, 0.8], [0.3, 0.6, 0.2]] {
+        for half in [[0.01, 0.2, 0.01], [0.01, 0.01, 0.2], [0.05, 0.05, 0.05]] {
+            let (mut app, root, joints) = limbs("");
+            let raw = json!({"version":2,"grip":{"path":"props/test.glb","L":[0,0,0],"half":half,"position":place},"tracks":{"gripL":[[0,1]]}});
+            let score = performance::read_score(&raw.to_string(), &RigProfile::default()).unwrap().1;
+            app.world_mut().entity_mut(root).insert((score, IlTeatrinoTrack { cut: "c".into(), ..default() }, hands::plain_hands()));
+            let mut last: Option<[Quat; 3]> = None;
+            for step in 0..=720 {
+                let turn = Quat::from_rotation_y((step as f32 / 2.).to_radians());
+                app.world_mut().get_mut::<Transform>(joints["chest"]).unwrap().rotation = turn;
+                app.update();
+                // The one direction where an elbow has no good place.
+                let reach = (turn.inverse() * (Vec3::from(place) - Vec3::Y * 2.)).normalize();
+                let behind = reach.angle_between(-Vec3::new(0.3, -0.4, 0.85)) < 40f32.to_radians();
+                // Seen from the actor, so that every joint counts with those above it.
+                let turns = ["upper_arm.L", "forearm.L", "hand.L"].map(|name| {
+                    let (mut e, mut q) = (joints[name], Quat::IDENTITY);
+                    while e != root {
+                        q = app.world().get::<Transform>(e).unwrap().rotation * q;
+                        e = app.world().get::<ChildOf>(e).unwrap().parent();
+                    }
+                    q
+                });
+                if let Some(last) = last.replace(turns) {
+                    for i in 0..3 {
+                        let turned = last[i].angle_between(turns[i]).to_degrees();
+                        if turned > worst.0 && !behind {
+                            worst = (turned, format!("{place:?} {half:?} at {} degrees, joint {i}", step as f32 / 2.));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(worst.0 < 6., "{} degrees at once: {}", worst.0, worst.1);
+}
+
+#[test]
+fn elbows_point_where_arms_can_bend() {
+    let near = |reach: Vec3, expected: Vec3| {
+        for (right, mirror) in [(false, Vec3::ONE), (true, Vec3::new(-1., 1., 1.))] {
+            let found = elbow(reach * mirror, right) * mirror;
+            assert!(found.dot(expected.normalize()) > 0.85 && found.dot(reach.normalize()).abs() < 1e-5, "{found} for {reach}");
+        }
+    };
+    near(Vec3::Z, Vec3::new(0.3, -1., 0.));
+    near(Vec3::X, Vec3::new(0., -1., -0.3));
+    near(Vec3::NEG_Y, Vec3::new(0.3, 0., -1.));
+    near(Vec3::Y, Vec3::new(0.8, 0., 0.7));
+}
+
+#[test]
+fn a_prop_stays_in_the_scene_while_the_actor_moves() {
+    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0.1],"R":[0,0,-0.1],"holds":[{"hand":"R","start":30,"end":80}],
+        "carry":[{"frame":0,"by":"world","position":[0.2,1.1,0.4],"rotation":[0,90,0]},{"frame":35,"by":"R"},
+            {"frame":70,"by":"world","position":[0.4,1.1,0.4],"rotation":[0,90,0]}]});
+    let (mut app, root, [_, right], prop) = two_arms(grip);
+    app.world_mut().entity_mut(root).insert(Transform::IDENTITY);
+    // The cut moves the actor. Its own transform stays, as in the editor, so put the shown place on top.
+    let mut shown = |f: f32, turn: f32| {
+        let place = Transform::from_xyz(f / 200., 0., 0.).with_rotation(Quat::from_rotation_y(turn));
+        app.world_mut().entity_mut(root).insert(stage::preview::PreviewPose {
+            node_id: None,
+            cut: "c".into(),
+            t: 0.,
+            translation: Some(place.translation),
+            rotation: Some(place.rotation),
+            scale: None,
+            visible: None,
+        });
+        at(&mut app, f, &[right, prop]).into_iter().map(|t| place.mul_transform(t)).collect::<Vec<_>>()
+    };
+    for (f, x) in [(0., 0.2), (15., 0.2), (30., 0.2), (35., 0.2), (70., 0.4), (75., 0.4), (150., 0.4)] {
+        let found = shown(f, 0.)[1].translation;
+        assert!(found.distance(Vec3::new(x, 1.1, 0.4)) < 1e-3, "{found} at frame {f}");
+    }
+    // An actor that turns does not take the prop by its other side.
+    let mut last: Option<Quat> = None;
+    for step in -40..=40 {
+        let hand = shown(32., step as f32 * 0.05)[0].rotation;
+        let turned = hand.angle_between(last.replace(hand).unwrap_or(hand)).to_degrees();
+        assert!(turned < 1., "{turned} degrees at step {step}");
+    }
+}
+
+#[test]
+fn a_carried_prop_follows_the_wrist_without_a_jump() {
+    let actor = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
+    let place = |x: f32| actor.transform_point(Vec3::new(x, 1.1, 0.3)).to_array();
+    let turn = [0., 1f32.to_degrees() + 90., 0.];
+    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"R":[0,0,-0.1],"holds":[{"hand":"R","start":30,"end":80}],
+        "carry":[{"frame":0,"by":"world","position":place(-0.1),"rotation":turn},{"frame":35,"by":"R"},{"frame":70,"by":"world","position":place(-0.2),"rotation":turn}]});
+    let (mut app, root, [_, right], prop) = two_arms(grip);
+    let plain = at(&mut app, 52., &[right, prop]);
+    app.world_mut().entity_mut(root).insert(IlTeatrinoPose { bone_overrides: "hand.R=0,0,40".into(), ..default() });
+    let bent = at(&mut app, 52., &[right, prop]);
+    let inside = |found: &[Transform]| found[0].rotation.inverse() * (found[1].translation - found[0].translation);
+    assert!(plain[0].rotation.angle_between(bent[0].rotation) > 0.6, "the offset does nothing");
+    assert!(inside(&plain).distance(inside(&bent)) < 1e-4, "the prop does not follow the hand");
+    let mut last: Option<Transform> = None;
+    for step in 0..=800 {
+        let now = at(&mut app, step as f32 / 8., &[prop])[0];
+        let before = last.replace(now).unwrap_or(now);
+        let (moved, turned) = (before.translation.distance(now.translation), before.rotation.angle_between(now.rotation).to_degrees());
+        assert!(moved < 0.025 && turned < 6., "{moved} m and {turned} degrees at frame {}", step as f32 / 8.);
+    }
+}

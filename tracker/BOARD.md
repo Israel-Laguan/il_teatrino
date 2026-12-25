@@ -203,11 +203,14 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 - **F-030** `feature` Hand rig & diagnostics (anatomy, articulation, wrist controls)
 - **F-031** `feature` Arm IK
 - **F-035** `feature` Eye & head coordination (independent eyes, gaze targeting, coordination)
-- **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames [Done. Open: review of the hand sheets]
+- **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames [Done]
 - **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths [Done]
 - **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits [Done]
 - **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination [Done]
 - **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching [Done]
+- **T-119** [F-030] Review by a person: the phone, finger and wrist sheets, and the palm-first grip while the hands move [Left open by PR-009]
+- **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set [Left open by PR-009]
+- **T-121** [F-031] Hold a bar with the palms up [Prototype only]
 - **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
 - **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
 - **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
@@ -222,10 +225,10 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 ### M-021: Grip contacts
 - **F-031** `feature` Contact-aware grasping system
 - **F-032** `feature` One/Two-handed interaction & prop manipulation
-- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes
-- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release
-- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object
-- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff
+- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes [Done. Open: live editor checks]
+- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release [Done. Open: live editor checks]
+- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object [Done. Open: live editor checks]
+- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff [Done. Open: live editor checks]
 
 <a id="m-022-m-023"></a>
 ### M-022-M-023: Timeline, editor and MCP

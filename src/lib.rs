@@ -132,6 +132,7 @@ impl JackdawExtension for MyExtension {
                 .add_systems(PostUpdate, constraints::restore.after(stage::restore).before(bevy::app::AnimationSystems))
                 .add_systems(PostUpdate, performance::restore.after(stage::restore).before(constraints::restore))
                 .add_systems(PostUpdate, (detail::expressions, performance::apply).chain().after(constraints::apply).before(stage::pose))
+                .add_systems(PostUpdate, hands::place.after(stage::pose).before(stage::preview::apply))
                 .add_systems(PostUpdate, stage::preview::apply.after(stage::pose).before(TransformSystems::Propagate));
             app.add_systems(PostUpdate, canonical::diagnostics::update.after(TransformSystems::Propagate));
             bevy::asset::embedded_asset!(app, "shaders/mannequin_sheen.wesl");
@@ -450,6 +451,11 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<SetBoneOp>();
         registrar.register_operator::<hands::FingerOp>();
         registrar.register_operator::<hands::WristOp>();
+        registrar.register_operator::<hands::interact::PickUpPropOp>();
+        registrar.register_operator::<hands::interact::HoldPropOp>();
+        registrar.register_operator::<hands::interact::RepositionPropOp>();
+        registrar.register_operator::<hands::interact::ReleasePropOp>();
+        registrar.register_operator::<hands::interact::HandoffPropOp>();
         registrar.register_operator::<performance::LoadOp>();
         registrar.register_operator::<performance::CopyActingOp>();
         registrar.register_operator::<performance::ExportActingOp>();

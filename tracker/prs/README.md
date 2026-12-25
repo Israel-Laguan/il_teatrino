@@ -16,15 +16,14 @@ No release version is assigned yet.
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-009](./PR-009.md) | Hand Rig & Diagnostics | 37 | Ready for Review | T-063-T-067 | M-019 |
-| [PR-010](./PR-010.md) | Grasping & Interaction | 35 | Not Started | T-068-T-071 | M-021 |
+| [PR-010](./PR-010.md) | Grasping & Interaction | 28 | Ready for Review; live checks open | T-068-T-071 | M-021 |
 | [PR-011](./PR-011.md) | Facial & Gesture Controls | 28 | Not Started | T-060-T-062, T-072-T-073 | M-015, M-020 |
 | [PR-012](./PR-012.md) | Eye Controls & Editor | 30 | Not Started | T-074-T-078 | M-019, M-023 |
 | [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 27 | Not Started | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-118. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
+**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-121. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
 
 ## PR Dependencies
 
@@ -32,29 +31,25 @@ File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 T-095 + T-096 (spikes)
     └── PR-014 (Cuts and Takes)
         ├── T-038, which has no plan yet
-        ├── PR-010: T-071 only
         ├── PR-011: T-073 only
         ├── PR-012 (Eyes and Editor): per-cut values
         └── PR-016 (Compare and Video)
 
-PR-009 (Hand Rig)
-    └── PR-010 (Grasping) depends on hand rig
-
 PR-011 (Facial)
     └── PR-012 (Editor) benefits from facial controls
 
-PR-014 + PR-016 + PR-009 + PR-010 + PR-011 + PR-012
+PR-014 + PR-016 + PR-010 + PR-011 + PR-012
     └── PR-013 (MCP & Demos)
 
 Stable Jackdaw release
     └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now
 ```
 
-**Suggested order:** PR-009, T-095 and T-096, PR-014, PR-010, PR-011, PR-012, PR-016, PR-013. T-103 can run alongside.
+**Suggested order:** PR-010, T-095 and T-096, PR-014, PR-011, PR-012, PR-016, PR-013. T-103 can run alongside.
 
 ## Merged Plans
 
-A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.md), then add it to this table. Read an old plan with `git show ecf956d:tracker/prs/PR-006.md`, `9f8fc23` for PR-007 or `f28c80e` for PR-008.
+A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.md), then add it to this table. Read an old plan with `git show ecf956d:tracker/prs/PR-006.md`, `9f8fc23` for PR-007, `f28c80e` for PR-008 or `0f44599` for PR-009.
 
 | Plan | Merged as |
 |------|-----------|
@@ -66,6 +61,7 @@ A merged plan is deleted here. First move its open items to [TASKS.md](../TASKS.
 | PR-006 Performance, Capture Reliability & Validation | [#12](https://github.com/Israel-Laguan/il_teatrino/pull/12) |
 | PR-007 Model Tools Pipeline | [#14](https://github.com/Israel-Laguan/il_teatrino/pull/14) |
 | PR-008 Validation Boundaries & Browser Application | [#15](https://github.com/Israel-Laguan/il_teatrino/pull/15) |
+| PR-009 Hand Rig & Diagnostics | [#16](https://github.com/Israel-Laguan/il_teatrino/pull/16) |
 
 ## PR Creation Guidelines
 
