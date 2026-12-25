@@ -160,7 +160,7 @@ No plan or release version is assigned yet.
 ## v1.1.0 Tasks — Hands, Prop Contact and Silent Acting
 
 > **Roadmap:** See [Silent acting 1.1.0](FEATURES.md#v110-roadmap).
-> **PR Groupings:** See [PR-012](prs/PR-012.md) and [PR-013](prs/PR-013.md). PR-009 to PR-011 are [merged](prs/README.md#merged-plans)
+> **PR Groupings:** See [PR-013](prs/PR-013.md). PR-009 to PR-012 are [merged](prs/README.md#merged-plans)
 
 ### M-015: Rig discovery, expressions
 - [x] **T-060** [F-033] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics [Live check: T-123]
@@ -183,7 +183,7 @@ No plan or release version is assigned yet.
 - [ ] **T-122** [F-031] Run `hands`, `two_hands`, `hand_controls` and `lifecycle` on the grips of PR-010 in the live editor, with undo and redo of the `grip.*` commands. A person reviews `props.png` and `sheet.png`. [Left open by PR-010. Nobody has reported seeing these grips rendered]
 - [ ] **T-123** [F-034] Run `hand_controls` for the gestures of PR-011 in the live editor, with undo and redo of `hand.gesture`, and load a score with and without `faceLimits`. A person reviews the gesture sheets and the faces. [Left open by PR-011. The gesture part of `hand_controls` has never been run]
 - [ ] **T-124** [F-033] Known limits of PR-011: `faceLimits` does not apply to `face.set`, a name without a side in `face.set` does not move sided shapes, and `PP` presses the lips up to 2.7 mm into each other. No model with only FACS or SRanipal shapes was available to test the names. [Left open by PR-011. Kept unless there is a simple fix]
-- [ ] **T-125** [F-035] Live check of PR-012 with the packed extension: use every card of the Acting window, and save, close and open a scene with `look` and `eyes`. A person reviews eyes, lids and head turns. [Commands, undo, redo and part of the window were [checked in an editor](../docs/VERIFICATION.md#eyes) with the extension linked in]
+- [ ] **T-125** [F-035] [Left open by PR-012] Live check with the packed extension: use every card of the Acting window, and save, close and open a scene with `look` and `eyes`. A person reviews eyes, lids and head turns. [Commands, undo, redo and part of the window were [checked in an editor](../docs/VERIFICATION.md#eyes) with the extension linked in]
 
 ### M-020: Natural hand gestures
 - [x] **T-072** [F-034] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip [Live check: T-123]

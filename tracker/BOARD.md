@@ -214,7 +214,7 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 - **T-122** [F-031] Live check of the PR-010 grips, with undo and redo of the `grip.*` commands, and a person reviews `props.png` and `sheet.png` [Left open by PR-010]
 - **T-123** [F-034] Live check of the PR-011 gestures and face limits, and a person reviews the sheets [Left open by PR-011]
 - **T-124** [F-033] Known limits of PR-011: `face.set` without face limits or names without a side, lips in `PP`, and untested FACS and SRanipal models
-- **T-125** [F-035] Live check of PR-012 with the packed extension, saving and the whole Acting window, and a review by a person [Commands, undo and redo are checked]
+- **T-125** [F-035] Live check of PR-012 with the packed extension, saving and the whole Acting window, and a review by a person [Left open by PR-012. Commands, undo and redo are checked]
 - **T-074** [F-035] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits [Done. Live check: T-125]
 - **T-075** [F-035] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed [Done. Live check: T-125]
 - **T-076** [F-035] [PR-012] Implement coordinated neck and head movement with eye movement precedence [Done. Live check: T-125]
