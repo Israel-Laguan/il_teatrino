@@ -268,13 +268,14 @@ fn the_forearm_does_not_flip_when_a_twist_passes_half_a_turn() {
 fn two_arms(grip: serde_json::Value) -> (App, Entity, [Entity; 2], Entity) {
     let mut app = App::new();
     app.insert_resource(ActiveCutState { cut_name: Some("c".into()), t: 0. });
-    app.add_systems(PostUpdate, (restore, apply).chain());
+    app.add_systems(PostUpdate, (stage::restore, restore, apply, stage::pose, hands::place).chain());
     app.world_mut().spawn(IlTeatrinoCut { name: "c".into(), duration_frames: 201, ..default() });
     let place = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
     let root = app.world_mut().spawn((Name::new("actor"), place, IlTeatrinoCharacter::default())).id();
     let mut rig = RigBindings::default();
     let mut joint = |app: &mut App, name: String, at: Vec3, turn: Quat, parent: Entity| {
         let e = app.world_mut().spawn((Name::new(name.clone()), Transform::from_translation(at).with_rotation(turn), ChildOf(parent))).id();
+        rig.named_bones.push((name.clone(), e));
         rig.bones.insert(name, e);
         rig.rest.insert(e, Quat::IDENTITY);
         e
@@ -415,4 +416,61 @@ fn elbows_point_where_arms_can_bend() {
     near(Vec3::X, Vec3::new(0., -1., -0.3));
     near(Vec3::NEG_Y, Vec3::new(0.3, 0., -1.));
     near(Vec3::Y, Vec3::new(0.8, 0., 0.7));
+}
+
+#[test]
+fn a_prop_stays_in_the_scene_while_the_actor_moves() {
+    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0.1],"R":[0,0,-0.1],"holds":[{"hand":"R","start":30,"end":80}],
+        "carry":[{"frame":0,"by":"world","position":[0.2,1.1,0.4],"rotation":[0,90,0]},{"frame":35,"by":"R"},
+            {"frame":70,"by":"world","position":[0.4,1.1,0.4],"rotation":[0,90,0]}]});
+    let (mut app, root, [_, right], prop) = two_arms(grip);
+    app.world_mut().entity_mut(root).insert(Transform::IDENTITY);
+    // The cut moves the actor. Its own transform stays, as in the editor, so put the shown place on top.
+    let mut shown = |f: f32, turn: f32| {
+        let place = Transform::from_xyz(f / 200., 0., 0.).with_rotation(Quat::from_rotation_y(turn));
+        app.world_mut().entity_mut(root).insert(stage::preview::PreviewPose {
+            node_id: None,
+            cut: "c".into(),
+            t: 0.,
+            translation: Some(place.translation),
+            rotation: Some(place.rotation),
+            scale: None,
+            visible: None,
+        });
+        at(&mut app, f, &[right, prop]).into_iter().map(|t| place.mul_transform(t)).collect::<Vec<_>>()
+    };
+    for (f, x) in [(0., 0.2), (15., 0.2), (30., 0.2), (35., 0.2), (70., 0.4), (75., 0.4), (150., 0.4)] {
+        let found = shown(f, 0.)[1].translation;
+        assert!(found.distance(Vec3::new(x, 1.1, 0.4)) < 1e-3, "{found} at frame {f}");
+    }
+    // An actor that turns does not take the prop by its other side.
+    let mut last: Option<Quat> = None;
+    for step in -40..=40 {
+        let hand = shown(32., step as f32 * 0.05)[0].rotation;
+        let turned = hand.angle_between(last.replace(hand).unwrap_or(hand)).to_degrees();
+        assert!(turned < 1., "{turned} degrees at step {step}");
+    }
+}
+
+#[test]
+fn a_carried_prop_follows_the_wrist_without_a_jump() {
+    let actor = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
+    let place = |x: f32| actor.transform_point(Vec3::new(x, 1.1, 0.3)).to_array();
+    let turn = [0., 1f32.to_degrees() + 90., 0.];
+    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"R":[0,0,-0.1],"holds":[{"hand":"R","start":30,"end":80}],
+        "carry":[{"frame":0,"by":"world","position":place(-0.1),"rotation":turn},{"frame":35,"by":"R"},{"frame":70,"by":"world","position":place(-0.2),"rotation":turn}]});
+    let (mut app, root, [_, right], prop) = two_arms(grip);
+    let plain = at(&mut app, 52., &[right, prop]);
+    app.world_mut().entity_mut(root).insert(IlTeatrinoPose { bone_overrides: "hand.R=0,0,40".into(), ..default() });
+    let bent = at(&mut app, 52., &[right, prop]);
+    let inside = |found: &[Transform]| found[0].rotation.inverse() * (found[1].translation - found[0].translation);
+    assert!(plain[0].rotation.angle_between(bent[0].rotation) > 0.6, "the offset does nothing");
+    assert!(inside(&plain).distance(inside(&bent)) < 1e-4, "the prop does not follow the hand");
+    let mut last: Option<Transform> = None;
+    for step in 0..=800 {
+        let now = at(&mut app, step as f32 / 8., &[prop])[0];
+        let before = last.replace(now).unwrap_or(now);
+        let (moved, turned) = (before.translation.distance(now.translation), before.rotation.angle_between(now.rotation).to_degrees());
+        assert!(moved < 0.025 && turned < 6., "{moved} m and {turned} degrees at frame {}", step as f32 / 8.);
+    }
 }

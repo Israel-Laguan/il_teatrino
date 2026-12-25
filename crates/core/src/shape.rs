@@ -63,7 +63,7 @@ impl Part {
         self.solid.gap(self.turn.inverse() * (p - self.at))
     }
 
-    /// How far the part goes from the origin along a direction.
+    /// How far the part goes from the origin along a direction of length 1.
     pub fn reach(&self, axis: Vec3) -> f32 {
         self.at.dot(axis) + self.solid.reach(self.turn.inverse() * axis)
     }
@@ -85,9 +85,9 @@ impl Shape {
         (!parts.is_empty() && parts.iter().all(valid)).then_some(Self(parts))
     }
 
-    /// A box around the origin.
-    pub fn cuboid(half: Vec3) -> Self {
-        Self(vec![Part { solid: Solid::Box { half }, at: Vec3::ZERO, turn: Quat::IDENTITY }])
+    /// A box around the origin. None if it has no size.
+    pub fn cuboid(half: Vec3) -> Option<Self> {
+        Self::new(vec![Part { solid: Solid::Box { half }, at: Vec3::ZERO, turn: Quat::IDENTITY }])
     }
 
     pub fn gap(&self, p: Vec3) -> f32 {
@@ -154,7 +154,7 @@ mod tests {
         for p in [Vec3::ZERO, Vec3::ONE, Vec3::new(0.2, 0., 0.5)] {
             assert!((moved.gap(turn.inverse() * (p - origin)) - hammer.gap(p)).abs() < 1e-6);
         }
-        assert!(Shape::new(vec![]).is_none());
+        assert!(Shape::new(vec![]).is_none() && Shape::cuboid(Vec3::new(0.1, 0., 0.1)).is_none());
         for solid in [Solid::Sphere { radius: 0. }, Solid::Capsule { radius: 0.2, half: 0.1 }, Solid::Cylinder { radius: f32::NAN, half: 1. }] {
             assert!(Shape::new(vec![Part { solid, ..handle }]).is_none(), "{solid:?}");
         }

@@ -322,7 +322,7 @@ mod tests {
             let angle = |turns: [Quat; 3]| turns.map(|q| q.angle_between(Quat::IDENTITY).to_degrees());
             let bar = |r: f32| Vec3::new(r, r, 0.2);
             let part = |half: Vec3| Part { solid: crate::Solid::Box { half }, at: Vec3::ZERO, turn: Quat::IDENTITY };
-            let close = |hand: &HandProfile, half: Vec3| hand.close(Quat::IDENTITY, hand.contact(Quat::IDENTITY, &part(half)), &Shape::cuboid(half));
+            let close = |hand: &HandProfile, half: Vec3| hand.close(Quat::IDENTITY, hand.contact(Quat::IDENTITY, &part(half)), &Shape::cuboid(half).unwrap());
             let (thin, thick) = (close(&hand, bar(0.01)), close(&hand, bar(0.03)));
             for d in [1, 4] {
                 assert!(angle(thin[d]).iter().sum::<f32>() > angle(thick[d]).iter().sum::<f32>() + 20.);

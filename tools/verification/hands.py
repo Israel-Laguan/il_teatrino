@@ -270,14 +270,15 @@ def props(editor, folder, project, actor, body, spec):
     editor.open(f'{name}.bsn', name, 1)
     found, wrong, pictures = {}, [], []
 
-    def look(label, frame):
+    def look(label, frame, hands='LR'):
         editor.op('cut.apply', name=name, t=frame/120)
         editor.measure(15)
         editor.capture(folder/f'{actor}-{label}.png', SIZE, SIZE)
         pictures.append(f'{actor}-{label}')
         constraints = matrices(editor, folder, f'{actor}-{label}', name, frame/120)[1]['poses'][0]['constraints'] or {}
         found[label] = {r['limb']: round(r['residual_m']*1000, 1) for r in constraints.get('contact_residuals', [])}, constraints.get('contact_problems', [])
-        if any(v > .5 for v in found[label][0].values()):
+        # The problems also name wrists that need too much twist, so they are only reported. A target that was not solved has no residual.
+        if any(v > .5 for v in found[label][0].values()) or not {f'hand.{side}' for side in hands} <= set(found[label][0]):
             wrong.append(f'{actor} {label}: a hand is not on the prop')
 
     def load(grip, version=2, **tracks):
@@ -285,9 +286,9 @@ def props(editor, folder, project, actor, body, spec):
 
     without = lambda *keys: {k: v for k, v in spec.items() if k not in keys}
     load(without('R'), gripL=[[0, 1]])
-    look('one hand', 0)
+    look('one hand', 0, 'L')
     load(without('rotation') | dict(driver='L'), gripL=[[0, 1]], gripR=[[0, 1]])
-    look('carried', 0)
+    look('carried', 0, 'R')
     half = spec['half']
     load(without('half') | dict(shapes=[dict(type='capsule', radius=half[0], length=2*half[2], position=[0, 0, (spec['L'][2]+spec['R'][2])/2])]), 3, gripL=[[0, 1]], gripR=[[0, 1]])
     look('round', 0)
@@ -311,7 +312,7 @@ def props(editor, folder, project, actor, body, spec):
         if before == after or undone != before or saved() != after:
             wrong.append(f'{actor}: grip.{command} does not undo and redo')
     for frame in (0, 15, 24, 30, 45, 60, 75, 90, 95, 100):
-        look(f'frame {frame}', frame)
+        look(f'frame {frame}', frame, {30: 'R', 60: 'LR', 90: 'L'}.get(frame, ''))
     print(actor, json.dumps(found), flush=True)
     return pictures, found, wrong
 

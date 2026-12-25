@@ -114,7 +114,7 @@ Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write avail
 
 ## Example: pick up a prop
 
-First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gripL` and `gripR` tracks. Then go to a frame with `cut.apply` and call one of these. Each is one undo step.
+First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gripL` and `gripR` tracks and without a `driver`. Then go to a frame with `cut.apply` and call one of these. Each is one undo step.
 
 | Operator | What happens at the playhead |
 | --- | --- |
@@ -124,7 +124,9 @@ First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gr
 | `grip.handoff` | The other hand takes the prop, and the first lets go `overlap` frames later |
 | `grip.release` | The hand lets go and moves away within `frames`. A prop that it carried stays where it is |
 
-`pick_up`, `hold` and `handoff` also take `strength`, and a grip point as `x`, `y` and `z` in prop metres. A refused command changes nothing, and the log has the reason.
+`pick_up`, `hold` and `handoff` also take `strength`, and a grip point as `x`, `y` and `z` in prop metres. A refused command changes nothing, and the log has the reason. Commands right after `cut.apply` are refused until the editor has shown that frame.
+
+The first command turns a grip that follows the actor into one that stays in the scene, where the prop is at the playhead. It waits there from frame 0 on, also if the actor walks up to it.
 
 ```text
 call_operator

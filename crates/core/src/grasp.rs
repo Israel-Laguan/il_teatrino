@@ -460,7 +460,8 @@ mod tests {
     fn a_handle_lies_in_the_palm_and_every_digit_touches_it() {
         let half = Vec3::new(0.015, 0.015, 0.2);
         let round = |solid| Shape::new(vec![Part { solid, at: Vec3::ZERO, turn: Quat::IDENTITY }]).unwrap();
-        for shape in [&Shape::cuboid(half), &round(Solid::Cylinder { radius: 0.015, half: 0.2 }), &round(Solid::Capsule { radius: 0.015, half: 0.2 })] {
+        for shape in [&Shape::cuboid(half).unwrap(), &round(Solid::Cylinder { radius: 0.015, half: 0.2 }), &round(Solid::Capsule { radius: 0.015, half: 0.2 })]
+        {
             wraps(half, shape);
         }
     }
@@ -520,6 +521,6 @@ mod tests {
     #[test]
     fn no_skin_gives_no_grasp() {
         let empty = Skin { palm: vec![], fingers: vec![], ..skin(1.) };
-        assert!(empty.grasp(Vec3::new(0.015, 0.015, 0.2), &Shape::cuboid(Vec3::new(0.015, 0.015, 0.2))).is_none());
+        assert!(empty.grasp(Vec3::new(0.015, 0.015, 0.2), &Shape::cuboid(Vec3::new(0.015, 0.015, 0.2)).unwrap()).is_none());
     }
 }

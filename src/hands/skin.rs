@@ -101,6 +101,9 @@ pub fn fit(
                 Some((turn, at)) => skin.wrap(turn, at, &bar.shape),
                 None => skin.grasp(bar.half, &bar.shape),
             };
+            if props.len() == 64 {
+                props.remove(0);
+            }
             props.push((bar.clone(), grasp));
             grasp
         };

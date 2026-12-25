@@ -14,6 +14,10 @@ pub struct HandRig {
     hands: [HandProfile; 2],
     held: [Fit; 2],
     solved: Option<Solved>,
+    /// Where the prop goes at this frame, until `place` moves it there.
+    pub prop: Option<(Transform, Option<grip::Carrier>)>,
+    /// The cut and the time that the prop was last placed for.
+    placed: Option<(String, f32)>,
 }
 /// The palm-first grips of a prop, with the bars and the skin that they were solved for.
 struct Solved {
@@ -48,7 +52,7 @@ pub fn measure(
                 }),
             )
         });
-        cmds.entity(root).insert(HandRig { hands, held: default(), solved: None });
+        cmds.entity(root).insert(HandRig { hands, held: default(), solved: None, prop: None, placed: None });
     }
 }
 /// A joint in the frame of one above it, with every joint between them at rest.
@@ -108,6 +112,34 @@ pub struct Held {
     /// Where the grip put it. None if it is placed every frame.
     local: Option<Transform>,
 }
+/// Move the props with holds, after everything that turns a hand.
+pub fn place(
+    state: Res<ActiveCutState>,
+    mut actors: Query<(Entity, &mut HandRig, &RigBindings, &IlTeatrinoTrack), Without<stage::suspend::Suspended>>,
+    props: Query<(Entity, &Held)>,
+    parents: Query<&ChildOf>,
+    mut transforms: Query<&mut Transform>,
+) {
+    for (root, mut hands, rig, track) in &mut actors {
+        if Some(&track.cut) != state.cut_name.as_ref() {
+            continue;
+        }
+        hands.placed = Some((track.cut.clone(), state.t));
+        let Some((mut to, carrier)) = hands.prop.take() else { continue };
+        let Some((e, _)) = props.iter().find(|(_, held)| held.root == root) else { continue };
+        if let Some(c) = carrier
+            && let Some(hand) = rig.bones.get(["hand.L", "hand.R"][c.hand]).and_then(|e| constraints::world_pose(*e, Some(root), &parents, &transforms))
+        {
+            let last = hand.mul_transform(c.held);
+            to.translation = to.translation.lerp(last.translation, c.free);
+            to.rotation = to.rotation.slerp(last.rotation, c.free);
+        }
+        if let Ok(mut transform) = transforms.get_mut(e) {
+            let scale = transform.scale;
+            transform.set_if_neq(Transform { scale, ..to });
+        }
+    }
+}
 #[cfg(test)]
 impl Held {
     pub fn test(root: Entity) -> Self {
@@ -151,7 +183,7 @@ pub fn sync(
 }
 #[cfg(test)]
 pub fn plain_hands() -> HandRig {
-    HandRig { hands: [true, false].map(|left| HandProfile::measure(left, [None; 5])), held: default(), solved: None }
+    HandRig { hands: [true, false].map(|left| HandProfile::measure(left, [None; 5])), held: default(), solved: None, prop: None, placed: None }
 }
 #[test]
 fn hands_are_measured_at_rest() {

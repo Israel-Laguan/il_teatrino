@@ -52,9 +52,19 @@ pub struct Bar {
 pub struct Plan {
     /// Where each wrist goes, and how much of the grip that is.
     pub wrists: [Option<(Transform, f32)>; 2],
-    /// Where the prop is, unless a hand has it as a child. A hand that carries it comes with the prop's place in that hand.
-    pub prop: Option<(Transform, Option<(usize, Transform)>)>,
+    /// Where the prop is, unless a hand has it as a child.
+    pub prop: Option<(Transform, Option<Carrier>)>,
     pub problem: Option<String>,
+}
+
+/// The hand that carries a prop.
+#[derive(Clone, Copy)]
+pub struct Carrier {
+    pub hand: usize,
+    /// The prop in that hand.
+    pub held: Transform,
+    /// How much the prop follows what still moves the hand after the grip. Not at all where the hand takes or leaves it.
+    pub free: f32,
 }
 
 fn vector(v: &Value) -> Option<Vec3> {
@@ -70,7 +80,8 @@ fn number(v: &Value) -> Option<f32> {
 }
 fn turn(v: &Value) -> Option<Quat> {
     let [x, y, z] = (vector(v)? * PI / 180.).to_array();
-    Some(Quat::from_euler(EulerRot::XYZ, x, y, z))
+    // Large numbers overflow on the way.
+    Some(Quat::from_euler(EulerRot::XYZ, x, y, z)).filter(|q| q.is_finite())
 }
 fn side(v: &Value) -> Option<usize> {
     match v.as_str()? {
@@ -149,7 +160,7 @@ pub fn parse(v: &Value) -> Result<Grip, String> {
         return Err("the hand that drives the prop has no grip point".into());
     }
     let (shape, plain) = match (v.get("half"), list(v, "shapes")?) {
-        (Some(half), None) => (vector(half).filter(|h| h.min_element() > 0.).map(Shape::cuboid).ok_or("half is not valid")?, true),
+        (Some(half), None) => (vector(half).and_then(Shape::cuboid).ok_or("half is not valid")?, true),
         (None, Some(parts)) => {
             let parts = parts.iter().enumerate().map(|(i, p)| part(p).ok_or(format!("shape {i} is not valid"))).collect::<Result<_, _>>()?;
             (Shape::new(parts).ok_or("a shape has no size, or a capsule is shorter than it is wide")?, false)
@@ -210,7 +221,8 @@ impl Grip {
         let origin = if self.plain { Vec3::ZERO } else { self.places[k].point };
         (self.shape.nearest(origin).seen_from(origin, Quat::IDENTITY), self.shape.seen_from(origin, Quat::IDENTITY))
     }
-    /// The turn of the prop in the actor's frame that a hand takes hold of. It never changes, so a grip never flips.
+    /// The turn of the prop in the actor's frame that a hand takes hold of. `scene` is the turn of the actor outside of any cut,
+    /// so this never changes while a cut plays, and a grip never flips.
     fn facing(&self, k: usize, scene: Quat) -> Quat {
         let meeting = self.timing.as_ref().and_then(|t| t.carry.as_ref()?.meeting(t.holds[k].hand, t.holds[k].start));
         meeting.map_or(self.pose.rotation, |pose| scene.inverse() * pose.turn)
@@ -317,9 +329,9 @@ impl Grip {
         let driven = self.driver.and_then(|i| self.place(i, 0.));
         driven.map_or(self.pose, |k| self.in_hand(k, hands, Quat::IDENTITY, Quat::IDENTITY).0)
     }
-    /// Fit the hands to the prop at a frame. `scene` is the actor's place in the scene, and `wrists` are the hands without the
-    /// grip, in the actor's frame.
-    pub fn plan(&self, hands: &mut HandRig, phases: [Phase; 2], frame: f32, scene: Transform, wrists: [Option<Transform>; 2]) -> Plan {
+    /// Fit the hands to the prop at a frame. `scene` is the actor's place in the scene at this frame, `authored` its
+    /// turn outside of any cut, and `wrists` are the hands without the grip, in the actor's frame.
+    pub fn plan(&self, hands: &mut HandRig, phases: [Phase; 2], frame: f32, scene: Transform, authored: Quat, wrists: [Option<Transform>; 2]) -> Plan {
         let mut plan = Plan::default();
         let blend = |base: Transform, to: Transform, reach: f32, orient: f32| {
             Transform::from_translation(base.translation.lerp(to.translation, reach)).with_rotation(base.rotation.slerp(to.rotation, orient))
@@ -331,7 +343,7 @@ impl Grip {
         let mut carrier = self.driver;
         let prop = if let Some(i) = self.driver {
             if phases[i].reach.max(phases[i].close) > 0. {
-                self.fit(self.place(i, frame).unwrap(), hands, scene.rotation, Quat::IDENTITY);
+                self.fit(self.place(i, frame).unwrap(), hands, authored, Quat::IDENTITY);
             }
             wrists[i].map(|w| w.mul_transform(self.local(hands)))
         } else {
@@ -342,13 +354,13 @@ impl Grip {
                     carrier = Some(hand);
                     // Every carry has a hold.
                     self.place(hand, frame).zip(wrists[hand]).map(|(k, base)| {
-                        let held = self.fit(k, hands, scene.rotation, self.facing(k, scene.rotation));
+                        let held = self.fit(k, hands, authored, self.facing(k, authored));
                         let mut wrist = base;
                         if let Some((pose, weight)) = towards {
                             wrist = blend(base, inside(pose).mul_transform(inverse(held)), weight, weight);
                             plan.wrists[hand] = Some((wrist, weight));
                         }
-                        plan.prop = Some((wrist.mul_transform(held), Some((hand, held))));
+                        plan.prop = Some((wrist.mul_transform(held), Some(Carrier { hand, held, free: 1. - towards.map_or(0., |(_, weight)| weight) })));
                         wrist.mul_transform(held)
                     })
                 }
@@ -363,8 +375,8 @@ impl Grip {
             let phase = phases[i];
             let Some(k) = self.place(i, frame).filter(|_| phase.reach > 0. || phase.orient > 0.) else { continue };
             if carrier != Some(i) {
-                let facing = if self.timing.is_some() { self.facing(k, scene.rotation) } else { prop.rotation };
-                let held = self.fit(k, hands, scene.rotation, facing);
+                let facing = if self.timing.is_some() { self.facing(k, authored) } else { prop.rotation };
+                let held = self.fit(k, hands, authored, facing);
                 let mut to = prop.mul_transform(inverse(held));
                 let hand = &hands.hands[i];
                 to.translation -= to.rotation * hand.normal * phase.away * STANDOFF * hand.size();
@@ -431,7 +443,7 @@ mod tests {
     }
     /// Both wrists with a full grip.
     fn targets(g: &Grip, hands: &mut HandRig) -> [Option<(Vec3, Quat)>; 2] {
-        let plan = g.plan(hands, [Phase::even(1., 1.); 2], 0., Transform::IDENTITY, [Some(Transform::IDENTITY); 2]);
+        let plan = g.plan(hands, [Phase::even(1., 1.); 2], 0., Transform::IDENTITY, Quat::IDENTITY, [Some(Transform::IDENTITY); 2]);
         plan.wrists.map(|w| w.map(|(t, _)| (t.translation, t.rotation)))
     }
     fn close(a: Vec3, b: Vec3) {
@@ -551,7 +563,7 @@ mod tests {
             let mut hands = measured();
             solve(&g, &mut hands);
             let base = [Some(Transform::from_xyz(0.2, 1., 0.3).with_rotation(Quat::from_rotation_y(0.4))), Some(Transform::IDENTITY)];
-            let plan = g.plan(&mut hands, [Phase::even(1., 1.); 2], 0., Transform::IDENTITY, base);
+            let plan = g.plan(&mut hands, [Phase::even(1., 1.); 2], 0., Transform::IDENTITY, Quat::IDENTITY, base);
             // The hand that carries it stays with the clip, and nothing else moves the prop.
             assert!(plan.wrists[0].is_none() && plan.prop.is_none());
             let prop = base[0].unwrap().mul_transform(g.local(&hands));
@@ -566,7 +578,7 @@ mod tests {
     fn close_grip_points_are_reported() {
         let problem = |apart: f32| {
             let g = grip(json!({"half":[0.015,0.015,0.2],"R":[0,0,apart]}));
-            let plan = g.plan(&mut measured(), [Phase::even(1., 1.); 2], 0., Transform::IDENTITY, [Some(Transform::IDENTITY); 2]);
+            let plan = g.plan(&mut measured(), [Phase::even(1., 1.); 2], 0., Transform::IDENTITY, Quat::IDENTITY, [Some(Transform::IDENTITY); 2]);
             plan.problem
         };
         assert!(problem(0.02).unwrap().contains("20 mm apart"));
@@ -592,6 +604,7 @@ mod tests {
         bad(json!({"holds":[{"hand":"L","end":20},{"hand":"L","start":30}]}), "overlap");
         bad(json!({"holds":[{"hand":"L"}],"carry":[{"frame":0,"by":"left"}]}), "by must be");
         bad(json!({"position":null}), "position");
+        bad(json!({"rotation":[3e38,0,0]}), "rotation");
         let mut g = json!({"path":"props/test.glb","L":[0,0,0],"position":[0,1,0]});
         for shape in [json!({"type":"cone"}), json!({"type":"cylinder","radius":0.1}), json!({"type":"capsule","radius":0.1,"length":0.1})] {
             g["shapes"] = json!([shape]);

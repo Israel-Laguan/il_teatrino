@@ -98,7 +98,8 @@ pub struct Key {
     pub frame: f32,
     /// None if no hand carries it.
     pub hand: Option<usize>,
-    /// Needed without a hand, and where one hand gives the prop to the other.
+    /// Needed without a hand, and where one hand gives the prop to the other. A hand that takes a prop from the scene can have
+    /// it too, and the prop moves there first.
     pub pose: Option<Pose>,
     /// Frames for a hand to move between its clip and the place where it takes or leaves the prop.
     pub settle: f32,
@@ -145,9 +146,10 @@ impl Carry {
             if k > 0 && keys[k - 1].hand.is_some() && key.pose.is_none() {
                 return Err(format!("frame {}: a handoff needs a position", key.frame));
             }
+            let Some(name) = ["left", "right"].get(hand) else { return Err(format!("frame {}: there is no hand {hand}", key.frame)) };
             let end = next.map_or(f32::INFINITY, |n| n.frame);
             if !holds.iter().any(|h| h.hand == hand && h.start <= key.frame && h.end >= end) {
-                return Err(format!("frame {}: the {} hand carries the prop but does not hold it the whole time", key.frame, ["left", "right"][hand]));
+                return Err(format!("frame {}: the {name} hand carries the prop but does not hold it the whole time", key.frame));
             }
         }
         Ok(Self(keys))
@@ -156,8 +158,8 @@ impl Carry {
     /// Where the prop is when a key takes effect. None if a hand has it from the start.
     fn place(&self, k: usize) -> Option<Pose> {
         let key = self.0.get(k)?;
-        // Taking it from its place does not move it.
-        if key.hand.is_some() && k > 0 && self.0[k - 1].hand.is_none() { self.0[k - 1].pose } else { key.pose }
+        // Without a place of its own, a hand takes it from where it is.
+        key.pose.or_else(|| k.checked_sub(1).map(|k| self.0[k]).filter(|k| k.hand.is_none())?.pose)
     }
 
     fn index(&self, frame: f32) -> usize {
@@ -169,8 +171,8 @@ impl Carry {
         let (key, next) = (&self.0[k], self.0.get(k + 1));
         let Some(hand) = key.hand else {
             let from = key.pose.expect("checked in new");
-            // Without a hand, the prop moves to the next place.
-            let to = next.filter(|n| n.hand.is_none()).and_then(|n| n.pose.map(|p| (p, n.frame)));
+            // Without a hand, the prop moves to the next place, also if a hand takes it there.
+            let to = next.and_then(|n| n.pose.map(|p| (p, n.frame)));
             return Carried::Still(to.map_or(from, |(to, end)| {
                 let t = smooth((frame - key.frame) / (end - key.frame));
                 Pose { at: from.at.lerp(to.at, t), turn: from.turn.slerp(to.turn, t) }
@@ -192,7 +194,7 @@ impl Carry {
             Carried::Still(pose) => Some(pose),
             // The hand that gets it next meets it there.
             Carried::By { .. } if self.0.get(k + 1).is_some_and(|n| n.hand == Some(hand)) => self.place(k + 1),
-            Carried::By { .. } => self.place(k).or_else(|| self.place(k + 1)),
+            Carried::By { .. } => self.place(k),
         }
     }
 }
@@ -252,6 +254,18 @@ mod tests {
     }
 
     #[test]
+    fn a_moving_prop_is_taken_where_it_is() {
+        let holds = [hold(1, 20., f32::INFINITY)];
+        let carry = Carry::new(vec![key(0., None, pose(0.)), key(20., Some(1), pose(1.))], &holds).unwrap();
+        assert_eq!(carry.at(20.), Carried::By { hand: 1, towards: Some((pose(1.).unwrap(), 1.)) });
+        let Carried::Still(before) = carry.at(19.99) else { panic!() };
+        assert!((before.at.x - 1.).abs() < 1e-3, "{before:?}");
+        // A hand that has the prop from the start does not know a place, and later ones do not count.
+        let carry = Carry::new(vec![key(0., Some(1), None), key(50., None, pose(2.))], &[hold(1, 0., 60.)]).unwrap();
+        assert_eq!(carry.meeting(1, 0.), None);
+    }
+
+    #[test]
     fn carrying_needs_a_hold_and_places() {
         let holds = [hold(1, 20., 60.), hold(0, 50., f32::INFINITY)];
         let bad = |keys: Vec<Key>, reason: &str| {
@@ -259,6 +273,7 @@ mod tests {
             assert!(found.contains(reason), "{found}");
         };
         bad(vec![], "no keys");
+        bad(vec![key(0., Some(2), None)], "no hand 2");
         bad(vec![key(5., None, pose(0.))], "frame 0");
         bad(vec![key(0., None, None)], "needs a position");
         bad(vec![key(0., None, pose(0.)), key(10., Some(1), None), key(40., None, pose(0.))], "the right hand");

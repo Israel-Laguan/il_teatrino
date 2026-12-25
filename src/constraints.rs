@@ -72,7 +72,7 @@ fn solve_bend(a: Vec3, b: Vec3, c: Vec3, target: Vec3, pole: Vec3, guide: Vec3) 
     Some((a + dir * x + normal * (u * u - x * x).max(0.).sqrt(), a + dir * d, clamped))
 }
 
-fn world_pose(e: Entity, stop_before: Option<Entity>, parents: &Query<&ChildOf>, bones: &Query<&mut Transform>) -> Option<Transform> {
+pub(crate) fn world_pose(e: Entity, stop_before: Option<Entity>, parents: &Query<&ChildOf>, bones: &Query<&mut Transform>) -> Option<Transform> {
     let mut t = *bones.get(e).ok()?;
     let mut cur = e;
     while let Ok(p) = parents.get(cur) {
@@ -86,6 +86,25 @@ fn world_pose(e: Entity, stop_before: Option<Entity>, parents: &Query<&ChildOf>,
         cur = parent;
     }
     Some(t)
+}
+
+/// The place of an actor in the scene as the cut shows it. That is applied to its transform only after the constraints.
+fn staged_pose(
+    root: Entity,
+    state: &ActiveCutState,
+    staged: &Query<&stage::preview::PreviewPose>,
+    parents: &Query<&ChildOf>,
+    bones: &Query<&mut Transform>,
+) -> Transform {
+    std::iter::successors(Some(root), |e| parents.get(*e).ok().map(ChildOf::parent)).fold(Transform::IDENTITY, |t, e| {
+        let Ok(mut place) = bones.get(e).copied() else { return t };
+        if let Some(p) = staged.get(e).ok().filter(|p| Some(&p.cut) == state.cut_name.as_ref()) {
+            place.translation = p.translation.unwrap_or(place.translation);
+            place.rotation = p.rotation.unwrap_or(place.rotation);
+            place.scale = p.scale.unwrap_or(place.scale);
+        }
+        place.mul_transform(t)
+    })
 }
 
 fn compute_socket_world(joint_world: Transform, socket: &Socket, constraint_rig: &ConstraintRig) -> Transform {
@@ -203,7 +222,7 @@ pub fn apply(
     rigs_only: Query<&RigBindings>,
     cuts: Query<&IlTeatrinoCut>,
     parents: Query<&ChildOf>,
-    props: Query<(Entity, &hands::Held)>,
+    staged: Query<&stage::preview::PreviewPose>,
     mut bones: Query<&mut Transform>,
 ) {
     let frame = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref()).map_or(0., |c| state.t * c.duration_frames.saturating_sub(1) as f32);
@@ -342,8 +361,9 @@ pub fn apply(
                 if let (Some(g), Some(s), Some(hands)) = (grip, score, &mut hands) {
                     let base = ["hand.L", "hand.R"].map(|name| rig.bones.get(name).and_then(|e| world_pose(*e, Some(root), &parents, &bones)));
                     let phases = [0, 1].map(|i| s.grip_phase(i, frame));
-                    let scene = world_pose(root, None, &parents, &bones).unwrap_or_default();
-                    let plan = g.plan(hands, phases, frame, scene, base);
+                    let authored = world_pose(root, None, &parents, &bones).unwrap_or_default().rotation;
+                    let scene = staged_pose(root, &state, &staged, &parents, &bones);
+                    let plan = g.plan(hands, phases, frame, scene, authored, base);
                     for (i, name) in ["hand.L", "hand.R"].into_iter().enumerate() {
                         if let Some((to, weight)) = plan.wrists[i] {
                             targets.insert(name, to.translation.to_array());
@@ -463,17 +483,15 @@ pub fn apply(
                     });
                 }
                 // The arm may not reach as far as planned, and the prop stays in the hand.
-                if let Some((at, carried)) = held
-                    && let Some(e) = props.iter().find(|(_, h)| h.root == root).map(|(e, _)| e)
+                if let Some((mut at, carrier)) = held
+                    && let Some(hands) = &mut hands
                 {
-                    let hand = carried.and_then(|(i, held)| {
-                        let hand = rig.bones.get(["hand.L", "hand.R"][i])?;
-                        Some(world_pose(*hand, Some(root), &parents, &bones)?.mul_transform(held))
-                    });
-                    if let Ok(mut tr) = bones.get_mut(e) {
-                        let to = hand.unwrap_or(at);
-                        tr.set_if_neq(Transform { scale: tr.scale, ..to });
+                    if let Some(c) = carrier
+                        && let Some(hand) = rig.bones.get(["hand.L", "hand.R"][c.hand]).and_then(|e| world_pose(*e, Some(root), &parents, &bones))
+                    {
+                        at = hand.mul_transform(c.held);
                     }
+                    hands.prop = Some((at, carrier));
                 }
             }
         }

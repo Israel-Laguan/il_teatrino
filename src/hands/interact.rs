@@ -40,7 +40,20 @@ fn carry(grip: &mut Value, now: &Now, frame: f32, by: &str, [position, rotation]
 }
 fn holding(grip: &mut Value, hand: usize, frame: f32) -> Option<&mut Value> {
     let covers = |h: &&mut Value| h["hand"] == HANDS[hand] && at(h, "start", 0.) <= frame && at(h, "end", f32::INFINITY) >= frame;
-    grip["holds"].as_array_mut()?.iter_mut().find(covers)
+    // Of two holds that meet at a frame, the first has ended.
+    grip["holds"].as_array_mut()?.iter_mut().filter(covers).max_by(|a, b| at(a, "start", 0.).total_cmp(&at(b, "start", 0.)))
+}
+/// Make sure that a hand holds the prop from now until a frame, which may be infinite.
+fn hold_until(grip: &mut Value, now: &Now, hand: usize, until: f32, options: &Value) -> Result<(), String> {
+    let end = until.is_finite().then_some(until);
+    let Some(found) = holding(grip, hand, now.frame) else { return hold(grip, now, hand, end, options) };
+    if at(found, "end", f32::INFINITY) < until {
+        match end {
+            Some(end) => found["end"] = json!(end),
+            None => _ = found.as_object_mut().map(|h| h.remove("end")),
+        }
+    }
+    Ok(())
 }
 
 /// Let a hand touch the prop from now on. `until` is a frame, if it ends.
@@ -64,9 +77,7 @@ fn pick_up(grip: &mut Value, now: &Now, hand: usize, options: &Value) -> Result<
         Some((None, _, next)) => next,
         None => f32::INFINITY,
     };
-    if holding(grip, hand, now.frame).is_none() {
-        hold(grip, now, hand, next.is_finite().then_some(next), options)?;
-    }
+    hold_until(grip, now, hand, next, options)?;
     carry(grip, now, now.frame, HANDS[hand], now.prop)
 }
 fn release(grip: &mut Value, now: &Now, hand: usize, frames: f32) -> Result<(), String> {
@@ -89,9 +100,7 @@ fn handoff(grip: &mut Value, now: &Now, overlap: f32, options: &Value) -> Result
         return Err("a hand takes the prop at this frame. Move the playhead on first".into());
     }
     let taker = 1 - giver;
-    if holding(grip, taker, now.frame).is_none() {
-        hold(grip, now, taker, next.is_finite().then_some(next), options)?;
-    }
+    hold_until(grip, now, taker, next, options)?;
     if let Some(hold) = holding(grip, giver, now.frame) {
         hold["end"] = json!(now.frame + overlap);
     }
@@ -153,6 +162,10 @@ fn now(world: &mut World, params: &OperatorParameters) -> Result<Now, String> {
     let frame = (t * cut.duration_frames.saturating_sub(1) as f32).round();
     if world.get::<IlTeatrinoTrack>(root).is_none_or(|track| Some(&track.cut) != name.as_ref()) {
         return Err("the actor has no track in the active cut".into());
+    }
+    // After a jump to another frame, the prop is still where it was until the next update.
+    if world.get::<HandRig>(root).and_then(|h| h.placed.as_ref()).is_none_or(|(cut, at)| Some(cut) != name.as_ref() || *at != t) {
+        return Err("this frame is not shown yet. Try again".into());
     }
     let mut props = world.query::<(&Held, &GlobalTransform)>();
     let (_, prop) = props.iter(world).find(|(held, _)| held.root == root).ok_or("the actor has no prop")?;
@@ -326,6 +339,17 @@ fn commands_write_a_grip_that_plays() {
         json!([{"hand": "R", "start": 30., "end": 65., "approach": 12, "strength": 0.8}, {"hand": "L", "start": 60., "end": 90., "release": 8.},
             {"hand": "R", "start": 100., "end": 110., "point": [0, 0, 0.15]}])
     );
+    // A hand that already holds on keeps doing so while it carries the prop.
+    let mut doc = start.to_string();
+    run(&mut doc, &|g| hold(g, &now(20.), 1, Some(50.), &none)).unwrap();
+    run(&mut doc, &|g| pick_up(g, &now(30.), 1, &none)).unwrap();
+    run(&mut doc, &|g| hold(g, &now(60.), 0, Some(65.), &none)).unwrap();
+    run(&mut doc, &|g| handoff(g, &now(62.), 5., &none)).unwrap();
+    let v: Value = serde_json::from_str(&doc).unwrap();
+    assert_eq!(v["grip"]["holds"], json!([{"hand": "R", "start": 20., "end": 67.}, {"hand": "L", "start": 60.}]));
+    // Where two holds meet, the second one counts, in any order.
+    let mut g = json!({"holds": [{"hand": "L", "start": 20}, {"hand": "L", "start": 0, "end": 20}]});
+    assert_eq!(holding(&mut g, 0, 20.).unwrap()["start"], 20);
     let tracks = json!({"version": 2, "grip": start["grip"], "tracks": {"gripL": [[0, 1]]}}).to_string();
     refused(&mut tracks.clone(), "gripL and gripR tracks", &|g| pick_up(g, &now(30.), 1, &none));
 }

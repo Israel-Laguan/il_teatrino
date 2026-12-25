@@ -8,7 +8,7 @@ The scenes and helper scripts in the examples belong to an [external workspace](
 
 The optional performance string on IlTeatrinoCharacter stores version 1, 2 or 3 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. The performance belongs to the actor's cut track. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
 
-Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting a score with a grip writes version 2. Keep the original score for older builds because they reject version 2. Scores without grips retain their version.
+Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting such a score with a grip writes version 2, and version 3 stays version 3. Keep the original score for older builds, because they reject versions that they do not know. Scores without grips retain their version.
 
 Copy and export validate the score. Capture waits for a stored performance to bind to the rig and times out if it cannot bind.
 
@@ -71,7 +71,7 @@ Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. I
 | `L`, `R` | Grip point of each hand in prop metres, in the middle of the handle. One hand is enough |
 | `half` | Half extents of the prop as one box |
 | `shapes` | Several shapes instead of `half`. Needs version 3 |
-| `driver` | `L` or `R` attaches the prop to that hand, and `actor` is the default. The hand stays with the clip, and the prop keeps its `rotation` in the hand. Leave `rotation` out to let the hand grip it naturally |
+| `driver` | `L` or `R` attaches the prop to that hand, and `actor` is the default. The hand stays with the clip, and the prop keeps its `rotation` in the hand. Leave `rotation` out to let the hand grip a bar palm first. Other props then have no turn in the hand |
 
 - `gripL` and `gripR` move a hand to the prop and close it. `closeL` and `closeR` are optional and set how far the digits close, for a looser hold.
 - **Bars:** a hand with all five digits grips a thin bar palm first, along any axis. The bar crosses the palm and leaves between thumb and index finger, the thumb presses from the other side, and the fingers close until the skin touches.
@@ -118,6 +118,7 @@ Version 3 can time each hand and say what carries the prop. `holds` and `carry` 
 - **`holds`:** the hand touches the prop from `start` to `end`. Without `end`, it holds on until the cut ends. It moves there in `approach` frames before (15) and away in `release` frames after (10). `strength` is how far the digits close, from 0 to 1. `point` is a grip point for this hold only. Two holds of one hand cannot overlap, including approach and release.
 - **`carry`:** from each `frame` on, a hand has the prop, or it stays in the scene (`world`). The first key is at frame 0. A hand that carries it also needs a hold for that whole time. Without `carry`, the prop stays at `position`.
 - **Places in `carry` are in scene metres**, so the prop stays on its table while the actor walks. Between two `world` keys the prop moves, and hands that hold it follow.
+- A hand key after a `world` key can have a `position` too. The prop then moves there before the hand takes it.
 - **A handoff** is a hand key after another hand key. It needs a `position` where both hands meet.
 - While a hand carries the prop, the clip moves the arm. For `settle` frames (10) after it takes the prop and before it gives it away, the arm eases between the clip and that place.
 
@@ -135,7 +136,7 @@ Each hold goes through these steps. The result depends only on the frame, so you
 | Open the fingers and the thumb | First 40% of the release |
 | Lift the palm off and move away | 25% to 100% |
 
-The [grip commands](MCP_TOOLS.md#example-pick-up-a-prop) write holds and carry keys at the playhead.
+A carried prop follows wrist offsets and hand tracks, but not while the hand takes or leaves it. The [grip commands](MCP_TOOLS.md#example-pick-up-a-prop) write holds and carry keys at the playhead.
 
 ## Limitations
 
