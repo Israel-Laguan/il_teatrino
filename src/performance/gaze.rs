@@ -73,6 +73,14 @@ pub struct Gaze {
     pub looks: Vec<(Moment, Target)>,
 }
 
+impl Gaze {
+    /// The looks that count at a frame, each with the progress of the eyes and the head. What a finished look replaced does not.
+    fn now(&self, frame: f32) -> impl Iterator<Item = ([f32; 2], &Moment, &Target)> {
+        let first = self.looks.iter().rposition(|(m, _)| m.progress(frame) == [1.; 2]).unwrap_or(0);
+        self.looks[first..].iter().map(move |(m, target)| (m.progress(frame), m, target)).filter(|(progress, ..)| progress[0] > 0.)
+    }
+}
+
 /// Read `look` and `eyes`, or say what is wrong with them. `gaze` is the older field, which `eyes` also applies to.
 pub fn parse(look: Option<&Value>, eyes: Option<&Value>, gaze: Option<&Value>) -> Result<Gaze, String> {
     let mut out = Gaze::default();
@@ -404,9 +412,9 @@ pub fn apply(
             plain = own * plain;
         }
         let facing = (plain * j.rest.inverse()).normalize();
-        let looks = gaze.looks.iter().map(|(moment, target)| {
+        let looks = gaze.now(frame).map(|(progress, moment, target)| {
             let to = scene.point(target, *root, &state, &bones).map(|p| facing.inverse() * (p - now.translation));
-            (moment.progress(frame)[1], to.map(|to| gaze.limits.head(to, moment.head * free)))
+            (progress[1], to.map(|to| gaze.limits.head(to, moment.head * free)))
         });
         let angles = blend(looks);
         let by = facing * Quat::from_euler(EulerRot::YXZ, angles.x, -angles.y, 0.) * facing.inverse();
@@ -424,10 +432,10 @@ pub fn apply(
         let facing = (head.rotation * j.rest.inverse()).normalize();
         let from = j.eyes.map(|e| e.and_then(|e| scene.at(e, &bones)).unwrap_or(head.translation));
         let mut looks = [vec![], vec![]];
-        for (moment, target) in &gaze.looks {
+        for (progress, _, target) in gaze.now(frame) {
             let to = scene.point(target, *root, &state, &bones).map(|p| gaze.limits.aim(from.map(|from| facing.inverse() * (p - from))));
             for i in 0..2 {
-                looks[i].push((moment.progress(frame)[0], to.map(|to| to[i])));
+                looks[i].push((progress[0], to.map(|to| to[i])));
             }
         }
         let shared = Vec2::new(c.gaze_x + s.get("gazeX", frame) + s.saccade(c, frame), c.gaze_y + s.get("gazeY", frame));

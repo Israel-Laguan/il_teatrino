@@ -247,6 +247,14 @@ fn a_held_prop_is_followed_in_the_hand_and_out_of_it() {
 }
 
 #[test]
+fn only_looks_that_still_count_are_used() {
+    let look = |frame: u32| json!({"frame":frame,"at":"camera","ease":4,"follow":10});
+    let gaze = parse(Some(&json!([look(0), look(20), look(40)])), None, None).unwrap();
+    let at = |frame: f32| gaze.now(frame).map(|(_, m, _)| m.frame).collect::<Vec<_>>();
+    assert_eq!((at(0.), at(16.), at(25.), at(30.), at(38.), at(60.)), (vec![0.], vec![0.], vec![0., 20.], vec![20.], vec![20., 40.], vec![40.]));
+}
+
+#[test]
 fn each_eye_has_its_own_track_and_limits() {
     let mut app = stage(false);
     let tracks = json!({"gazeXL":[[0,1]],"gazeYR":[[0,-0.5]],"gazeX":[[0,-0.5]]});
