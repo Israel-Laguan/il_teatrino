@@ -58,8 +58,18 @@ impl Face {
     /// `parts` are the meshes that share the weights. Hair and eyelashes can come before the face.
     fn new(entity: Entity, names: Vec<String>, parts: &[&Mesh], groups: Option<&Vec<Vec<String>>>) -> Self {
         let mut balance = vec![1.; names.len()];
-        if groups.is_some() {
+        let mut limits = groups.map(|g| Limits::new(&names, g));
+        if let Some(found) = &mut limits {
             let morphs: Vec<_> = parts.iter().filter_map(|m| m.try_morph_targets().ok()).collect();
+            if let [Some(close), Some(jaw)] = ["MouthClose", "JawOpen"].map(|k| names.iter().position(|n| n == k)) {
+                let of = |all: &Vec<bevy::mesh::morph::MorphAttributes>| {
+                    let count = all.len() / names.len();
+                    (0..count).map(|v| [close, jaw].map(|i| all[i * count + v].position.y)).collect::<Vec<_>>()
+                };
+                if let Some(share) = limits::closing(&morphs.iter().flat_map(|all| of(all)).collect::<Vec<_>>()) {
+                    *found = std::mem::take(found).with_closing(share);
+                }
+            }
             let size = |i: usize| {
                 let of = |all: &Vec<bevy::mesh::morph::MorphAttributes>| {
                     let count = all.len() / names.len();
@@ -74,7 +84,7 @@ impl Face {
                 }
             }
         }
-        Self { mesh: entity, balance, limits: groups.map(|g| Limits::new(&names, g)), names }
+        Self { mesh: entity, balance, limits, names }
     }
 }
 /// What an operator starts a score with.
