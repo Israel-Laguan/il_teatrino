@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Face shapes with a [known name](docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings) from ARKit, FACS, SRanipal, Oculus or Headbox play without an alias in the model. A score that named such a channel had no effect on these models before.
 - A refused command for an actor tells its MCP caller the reason, not only the log. `il_teatrino.performance.load` names the field that is wrong. Finger and wrist angles that are limited are reported too.
 - Creating a cut and changing a model are one undo step each, instead of two.
+- `il_teatrino.cut.create_from_camera` refuses a name that another cut has.
 - `il_teatrino.face.set` saves a name without a side as both sides, if the face only has those. Such names had no effect before. Saved scenes stay as they are.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 

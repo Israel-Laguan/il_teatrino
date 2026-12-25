@@ -235,8 +235,10 @@ pub fn inspect_grip(In(params): In<OperatorParameters>, world: &mut World) -> Op
     let found = world.get::<constraints::ConstraintDiagnostics>(root).cloned().unwrap_or_default();
     let hands: serde_json::Map<_, _> = HANDS.iter().enumerate().map(|(i, h)| (h.to_string(), phase(score, i, now.frame))).collect();
     let residuals: Vec<_> = found.contact_residuals.iter().filter(|r| r.limb.starts_with("hand.")).collect();
+    // Those of the legs are in `contact.inspect`.
+    let problems: Vec<_> = found.contact_problems.iter().filter(|p| !p.starts_with("foot.") && !p.starts_with("pelvis")).collect();
     let data = json!({"frame": now.frame, "carried_by": by, "prop": {"position": now.prop[0], "rotation": now.prop[1]}, "hands": hands,
-        "residuals": residuals, "problems": found.contact_problems, "grip": grip});
+        "residuals": residuals, "problems": problems, "grip": grip});
     write_json(world, &params, "grip", &data)
 }
 #[operator(

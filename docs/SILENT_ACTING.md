@@ -267,11 +267,11 @@ A carried prop follows wrist offsets and hand tracks, but not while the hand tak
 | `baton` | A prop in both hands |
 | `eye-contact` | Two actors talk, and one looks away and back |
 | `point` | An adult points, and a child follows the hand |
-| `handoff` | A prop goes from hand to hand and down |
+| `handoff` | A prop goes from hand to hand and down. `world` keys lead it, so that it stays in front of the body and both hands reach it |
 | `talk` | Speech shapes in close-up |
 | `news` | An expression that changes from joy to grief |
 
-The scenes only refer to the avatars, which are not in this repository. [Get them and make the pictures](VERIFICATION.md#demo-scenes) with one tool. Then copy a scene and the `assets/models` folder into your project.
+The scenes refer to avatars and props, which are not in this repository. [Get or generate them, and make the pictures,](VERIFICATION.md#demo-scenes) with one tool. Then copy a scene and the `assets/models` folder into your project.
 
 **To let someone read a phone,** lay it on its screen (`"rotation": [0, 0, 180]`), because a hand takes a prop from above. Then let the hand carry it in the `phone_text` clip, which turns the palm and the screen up.
 

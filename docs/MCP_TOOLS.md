@@ -167,7 +167,7 @@ call_operator
 
 ## Example: look before you change
 
-These commands write a JSON file to `path` and change nothing else. They are no undo step. They describe the actor at the current frame, so call `cut.apply` first.
+These commands write a JSON file to `path` and change nothing else. They are no undo step. `hand.inspect`, `grip.inspect` and `contact.inspect` describe the current frame, so call `cut.apply` first. `face.inspect` needs no cut.
 
 | Operator | What it writes |
 | --- | --- |

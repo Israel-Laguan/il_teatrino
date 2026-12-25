@@ -771,7 +771,13 @@ fn param_bool(params: &OperatorParameters, key: &str, default: bool) -> bool {
     description = "Spawn an IlTeatrinoCut initialized from the current viewport camera"
 )]
 fn create_cut_from_camera(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some((eye, target, fov)) = viewport_view(world) else { return OperatorResult::Cancelled };
+    if let Some(name) = params.as_str("name")
+        && world.query::<&IlTeatrinoCut>().iter(world).any(|c| c.name == name)
+    {
+        // Every other command finds a cut by its name.
+        return refused(world, "cut", &format!("there is already a cut {name}"));
+    }
+    let Some((eye, target, fov)) = viewport_view(world) else { return refused(world, "cut", "there is no 3D viewport") };
     let mut names = world.query::<(Entity, &Name)>();
     let free = |name: &String| !names.iter(world).any(|(_, n)| n.as_str() == name);
     let name = params.as_str("name").map(str::to_string).or_else(|| (1..).map(|i| format!("CUT-{i:02}")).find(free)).unwrap();

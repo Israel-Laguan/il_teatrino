@@ -79,7 +79,7 @@ These modules start the real editor with its own configuration, project and sign
 
 | Module | Purpose |
 | --- | --- |
-| [session.py](verification/session.py) | Create the profile, also without the Matrix scenes, install the built extension, start the editor, wait, measure and capture |
+| [session.py](verification/session.py) | Run it to create the profile without the Matrix scenes and install the built extension. The other modules use it to start the editor, wait, measure and capture |
 | [matrix.py](verification/matrix.py) | Render all 12 Matrix cuts in Ragatta and Jackdaw and compare them |
 | [lifecycle.py](verification/lifecycle.py) | Undo, redo, save and reopen real scenes, change detail levels, and describe every operator |
 | [walkthrough.py](verification/walkthrough.py) | Follow the cut and character tutorials by clicking in the dock |

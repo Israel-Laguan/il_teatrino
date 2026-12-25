@@ -87,6 +87,8 @@ def compare(a, b, count):
         if names[0] != names[1]:
             report[file] = dict(names=sorted(set(names[0]) ^ set(names[1])))
             continue
+        if not all(np.isfinite(r).all() for r in rows):
+            raise SystemExit(f'{file} has values that are no numbers')
         moving = int((np.ptp(rows[0], axis=0) > 1e-4).sum())
         # A quaternion and its negative are the same turn, but the systems are deterministic, so even that would be a change.
         off = np.abs(rows[0]-rows[1])

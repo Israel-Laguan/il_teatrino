@@ -21,7 +21,7 @@ fn evaluate(app: &AppState, cut: &str, frame: u32) -> Result<Value, Box<dyn std:
         let nodes = asset.joint_nodes();
         let mut bones = BTreeMap::<String, [f32; 3]>::new();
         for (bone, rot) in pose.iter().flat_map(|v| v.euler_overrides(asset)).chain(scene.pose_variation(&p)) {
-            let (name, rot) = nodes.get(&bone).map_or_else(|| (bone, rot), |b| (b.node().to_owned(), b.apply(rot)));
+            let (name, rot) = nodes.get(&bone).map_or((bone, rot), |b| (b.node().to_owned(), b.apply(rot)));
             let sum = bones.entry(name).or_default();
             for axis in 0..3 {
                 sum[axis] += rot[axis];

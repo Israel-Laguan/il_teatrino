@@ -47,7 +47,7 @@ fn without(performance: &str, profile: &RigProfile, region: Region) -> Result<St
         }
     }
     let fields: &[&str] = match region {
-        Region::Face => &["visemes"],
+        Region::Face => &["visemes", "faceLimits"],
         Region::Eyes => &["look", "eyes", "gaze"],
         Region::Grip => &["grip"],
         Region::Hand(_) => &[],
@@ -59,10 +59,11 @@ fn without(performance: &str, profile: &RigProfile, region: Region) -> Result<St
         let [own, other] = [["L", "R"][i], ["L", "R"][1 - i]];
         let mine = hands.remove(own);
         // The other hand keeps its poses, also if it only mirrored this one.
-        if hands.get(other).is_some_and(|v| v == "mirror")
-            && let Some(mine) = mine
-        {
-            hands.insert(other.into(), mine);
+        if hands.get(other).is_some_and(|v| v == "mirror") {
+            match mine {
+                Some(mine) => hands.insert(other.into(), mine),
+                None => hands.remove(other),
+            };
         }
         if hands.is_empty() {
             all.remove("gestures");
@@ -122,6 +123,9 @@ fn a_region_goes_and_the_rest_stays() {
     assert_eq!((gone("left_hand"), gone("right_hand")), (vec!["i1".to_owned()], vec!["hand.R".to_owned()]));
     assert_eq!(left("left_hand")["gestures"], json!({"R":[{"frame":0,"pose":"fist"}]}));
     assert_eq!(left("right_hand")["gestures"], json!({"L":[{"frame":0,"pose":"fist"}]}));
+    assert!(left("face").get("faceLimits").is_none() && left("eyes")["faceLimits"] == true);
+    // A mirror of nothing does not wait for the next gesture.
+    assert_eq!(without(r#"{"version":3,"gestures":{"R":"mirror"}}"#, &profile, Region::Hand(0)).unwrap(), "");
     // The old gaze belongs to the eyes, and a score with nothing left is no score.
     assert_eq!(without(r#"{"version":1,"gaze":"camera"}"#, &profile, Region::Eyes).unwrap(), "");
     assert!(without(r#"{"version":7}"#, &profile, Region::Eyes).is_err() && Region::parse("mouth").is_none());

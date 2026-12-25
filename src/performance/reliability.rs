@@ -115,10 +115,11 @@ fn editing_one_actor_leaves_the_other_alone() {
 }
 
 #[test]
-fn a_reloaded_model_and_another_detail_level_play_the_same() {
+fn a_reloaded_model_and_another_mesh_play_the_same() {
     let (mut app, actor, _) = scene(everything());
     let first = film(&mut app, actor);
-    // The same shapes in another mesh, as another level has them.
+    // The same shapes in another mesh, as after a change of the detail level. The repository has only one level of this avatar, so
+    // `tools/verification/acting.py replay` changes the real ones in the editor.
     let w = app.world_mut();
     let rig = w.get::<RigBindings>(actor).unwrap();
     let (faces, parts) = (rig.faces.clone(), rig.primitives.clone());
@@ -136,7 +137,7 @@ fn a_reloaded_model_and_another_detail_level_play_the_same() {
     detail.current = "mid".into();
     w.entity_mut(actor).insert(detail);
     ready(&mut app);
-    same(&first, &film(&mut app, actor), "another level");
+    same(&first, &film(&mut app, actor), "another mesh");
     app.world_mut().entity_mut(actor).remove::<detail::Detail>();
     // Jackdaw replaces everything below the actor when a model changes on disk.
     let head = app.world().get::<RigBindings>(actor).unwrap().bones["head"];
@@ -178,7 +179,7 @@ fn call<O: Operator>(app: &mut App, params: Params) -> (bool, Vec<String>) {
 fn inspecting_changes_nothing_and_says_what_plays() {
     let (mut app, actor, _) = scene(everything());
     app.world_mut().get_mut::<IlTeatrinoPose>(actor).unwrap().bone_overrides = "hand.R=0,0,12;Bip01 L Finger1=0,5,20".into();
-    app.world_mut().get_mut::<Character>(actor).unwrap().contacts = "foot.L@0:0.2=0.1,0.1,0;hand.L@0.5:1=0.2,1,0.3".into();
+    app.world_mut().get_mut::<Character>(actor).unwrap().contacts = "foot.L@0:0.2=0.1,0.1,0;hand.L@0.5:1=0.2,1,0.3;foot.R=1;hand.R=1".into();
     let state = |app: &mut App| {
         let frame = seen(app, actor, 58.);
         let c = app.world().get::<Character>(actor).unwrap();
@@ -204,7 +205,10 @@ fn inspecting_changes_nothing_and_says_what_plays() {
     let grip = read("grip", call::<hands::interact::InspectGripOp>);
     assert_eq!((&grip["carried_by"], &grip["hands"]["L"]["touches"], &grip["hands"]["L"]["hold"]["end"]), (&json!("L"), &json!(true), &Value::Null));
     assert_eq!(grip["grip"]["path"], "props/none.glb");
+    let problems = |v: &Value| v["problems"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()[..6].to_owned()).collect::<Vec<_>>();
+    assert_eq!(problems(&grip), ["hand.R"]);
     let contacts = read("contacts", call::<humanoid::InspectContactsOp>);
+    assert_eq!(problems(&contacts), ["foot.R", "hand.R"]);
     let active: Vec<_> = contacts["targets"].as_array().unwrap().iter().map(|t| (t["limb"].as_str().unwrap(), t["active"] == true)).collect();
     assert_eq!(active, [("foot.L", false), ("hand.L", true)]);
     let face = read("face", call::<InspectOp>);
@@ -256,6 +260,8 @@ fn every_refusal_has_a_reason() {
         (call::<humanoid::ContactOp>, vec![me.clone(), ("targets", json!("hand.L=1,2"))], "write each target as"),
         (call::<humanoid::InspectContactsOp>, vec![me.clone()], "end in .json"),
         (call::<humanoid::SetLodOp>, vec![me.clone(), ("mode", json!("best"))], "best is not a mode"),
+        (call::<CreateCutFromCameraOp>, vec![("name", json!("c"))], "there is already a cut c"),
+        (call::<CreateCutFromCameraOp>, vec![("name", json!("new"))], "there is no 3D viewport"),
         (call::<SetBoneOp>, vec![me.clone(), ("bone", json!("tail"))], "no joint tail"),
         (call::<ApplyPresetOp>, vec![me.clone(), ("preset", json!("dance"))], "there is no preset dance"),
     ];

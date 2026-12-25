@@ -9,6 +9,6 @@ This walkthrough uses the active Jackdaw viewport and does not require a charact
 5. Choose **Start**, **Mid**, and **End**, or drag the **Frame** slider, to apply the sampled views. If they look identical, move the camera and record the end again.
 6. Preview transforms and visibility live on an isolated preview layer bound to stable scene node IDs. Saving or reopening the scene restores authored values so scrubbing a cut does not overwrite authored placement transforms in `.bsn`.
 7. Undo and redo (`history.undo` / `history.redo`) apply only to authored edits (such as recording keyframes or setting bone overrides), never preview playback state.
-8. Save the scene if you want to keep the cut. Cuts, recorded keyframes, lenses, light keys and pose variations are document edits, so they are saved and can be undone. Undoing a cut created in the panel takes two steps: its settings, then its node. Earlier builds kept a cut from **Create Cut from Camera** only until the scene was closed. Create such cuts again.
+8. Save the scene if you want to keep the cut. Cuts, recorded keyframes, lenses, light keys and pose variations are document edits, so they are saved and can be undone. Creating a cut is one undo step. Earlier builds kept a cut from **Create Cut from Camera** only until the scene was closed. Create such cuts again.
 
 Cut frames are zero-based. A 48-frame cut ends at frame 47. For a remote workflow, see the [MCP cut and capture example](CAPTURE_EXAMPLE.md).

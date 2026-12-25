@@ -48,7 +48,7 @@ python3 -m tools.verification.session dist/acting
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
-| Hands and grips | `hands`, `two_hands` and `hand_controls` | `hands/` |
+| Hands and grips | `hands dist/acting`, `two_hands dist/acting` and `hand_controls dist/acting` | `hands/` |
 
 `old_scores` compares two versions of the extension frame by frame. It needs no editor and only the avatar in this repository:
 

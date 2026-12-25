@@ -54,7 +54,7 @@ fn read(path: &Path, only: Option<System>) -> Result<Head> {
             return Err("two meshes have different morphs".into());
         }
         // At rest, every joint puts the skin in the same place.
-        let joint = index(&list(skin, "joints")[0]).ok_or("a skin has no joints")?;
+        let joint = list(skin, "joints").first().and_then(index).ok_or("a skin has no joints")?;
         let binds = model.array(&skin["inverseBindMatrices"])?;
         let place = worlds[joint] * DMat4::from_cols_array(&std::array::from_fn(|c| binds.get(0, c)));
         for primitive in list(mesh, "primitives") {
@@ -251,10 +251,12 @@ fn main() -> Result<()> {
         out
     };
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let heads: BTreeMap<_, _> = std::thread::scope(|s| {
+    // Not by name, because two files can have the same.
+    let mut heads: Vec<_> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..threads).map(|_| s.spawn(work)).collect();
         workers.into_iter().flat_map(|w| w.join().unwrap()).collect()
     });
+    heads.sort_by(|a, b| a.0.cmp(&b.0));
     for (name, head) in &heads {
         match head {
             Err(e) => println!("{name}: {e}"),
