@@ -133,6 +133,80 @@ bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.
     return dict(seen=result, checks=checks)
 
 
+def first_edits(editor, out):
+    """Each command as the first edit of a scene that leaves out the fields it writes. One undo must bring every live value back."""
+    project = out/'profile/project'
+    copy_rocketbox(project)
+    actor = lambda name, extra='': f'''#{name}
+jackdaw_scene_types::types::GltfSource {{ path: "models/rocketbox/v2/Female_Adult_01.mid.glb", scene_index: 0 }}
+bevy_transform::components::transform::Transform
+bevy_camera::visibility::Visibility::Inherited
+il_teatrino::IlTeatrinoPose
+il_teatrino::humanoid::IlTeatrinoCharacter {{ avatar: "Female_Adult_01", family: "female", lod: "mid"{extra} }}'''
+    score = lambda *keys: json.dumps(dict(version=1, tracks=dict(fistL=keys)))
+    source = actor('Source', ', performance: '+json.dumps(score([0, .5])))
+    cut = '#first\nil_teatrino::IlTeatrinoCut { name: "first", duration_frames: 48 }'
+    text = EMPTY+'bevy_ecs::hierarchy::Children [\n'+'\n--\n'.join([actor('Actor'), source, cut])+'\n]\n'
+    (project/'assets/scenes/first-edits.bsn').write_text(text)
+    editor.client.call('open_scene', path='scenes/first-edits.bsn')
+    editor.client.call('wait', frames=60)
+    folder = out/'lifecycle'
+
+    def live():
+        editor.client.call('wait', frames=5)
+        editor.op('cut.apply', name='first', t=0.)
+        editor.client.call('wait', frames=5)
+        face, prov = folder/'first-face.json', folder/'first.provenance.json'
+        for path in (face, prov):
+            path.unlink(missing_ok=True)
+        editor.op('face.inspect', entity='Actor', path=str(face))
+        editor.op('cut.write_provenance', cut='first', path=str(folder/'first'), t=0.)
+        prov = json.loads(prov.read_text())
+        actor = next(p for p in prov['poses'] if p['entity'] == 'Actor')
+        character = {k: v for k, v in actor['character'].items() if k != 'world_matrices'}
+        return dict(character, bones=actor['bone_overrides'], preset=actor['preset'], cut=prov['cut'], performance=json.loads(face.read_text())['performance'])
+
+    history = lambda op: editor.editor_op(f'history.{op}')
+    person = dict(entity='Actor')
+    # The prepared commands need a performance to change, so their setup is undone as well.
+    keyed = ('performance.load', dict(person, json=score([0, 0], [10, 1])))
+    cases = {
+        'performance.load': (dict(person, json=score([0, 1])), None),
+        'performance.copy': (dict(person, source='Source'), None),
+        'performance.set_keyframe': (dict(person, channel='fistL', frame=5., weight=1.), None),
+        'performance.remove_keyframe': (dict(person, channel='fistL', frame=10.), keyed),
+        'performance.reset': (person, keyed),
+        'face.set_channel': (dict(person, channel='JawOpen', weight=.5), None),
+        'face.set_expression': (dict(person, preset='happy', weight=1.), None),
+        'face.set_viseme': (dict(person, viseme='aa', weight=.7), None),
+        'contact.set': (dict(person, targets='foot.L=0,0.1,0'), None),
+        'animation.layer': (dict(person, clip='wave', mask='upper', weight=.5), None),
+        'lod.set': (dict(person, mode='low'), None),
+        'pose.set_bone': (dict(person, bone='Bip01 Neck', rx=20.), None),
+        'hand.finger': (dict(person, side='left', finger='index', base=20.), None),
+        'hand.wrist': (dict(person, side='left', twist=30.), None),
+        'cut.set_lens': (dict(name='first', start_focal_mm=85., start_roll_deg=5.), None),
+        'cut.record_key': (dict(name='first', which='start'), None),
+    }
+    result, checks = {}, {}
+    for op, (params, setup) in cases.items():
+        states = [live()]
+        for name, args in [*([setup] if setup else []), (op, params)]:
+            editor.op(name, history=True, **args)
+            states.append(live())
+        checks[f'{op} changes'] = states[-1] != states[-2]
+        for state in reversed(states[:-1]):
+            history('undo')
+            checks[f'{op} undo'] = checks.get(f'{op} undo', True) and live() == state
+        for state in states[1:]:
+            history('redo')
+            checks[f'{op} redo'] = checks.get(f'{op} redo', True) and live() == state
+        for _ in states[1:]:
+            history('undo')
+        result[op] = states
+    return dict(states=result, checks=checks)
+
+
 if __name__ == '__main__':
     out = Path(sys.argv[1]).resolve()
     (out/'lifecycle').mkdir(exist_ok=True)
@@ -146,9 +220,11 @@ if __name__ == '__main__':
             report[cut] = lifecycle(editor, out, segments[cut])
             print(cut, report[cut]['checks'], flush=True)
             (out/'lifecycle/report.json').write_text(json.dumps(report, indent=1)+'\n')
+        report['first_edits'] = first_edits(editor, out)
+        print('first edits', [k for k, ok in report['first_edits']['checks'].items() if not ok] or 'all pass', flush=True)
         report['materials'] = materials(editor, out)
         print('materials', report['materials']['checks'], flush=True)
         (out/'lifecycle/report.json').write_text(json.dumps(report, indent=1)+'\n')
-    failed = [cut for cut in [*CUTS, 'materials'] if not all(report[cut]['checks'].values())]
+    failed = [cut for cut in [*CUTS, 'first_edits', 'materials'] if not all(report[cut]['checks'].values())]
     if failed or report['operators']['missing'] or report['operators']['unlabelled']:
         raise SystemExit(f'Failed: {failed}')

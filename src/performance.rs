@@ -46,7 +46,7 @@ fn unit(v: &Value) -> Option<f32> {
 }
 // Migrate in memory for playback. Only an authored edit, copy or export
 // writes the upgraded score. Ungripped v1 scores keep their original version.
-fn read_score(raw: &str, profile: &RigProfile) -> Option<(Value, Score)> {
+pub fn read_score(raw: &str, profile: &RigProfile) -> Option<(Value, Score)> {
     let mut v: Value = serde_json::from_str(raw).ok()?;
     if (v.get("version").is_none() || v["version"] == 1) && v.get("grip").is_some() {
         let path = v["grip"]["path"].as_str()?;
@@ -222,7 +222,7 @@ pub fn restore(mut cmds: Commands, mut bones: Query<(Entity, &Before, &mut Trans
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply(
     mut cmds: Commands,
-    actors: Query<(&Score, &Character, &IlTeatrinoTrack, &RigBindings, Option<&RigProfile>), Without<stage::suspend::Suspended>>,
+    actors: Query<(&Score, &Character, &IlTeatrinoTrack, &RigBindings, Option<&RigProfile>, Option<&hands::HandRig>), Without<stage::suspend::Suspended>>,
     targets: Query<(Entity, &Name, Option<&RigBindings>)>,
     parents: Query<&ChildOf>,
     cuts: Query<&IlTeatrinoCut>,
@@ -232,7 +232,7 @@ pub fn apply(
 ) {
     let Some(cut) = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref()) else { return };
     let f = state.t * cut.duration_frames.saturating_sub(1) as f32;
-    for (s, c, tr, rig, profile) in &actors {
+    for (s, c, tr, rig, profile, hands) in &actors {
         let profile = RigProfile::or_empty(profile);
         if tr.cut != cut.name {
             continue;
@@ -363,7 +363,7 @@ pub fn apply(
                 } else {
                     1.05
                 };
-                let bend = grip.map_or(0., |g| g.bend(if segment == 0 { 0.032 } else { 0.022 }) * if d == 0 { 0.5 } else { 1. });
+                let held = hands.map_or(Quat::IDENTITY, |h| Quat::IDENTITY.slerp(h.hold(usize::from(!left), d, segment), hold));
                 let spread = if segment == 0 {
                     match d {
                         1 => 0.14 * victory,
@@ -374,7 +374,7 @@ pub fn apply(
                 } else {
                     0.
                 };
-                q = q.slerp(*rest, mix.max(hold)) * Quat::from_rotation_y(spread) * Quat::from_rotation_z(curl * angle * (1. - hold) + hold * bend + get(n));
+                q = q.slerp(*rest, mix.max(hold)) * held * Quat::from_rotation_y(spread) * Quat::from_rotation_z(curl * angle * (1. - hold) + get(n));
             } else if *role == Bone::Hand {
                 q *= Quat::from_rotation_z(get(n))
             } else if *role == Bone::Eye && (aim.is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {

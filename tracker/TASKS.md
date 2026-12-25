@@ -75,7 +75,7 @@
 ### 0.5.0 follow-up
 - [x] **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads. [0.5.0: p95 was 35.8 ms at 25 actors and 33.5 ms at 50, and RSS rose from 901 to 1059 MiB over 20 unloads. Now measured on another scene, and the growth is free memory kept by glibc, see [Verification](../docs/VERIFICATION.md#memory-over-repeated-loads)]
 - [x] **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog, including the 53- and 64-joint variants. See [Verification](../docs/VERIFICATION.md#rocketbox-catalog).
-- [ ] **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads. [Open: a person looks at the sheet from `heads`. The checks pass, see [Verification](../docs/VERIFICATION.md#rocketbox-heads)]
+- [x] **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads. See [Verification](../docs/VERIFICATION.md#rocketbox-heads).
 - [ ] **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics. [Waits for PR-014, which changes what a scene saves]
 - [ ] **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway, because the seed shifts it like a loop. A change affects saved scenes
 
@@ -124,7 +124,7 @@
 > **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. T-095 and T-096 under M-003 come first.
 
 ### M-032: Cuts and Takes
-- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose, clothes, clip, expression, acting and held props. Migrate old scenes
+- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting and held props. Migrate old scenes
 - [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes
 - [ ] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal
 - [ ] **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step
@@ -168,11 +168,11 @@ No plan or release version is assigned yet.
 - [ ] **T-062** [F-033] [Files: 6] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping
 
 ### M-019: Eyes and hand foundations
-- [ ] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames
-- [ ] **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths
-- [ ] **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits
-- [ ] **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination
-- [ ] **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching
+- [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands). [A person still has to review the hand sheets]
+- [x] **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths
+- [x] **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits. Poses save per actor. Different ones per cut come with T-097
+- [x] **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination. Poses save per actor. Different ones per cut come with T-097
+- [x] **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching. [Some grips still ask for more twist than a wrist has, and the panel says so]
 - [ ] **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
 - [ ] **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
 - [ ] **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
@@ -191,7 +191,7 @@ No plan or release version is assigned yet.
 - [ ] **T-077** [F-037] [Files: 7] [PR-012] Edit an actor's face, eyes and gaze, hands and grips in sections of Jackdaw's normal popover
 - [ ] **T-078** [F-037] [Files: 7] [PR-012] Add the controls for those sections: expression presets, sliders, gaze picker, gesture presets, grip controls
 - [ ] **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014
-- [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering
+- [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering. [Open: creating a cut and changing a model take two undo steps, and edits to cuts of a loaded core scene cannot be undone or saved]
 
 ### M-025: Extended shapes, evidence and benchmarks
 - [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction
@@ -201,6 +201,6 @@ No plan or release version is assigned yet.
 - [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs
 - [x] 175-target live binding, repeated seek, history, saved text and extended activation checks
 - [x] Signed isolated installation, 15 Rust tests, five Python tests and four whole-editor crowd samples
-- [ ] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals
+- [x] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals. See [Verification](../docs/VERIFICATION.md#hands)
 - [ ] Finish regional slider UI, capability diagnostics, head coordination, alias coverage and cold reopen checks
 - [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling. [0.6.0: 50 actors had a frame p95 of 50.25 ms, over the 30 Hz budget]

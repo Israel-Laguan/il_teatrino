@@ -121,7 +121,9 @@ impl JackdawExtension for MyExtension {
                 .add_systems(PreUpdate, humanoid::advance)
                 .add_systems(
                     Update,
-                    (humanoid::index_rigs, detail::update, performance::bind, hands::sync, stage::suspend::update).chain().before(stage::stage_tracks),
+                    (humanoid::index_rigs, detail::update, hands::measure, performance::bind, hands::skin::fit, hands::sync, stage::suspend::update)
+                        .chain()
+                        .before(stage::stage_tracks),
                 )
                 .add_systems(PostUpdate, stage::suspend::release_inactive.after(canonical::playback::restore).before(bevy::app::AnimationSystems))
                 .add_systems(PostUpdate, canonical::playback::restore.after(constraints::restore).before(bevy::app::AnimationSystems))
@@ -447,6 +449,7 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<post_process::PostStylizedOp>();
         registrar.register_operator::<SetBoneOp>();
         registrar.register_operator::<hands::FingerOp>();
+        registrar.register_operator::<hands::WristOp>();
         registrar.register_operator::<performance::LoadOp>();
         registrar.register_operator::<performance::CopyActingOp>();
         registrar.register_operator::<performance::ExportActingOp>();
@@ -616,6 +619,20 @@ mod pose_diagnostics_tests {
     use super::*;
 
     #[test]
+    fn an_edit_writes_only_the_changed_fields() {
+        let old = json!({"clip": "walk", "fade": 0.3, "performance": ""});
+        let new = json!({"clip": "run", "fade": 0.3, "performance": "{}"});
+        assert_eq!(changed_fields(Some(old.clone()), new).unwrap(), [("clip".to_owned(), json!("run")), ("performance".to_owned(), json!("{}"))]);
+        assert!(changed_fields(Some(old.clone()), old.clone()).unwrap().is_empty());
+        assert_eq!(changed_fields(None, old.clone()).unwrap(), [(String::new(), old.clone())]);
+        // Nothing is written if one of the numbers cannot be, also inside a vector.
+        for bad in [json!({"clip": "run", "fade": f32::INFINITY}), json!({"clip": "run", "eye": [0., f32::NAN, 0.]})] {
+            assert!(changed_fields(Some(old.clone()), bad.clone()).is_none(), "{bad}");
+            assert!(changed_fields(None, bad).is_none());
+        }
+    }
+
+    #[test]
     fn reports_unmapped_pose_joints_once_in_sorted_order() {
         let pose = IlTeatrinoPose { bone_overrides: "wrist=0,0,0;head=1,2,3;ankle=0,0,0;wrist=1,2,3".into(), ..default() };
         let mut rig = humanoid::RigBindings::default();
@@ -754,16 +771,38 @@ pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, e
         return OperatorResult::Finished;
     }
     let registry = world.resource::<AppTypeRegistry>().clone();
-    let data = serde_json::to_string(&bevy::reflect::serde::TypedReflectSerializer::new(value, &registry.read()));
-    let Ok(data) = data else { return OperatorResult::Cancelled };
-    world
-        .operator("component.set")
-        .param("entity", entity)
-        .param("type_path", std::any::type_name::<T>().to_string())
-        .param("field", String::new())
-        .param("value", data)
-        .call()
-        .unwrap_or(OperatorResult::Cancelled)
+    let json = |v: &T| serde_json::to_value(bevy::reflect::serde::TypedReflectSerializer::new(v, &registry.read()));
+    let Ok(new) = json(value) else { return OperatorResult::Cancelled };
+    let old = world.get::<T>(entity).and_then(|v| json(v).ok());
+    let Some(edits) = changed_fields(old, new) else { return OperatorResult::Cancelled };
+    // The fields are one undo step.
+    let label = format!("Edit {}", value.reflect_short_type_path());
+    let finished = jackdaw_extension::op::with_history_span(world, label, |world| {
+        edits.into_iter().all(|(field, data)| {
+            let edit = world.operator("component.set").param("entity", entity).param("type_path", std::any::type_name::<T>().to_string());
+            edit.param("field", field).param("value", data.to_string()).call().is_ok_and(|r| r.is_finished())
+        })
+    });
+    if finished { OperatorResult::Finished } else { OperatorResult::Cancelled }
+}
+
+/// The fields to write. Jackdaw undoes a write of the whole component to what the scene file holds, and a field that the file
+/// leaves out would keep its new value. Written alone, it goes back to its default. An added component is written whole.
+/// None if a number is not finite. JSON has null for it, which Jackdaw would refuse after it wrote the fields before.
+fn changed_fields(old: Option<serde_json::Value>, new: serde_json::Value) -> Option<Vec<(String, serde_json::Value)>> {
+    let edits: Vec<_> = match (old, new) {
+        (Some(serde_json::Value::Object(old)), serde_json::Value::Object(new)) => new.into_iter().filter(|(k, v)| old.get(k) != Some(v)).collect(),
+        (_, new) => vec![(String::new(), new)],
+    };
+    (!edits.iter().any(|(_, value)| has_null(value))).then_some(edits)
+}
+
+fn has_null(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Array(values) => values.iter().any(has_null),
+        serde_json::Value::Object(values) => values.values().any(has_null),
+        value => value.is_null(),
+    }
 }
 
 fn record_cut_key(world: &mut World, name: Option<&str>, which: &str) -> OperatorResult {
@@ -1127,10 +1166,14 @@ fn set_bone(In(params): In<OperatorParameters>, world: &mut World) -> OperatorRe
 }
 
 fn replace_joint(spec: &str, bone: &str, [x, y, z]: [f32; 3]) -> String {
-    let mut entries: Vec<_> =
-        spec.split(';').filter(|s| !s.is_empty() && !s.split_once('=').is_some_and(|(k, _)| k.trim() == bone)).map(str::to_owned).collect();
-    entries.push(format!("{bone}={x},{y},{z}"));
-    entries.join(";")
+    let rest = without_joint(spec, bone);
+    let separator = if rest.is_empty() { "" } else { ";" };
+    format!("{rest}{separator}{bone}={x},{y},{z}")
+}
+
+fn without_joint(spec: &str, bone: &str) -> String {
+    let others: Vec<_> = spec.split(';').filter(|s| !s.is_empty() && !s.split_once('=').is_some_and(|(k, _)| k.trim() == bone)).collect();
+    others.join(";")
 }
 
 fn preset_for(params: &OperatorParameters, world: &mut World, preset: &str) -> OperatorResult {

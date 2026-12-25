@@ -115,7 +115,7 @@ T-011 continues in [PR-014](prs/PR-014.md).
 ### 0.5.0 follow-up tasks
 - **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads [Done]
 - **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog [Done]
-- **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads [Open: review of the sheet]
+- **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads [Done]
 - **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics [Waits for PR-014]
 - **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway
 
@@ -140,7 +140,7 @@ T-011 continues in [PR-014](prs/PR-014.md).
 
 <a id="m-030"></a>
 ### M-030: Browser Application
-- **PRs:** [PR-008](prs/PR-008.md) (T-033, T-035-T-037, T-049-T-050)
+- **PRs:** [PR-008](https://github.com/Israel-Laguan/il_teatrino/pull/15) (T-033, T-035-T-037, T-049-T-050)
 - **T-049** [F-026] [Files: 4] [PR-008] Benchmark TypeScript and shared Rust/WASM processing in a Web Worker. Compare memory, runtime and output fidelity with local tools. [Done]
 - **T-050** [F-026] [Files: 2] [PR-008] Add local file selection, 3D preview, mapping corrections, before-and-after reports and downloads. Verify conversion works without uploading assets. [Done]
 
@@ -152,7 +152,7 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 ### M-032: Cuts and Takes
 - **PR:** [PR-014](prs/PR-014.md)
 - **F-041** `feature` Cut settings and takes
-- **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose, clothes, clip, expression, acting and held props. Migrate old scenes
+- **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting and held props. Migrate old scenes
 - **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes
 - **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal
 - **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step
@@ -203,11 +203,11 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 - **F-030** `feature` Hand rig & diagnostics (anatomy, articulation, wrist controls)
 - **F-031** `feature` Arm IK
 - **F-035** `feature` Eye & head coordination (independent eyes, gaze targeting, coordination)
-- **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames
-- **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths
-- **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits
-- **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination
-- **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching
+- **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames [Done. Open: review of the hand sheets]
+- **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths [Done]
+- **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits [Done]
+- **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination [Done]
+- **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching [Done]
 - **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
 - **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
 - **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence

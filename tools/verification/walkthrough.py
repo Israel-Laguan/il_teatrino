@@ -14,11 +14,11 @@ from tools.verification.matrix import SMALL, sha
 from tools.verification.session import Session
 
 # shortcut: positions belong to a 1920x1080 window with one cut in the list, update them when the panel layout changes.
-CREATE, SECOND_CUT, FIRST_CUT = (382, 351), (438, 346), (342, 346)
-RECORD_END, START, MID, END = (447, 432), (327, 460), (380, 460), (430, 460)
-FRAME = (375, 1425, 375)
-AXIS_X = (883, 549)
-RESET = (483, 638)
+# The first and the pose slider are below the model report, which shows while the mannequin is selected.
+CREATE, SECOND_CUT, FIRST_CUT = (382, 598), (438, 374), (342, 374)
+RECORD_END, START, MID, END = (447, 460), (327, 488), (380, 488), (430, 488)
+FRAME = (375, 1425, 403)
+AXIS_X = (883, 795)
 MODEL = 'models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb'
 
 

@@ -280,6 +280,20 @@ pub fn skinned(model: &Model, worlds: &[DMat4]) -> Vec<DVec3> {
     out
 }
 
+/// The corners of every triangle, as indices into `skinned`.
+pub fn triangles(model: &Model) -> Vec<[usize; 3]> {
+    let (mut out, mut first) = (Vec::new(), 0);
+    for node in list(&model.doc, "nodes").iter().filter(|n| !n["skin"].is_null()) {
+        for p in list(&model.doc["meshes"][index(&node["mesh"]).unwrap()], "primitives") {
+            assert!(p["mode"].as_u64().unwrap_or(4) == 4 && !p["indices"].is_null(), "only indexed triangle lists are supported");
+            let corners = model.array(&p["indices"]).unwrap();
+            out.extend((0..corners.len() / 3).map(|t| std::array::from_fn(|c| first + corners.get(t * 3 + c, 0) as usize)));
+            first += model.array(&p["attributes"]["POSITION"]).unwrap().len();
+        }
+    }
+    out
+}
+
 /// Largest distance between matching points.
 pub fn distance(a: &[DVec3], b: &[DVec3]) -> f64 {
     assert_eq!(a.len(), b.len());

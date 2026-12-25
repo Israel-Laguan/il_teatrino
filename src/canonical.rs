@@ -666,33 +666,7 @@ fn canonical_character(world: &mut World, params: &OperatorParameters) -> Option
 }
 
 pub(crate) fn commit_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
-    let value = json!({
-        "base_mesh": w.base_mesh,
-        "quality": w.quality,
-        "lod": w.lod,
-        "top": w.top, "bottom": w.bottom, "prop_hand_r": w.prop_hand_r,
-        "height_scale": w.height_scale, "arm_scale": w.arm_scale, "leg_scale": w.leg_scale,
-        "weight_preset": w.weight_preset,
-        "body_slim": w.body_slim, "body_heavy": w.body_heavy, "muscularity": w.muscularity,
-        "bust": w.bust, "waist_narrow": w.waist_narrow, "hair_length": w.hair_length,
-        "hair_style": w.hair_style, "facial_hair": w.facial_hair,
-        "face_shape": w.face_shape, "nose_style": w.nose_style,
-        "eye_style": w.eye_style, "mouth_style": w.mouth_style,
-        "eye_expr": w.eye_expr, "mouth_expr": w.mouth_expr, "brow_expr": w.brow_expr,
-        "fx_blush": w.fx_blush, "fx_tears": w.fx_tears, "fx_sweat": w.fx_sweat,
-        "skin_texture": w.skin_texture, "skin_color": w.skin_color,
-        "hair_color": w.hair_color, "eye_color": w.eye_color, "lip_color": w.lip_color,
-        "top_color": w.top_color, "bottom_color": w.bottom_color, "sheen_preset": w.sheen_preset, "has_fingers": w.has_fingers,
-    })
-    .to_string();
-    world
-        .operator("component.set")
-        .param("entity", root)
-        .param("type_path", std::any::type_name::<IlTeatrinoWardrobe>().to_string())
-        .param("field", String::new())
-        .param("value", value)
-        .call()
-        .unwrap_or(OperatorResult::Cancelled)
+    set_component(world, root, w)
 }
 
 #[operator(id = "il_teatrino.canonical.set_quality", allows_undo = false, label = "Set Quality", params(entity(String, doc = "Target name. Omit to use selection."), quality(String, default = "lowpoly", doc = "lowpoly, highpoly or midground")), description = "Switch the current model between generated quality packages", modal, cancel = cancel_switch)]

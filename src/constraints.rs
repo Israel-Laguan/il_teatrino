@@ -3,6 +3,7 @@ use super::*;
 use humanoid::{IlTeatrinoCharacter, RigBindings};
 use il_teatrino_core::{AimAt, LookAt, Placement, RigTarget, Socket, SocketOffsetMode};
 use std::collections::HashMap;
+use std::f32::consts::{FRAC_PI_3, PI};
 
 #[derive(Component)]
 pub struct BeforeContact(Transform);
@@ -148,6 +149,16 @@ fn apply_aim_at(
     Some(after_dir.dot(to_target).clamp(-1.0, 1.0).acos().to_degrees())
 }
 
+/// How far the upper arm may move towards a hand target that is out of reach, as a part of its length.
+const SHOULDER: f32 = 0.15;
+
+/// How far a joint is turned from its rest, in the actor's axes.
+fn turned(e: Entity, root: Entity, rig: &RigBindings, parents: &Query<&ChildOf>, bones: &Query<&mut Transform>) -> Option<Quat> {
+    let rest = std::iter::successors(Some(e), |e| parents.get(*e).ok().map(ChildOf::parent).filter(|p| *p != root))
+        .fold(Quat::IDENTITY, |q, e| rig.rest.get(&e).copied().unwrap_or_default() * q);
+    Some(world_pose(e, Some(root), parents, bones)?.rotation * rest.inverse())
+}
+
 /// A contact can be held for the entire shot or a closed normalized interval.
 pub fn window(key: &str) -> Option<(&str, f32, f32)> {
     let (name, start, end) = if let Some((name, times)) = key.split_once('@') {
@@ -156,14 +167,15 @@ pub fn window(key: &str) -> Option<(&str, f32, f32)> {
     } else {
         (key, 0., 1.)
     };
-    (matches!(name, "foot.L" | "foot.R" | "hand.L" | "hand.R" | "pelvis") && 0. <= start && start <= end && end <= 1.).then_some((name, start, end))
+    (matches!(name, "foot.L" | "foot.R" | "hand.L" | "hand.R" | "elbow.L" | "elbow.R" | "pelvis") && 0. <= start && start <= end && end <= 1.)
+        .then_some((name, start, end))
 }
 
 #[expect(clippy::type_complexity, clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn apply(
     mut commands: Commands,
     state: Res<ActiveCutState>,
-    actors: Query<
+    mut actors: Query<
         (
             Entity,
             Option<&Name>,
@@ -173,6 +185,7 @@ pub fn apply(
             Option<&IlTeatrinoTrack>,
             Option<&ConstraintRig>,
             Has<stage::suspend::Suspended>,
+            Option<&mut hands::HandRig>,
         ),
         Or<(With<IlTeatrinoCharacter>, With<IlTeatrinoTrack>, With<ConstraintRig>)>,
     >,
@@ -190,7 +203,7 @@ pub fn apply(
         by_id.insert(name.as_str().to_owned(), entity);
     }
     let mut placements: Vec<Placement> = Vec::new();
-    for (root, name, _, _, _, _, c_rig, _) in &actors {
+    for (root, name, _, _, _, _, c_rig, ..) in &actors {
         let id = c_rig.filter(|r| !r.id.is_empty()).map(|r| r.id.clone()).or_else(|| name.map(|n| n.as_str().to_owned()));
         if let Some(id) = id {
             by_id.insert(id.clone(), root);
@@ -237,7 +250,7 @@ pub fn apply(
     };
 
     for root in eval_order {
-        let Ok((_, _, c_opt, rig_opt, score, track, c_rig_opt, suspended)) = actors.get(root) else { continue };
+        let Ok((_, _, c_opt, rig_opt, score, track, c_rig_opt, suspended, mut hands)) = actors.get_mut(root) else { continue };
         if suspended {
             continue;
         }
@@ -314,19 +327,30 @@ pub fn apply(
                     }
                 }
                 let mut wrists = [None; 2];
-                if let (Some(g), Some(s)) = (grip, score) {
+                if let (Some(g), Some(s), Some(hands)) = (grip, score, &mut hands) {
                     let primary = g.driver.and_then(|i| rig.bones.get(["hand.L", "hand.R"][i])).and_then(|e| world_pose(*e, Some(root), &parents, &bones));
                     for (i, name) in ["hand.L", "hand.R"].into_iter().enumerate() {
                         let weight = s.get(["gripL", "gripR"][i], frame).clamp(0., 1.);
                         if weight > 0.
-                            && let Some((pos, q)) = g.target(i, primary)
+                            && let Some((pos, q)) = g.target(hands, i, primary)
                             && let Some(base) = rig.bones.get(name).and_then(|e| world_pose(*e, Some(root), &parents, &bones))
                         {
                             targets.insert(name, base.translation.lerp(pos, weight).to_array());
-                            wrists[i] = Some(base.rotation.slerp(q, weight));
+                            wrists[i] = Some((base.rotation.slerp(q, weight), weight));
                         }
                     }
                 }
+                let elbows = [("elbow.L", "hand.L"), ("elbow.R", "hand.R")].map(|(elbow, hand)| {
+                    let point = targets.remove(elbow)?;
+                    // Without a hand target, only the elbow moves.
+                    if !targets.contains_key(hand) {
+                        match rig.bones.get(hand).and_then(|e| world_pose(*e, Some(root), &parents, &bones)) {
+                            Some(at) => _ = targets.insert(hand, at.translation.to_array()),
+                            None => diag.contact_problems.push(format!("{elbow}: missing joint {hand}")),
+                        }
+                    }
+                    Some(Vec3::from_array(point))
+                });
                 for (end, xyz) in targets {
                     let actor_world = world_pose(root, None, &parents, &bones).unwrap_or(Transform::IDENTITY);
                     let target_world = actor_world.transform_point(Vec3::from_array(xyz));
@@ -346,9 +370,26 @@ pub fn apply(
                         diag.contact_problems.push(format!("{end}: {} is not a direct joint chain", chain.join(" > ")));
                         continue;
                     }
-                    let [Some(ta), Some(tb), Some(tc)] = [a, b, tip].map(|e| world_pose(e, Some(root), &parents, &bones)) else { continue };
-                    let bend = if part == "hand" && wrists[usize::from(side == "R")].is_some() {
-                        ta.translation + Vec3::new(if side == "R" { -0.15 } else { 0.15 }, -0.3, 0.)
+                    let [Some(mut ta), Some(mut tb), Some(mut tc)] = [a, b, tip].map(|e| world_pose(e, Some(root), &parents, &bones)) else { continue };
+                    let hand = (part == "hand").then_some(usize::from(side == "R"));
+                    let wrist = hand.and_then(|i| wrists[i]);
+                    let mut shoulder = Vec3::ZERO;
+                    if hand.is_some() {
+                        let upper = ta.translation.distance(tb.translation);
+                        let far = Vec3::from_array(xyz) - ta.translation;
+                        let missing = far.length() - upper - tb.translation.distance(tc.translation);
+                        shoulder = far.normalize_or_zero() * missing.clamp(0., SHOULDER * upper);
+                        for t in [&mut ta, &mut tb, &mut tc] {
+                            t.translation += shoulder;
+                        }
+                    }
+                    let bend = if let Some(point) = hand.and_then(|i| elbows[i]) {
+                        point
+                    } else if let Some((_, weight)) = wrist {
+                        // Down and outwards from the chest.
+                        let chest = rig.bones.get("chest").and_then(|e| turned(*e, root, rig, &parents, &bones)).unwrap_or_default();
+                        let down = ta.translation + chest * Vec3::new(if side == "R" { -0.15 } else { 0.15 }, -0.3, 0.);
+                        tb.translation.lerp(down, weight)
                     } else {
                         tb.translation
                     };
@@ -368,15 +409,37 @@ pub fn apply(
                     let mut tr = bones.get_mut(a).unwrap();
                     commands.entity(a).insert_if_new(BeforeContact(*tr));
                     let parent = ta.rotation * tr.rotation.inverse();
+                    let scale = tr.scale / ta.scale;
+                    tr.translation += parent.inverse() * shoulder * scale;
                     tr.rotation = (parent.inverse() * first * ta.rotation).normalize();
+                    let above = second * first * tb.rotation;
+                    let mut local = (above.inverse() * wrist.map_or(tc.rotation, |(q, _)| q)).normalize();
+                    // A forearm takes half of the twist that a grip needs. The skin would fold if the wrist took it all.
+                    // The share grows with the weight, or a twist from the clip would jump to the forearm when a grip starts.
+                    // It fades out before half a turn. There the twist changes sides, and the forearm would flip with it.
+                    let mut half = Quat::IDENTITY;
+                    if let (Some((_, weight)), Some(i), Some(hands)) = (wrist, hand, &hands)
+                        && let Some(axis) = (tb.rotation.inverse() * (tc.translation - tb.translation)).try_normalize()
+                    {
+                        let turn = local * rig.rest.get(&tip).copied().unwrap_or_default().inverse();
+                        let twist = il_teatrino_core::twist_of(turn, axis);
+                        let fade = ((PI - twist.angle_between(Quat::IDENTITY)) / FRAC_PI_3).min(1.);
+                        half = Quat::IDENTITY.slerp(twist, 0.5 * weight * fade);
+                        local = (half.inverse() * local).normalize();
+                        // The limits are for the whole twist, wherever it is.
+                        let angles = hands.hand(i).wrist_angles(axis, turn).map(f32::to_degrees);
+                        for ((name, angle), [low, high]) in ["flexion", "deviation", "twist"].into_iter().zip(angles).zip(il_teatrino_core::WRIST_LIMITS) {
+                            if angle < low - 0.5 || angle > high + 0.5 {
+                                diag.contact_problems.push(format!("{end}: the grip needs a wrist {name} of {angle:.0} degrees, beyond {low} to {high}"));
+                            }
+                        }
+                    }
                     let mut tr = bones.get_mut(b).unwrap();
                     commands.entity(b).insert_if_new(BeforeContact(*tr));
-                    tr.rotation = ((first * ta.rotation).inverse() * second * first * tb.rotation).normalize();
+                    tr.rotation = ((first * ta.rotation).inverse() * above * half).normalize();
                     let mut tr = bones.get_mut(tip).unwrap();
                     commands.entity(tip).insert_if_new(BeforeContact(*tr));
-                    tr.rotation = ((second * first * tb.rotation).inverse()
-                        * (if part == "hand" { wrists[usize::from(side == "R")].unwrap_or(tc.rotation) } else { tc.rotation }))
-                    .normalize();
+                    tr.rotation = local;
                     let solved_end = world_pose(tip, Some(root), &parents, &bones).map_or(goal, |t| t.translation);
                     diag.contact_residuals.push(ContactResidual {
                         limb: end.to_owned(),
@@ -423,158 +486,5 @@ pub fn apply(
     }
 }
 
-#[test]
-fn contact_preserves_lengths_and_clamps_reach() {
-    for goal in [Vec3::new(0., -1.4, 0.3), Vec3::new(0., -4., 0.)] {
-        let (joint, end, clamped) = solve_bend(Vec3::ZERO, -Vec3::Y, -2. * Vec3::Y, goal, Vec3::Z, -Vec3::Y).unwrap();
-        assert!((joint.length() - 1.).abs() < 1e-5 && (joint.distance(end) - 1.).abs() < 1e-5);
-        assert!(end.distance(goal.clamp_length_max(2.)) < 1e-5);
-        assert_eq!(clamped, goal.length() > 2.0);
-    }
-}
-
-#[test]
-fn windows_validate_intervals() {
-    assert_eq!(window("foot.R@0.1:0.8"), Some(("foot.R", 0.1, 0.8)));
-    assert!(window("hand.L@0.9:0.2").is_none());
-    assert!(window("head").is_none());
-}
-
-#[test]
-fn socket_attaches_gun_proxy_with_zero_gap_and_look_at_aim_at_order() {
-    let mut app = App::new();
-    app.init_resource::<ActiveCutState>();
-    app.add_systems(PostUpdate, restore.before(bevy::app::AnimationSystems));
-    app.add_systems(PostUpdate, apply.after(bevy::app::AnimationSystems));
-
-    // Agent holding a gun proxy on hand.R (`AGENT-3SHOT`).
-    let agent = app.world_mut().spawn((Name::new("agent"), Transform::from_xyz(1.0, 0.0, 2.0))).id();
-    let hand_r = app.world_mut().spawn((Name::new("hand.R"), Transform::from_xyz(0.3, 1.2, 0.4), ChildOf(agent))).id();
-    let head_a = app.world_mut().spawn((Name::new("head"), Transform::from_xyz(0.0, 1.6, 0.0), ChildOf(agent))).id();
-    let gun = app.world_mut().spawn((Name::new("gun"), Transform::IDENTITY)).id();
-
-    let mut rig_a = RigBindings::default();
-    rig_a.bones.insert("hand.R".into(), hand_r);
-    rig_a.bones.insert("head".into(), head_a);
-    app.world_mut().entity_mut(agent).insert((
-        rig_a,
-        ConstraintRig {
-            id: "agent".into(),
-            sockets: vec![Socket {
-                joint: "hand.R".into(),
-                placement_id: "gun".into(),
-                offset_m: [0.0, 0.0, 0.05],
-                rot_deg: [0.0, 0.0, 0.0],
-                offset_mode: SocketOffsetMode::Metric,
-            }],
-            look_at: None,
-            aim_at: None,
-            head_size_m: 0.22,
-            bone_lengths_m: HashMap::new(),
-        },
-    ));
-
-    // Watcher looking at agent:head and aiming right arm toward the gun socket.
-    let watcher = app.world_mut().spawn((Name::new("watcher"), Transform::from_xyz(1.0, 0.0, 6.0))).id();
-    let head_b = app.world_mut().spawn((Name::new("head"), Transform::from_xyz(0.0, 1.6, 0.0), ChildOf(watcher))).id();
-    let arm_b = app.world_mut().spawn((Name::new("upper_arm.R"), Transform::from_xyz(-0.2, 1.3, 0.0), ChildOf(watcher))).id();
-    let mut rig_b = RigBindings::default();
-    rig_b.bones.insert("head".into(), head_b);
-    rig_b.bones.insert("upper_arm.R".into(), arm_b);
-    app.world_mut().entity_mut(watcher).insert((
-        rig_b,
-        ConstraintRig {
-            id: "watcher".into(),
-            sockets: vec![],
-            look_at: Some(LookAt { target: RigTarget::Bone("agent:head".into()), joints: vec!["head".into()], weight: 1.0 }),
-            aim_at: Some(AimAt { joint: "upper_arm.R".into(), target: RigTarget::Point([1.3, 1.2, 2.45]), axis: "+Z".into() }),
-            head_size_m: 0.22,
-            bone_lengths_m: HashMap::new(),
-        },
-    ));
-
-    app.update();
-
-    // Gun proxy attaches with zero gap at hand.R world position + [0, 0, 0.05].
-    let gun_pos = app.world().get::<Transform>(gun).unwrap().translation;
-    let expected_gun_pos = Vec3::new(1.3, 1.2, 2.45);
-    assert!(gun_pos.distance(expected_gun_pos) < 1e-5, "gun gap too large: {gun_pos:?} vs {expected_gun_pos:?}");
-    let diag_a = app.world().get::<ConstraintDiagnostics>(agent).unwrap();
-    assert_eq!(diag_a.socket_gaps_m.len(), 1);
-    assert!(diag_a.socket_gaps_m[0].1 < 1e-5);
-
-    // Watcher LookAt and AimAt converged with near-zero angular error.
-    let diag_b = app.world().get::<ConstraintDiagnostics>(watcher).unwrap();
-    assert!(diag_b.look_at_error_deg.unwrap() < 0.05);
-    assert!(diag_b.aim_at_error_deg.unwrap() < 0.05);
-}
-
-#[test]
-fn contact_residual_reports_exact_error_for_reachable_and_clamped_targets() {
-    let mut app = App::new();
-    app.insert_resource(ActiveCutState { cut_name: Some("c".into()), t: 0.5 });
-    app.add_systems(PostUpdate, apply);
-
-    let root = app.world_mut().spawn((Name::new("actor"), Transform::IDENTITY, IlTeatrinoCharacter { contacts: "foot.R=0,-3,0".into(), ..default() })).id();
-    let thigh = app.world_mut().spawn((Name::new("thigh.R"), Transform::IDENTITY, ChildOf(root))).id();
-    let shin = app.world_mut().spawn((Name::new("shin.R"), Transform::from_xyz(0.0, -1.0, 0.0), ChildOf(thigh))).id();
-    let foot = app.world_mut().spawn((Name::new("foot.R"), Transform::from_xyz(0.0, -1.0, 0.0), ChildOf(shin))).id();
-    let mut rig = RigBindings::default();
-    rig.bones.insert("thigh.R".into(), thigh);
-    rig.bones.insert("shin.R".into(), shin);
-    rig.bones.insert("foot.R".into(), foot);
-    app.world_mut().entity_mut(root).insert(rig);
-
-    app.update();
-    let diag = app.world().get::<ConstraintDiagnostics>(root).unwrap();
-    assert_eq!(diag.contact_residuals.len(), 1);
-    let r = &diag.contact_residuals[0];
-    assert_eq!(r.limb, "foot.R");
-    assert!(r.clamped);
-    assert!((r.residual_m - 1.0).abs() < 1e-3, "expected ~1.0m clamped residual, got {}", r.residual_m);
-}
-
-#[test]
-fn contacts_follow_their_window_and_name_unsupported_anatomy() {
-    let mut app = App::new();
-    app.insert_resource(ActiveCutState { cut_name: Some("c".into()), t: 0.2 });
-    app.add_systems(PostUpdate, (restore, apply).chain());
-    let contacts = "foot.R@0:0.5=0,-1.5,0.4;hand.L=0,0,0;hand.R=0.1,0,0;head=0,0,0;foot.L=1,2;foot.L=0,NaN,0";
-    let root = app.world_mut().spawn((Name::new("actor"), Transform::IDENTITY, IlTeatrinoCharacter { contacts: contacts.into(), ..default() })).id();
-    let mut rig = RigBindings::default();
-    let mut joint = |name: &str, y: f32, parent: Entity| {
-        let e = app.world_mut().spawn((Name::new(name.to_owned()), Transform::from_xyz(0., y, 0.), ChildOf(parent))).id();
-        rig.bones.insert(name.into(), e);
-        e
-    };
-    let thigh = joint("thigh.R", 0., root);
-    let shin = joint("shin.R", -1., thigh);
-    joint("foot.R", -1., shin);
-    // A native twist joint between the mapped joints would make the two-bone solution wrong.
-    let arm = joint("upper_arm.R", 0., root);
-    let twist = joint("twist", -0.5, arm);
-    let forearm = joint("forearm.R", -0.5, twist);
-    joint("hand.R", -1., forearm);
-    joint("hand.L", 0., root);
-    app.world_mut().entity_mut(root).insert(rig);
-
-    app.update();
-    let diag = app.world().get::<ConstraintDiagnostics>(root).unwrap();
-    assert_eq!(diag.contact_residuals.len(), 1);
-    assert!(!diag.contact_residuals[0].clamped && diag.contact_residuals[0].residual_m < 1e-4);
-    let problems = [
-        "head: unsupported limb or time window",
-        "foot.L=1,2: expected a target as x,y,z",
-        "foot.L=0,NaN,0: expected a target as x,y,z",
-        "hand.L: missing joint upper_arm.L, forearm.L",
-        "hand.R: upper_arm.R > forearm.R > hand.R is not a direct joint chain",
-    ];
-    assert_eq!(diag.contact_problems, problems);
-    assert_ne!(app.world().get::<Transform>(thigh).unwrap().rotation, Quat::IDENTITY);
-
-    app.world_mut().resource_mut::<ActiveCutState>().t = 0.6;
-    app.update();
-    let diag = app.world().get::<ConstraintDiagnostics>(root).unwrap();
-    assert!(diag.contact_residuals.is_empty());
-    assert_eq!(app.world().get::<Transform>(thigh).unwrap().rotation, Quat::IDENTITY);
-}
+#[cfg(test)]
+mod tests;
