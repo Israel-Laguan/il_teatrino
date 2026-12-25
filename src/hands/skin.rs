@@ -235,3 +235,71 @@ fn another_skin_is_solved_again() {
     };
     assert!(kept_after(&distant), "the lowest level keeps a better grip");
 }
+
+/// Two hands with skin on their palms and digits. The driver's grip decides from which side the other hand comes.
+#[test]
+fn both_hands_of_a_driven_prop_are_fitted_at_once() {
+    use bevy::{asset::RenderAssetUsages, mesh::Indices, render::render_resource::PrimitiveTopology};
+    let mut app = App::new();
+    app.init_resource::<Assets<Mesh>>().init_resource::<Assets<SkinnedMeshInverseBindposes>>().add_systems(Update, (measure, fit).chain());
+    let root = app.world_mut().spawn(Transform::default()).id();
+    let (mut rig, mut fingers) = (RigBindings::default(), serde_json::Map::new());
+    for (side, name) in [(1., "L"), (-1., "R")] {
+        let place = Transform::from_xyz(0.7 * side, 1.4, 0.);
+        let hand = app.world_mut().spawn((place, ChildOf(root))).id();
+        rig.bones.insert(format!("hand.{name}"), hand);
+        let (mut joints, mut worlds) = (vec![hand], vec![place.to_matrix()]);
+        // X along the bone and curl towards the palm.
+        let bone = Quat::from_mat3(&Mat3::from_cols(Vec3::X * side, Vec3::NEG_Y, Vec3::NEG_Z * side));
+        for (digit, (x, z)) in DIGITS.iter().zip([(0.03, 0.045), (0.085, 0.03), (0.09, 0.01), (0.09, -0.01), (0.08, -0.03)]) {
+            let turn = if *digit == "thumb" { Quat::from_rotation_y(-0.6 * side) * bone } else { bone };
+            let steps = [Transform::from_xyz(x * side, -0.005, z).with_rotation(turn), Transform::from_xyz(0.04, 0., 0.), Transform::from_xyz(0.025, 0., 0.)];
+            let (mut above, mut world) = (hand, place.to_matrix());
+            let names = [0, 1, 2].map(|s| format!("{digit}{s}{name}"));
+            for (step, name) in steps.into_iter().zip(&names) {
+                above = app.world_mut().spawn((step, ChildOf(above))).id();
+                world *= step.to_matrix();
+                rig.bones.insert(name.clone(), above);
+                rig.rest.insert(above, step.rotation);
+                joints.push(above);
+                worlds.push(world);
+            }
+            fingers.insert(format!("{digit}.{name}"), json!(names));
+        }
+        // A flat palm, and a ring around both ends of every segment.
+        let (mut points, mut owners) = (vec![], vec![]);
+        for (x, z) in (0..=16).flat_map(|x| (-6..=6).map(move |z| (x, z))) {
+            points.push(worlds[0].transform_point3(Vec3::new(x as f32 * 0.005 * side, -0.02, z as f32 * 0.005)));
+            owners.push([0u16, 0, 0, 0]);
+        }
+        for (j, x, around) in (1..16).flat_map(|j| [0., 0.012, 0.024].into_iter().flat_map(move |x| (0..8).map(move |a| (j, x, a)))) {
+            points.push(worlds[j].transform_point3(Vec3::X * x + Quat::from_rotation_x(around as f32 * PI / 4.) * Vec3::Y * 0.008));
+            owners.push([j as u16, 0, 0, 0]);
+        }
+        let count = points.len();
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(owners))
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, vec![[1f32, 0., 0., 0.]; count])
+            .with_inserted_indices(Indices::U16(vec![]));
+        let mesh = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
+        let binds: Vec<_> = worlds.iter().map(Mat4::inverse).collect();
+        let inverse_bindposes = app.world_mut().resource_mut::<Assets<SkinnedMeshInverseBindposes>>().add(binds);
+        app.world_mut().spawn((Mesh3d(mesh), SkinnedMesh { inverse_bindposes, joints }, ChildOf(root)));
+    }
+    // A hammer: the left hand takes the handle palm first, and the right one holds the head.
+    let shapes = json!([{"type":"capsule","radius":0.012,"length":0.3},{"type":"box","half":[0.03,0.05,0.03],"position":[0,0,0.17]}]);
+    let raw = json!({"version":3,"grip":{"path":"props/test.glb","shapes":shapes,"L":[0,0,-0.05],"R":[0,0,0.17],"position":[0,1,0.3],"driver":"L"},
+        "tracks":{"gripL":[[0,1]],"gripR":[[0,1]]}});
+    let profile = RigProfile::from_tag(&json!({"rig":{"fingers":fingers}})).unwrap();
+    let score = performance::read_score(&raw.to_string(), &profile).unwrap().1;
+    app.world_mut().entity_mut(root).insert((score, rig, profile));
+    app.update();
+    let actor = app.world().entity(root);
+    let (hands, grip) = (actor.get::<HandRig>().unwrap(), actor.get::<Score>().unwrap().grip.as_ref().unwrap());
+    let solved = hands.solved.as_ref().unwrap();
+    assert!(solved.grasps.iter().all(Option::is_some), "a hand has no fit");
+    assert!(solved.bars[0].as_ref().unwrap().wide.is_none() && solved.bars[1].as_ref().unwrap().wide.is_some());
+    // What the first frame asks for is what was fitted, so no hand falls back to the length of its bones.
+    assert!(grip.bars(hands, Quat::IDENTITY) == solved.bars, "the other hand was fitted for another side");
+}
