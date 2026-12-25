@@ -32,7 +32,7 @@ python3 -m tools.verification.matrix dist/matrix install
 | Memory over repeated loads | `crowd dist/matrix retention` | `crowd/retention.json` |
 | Rocketbox heads | `heads dist/matrix` | `heads/`, with `sheet.png` to look at |
 | Grips, elbows and reach | `hands dist/matrix --label NAME` | `hands/NAME/`, with `sheet.png`, `props.png` and `arms.png` to look at |
-| Finger and wrist controls | `hand_controls dist/matrix` | `hands/controls/`, with sheets of Female_Adult_01, Female_Child_01 and the mannequin to look at |
+| Finger and wrist controls, gestures | `hand_controls dist/matrix` | `hands/controls/`, with sheets of Female_Adult_01, Female_Child_01 and the mannequin to look at, and `*-gestures.png` |
 
 `prepare` creates a separate Jackdaw configuration, project and signing key in `dist/matrix/profile`. Your own profile is not touched, and source models are copied. After a code change, repeat `jd build` and `install`.
 
@@ -195,16 +195,50 @@ Without the editor, the solver was run once on the skin of the shipped `Female_A
 | Prop | Thumb | Fingers | Palm |
 | --- | --- | --- | --- |
 | Bar, 3 cm square | 0.0 | -0.2 to 0.0 | 1.5 to 2.2 |
-| Cylinder, 3 cm thick | 0.5 | -0.3 to 0.2 | 4.0 to 4.1 |
-| Cylinder, 4.8 cm thick | 1.5 to 1.7 | -0.3 to -0.1 | 1.0 to 1.6 |
+| Cylinder, 3 cm thick | 0.0 | -0.3 to 0.2 | 4.0 to 4.1 |
+| Cylinder, 4.8 cm thick | 0.1 to 0.2 | -0.3 to -0.1 | 1.3 to 1.6 |
 | Phone, by bone lengths as before | -1.8 | 2.3 to 3.8 | 3.3 |
 | Phone, on the skin | 0.0 | -0.3 to -0.1 | 0.2 |
 | Box, 10 cm wide | 0.0 | -0.3 to 0.4 | 0.2 |
 | Ball, 7 cm | 0.1 | -0.3 to -0.2 | 1.7 to 2.1 |
+| Tray, 30 by 20 cm, by bone lengths as before for a hand that does not drive it | -1.0 | 4.0 to 6.4 | 5.9 |
+| Tray, on the skin | 0.0 | -0.3 to -0.1 | 0.0 |
+
+The thumb was up to 1.7 mm off the cylinders before, measured the same way. Most of that was between the vertices: on the triangles it was at most 0.8 mm, and is now at most 0.3 mm, for bars of 2.4 to 5.4 cm. The report of overlapping hands was compared with the meshes of both hands on a 3 cm bar and a 4.8 cm cylinder, from the same and from opposite sides. It starts and stops within 1 cm of where the skins meet.
 
 Fitting a wide prop took 13 to 182 ms per hand in a release build, once per skin and prop.
 
 An automated test turns the chest once around while a hand holds on to a prop that stays in place. No joint turns more than 6° per half degree, except when the hand is behind the neck. With the previous elbow rule the same test found 10.5°.
+
+#### Gestures
+
+Fitted once to the skin of `Female_Adult_01.low.glb`, for both hands, and rendered outside the editor. **Nobody has looked at them in the editor yet.** `hand_controls` captures them.
+
+- `fist`, `point` and `victory`: the thumb touches the fingers below it within 0.7 mm.
+- `pinch`, `precision`, `write`: the thumb touches what it holds. In `write`, thumb and index finger are about 6 mm apart, around the pen.
+- Fingers stop at the palm. A fit took up to 0.15 s per gesture and hand in a release build, once per skin.
+
+### Faces
+
+Measured on 2026-12-25 on the full heads of the [v0.1.5 archives](ROCKETBOX_PIPELINE.md#offline-conversion), without the editor. The playback rules were applied to the vertices. Lips and lids cross if the lower one is above the upper one. The table has the medians and the worst case of 112 heads. Female_Adult_16, Police_Male_02 and Police_Female_01 have no matching lip or lid vertices.
+
+| Case | Measured | Before, mm | With `faceLimits`, mm |
+| --- | --- | --- | --- |
+| `MouthClose` without an open jaw | Lips cross | 21.2, worst 25.5 | 0.3, worst 0.5 |
+| `MouthClose` with `JawOpen` | Lips cross | 3.9, worst 8.3 | 0.0, worst 1.6 |
+| `sad` | Lips cross | 2.7, worst 3.6 | 0.3, worst 0.6 |
+| `TongueOut` | Tongue inside the upper lip | 7.1, worst 10.3 | 0.0, worst 3.7 |
+| Blink with squint | Lids cross | 3.4, worst 4.6 | 0.0 |
+| `crying` with a blink | Lids cross | 2.6, worst 3.7 | 0.0 |
+
+- **Asymmetry:** on the four reference heads the left frown moves 2.3 times as far as the right one, and the right lip press 1.6 times as far as the left. With limits, `sad` moves both halves of the face equally far, instead of 1.4 to 1.
+- **Jaw:** `surprised` opens the lips by 10 mm. The yawn clip turns the jaw by another 13°, which made it 30 mm. With limits the jaw joint rests.
+- **Not fixed:** the corners of the lips cross by up to 1.8 mm in `smirking`, `angry` and `determined`. In `angry` and `determined` that is up to 0.3 mm more than before. The `PP` viseme presses the lips up to 2.7 mm into each other. With `MouthClose` and a fully open jaw, the lips of some heads stay up to 3 mm apart.
+- **Not found:** floating teeth. They stayed behind the lips in the renders of two heads.
+- The limits do not apply to `face.set`, which has no performance.
+- The mannequin has no facial morphs. Its face is under [T-110 to T-113](../tracker/TASKS.md#m-035-mannequin-quality).
+
+Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently. No model that has only FACS or SRanipal shapes was available.
 
 ## Rocketbox catalog
 

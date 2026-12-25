@@ -474,3 +474,37 @@ fn a_carried_prop_follows_the_wrist_without_a_jump() {
         assert!(moved < 0.025 && turned < 6., "{moved} m and {turned} degrees at frame {}", step as f32 / 8.);
     }
 }
+
+#[test]
+fn a_prop_that_a_hand_cannot_reach_does_not_jump() {
+    let actor = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
+    // Further than an arm is long.
+    let far = |x: f32| actor.transform_point(Vec3::new(x, 1.1, 0.9)).to_array();
+    let turn = [0., 1f32.to_degrees() + 90., 0.];
+    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"R":[0,0,-0.1],"holds":[{"hand":"R","start":30,"end":80}],
+        "carry":[{"frame":0,"by":"world","position":far(-0.1),"rotation":turn},{"frame":35,"by":"R"},{"frame":70,"by":"world","position":far(-0.2),"rotation":turn}]});
+    let (mut app, root, [_, right], prop) = two_arms(grip);
+    let frames: Vec<_> = (0..=800).map(|step| at(&mut app, step as f32 / 8., &[right, prop])).collect();
+    at(&mut app, 35., &[prop]);
+    let missing = app.world().get::<ConstraintDiagnostics>(root).unwrap().contact_residuals[0].residual_m;
+    assert!(missing > 0.1, "the hand reaches it, so this shows nothing");
+    for (step, pair) in frames.windows(2).enumerate() {
+        let moved = pair[0][1].translation.distance(pair[1][1].translation);
+        assert!(moved < 0.04, "{moved} m after frame {}", step as f32 / 8.);
+    }
+    // It leaves and arrives where the keys say, and is in the hand in between.
+    assert!(frames[35 * 8][1].translation.distance(far(-0.1).into()) < 1e-3 && frames[70 * 8][1].translation.distance(far(-0.2).into()) < 1e-3);
+    let inside = |found: &[Transform]| found[0].rotation.inverse() * (found[1].translation - found[0].translation);
+    let held = inside(&frames[52 * 8]);
+    // The gap only gets smaller, and is gone when the hand has settled after 10 frames.
+    let gap = |f: f32| {
+        let now = &frames[(f * 8.) as usize];
+        now[1].translation.distance(now[0].translation + now[0].rotation * held)
+    };
+    let gaps: Vec<_> = (0..=40).map(|i| gap(35. + i as f32 / 4.)).collect();
+    assert!(gaps[0] > 0.1 && gaps[40] < 1e-3 && gaps.windows(2).all(|g| g[1] < g[0] + 1e-3), "{gaps:?}");
+    // A wrist that bends takes the prop along.
+    app.world_mut().entity_mut(root).insert(IlTeatrinoPose { bone_overrides: "hand.R=0,0,40".into(), ..default() });
+    let bent = at(&mut app, 52., &[right, prop]);
+    assert!(bent[0].rotation.angle_between(frames[52 * 8][0].rotation) > 0.6 && inside(&bent).distance(held) < 1e-3);
+}

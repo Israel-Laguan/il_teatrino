@@ -1,0 +1,187 @@
+//! Keep the channels of a face from working against each other.
+//!
+//! Each shape is made for a neutral face, and their movements add up. The numbers come from the lips, lids and tongues of the
+//! four reference heads, see the verification guide. All rules are continuous, so nothing jumps.
+use crate::channels::VISEMES;
+
+/// How far each viseme opens the lips, as a part of `JawOpen`.
+const VISEME_GAP: [f32; 15] = [0., 0., 0.2, 0.5, 0.75, 0.4, 0.65, 0.25, 0.5, 0.1, 1.2, 0.35, 0.4, 0.55, 0.];
+/// Shapes that open the lips and by how much. Both sides count.
+const OPEN: [(&str, f32); 5] = [("JawOpen", 1.), ("MouthShrugUpper", 0.27), ("MouthUpperUp", 0.14), ("MouthLowerDown", 0.12), ("MouthFunnel", 0.2)];
+/// Shapes that push the lips together.
+const SHUT: [(&str, f32); 2] = [("MouthClose", 1.4), ("MouthShrugLower", 0.8)];
+/// Lips may press on each other this far, about half a millimetre.
+const PRESS: f32 = 0.03;
+/// How far the jaw opens for a tongue that is all the way out.
+const TONGUE: f32 = 0.5;
+
+/// The places of the channels in one mesh. Several morphs can play the same channel.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Limits {
+    open: Vec<(usize, f32)>,
+    shut: Vec<(usize, f32)>,
+    jaw: Vec<usize>,
+    tongue: Vec<usize>,
+    lower: Vec<usize>,
+    upper: Vec<usize>,
+    /// Shapes that move a lid, with the blinks of the same eye.
+    lids: Vec<(usize, Vec<usize>)>,
+    groups: Vec<Vec<Vec<usize>>>,
+}
+
+fn most(x: &[f32], list: &[usize]) -> f32 {
+    list.iter().map(|i| x[*i]).fold(0., f32::max)
+}
+
+impl Limits {
+    /// `names` are the channels of a mesh in the order of its weights.
+    pub fn new(names: &[String], exclusive: &[Vec<String>]) -> Self {
+        let at = |name: &str| names.iter().enumerate().filter(|(_, n)| *n == name).map(|(i, _)| i).collect::<Vec<_>>();
+        let sides = |(name, share): &(&str, f32)| {
+            let both = if matches!(*name, "MouthUpperUp" | "MouthLowerDown") { 2. } else { 1. };
+            [("", both), ("Left", 1.), ("Right", 1.)]
+                .into_iter()
+                .flat_map(|(side, n)| at(&format!("{name}{side}")).into_iter().map(move |i| (i, share * n)))
+                .collect::<Vec<_>>()
+        };
+        let mut open: Vec<_> = OPEN.iter().flat_map(sides).collect();
+        open.extend(VISEMES.iter().zip(VISEME_GAP).filter(|(_, gap)| *gap > 0.).flat_map(|(v, gap)| at(v).into_iter().map(move |i| (i, gap))));
+        let lids = ["EyeSquint", "EyeWide"].iter().flat_map(|k| {
+            // A shape without a side moves both eyes.
+            [("", vec!["", "Left", "Right"]), ("Left", vec!["", "Left"]), ("Right", vec!["", "Right"])].into_iter().flat_map(move |(side, eyes)| {
+                let blinks: Vec<_> = eyes.iter().flat_map(|eye| at(&format!("EyeBlink{eye}"))).collect();
+                at(&format!("{k}{side}")).into_iter().map(move |i| (i, blinks.clone()))
+            })
+        });
+        Self {
+            open,
+            shut: SHUT.iter().flat_map(sides).collect(),
+            jaw: at("JawOpen"),
+            tongue: at("TongueOut"),
+            lower: at("MouthShrugLower"),
+            upper: at("MouthShrugUpper"),
+            lids: lids.filter(|(_, blinks)| !blinks.is_empty()).collect(),
+            groups: exclusive.iter().map(|g| g.iter().map(|k| at(k)).filter(|k| !k.is_empty()).collect::<Vec<_>>()).filter(|g| g.len() > 1).collect(),
+        }
+    }
+
+    /// Weights from 0 to 1. Returns how far the jaw is open.
+    pub fn apply(&self, x: &mut [f32]) -> f32 {
+        // The same movement under several names.
+        for group in &self.groups {
+            let mut used = 0f32;
+            for same in group {
+                for &i in same {
+                    x[i] *= 1. - used;
+                }
+                used = used.max(most(x, same));
+            }
+        }
+        for (i, blinks) in &self.lids {
+            x[*i] *= 1. - most(x, blinks);
+        }
+        let tongue = most(x, &self.tongue);
+        for &i in &self.jaw {
+            x[i] = x[i].max(TONGUE * tongue * tongue);
+        }
+        let sum = |x: &[f32], list: &[(usize, f32)]| list.iter().map(|(i, share)| x[*i] * share).sum::<f32>();
+        // A chin that pushes the lower lip up takes the upper lip along, as far as there is no room.
+        let short = (sum(x, &self.shut) - sum(x, &self.open)).max(0.);
+        let lift = (most(x, &self.lower) * 0.5).min(short / 0.27);
+        for &i in &self.upper {
+            x[i] = x[i].max(lift);
+        }
+        let (gap, shut) = (sum(x, &self.open) + PRESS, sum(x, &self.shut));
+        if shut > gap {
+            for (i, _) in &self.shut {
+                x[*i] *= gap / shut;
+            }
+        }
+        most(x, &self.jaw)
+    }
+}
+
+/// Factors for the left and the right shape of a pair that moves one side further than the other. They keep the mean strength.
+pub fn balance(left: f32, right: f32) -> [f32; 2] {
+    if !(left > 0. && right > 0.) || !(left / right).is_finite() {
+        return [1.; 2];
+    }
+    // Beyond this the two are different shapes, not a slip.
+    let ratio = (left / right).clamp(1. / 3., 3.).sqrt();
+    [1. / ratio, ratio]
+}
+
+/// A weight times its balance factor, limited so that the other side can still match it.
+pub fn balanced(weight: f32, factor: f32) -> f32 {
+    (weight * factor).min(factor / factor.max(1. / factor))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(set: &[(&str, f32)]) -> impl Fn(&str) -> f32 {
+        let names = "JawOpen MouthClose TongueOut MouthShrugLower MouthShrugUpper EyeBlinkLeft EyeSquintLeft EyeWideLeft EyeBlinkRight EyeSquintRight aa AU_26";
+        let names: Vec<_> = names.split_whitespace().map(str::to_owned).collect();
+        let mut x: Vec<_> = names.iter().map(|n| set.iter().find(|s| s.0 == n).map_or(0., |s| s.1)).collect();
+        Limits::new(&names, &[vec!["JawOpen".into(), "AU_26".into()]]).apply(&mut x);
+        move |name| x[names.iter().position(|n| n == name).unwrap()]
+    }
+
+    #[test]
+    fn channels_do_not_work_against_each_other() {
+        assert!(run(&[("MouthClose", 1.)])("MouthClose") < 0.03);
+        // ARKit made it to close the lips of an open jaw.
+        let x = run(&[("MouthClose", 1.), ("JawOpen", 1.)]);
+        assert!(x("MouthClose") > 0.7 && x("MouthClose") < 0.75 && x("JawOpen") == 1.);
+        assert!(run(&[("MouthClose", 1.), ("aa", 1.)])("MouthClose") > 0.8);
+        assert_eq!(run(&[("TongueOut", 1.)])("JawOpen"), 0.5);
+        assert_eq!(run(&[("TongueOut", 1.), ("JawOpen", 0.8)])("JawOpen"), 0.8);
+        let x = run(&[("EyeBlinkLeft", 1.), ("EyeSquintLeft", 0.8), ("EyeWideLeft", 0.5), ("EyeSquintRight", 0.8)]);
+        assert_eq!((x("EyeSquintLeft"), x("EyeWideLeft"), x("EyeSquintRight")), (0., 0., 0.8));
+        let x = run(&[("JawOpen", 0.6), ("AU_26", 1.)]);
+        assert!(x("JawOpen") == 0.6 && (x("AU_26") - 0.4).abs() < 1e-6);
+        // Whatever does not conflict stays.
+        let x = run(&[("JawOpen", 0.5), ("EyeSquintLeft", 1.), ("MouthShrugLower", 0.4)]);
+        assert_eq!((x("JawOpen"), x("EyeSquintLeft"), x("MouthShrugLower"), x("MouthShrugUpper")), (0.5, 1., 0.4, 0.));
+    }
+
+    #[test]
+    fn every_morph_of_a_channel_counts() {
+        let run = |names: &[&str], x: &[f32]| {
+            let names: Vec<_> = names.iter().map(|n| (*n).to_owned()).collect();
+            let mut x = x.to_vec();
+            Limits::new(&names, &[]).apply(&mut x);
+            x
+        };
+        let x = run(&["MouthClose", "MouthClose"], &[1., 1.]);
+        assert!(x[0] < 0.03 && x[1] < 0.03);
+        assert_eq!(run(&["EyeBlinkLeft", "EyeBlinkLeft", "EyeSquintLeft"], &[0., 1., 1.])[2], 0.);
+        // Shapes for both eyes and for one.
+        assert_eq!(run(&["EyeBlink", "EyeWideLeft", "EyeWideRight"], &[1.; 3]), [1., 0., 0.]);
+        assert_eq!(run(&["EyeBlinkLeft", "EyeWide", "EyeWideRight"], &[1.; 3]), [1., 0., 1.]);
+    }
+
+    #[test]
+    fn a_smooth_jaw_gives_a_smooth_face() {
+        let names = ["JawOpen", "MouthShrugLower", "MouthShrugUpper", "MouthClose"].map(str::to_owned);
+        let limits = Limits::new(&names, &[]);
+        let mut last: Option<[f32; 4]> = None;
+        for step in 0..=1000 {
+            let mut x = [step as f32 / 1000., 0.5, 0., 0.];
+            limits.apply(&mut x);
+            let before = last.replace(x).unwrap_or(x);
+            assert!(x.iter().zip(before).all(|(a, b)| (a - b).abs() < 0.01), "{before:?} to {x:?}");
+        }
+    }
+
+    #[test]
+    fn both_sides_move_as_far() {
+        let [left, right] = balance(2.3, 1.);
+        for weight in [0.1, 0.6, 1.] {
+            let (l, r) = (balanced(weight, left) * 2.3, balanced(weight, right));
+            assert!((l - r).abs() < 1e-5 && balanced(weight, right) <= 1.);
+        }
+        assert_eq!((balance(0., 1.), balance(1., 0.), balanced(0.7, 1.)), ([1.; 2], [1.; 2], 0.7));
+    }
+}

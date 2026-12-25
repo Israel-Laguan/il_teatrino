@@ -194,9 +194,9 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 <a id="m-015"></a>
 ### M-015: Rig discovery, expressions
 - **F-033** `feature` Facial performance refinement (reusable rig profile, channel diagnostics, alias handling, visual fixes)
-- **T-060** [F-033] [Files: 8] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics
-- **T-061** [F-033] [Files: 4] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox
-- **T-062** [F-033] [Files: 6] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping
+- **T-060** [F-033] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics [Done. Live check: T-123]
+- **T-061** [F-033] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox [Done. Live check: T-123]
+- **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Open: lip corners and a review by a person]
 
 <a id="m-019"></a>
 ### M-019: Eyes and hand foundations
@@ -211,6 +211,8 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 - **T-119** [F-030] Review by a person: the phone, finger and wrist sheets, and the palm-first grip while the hands move [Left open by PR-009]
 - **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set [Left open by PR-009]
 - **T-121** [F-031] Hold a bar with the palms up [Prototype only]
+- **T-122** [F-031] Live check of the PR-010 grips, with undo and redo of the `grip.*` commands, and a person reviews `props.png` and `sheet.png` [Left open by PR-010]
+- **T-123** [F-034] Live check of the PR-011 gestures and face limits, and a person reviews the sheets
 - **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
 - **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
 - **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
@@ -218,17 +220,17 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 <a id="m-020"></a>
 ### M-020: Hands
 - **F-034** `feature` Natural hand gestures (gesture library, continuous intensity, blending)
-- **T-072** [F-034] [Files: 6] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip
-- **T-073** [F-034] [Files: 4] [PR-011] Add continuous intensity, gesture blending, individual finger corrections, mirroring, smooth transitions, keyframed timing
+- **T-072** [F-034] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip [Done. Live check: T-123]
+- **T-073** [F-034] [PR-011] Add continuous intensity, gesture blending, individual finger corrections, mirroring, smooth transitions, keyframed timing [Done. Live check: T-123]
 
 <a id="m-021"></a>
 ### M-021: Grip contacts
 - **F-031** `feature` Contact-aware grasping system
 - **F-032** `feature` One/Two-handed interaction & prop manipulation
-- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes [Done. Open: live editor checks]
-- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release [Done. Open: live editor checks]
-- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object [Done. Open: live editor checks]
-- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff [Done. Open: live editor checks]
+- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes [Done. Live check: T-122]
+- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release [Done. Live check: T-122]
+- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object [Done. Live check: T-122]
+- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff [Done. Live check: T-122]
 
 <a id="m-022-m-023"></a>
 ### M-022-M-023: Timeline, editor and MCP

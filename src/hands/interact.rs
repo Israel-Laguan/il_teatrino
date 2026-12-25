@@ -46,6 +46,9 @@ fn holding(grip: &mut Value, hand: usize, frame: f32) -> Option<&mut Value> {
 /// Make sure that a hand holds the prop from now until a frame, which may be infinite.
 fn hold_until(grip: &mut Value, now: &Now, hand: usize, until: f32, options: &Value) -> Result<(), String> {
     let end = until.is_finite().then_some(until);
+    if holding(grip, hand, now.frame).is_some() && options.as_object().is_some_and(|o| !o.is_empty()) {
+        return Err("this hand already holds the prop, so its approach, strength and grip point cannot change here".into());
+    }
     let Some(found) = holding(grip, hand, now.frame) else { return hold(grip, now, hand, end, options) };
     if at(found, "end", f32::INFINITY) < until {
         match end {
@@ -164,6 +167,9 @@ fn now(world: &mut World, params: &OperatorParameters) -> Result<Now, String> {
         return Err("the actor has no track in the active cut".into());
     }
     // After a jump to another frame, the prop is still where it was until the next update.
+    if world.get::<stage::suspend::Suspended>(root).is_some() {
+        return Err("the actor is out of view, so it is not updated. Select it or bring it into view".into());
+    }
     if world.get::<HandRig>(root).and_then(|h| h.placed.as_ref()).is_none_or(|(cut, at)| Some(cut) != name.as_ref() || *at != t) {
         return Err("this frame is not shown yet. Try again".into());
     }

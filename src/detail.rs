@@ -209,19 +209,23 @@ pub fn expressions(
             for (i, name) in names.iter().enumerate() {
                 let alias = profile.channel(name);
                 let mut value = match alias {
-                    "EyeBlinkLeft" | "EyeBlinkRight" => blink,
-                    "EyeLookUpLeft" | "EyeLookUpRight" => c.gaze_y,
-                    "EyeLookDownLeft" | "EyeLookDownRight" => -c.gaze_y,
-                    "EyeLookOutLeft" | "EyeLookInRight" => c.gaze_x,
-                    "EyeLookInLeft" | "EyeLookOutRight" => -c.gaze_x,
+                    "EyeBlink" | "EyeBlinkLeft" | "EyeBlinkRight" => blink,
+                    "EyeLookUp" | "EyeLookUpLeft" | "EyeLookUpRight" => c.gaze_y,
+                    "EyeLookDown" | "EyeLookDownLeft" | "EyeLookDownRight" => -c.gaze_y,
+                    "EyeLookLeft" | "EyeLookOutLeft" | "EyeLookInRight" => c.gaze_x,
+                    "EyeLookRight" | "EyeLookInLeft" | "EyeLookOutRight" => -c.gaze_x,
                     _ => 0.,
                 };
-                for item in c.face.split(';') {
-                    if let Some((k, v)) = item.split_once('=')
-                        && (k == name || k.eq_ignore_ascii_case(alias))
-                        && let Ok(x) = v.parse::<f32>()
-                    {
-                        value = x
+                let keyed = |on: &dyn Fn(&str) -> bool| {
+                    c.face.split(';').filter_map(|item| item.split_once('=')).filter(|(k, _)| on(k)).filter_map(|(_, v)| v.parse::<f32>().ok()).last()
+                };
+                if let Some(x) = keyed(&|k| k == name || k.eq_ignore_ascii_case(alias)) {
+                    value = x
+                } else {
+                    // A shape without a side takes the mean of both, as in a performance.
+                    let sides = ["Left", "Right"].map(|side| keyed(&|k| k.strip_suffix(side) == Some(alias) && il_teatrino_model::face::base(k) == alias));
+                    if sides != [None; 2] {
+                        value = sides.map(|v| v.unwrap_or(0.)).iter().sum::<f32>() / 2.
                     }
                 }
                 if face.weights().get(i).is_some_and(|v| *v != value.clamp(0., 1.)) {

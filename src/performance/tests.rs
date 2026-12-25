@@ -89,6 +89,10 @@ fn missing_channels_are_named_per_control() {
         "aliases":{"AK_44_MouthSmileLeft":"MouthSmileLeft","AK_25_JawOpen":"JawOpen"}
     }}))
     .unwrap();
+    // One shape turns both eyes for gaze, but not for a track of one eye.
+    let eyes = RigProfile::from_tag(&json!({"rig":{"aliases":{"a":"EyeLookLeft","b":"EyeLookRight","c":"EyeLookUp","d":"EyeLookDown"}}})).unwrap();
+    let c = Character { gaze_x: 0.5, face: "EyeLookOutLeft=1".into(), ..default() };
+    assert_eq!(channels::missing(&c, &eyes, &RigBindings::default(), &["a", "b", "c", "d"].map(String::from)), ["EyeLookOutLeft: EyeLookOutLeft"]);
     let morphs = ["AK_44_MouthSmileLeft", "AK_25_JawOpen", "EyeBlinkLeft"].map(String::from);
     let mut rig = RigBindings::default();
     rig.bones.insert("i0".into(), Entity::PLACEHOLDER);
@@ -178,4 +182,115 @@ fn holds_need_version_3_and_replace_the_grip_tracks() {
     assert_eq!(s.grip_phase(0, 0.), Phase::even(0.6, 0.6));
     let s = read(2, json!({}), json!({"gripL":[[0,1]],"closeL":[[0,0.2]]})).unwrap();
     assert_eq!(s.grip_phase(0, 0.), Phase::even(1., 0.2));
+}
+
+#[test]
+fn versions_guard_the_new_fields() {
+    let profile = RigProfile::default();
+    let read = |v: Value| read_score(&v.to_string(), &profile).is_some();
+    let pose = json!({"R":[{"frame":0,"pose":"fist"}]});
+    assert!(read(json!({"version":3,"gestures":pose,"faceLimits":true,"tracks":{"fistL":[[0,1]]}})));
+    assert!(!read(json!({"version":2,"gestures":pose})) && !read(json!({"version":1,"faceLimits":true})) && !read(json!({"version":3,"faceLimits":1})));
+    assert!(!read(json!({"version":3,"gestures":pose,"tracks":{"fistR":[[0,1]]}})), "a hand with both kinds");
+}
+
+/// A face with shapes that move one vertex, and one finger joint, with a performance on 121 frames.
+fn stage(performance: Value, sizes: &[(&str, f32)]) -> (App, Entity, Entity) {
+    use bevy::mesh::morph::MorphAttributes;
+    let mut app = App::new();
+    app.init_resource::<Assets<Mesh>>().init_resource::<ActiveCutState>();
+    app.add_systems(Update, (restore, learn, bind, detail::expressions, apply).chain());
+    let morphs = sizes.iter().map(|(_, size)| MorphAttributes { position: Vec3::X * *size, ..default() }).collect();
+    let names = sizes.iter().map(|(name, _)| (*name).to_owned()).collect();
+    let mesh = Mesh::new(bevy::render::render_resource::PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0f32; 3]])
+        .with_morph_targets(morphs)
+        .with_morph_target_names(names);
+    let handle = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
+    let face = app.world_mut().spawn(MorphWeights::new(vec![0.; sizes.len()], Some(handle)).unwrap()).id();
+    let tip = app.world_mut().spawn(Transform::default()).id();
+    app.world_mut().spawn(IlTeatrinoCut { name: "c".into(), duration_frames: 121, ..default() });
+    let mut rig = RigBindings { faces: vec![face], ..default() };
+    rig.bones.insert("i1".into(), tip);
+    app.world_mut().spawn((
+        Character { performance: performance.to_string(), ..default() },
+        IlTeatrinoTrack { cut: "c".into(), end_sec: 4., ..default() },
+        rig,
+        RigProfile::from_tag(&json!({"rig":{"fingers":{"index.R":["i0","i1","i2"]}}})).unwrap(),
+        hands::plain_hands(),
+    ));
+    (app, face, tip)
+}
+fn show(app: &mut App, frame: f32) {
+    *app.world_mut().resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some("c".into()), t: frame / 120. };
+    app.update();
+}
+
+#[test]
+fn face_limits_are_opt_in() {
+    let shapes = [("jawOpen", 1.), ("MouthClose", 1.), ("MouthFrownLeft", 2.), ("MouthFrownRight", 1.), ("EyeBlinkLeft", 1.), ("EyeSquintLeft", 1.)];
+    let run = |more: Value| {
+        let mut v = json!({"tracks":{"MouthClose":[[0,1]],"sad":[[0,1]],"EyeBlinkLeft":[[0,1]],"EyeSquintLeft":[[0,1]]}});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let (mut app, face, _) = stage(v, &shapes);
+        show(&mut app, 0.);
+        app.world().get::<MorphWeights>(face).unwrap().weights().to_vec()
+    };
+    let plain = run(json!({"version":1}));
+    assert_eq!(plain, [0., 1., 0.64, 0.64, 1., 1.]);
+    assert_eq!(run(json!({"version":3})), plain);
+    let limited = run(json!({"version":3,"faceLimits":true}));
+    assert!(limited[1] < 0.05 && limited[5] == 0. && limited[4] == 1.);
+    // Both sides of the frown move as far.
+    assert!((limited[2] * 2. - limited[3]).abs() < 1e-5 && limited[3] > 0.64);
+}
+
+#[test]
+fn faces_without_sides_play_sided_channels() {
+    let shapes = [("AU12", 1.), ("AU45", 1.), ("AU61", 1.), ("AU26", 1.), ("AU27", 1.)];
+    let score =
+        json!({"version":1,"tracks":{"MouthSmileLeft":[[0,1]],"EyeBlinkLeft":[[0,0.5]],"EyeBlinkRight":[[0,0.5]],"gazeX":[[0,0.3]],"JawOpen":[[0,0.4]]}});
+    let (mut app, face, _) = stage(score, &shapes);
+    show(&mut app, 0.);
+    show(&mut app, 0.);
+    assert_eq!(app.world().get::<MorphWeights>(face).unwrap().weights(), [0.5, 0.5, 0.3, 0.4, 0.]);
+    // The same without a performance.
+    let mut c = app.world_mut().query::<&mut Character>().single_mut(app.world_mut()).unwrap();
+    *c = Character { face: "MouthSmileRight=0.6;JawOpen=0.2;EyeBlinkRight=0;EyeBlinkLeft=1".into(), gaze_x: 0.7, ..default() };
+    show(&mut app, 0.);
+    show(&mut app, 0.);
+    assert_eq!(app.world().get::<MorphWeights>(face).unwrap().weights(), [0.3, 0.5, 0.7, 0.2, 0.]);
+}
+
+#[test]
+fn gestures_play_from_any_frame() {
+    let beats = json!([{"frame":0,"pose":"open"},{"frame":40,"pose":"fist","ease":20},{"frame":80,"pose":"fist","weight":0}]);
+    let (mut app, _, tip) = stage(json!({"version":3,"gestures":{"R":beats}}), &[("JawOpen", 1.)]);
+    let mut at = |frame: f32| {
+        show(&mut app, frame);
+        app.world().get::<Transform>(tip).unwrap().rotation.angle_between(Quat::IDENTITY).to_degrees()
+    };
+    let forward: Vec<_> = (0..=120).map(|f| at(f as f32)).collect();
+    // The middle joint of a finger in a fist is bent by 100 degrees.
+    assert!(forward[20] < 0.1 && (forward[40] - 100.).abs() < 0.1 && forward[30] > 30. && forward[120] < 0.1);
+    for f in [80, 33, 40, 0, 27] {
+        assert!((at(f as f32) - forward[f]).abs() < 0.05, "frame {f}");
+    }
+}
+
+#[test]
+fn gesture_keys_can_be_removed() {
+    let run =
+        |doc: &Value, channel: &str| without_key(&doc.to_string(), &RigProfile::default(), channel, 5.).map(|v| serde_json::from_str::<Value>(&v).unwrap());
+    let doc = json!({"version":3,"gestures":{"R":[{"frame":5,"pose":"fist"},{"frame":9,"pose":"open"}],"L":"mirror"},"tracks":{"happy":[[5,1],[9,0]]}});
+    let found = run(&doc, "gestures.R").unwrap();
+    assert_eq!((found["gestures"]["R"].as_array().unwrap().len(), &found["tracks"]), (1, &doc["tracks"]));
+    assert_eq!(run(&doc, "happy").unwrap()["tracks"]["happy"], json!([[9, 0]]));
+    assert!(run(&doc, "gestures.L").is_none() && run(&doc, "gestures.X").is_none());
+    // The last key goes too, and the other hand mirrors an empty list.
+    let last = json!({"version":3,"gestures":{"R":[{"frame":5,"pose":"fist"}],"L":"mirror"}});
+    let found = run(&last, "gestures.R").unwrap();
+    assert!(found["gestures"].get("R").is_none());
+    let score = read_score(&found.to_string(), &RigProfile::default()).unwrap().1;
+    assert!(score.gestures.iter().all(Vec::is_empty));
 }

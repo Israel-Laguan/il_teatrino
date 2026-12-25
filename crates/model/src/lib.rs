@@ -5,14 +5,17 @@
 
 mod capabilities;
 pub mod channels;
+pub mod face;
 pub mod image;
 mod inventory;
+pub mod limits;
 pub mod report;
 pub mod rig;
 pub mod tag;
 mod uri;
 
 pub use capabilities::{Capability, Status};
+pub use face::FaceProfile;
 pub use inventory::{Inventory, texture_image, texture_slots};
 pub use report::{ModelReport, inspect};
 pub use uri::{decode_data, decode_uri};

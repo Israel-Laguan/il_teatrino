@@ -482,16 +482,8 @@ pub fn apply(
                         degenerate: false,
                     });
                 }
-                // The arm may not reach as far as planned, and the prop stays in the hand.
-                if let Some((mut at, carrier)) = held
-                    && let Some(hands) = &mut hands
-                {
-                    if let Some(c) = carrier
-                        && let Some(hand) = rig.bones.get(["hand.L", "hand.R"][c.hand]).and_then(|e| world_pose(*e, Some(root), &parents, &bones))
-                    {
-                        at = hand.mul_transform(c.held);
-                    }
-                    hands.prop = Some((at, carrier));
+                if let (Some(_), Some(hands)) = (held, &mut hands) {
+                    hands.prop = held;
                 }
             }
         }

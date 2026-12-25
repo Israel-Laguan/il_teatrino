@@ -1,5 +1,6 @@
 //! One report for the command line, the panel and MCP.
 use crate::capabilities::{self, Capability, Status};
+use crate::face::FaceProfile;
 use crate::inventory::{self, Inventory, index, list};
 use crate::tag::{self, CANONICAL_SKELETON_V1};
 use gltf::binary::Glb;
@@ -27,6 +28,8 @@ pub struct ModelReport {
     pub claim: Claim,
     pub inventory: Inventory,
     pub capabilities: BTreeMap<&'static str, Capability>,
+    /// Which morph plays which channel, and what each expression lacks.
+    pub face: FaceProfile,
     pub problems: Vec<Problem>,
     /// Facts that only a loaded scene can prove.
     pub needs_scene: Vec<&'static str>,
@@ -144,14 +147,14 @@ pub fn inspect(bytes: &[u8], resolve: &dyn Fn(&str) -> Option<Vec<u8>>) -> Resul
     let reachable = reachable(&doc);
     let claim = claim(&doc, &reachable, &mut problems);
     let inventory = inventory::collect(&doc, glb.as_ref().and_then(|g| g.bin.as_deref()), &reachable, resolve, &mut problems);
-    let capabilities = capabilities::evaluate(&doc, &reachable, &claim, &inventory, &mut problems);
+    let (capabilities, face) = capabilities::evaluate(&doc, &reachable, &claim, &inventory, &mut problems);
     let needs_scene = vec![
         "Joints, morph targets and animation player are bound to the actor",
         "Garments match the inverse bind matrices of the body",
         "Meshes, textures and poses look right",
     ];
     let passed = claim.kind.as_deref() == Some("canonical_humanoid") && problems.is_empty();
-    Ok(ModelReport { schema: 1, passed, claim, inventory, capabilities, problems, needs_scene })
+    Ok(ModelReport { schema: 1, passed, claim, inventory, capabilities, face, problems, needs_scene })
 }
 
 impl fmt::Display for ModelReport {

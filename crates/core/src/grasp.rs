@@ -1,6 +1,8 @@
 //! Palm-first grip: lay a handle across the palm, move the thumb over it, then close the fingers until the skin touches.
-use crate::{HandProfile, Shape};
+use crate::{Bends, HandProfile, Shape};
 use glam::{Affine3A, Mat4, Quat, Vec3, Vec4};
+
+mod pose;
 
 /// Skin this close to the handle touches it, in metres.
 const TOUCH: f32 = 0.0003;
@@ -46,9 +48,6 @@ pub struct Grasp {
     pub turns: [[Quat; 3]; 5],
 }
 
-/// Degrees that a digit turns from rest: base, middle, tip, spread and opposition.
-type Bends = [f32; 5];
-
 /// The part of a prop that a hand wraps, in the frame of the hand.
 #[derive(Clone, Copy)]
 struct Handle<'a> {
@@ -87,7 +86,7 @@ impl Skin {
         let joints = joints.map(|digit| digit.map(Affine3A::from_mat4));
         let rest = joints.map(|[a, b, c]| [a, a.inverse() * b, b.inverse() * c]);
         let mut skin = Self { hand, rest, digits: Default::default(), palm: vec![], between: vec![], fingers: vec![] };
-        let straight: [_; 5] = std::array::from_fn(|d| skin.pose(d, skin.straight(d)));
+        let straight: [_; 5] = std::array::from_fn(|d| skin.pose(d, skin.hand.straight(d)));
         // The segment that a vertex belongs to, if one part of the hand has most of its weight.
         let part = |v: &Vertex| {
             let weight = |on: &dyn Fn(Joint) -> bool| v.iter().filter(|(j, ..)| on(*j)).map(|(.., w)| w).sum::<f32>();
@@ -148,22 +147,9 @@ impl Skin {
         skin
     }
 
-    /// The bends that make a digit straight. A thumb's base has no bend, only a direction beside the palm.
-    fn straight(&self, d: usize) -> Bends {
-        let [a, b, c] = self.hand.digits[d].map_or([0.; 3], |digit| digit.bend.map(|v| -v.to_degrees()));
-        [if d == THUMB { 0. } else { a }, b, c, 0., 0.]
-    }
-
-    /// Turns from rest, as `il_teatrino.hand.finger` makes them. Fingers also curl side by side.
-    fn turns(&self, d: usize, [base, middle, tip, spread, oppose]: Bends) -> [Quat; 3] {
-        let curl = |v: f32| Quat::from_rotation_z(v.to_radians());
-        let swing = if d == THUMB { self.hand.oppose(oppose.to_radians()) } else { self.hand.level(d) };
-        [swing * Quat::from_rotation_y(spread.to_radians()) * curl(base), curl(middle), curl(tip)]
-    }
-
     /// The segments of a digit in the frame of the hand.
     fn pose(&self, d: usize, bends: Bends) -> [Affine3A; 3] {
-        let turns = self.turns(d, bends).map(Affine3A::from_quat);
+        let turns = self.hand.turns(d, bends).map(Affine3A::from_quat);
         let [a, b, c] = std::array::from_fn(|s| self.rest[d][s] * turns[s]);
         [a, a * b, a * b * c]
     }
@@ -181,7 +167,15 @@ impl Skin {
     /// Hold a handle with these half extents, long along Z. `shape` is the whole prop from the point to hold, with the same
     /// axes. None if there is no palm below it.
     pub fn grasp(&self, half: Vec3, shape: &Shape) -> Option<Grasp> {
-        let start = self.straight(THUMB);
+        self.hold(half, shape).map(|found| self.held(found))
+    }
+
+    fn held(&self, (handle, bends): (Handle, [Bends; 5])) -> Grasp {
+        Grasp { handle: handle.turn, middle: handle.middle, turns: std::array::from_fn(|d| self.hand.turns(d, bends[d])) }
+    }
+
+    fn hold<'a>(&self, half: Vec3, shape: &'a Shape) -> Option<(Handle<'a>, [Bends; 5])> {
+        let start = self.hand.straight(THUMB);
         let mut thumb = start;
         let mut handle = self.lay(&self.bed(self.pose(THUMB, thumb)), half, shape)?;
         // The ball of the thumb pushes the handle up, so press and lay in turn.
@@ -193,15 +187,18 @@ impl Skin {
             }
             handle = self.lay(&bed, half, shape)?;
         }
-        let turns = std::array::from_fn(|d| self.turns(d, if d == THUMB { thumb } else { self.close(d, &handle) }));
-        Some(Grasp { handle: handle.turn, middle: handle.middle, turns })
+        Some((handle, std::array::from_fn(|d| if d == THUMB { thumb } else { self.close(d, &handle) })))
     }
 
     /// Hold a prop that is too wide or too short to be a handle, without turning it. It starts with its grip point at `middle`
     /// and moves until it touches the hand. None if there is no skin. `shape` is seen from that point, and `turn` is the prop in the frame of the hand.
     pub fn wrap(&self, turn: Quat, middle: Vec3, shape: &Shape) -> Option<Grasp> {
+        self.lay_on(turn, middle, shape).map(|found| self.held(found))
+    }
+
+    fn lay_on<'a>(&self, turn: Quat, middle: Vec3, shape: &'a Shape) -> Option<(Handle<'a>, [Bends; 5])> {
         let mut handle = Handle { turn, middle, half: Vec3::ZERO, shape };
-        let mut thumb = self.straight(THUMB);
+        let mut thumb = self.hand.straight(THUMB);
         if self.palm.is_empty() {
             return None;
         }
@@ -220,19 +217,18 @@ impl Skin {
                 break;
             }
         }
-        let turns = std::array::from_fn(|d| self.turns(d, if d == THUMB { thumb } else { self.close(d, &handle) }));
-        Some(Grasp { handle: turn, middle: handle.middle, turns })
+        Some((handle, std::array::from_fn(|d| if d == THUMB { thumb } else { self.close(d, &handle) })))
     }
 
     /// No skin of the thumb's last segment is further from its joint, give or take what blending adds.
     fn thumb_reach(&self) -> f32 {
-        let still = self.pose(THUMB, self.straight(THUMB));
+        let still = self.pose(THUMB, self.hand.straight(THUMB));
         self.points(THUMB, 2, still).map(|p| p.distance(still[2].translation.into())).fold(0., f32::max) + 0.002
     }
 
     /// The thumb that touches a wide prop with its last segment and does not sink in, bent as little as possible.
     fn lean(&self, handle: &Handle, last: Bends) -> Bends {
-        let (start, reach) = (self.straight(THUMB), self.thumb_reach());
+        let (start, reach) = (self.hand.straight(THUMB), self.thumb_reach());
         self.search(start, last, |bends, bound| {
             let segments = self.pose(THUMB, bends);
             let bent: f32 = bends.iter().zip(start).map(|(a, b)| (a - b).abs()).sum::<f32>() * 0.02;
@@ -328,7 +324,7 @@ impl Skin {
             // The top of a round handle falls off to its sides.
             let top = handle.half.y - handle.shape.gap(Vec3::new(near.x, handle.half.y, near.z)).max(0.);
             let aside = (near.x.abs() - handle.half.x + 0.005).max(0.) + (top - near.y).max(0.);
-            let mut total = gap.abs() * 1000. + aside * 2000. + pad;
+            let mut total = gap.abs() * 4000. + aside * 2000. + pad;
             if total >= bound {
                 return total;
             }
@@ -393,7 +389,7 @@ impl Skin {
 
     /// Bend the base, the middle and the last joint of a finger in turn, each until the finger beyond it touches.
     fn close(&self, d: usize, handle: &Handle) -> Bends {
-        let start = self.straight(d);
+        let start = self.hand.straight(d);
         let bend = |most: usize| {
             let (mut bends, mut base) = (start, 0);
             for (i, limit) in [most, 100, 80].into_iter().enumerate() {
@@ -514,6 +510,47 @@ mod tests {
                         assert!(palm.abs() < 0.001 && gap < 0.003, "{solid:?}: palm {palm}, thumb {gap}");
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn gestures_fit_the_skin() {
+        use crate::Gesture;
+        let [left, right] = [1., -1.].map(|side| {
+            let skin = skin(side);
+            Gesture::ALL.map(|gesture| {
+                let bends = skin.gesture(gesture);
+                let segments: [_; 5] = std::array::from_fn(|d| {
+                    let turns = skin.hand.digit(d, bends[d]);
+                    let [a, b, c]: [_; 3] = std::array::from_fn(|s| skin.rest[d][s] * Affine3A::from_quat(turns[s]));
+                    [a, a * b, a * b * c]
+                });
+                let parts = |d: usize| Shape::new(skin.segments(d, bends[d]).to_vec()).unwrap();
+                let thumb = |d: usize| skin.points(THUMB, 0, segments[THUMB]).map(|p| parts(d).gap(p)).fold(f32::MAX, f32::min);
+                // No finger goes through the palm, which is 2 cm below the joints here.
+                for d in 1..5 {
+                    // The palm ends at the knuckles, and its height map has cells of 4 mm.
+                    let lowest = skin.points(d, 1, segments[d]).filter(|p| p.x * side < 0.076 && p.z.abs() < 0.028).map(|p| -p.y).fold(f32::MAX, f32::min);
+                    assert!(lowest > 0.019, "{gesture:?}, digit {d}: {lowest}");
+                }
+                if gesture == Gesture::Fist {
+                    // They stop at the palm, not at the angles of the preset.
+                    assert!((1..5).all(|d| bends[d][..3] != gesture.bends()[d][..3]), "{bends:?}");
+                }
+                match gesture {
+                    Gesture::Fist => assert!(thumb(1).min(thumb(2)).abs() < 0.001),
+                    Gesture::Point => assert!(thumb(2).abs() < 0.001 && bends[1] == [0.; 5]),
+                    Gesture::Pinch => assert!(thumb(1).abs() < 0.001),
+                    _ => {}
+                }
+                segments.map(|s| s[2].transform_point3(Vec3::X * 0.02))
+            })
+        });
+        for ((left, right), gesture) in left.iter().zip(right).zip(Gesture::ALL) {
+            for (d, (a, b)) in left.iter().zip(right).enumerate() {
+                let apart = (*a * Vec3::new(-1., 1., 1.)).distance(b);
+                assert!(apart < 0.006, "{gesture:?}, digit {d}: {apart}");
             }
         }
     }

@@ -8,6 +8,8 @@ use serde_json::Value;
 const HANDLE: f32 = 0.35;
 /// How far the palm stays off a prop before it touches, in distances from wrist to knuckles.
 const STANDOFF: f32 = 0.6;
+/// Hands whose rough volumes overlap less than this can still pass, in metres.
+const OVERLAP: f32 = 0.004;
 
 #[derive(Clone)]
 pub struct Grip {
@@ -223,7 +225,19 @@ impl Grip {
     }
     /// The turn of the prop in the actor's frame that a hand takes hold of. `scene` is the turn of the actor outside of any cut,
     /// so this never changes while a cut plays, and a grip never flips.
-    fn facing(&self, k: usize, scene: Quat) -> Quat {
+    fn facing(&self, k: usize, hands: &HandRig, scene: Quat) -> Quat {
+        // The other hand moves a driven prop. Both reach forward, so that is how the driver holds it for this choice.
+        if let Some(driver) = self.driver {
+            // Its own hand keeps the authored turn.
+            if self.places[k].hand == driver {
+                return Quat::IDENTITY;
+            }
+            let hand = &hands.hands[driver];
+            let ahead = Vec3::new(if driver == 0 { -0.5 } else { 0.5 }, 0., 1.).normalize();
+            let held = Quat::from_mat3(&Mat3::from_cols(hand.along, hand.normal, hand.along.cross(hand.normal)));
+            let reach = Quat::from_mat3(&Mat3::from_cols(ahead, Vec3::NEG_Y, ahead.cross(Vec3::NEG_Y)));
+            return (reach * held.inverse() * self.local(hands).rotation).normalize();
+        }
         let meeting = self.timing.as_ref().and_then(|t| t.carry.as_ref()?.meeting(t.holds[k].hand, t.holds[k].start));
         meeting.map_or(self.pose.rotation, |pose| scene.inverse() * pose.turn)
     }
@@ -247,7 +261,7 @@ impl Grip {
             let (hand, turn) = (hands.hands[driver], (self.pose.rotation * part.turn).inverse());
             (turn * -hand.across, turn * hand.normal, driver != i)
         } else {
-            let turn = wrist(i, size, self.facing(k, scene) * part.turn);
+            let turn = wrist(i, size, self.facing(k, hands, scene) * part.turn);
             (turn * Vec3::Z, turn * Vec3::NEG_Y, false)
         };
         // The thumbs of two hands point at each other.
@@ -261,14 +275,14 @@ impl Grip {
         let at = part.at + axis * (-part.at.dot(axis)).clamp(-size[long], size[long]);
         Some(Bar { turn, at, half: Vec3::new(size[a + b - face], size[face], size[long]), shape: shape.seen_from(at, turn), wide: None })
     }
-    /// A prop that this hand cannot wrap, if its turn in the hand never changes.
+    /// A prop that this hand cannot wrap. Its turn in the hand never changes.
     fn wide(&self, k: usize, hands: &HandRig, scene: Quat) -> Option<Bar> {
         let i = self.places[k].hand;
-        if !hands.hands[i].measured || self.driver.is_some_and(|driver| driver != i) {
+        if !hands.hands[i].measured {
             return None;
         }
         let (part, shape) = self.seen(k);
-        let turn = self.turn_in_hand(k, &part, hands, self.facing(k, scene));
+        let turn = self.turn_in_hand(k, &part, hands, self.facing(k, hands, scene));
         let at = hands.hands[i].contact(turn, &part);
         Some(Bar { turn: Quat::IDENTITY, at: Vec3::ZERO, half: Vec3::ZERO, shape, wide: Some((turn, at)) })
     }
@@ -354,7 +368,7 @@ impl Grip {
                     carrier = Some(hand);
                     // Every carry has a hold.
                     self.place(hand, frame).zip(wrists[hand]).map(|(k, base)| {
-                        let held = self.fit(k, hands, authored, self.facing(k, authored));
+                        let held = self.fit(k, hands, authored, self.facing(k, hands, authored));
                         let mut wrist = base;
                         if let Some((pose, weight)) = towards {
                             wrist = blend(base, inside(pose).mul_transform(inverse(held)), weight, weight);
@@ -370,12 +384,12 @@ impl Grip {
         if self.driver.is_none() && plan.prop.is_none() {
             plan.prop = Some((prop, None));
         }
-        let mut palms = [None; 2];
+        let mut held_by = [None; 2];
         for i in 0..2 {
             let phase = phases[i];
             let Some(k) = self.place(i, frame).filter(|_| phase.reach > 0. || phase.orient > 0.) else { continue };
             if carrier != Some(i) {
-                let facing = if self.timing.is_some() { self.facing(k, authored) } else { prop.rotation };
+                let facing = if self.timing.is_some() || self.driver.is_some() { self.facing(k, hands, authored) } else { prop.rotation };
                 let held = self.fit(k, hands, authored, facing);
                 let mut to = prop.mul_transform(inverse(held));
                 let hand = &hands.hands[i];
@@ -385,16 +399,16 @@ impl Grip {
                 }
             }
             if phase.reach >= 1. && phase.away <= 0. {
-                palms[i] = Some(prop.transform_point(self.places[k].point));
+                // Where the hand is, seen from the prop.
+                held_by[i] = Some(inverse(self.in_hand(k, hands, authored, self.facing(k, hands, authored)).0));
             }
         }
-        // shortcut: this compares the grip points with the width of the knuckles, and ignores palms on opposite sides.
-        if let [Some(a), Some(b)] = palms
+        if let [Some(left), Some(right)] = held_by
             && hands.hands.iter().all(|h| h.measured)
         {
-            let (apart, need) = (a.distance(b), hands.hands.iter().map(|h| h.width / 2. + 0.01).sum::<f32>());
-            if apart < need {
-                plan.problem = Some(format!("the hands overlap: their grip points are {:.0} mm apart and need about {:.0} mm", apart * 1000., need * 1000.));
+            let deep = hands.overlap([left, right]);
+            if deep > OVERLAP {
+                plan.problem = Some(format!("the hands overlap by about {:.0} mm. Move their grip points apart", deep * 1000.));
             }
         }
         plan
@@ -493,7 +507,12 @@ mod tests {
             let side = if g.hand_of(k) == 0 { 1. } else { -1. };
             // Z to the thumb and Y out of the palm, in a hand with its palm down.
             let handle = Quat::from_mat3(&Mat3::from_cols(Vec3::NEG_X, Vec3::NEG_Y, Vec3::Z));
-            bars[k].as_ref().map(|_| Grasp { handle, middle: Vec3::new(0.05 * side, -0.04, 0.), turns: [[Quat::from_rotation_z(0.5); 3]; 5] })
+            // Other props keep their turn.
+            bars[k].as_ref().map(|bar| Grasp {
+                handle: bar.wide.map_or(handle, |w| w.0),
+                middle: Vec3::new(0.05 * side, -0.04, 0.),
+                turns: [[Quat::from_rotation_z(0.5); 3]; 5],
+            })
         });
         hands.solved = Some(Solved { grasps: grasps.collect(), bars, skin: vec![] });
     }
@@ -575,14 +594,40 @@ mod tests {
     }
 
     #[test]
-    fn close_grip_points_are_reported() {
-        let problem = |apart: f32| {
-            let g = grip(json!({"half":[0.015,0.015,0.2],"R":[0,0,apart]}));
+    fn overlapping_hands_are_reported() {
+        let problem = |more: Value| {
+            let g = grip(more);
             let plan = g.plan(&mut measured(), [Phase::even(1., 1.); 2], 0., Transform::IDENTITY, Quat::IDENTITY, [Some(Transform::IDENTITY); 2]);
             plan.problem
         };
-        assert!(problem(0.02).unwrap().contains("20 mm apart"));
-        assert_eq!(problem(0.2), None);
+        assert!(problem(json!({"half":[0.015,0.015,0.2],"R":[0,0,0.02]})).unwrap().contains("the hands overlap by about"));
+        assert_eq!(problem(json!({"half":[0.015,0.015,0.2],"R":[0,0,0.2]})), None);
+        // At the same height of a post, but on opposite sides of it.
+        assert_eq!(problem(json!({"half":[0.06,0.3,0.06],"R":[0,0,0]})), None);
+    }
+
+    #[test]
+    fn the_other_hand_on_a_driven_box_keeps_its_side() {
+        let g = grip(json!({"half":[0.1,0.03,0.15],"L":[0.1,0,0],"R":[-0.1,0,0],"driver":"L","rotation":[0,20,0]}));
+        let bars = g.bars(&measured(), Quat::IDENTITY);
+        assert!(bars.iter().all(|b| b.as_ref().unwrap().wide.is_some()));
+        // However the arm that drives the box moves, the solved grip stays valid.
+        let turn = |arm: Quat| {
+            let mut hands = measured();
+            solve(&g, &mut hands);
+            let base = Transform::from_xyz(0.2, 1., 0.3).with_rotation(arm);
+            let plan = g.plan(&mut hands, [Phase::even(1., 1.); 2], 0., Transform::IDENTITY, Quat::IDENTITY, [Some(base); 2]);
+            let prop = base.mul_transform(g.local(&hands));
+            (inverse(prop).mul_transform(plan.wrists[1].unwrap().0), hands.hold(1, 0, 0))
+        };
+        let (still, digits) = turn(Quat::IDENTITY);
+        assert_eq!(digits, Quat::from_rotation_z(0.5));
+        for step in 1..12 {
+            let (now, digits) = turn(Quat::from_euler(EulerRot::XYZ, step as f32 * 0.3, step as f32 * 0.5, 0.));
+            assert!(
+                now.rotation.angle_between(still.rotation) < 1e-2 && now.translation.distance(still.translation) < 1e-4 && digits == Quat::from_rotation_z(0.5)
+            );
+        }
     }
 
     #[test]
