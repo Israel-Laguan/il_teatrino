@@ -126,17 +126,30 @@ fn facs(name: &str) -> Option<(usize, String)> {
     Some((i, channel))
 }
 
+/// Exporters put the mesh in front of the name.
+fn short(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
+}
+
+/// Whether this is the name of a channel, with or without its side.
+fn is_channel(name: &str) -> bool {
+    let whole = |shape: &str| shape.strip_suffix('*') == Some(name);
+    let both_eyes = matches!(name, "EyeLookLeft" | "EyeLookRight");
+    VISEMES.contains(&name) || both_eyes || arkit(name).is_some_and(|k| k == name) || ARKIT.split_whitespace().any(whole)
+}
+
 /// The channel that a morph name stands for in one of the known conventions. A name without a side plays both.
 pub fn known(name: &str) -> Option<(System, String)> {
-    // Exporters put the mesh in front of the name.
-    let short = name.rsplit('.').next()?;
-    let own = |c: &str| VISEMES.contains(&c) || arkit(c).is_some_and(|k| k == c);
-    if own(name) {
+    if is_channel(name) {
         return Some((System::Channel, name.to_owned()));
     }
+    let short = short(name);
     let find = |system, channel: Option<String>| channel.map(|c| (system, c));
+    let own = |system, on: bool| (on && is_channel(short)).then(|| (system, short.to_owned()));
     find(System::Oculus, oculus(short))
+        .or_else(|| own(System::Oculus, VISEMES.contains(&short)))
         .or_else(|| find(System::ArKit, arkit(short)))
+        .or_else(|| own(System::ArKit, true))
         .or_else(|| find(System::Facs, facs(short).map(|f| f.1)))
         .or_else(|| find(System::SRanipal, listed(SRANIPAL, unnumbered(short, "SR_").unwrap_or(short))))
         .or_else(|| find(System::Headbox, unnumbered(short, "HB_").and_then(|n| listed(HEADBOX, n))))
@@ -155,19 +168,21 @@ pub fn base(channel: &str) -> &str {
 /// two of them would move the face twice. So each channel gets the best convention that has it, and the rest keep their names.
 pub fn aliases<'a>(names: impl IntoIterator<Item = &'a str>, profile: &RigProfile) -> BTreeMap<String, String> {
     let names: BTreeSet<&str> = names.into_iter().collect();
-    let mut taken: BTreeSet<String> = names.iter().filter(|n| profile.aliases.contains_key(**n)).map(|n| base(profile.channel(n)).to_owned()).collect();
+    let mut taken: BTreeSet<String> = names.iter().filter(|n| profile.aliases.contains_key(**n)).map(|n| profile.channel(n).to_owned()).collect();
+    // Each side counts on its own, but a shape without a side is both of them.
+    let is_taken = |taken: &BTreeSet<String>, k: &str| taken.contains(base(k)) || covers(|k| taken.contains(k), k);
     // Within a convention, one side is better than both at once, and FACS has several units for some channels.
     let mut found: Vec<_> = names
         .iter()
         .filter(|n| !profile.aliases.contains_key(**n))
-        .filter_map(|n| known(n).map(|(system, channel)| (system, facs(n).map_or(0, |f| f.0), channel == base(&channel), channel, *n)))
+        .filter_map(|n| known(n).map(|(system, channel)| (system, facs(short(n)).map_or(0, |f| f.0), channel == base(&channel), channel, *n)))
         .collect();
     found.sort();
     let mut out = BTreeMap::new();
     for group in found.chunk_by(|a, b| (a.0, a.1, a.2) == (b.0, b.1, b.2)) {
-        let free: Vec<_> = group.iter().filter(|(.., channel, _)| !taken.contains(base(channel))).collect();
+        let free: Vec<_> = group.iter().filter(|(.., channel, _)| !is_taken(&taken, channel)).collect();
         for (system, .., channel, name) in free {
-            taken.insert(base(channel).to_owned());
+            taken.insert(channel.clone());
             if *system != System::Channel {
                 out.insert((*name).to_owned(), channel.clone());
             }
@@ -210,9 +225,10 @@ pub struct FaceProfile {
     pub expressions: BTreeMap<&'static str, Expression>,
 }
 
-/// Whether a channel, or either side of it, has a morph. One without a side serves both.
+/// Whether an expression moves something for a channel: the channel itself or either side of it. A shape without a side does not
+/// play what an expression has on one side only.
 pub fn covers(has: impl Fn(&str) -> bool, channel: &str) -> bool {
-    has(channel) || has(base(channel)) || ["Left", "Right"].iter().any(|side| has(&format!("{channel}{side}")))
+    has(channel) || ["Left", "Right"].iter().any(|side| has(&format!("{channel}{side}")))
 }
 
 /// The unscaled parts of an expression as (channel, weight).
@@ -299,6 +315,10 @@ mod tests {
             ("HB_03_JawOut", Some((Headbox, "JawForward"))),
             ("HB_12_TongueUp", None),
             ("body_heavy", None),
+            ("MouthSmile", Some((Channel, "MouthSmile"))),
+            ("EyeLookLeft", Some((Channel, "EyeLookLeft"))),
+            ("head.PP", Some((Oculus, "PP"))),
+            ("head.MouthSmile", Some((ArKit, "MouthSmile"))),
             ("_Neutral", None),
         ] {
             assert_eq!(known(name), expected.map(|(system, k)| (system, k.to_owned())), "{name}");
@@ -318,6 +338,10 @@ mod tests {
         assert!(aliases(["JawOpen", "jawOpen"], &none).is_empty());
         // Of two units for one channel, the first counts. Halves of a shape all do.
         assert!(aliases(["AU26", "AU27"], &none).keys().eq(["AU26"]));
+        assert!(aliases(["head.AU26", "head.AU27"], &none).keys().eq(["head.AU26"]));
+        // The sides can come from different conventions.
+        assert!(aliases(["MouthSmileLeft", "mouthSmileRight", "AU12", "AU_12_L_LipCornerPuller"], &none).keys().eq(["mouthSmileRight"]));
+        assert!(aliases(["MouthSmile", "mouthSmileRight"], &none).is_empty());
         assert_eq!(aliases(["Cheek_Puff_Left", "Cheek_Puff_Right"], &none).len(), 2);
     }
 
@@ -327,6 +351,9 @@ mod tests {
         assert_eq!(face.expressions["broad_smile"].plays, Playback::Full);
         assert_eq!((face.expressions["angry"].plays, face.expressions["angry"].missing.join(" ").as_str()), (Playback::Part, "MouthPress NoseSneer"));
         assert_eq!(face.expressions["neutral"].plays, Playback::Full);
+        // Half a smile needs a shape for that side.
+        assert!(face.expressions["smirking"].missing.contains(&"MouthSmileRight".into()));
+        assert!(FaceProfile::new(["MouthSmile", "CheekSquint", "EyeSquint"], &RigProfile::default()).unmapped.is_empty());
         assert_eq!((face.one_sided.join(" ").as_str(), face.unmapped.join(" ").as_str()), ("BrowDownLeft", "Wink"));
         assert!(face.missing.contains(&"EyeLookUpLeft".into()) && !face.missing.contains(&"EyeLookInLeft".into()));
         assert_eq!(face.channels["MouthSmile"], Source { system: System::Facs, morphs: vec!["AU12".into()] });

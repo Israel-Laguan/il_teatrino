@@ -494,6 +494,17 @@ fn a_prop_that_a_hand_cannot_reach_does_not_jump() {
     }
     // It leaves and arrives where the keys say, and is in the hand in between.
     assert!(frames[35 * 8][1].translation.distance(far(-0.1).into()) < 1e-3 && frames[70 * 8][1].translation.distance(far(-0.2).into()) < 1e-3);
-    let inside = |f: usize| frames[f * 8][0].rotation.inverse() * (frames[f * 8][1].translation - frames[f * 8][0].translation);
-    assert!(inside(50).distance(inside(55)) < 1e-3);
+    let inside = |found: &[Transform]| found[0].rotation.inverse() * (found[1].translation - found[0].translation);
+    let held = inside(&frames[52 * 8]);
+    // The gap only gets smaller, and is gone when the hand has settled after 10 frames.
+    let gap = |f: f32| {
+        let now = &frames[(f * 8.) as usize];
+        now[1].translation.distance(now[0].translation + now[0].rotation * held)
+    };
+    let gaps: Vec<_> = (0..=40).map(|i| gap(35. + i as f32 / 4.)).collect();
+    assert!(gaps[0] > 0.1 && gaps[40] < 1e-3 && gaps.windows(2).all(|g| g[1] < g[0] + 1e-3), "{gaps:?}");
+    // A wrist that bends takes the prop along.
+    app.world_mut().entity_mut(root).insert(IlTeatrinoPose { bone_overrides: "hand.R=0,0,40".into(), ..default() });
+    let bent = at(&mut app, 52., &[right, prop]);
+    assert!(bent[0].rotation.angle_between(frames[52 * 8][0].rotation) > 0.6 && inside(&bent).distance(held) < 1e-3);
 }

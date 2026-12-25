@@ -216,13 +216,16 @@ pub fn expressions(
                     "EyeLookRight" | "EyeLookInLeft" | "EyeLookOutRight" => -c.gaze_x,
                     _ => 0.,
                 };
-                for item in c.face.split(';') {
-                    if let Some((k, v)) = item.split_once('=')
-                        // A shape without a side also takes the weight of one side.
-                        && (k == name || k.eq_ignore_ascii_case(alias) || il_teatrino_model::face::base(k) == alias)
-                        && let Ok(x) = v.parse::<f32>()
-                    {
-                        value = x
+                let keyed = |on: &dyn Fn(&str) -> bool| {
+                    c.face.split(';').filter_map(|item| item.split_once('=')).filter(|(k, _)| on(k)).filter_map(|(_, v)| v.parse::<f32>().ok()).last()
+                };
+                if let Some(x) = keyed(&|k| k == name || k.eq_ignore_ascii_case(alias)) {
+                    value = x
+                } else {
+                    // A shape without a side takes the mean of both, as in a performance.
+                    let sides = ["Left", "Right"].map(|side| keyed(&|k| k.strip_suffix(side) == Some(alias) && il_teatrino_model::face::base(k) == alias));
+                    if sides != [None; 2] {
+                        value = sides.map(|v| v.unwrap_or(0.)).iter().sum::<f32>() / 2.
                     }
                 }
                 if face.weights().get(i).is_some_and(|v| *v != value.clamp(0., 1.)) {

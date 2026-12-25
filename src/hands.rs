@@ -147,6 +147,8 @@ pub fn place(
         if let Some(c) = carrier
             && let Some(hand) = rig.bones.get(["hand.L", "hand.R"][c.hand]).and_then(|e| constraints::world_pose(*e, Some(root), &parents, &transforms))
         {
+            // The arm may not reach as far as planned. The prop stays in the hand, except where the hand takes or leaves it: there
+            // it is in its place, and what the arm lacks shows as a gap instead of a jump.
             let last = hand.mul_transform(c.held);
             to.translation = to.translation.lerp(last.translation, c.free);
             to.rotation = to.rotation.slerp(last.rotation, c.free);

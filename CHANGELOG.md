@@ -15,9 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `il_teatrino.hand.finger` limits each angle to what a finger can do. Saved offsets keep their values, and `il_teatrino.pose.set_bone` has no limits.
 - Hand targets just out of reach pull the upper arm along, by at most 15% of its length.
 - Elbows of gripping arms point backwards beside the hip and forwards above the head. They no longer swing around when a hand reaches down beside the body.
-- New scores start at version 3 of the performance JSON, with `faceLimits`. Version 1.0.0 refuses them. Existing scores play and save as before.
+- New scores start at version 3 of the performance JSON, with `faceLimits`. Version 1.0.0 refuses them. Existing scores play as before. Adding a gesture to one raises it to version 3, without `faceLimits`.
 - `il_teatrino.hand.gesture` keys the new [gestures](docs/SILENT_ACTING.md#gestures). A hand with gesture tracks from an older score keeps those.
-- Face shapes named as in ARKit, FACS, SRanipal or Oculus play without an alias in the model. A score that named such a channel had no effect on these models before.
+- Face shapes with a [known name](docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings) from ARKit, FACS, SRanipal, Oculus or Headbox play without an alias in the model. A score that named such a channel had no effect on these models before.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 
 ### Added
@@ -25,8 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - [Grips](docs/SILENT_ACTING.md#grips) with contact shapes (boxes, cylinders, capsules, spheres and several of them together), a separate `closeL` and `closeR` strength, and timed holds in version 3 of the performance JSON.
 - `il_teatrino.grip.pick_up`, `grip.hold`, `grip.reposition`, `grip.release` and `grip.handoff`. See [Pick up a prop](docs/MCP_TOOLS.md#example-pick-up-a-prop).
 - A report when two hands on a prop overlap, also from opposite sides.
-- 13 hand [gestures](docs/SILENT_ACTING.md#gestures) that are fitted to the skin, with intensity, blending, corrections for single fingers, mirroring and timing. New are `present`, `cylinder`, `precision`, `phone` and `write`.
-- [Face limits](docs/SILENT_ACTING.md#face-limits), which keep lips, lids and tongue from going through each other and make expressions symmetric. See the [measurements](docs/VERIFICATION.md#faces).
+- 13 hand [gestures](docs/SILENT_ACTING.md#gestures) with intensity, blending, corrections for single fingers, mirroring and timing. Those in which the hand touches something are fitted to the skin. New are `present`, `cylinder`, `precision`, `phone` and `write`.
+- [Face limits](docs/SILENT_ACTING.md#face-limits), which reduce how far lips, lids and tongue go through each other, and make expressions more symmetric. See the [measurements](docs/VERIFICATION.md#faces).
 - The morph behind each facial channel, one-sided shapes and incomplete expressions in `inspect`, `il_teatrino.model.inspect` and `il_teatrino.face.inspect`.
 - `inspect`, `canonicalize` and `optimize` commands for GLB and glTF models. Conversion supports humanoid rigs with canonical, VRM, 3ds Max Biped or Mixamo joints. See [Model tools](docs/MODEL_TOOLS.md).
 - The selected model's capabilities, problems and fixes in the panel, and through `il_teatrino.model.inspect`, `model.capabilities` and `model.validate`.

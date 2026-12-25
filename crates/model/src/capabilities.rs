@@ -210,7 +210,7 @@ pub(crate) fn evaluate(
         problems.push(Problem::new("invalid_rig", message, "List each joint for one part. The hand controls are always hands."));
     }
 
-    let alias = "Name the morph targets as ARKit, FACS or SRanipal do, or map them in rig.aliases.";
+    let alias = "Name the morph targets as ARKit, FACS, SRanipal, Oculus or Headbox do, or map them in rig.aliases.";
     let (nodes, meshes) = (list(doc, "nodes"), list(doc, "meshes"));
     // Meshes outside the scene stay in the inventory, but nothing can play them.
     let morph_targets: BTreeSet<_> = reachable.iter().filter_map(|&i| meshes.get(index(&nodes[i]["mesh"])?)).flat_map(morph_names).collect();

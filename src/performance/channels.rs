@@ -7,16 +7,18 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
     let mut out = Vec::new();
     // A shape without a side serves both, and one for both eyes each of them.
     let own = |k: &str| morphs.iter().any(|n| profile.channel(n) == k);
-    let has = |k: &str| {
+    let has = |k: &str| own(k) || own(face::base(k));
+    // Only gaze turns both eyes with one shape. A track for one eye does not.
+    let turns = |k: &str| {
         let eyes = match k {
             "EyeLookOutLeft" | "EyeLookInRight" => "EyeLookLeft",
             "EyeLookInLeft" | "EyeLookOutRight" => "EyeLookRight",
             _ => k,
         };
-        own(k) || own(face::base(k)) || own(eyes)
+        has(k) || own(eyes)
     };
     let mut need = |control: &str, channels: &[&str]| {
-        let absent: Vec<_> = channels.iter().copied().filter(|k| !has(k)).collect();
+        let absent: Vec<_> = channels.iter().copied().filter(|k| if channels == GAZE { !turns(k) } else { !has(k) }).collect();
         if !absent.is_empty() {
             out.push(format!("{control}: {}", absent.join(", ")));
         }
@@ -89,7 +91,7 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
         }
     }
     if s.gaze.is_some() {
-        let absent: Vec<_> = GAZE.into_iter().filter(|k| !has(k)).collect();
+        let absent: Vec<_> = GAZE.into_iter().filter(|k| !turns(k)).collect();
         if !absent.is_empty() {
             need("gaze target", &absent);
         }

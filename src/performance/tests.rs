@@ -89,6 +89,10 @@ fn missing_channels_are_named_per_control() {
         "aliases":{"AK_44_MouthSmileLeft":"MouthSmileLeft","AK_25_JawOpen":"JawOpen"}
     }}))
     .unwrap();
+    // One shape turns both eyes for gaze, but not for a track of one eye.
+    let eyes = RigProfile::from_tag(&json!({"rig":{"aliases":{"a":"EyeLookLeft","b":"EyeLookRight","c":"EyeLookUp","d":"EyeLookDown"}}})).unwrap();
+    let c = Character { gaze_x: 0.5, face: "EyeLookOutLeft=1".into(), ..default() };
+    assert_eq!(channels::missing(&c, &eyes, &RigBindings::default(), &["a", "b", "c", "d"].map(String::from)), ["EyeLookOutLeft: EyeLookOutLeft"]);
     let morphs = ["AK_44_MouthSmileLeft", "AK_25_JawOpen", "EyeBlinkLeft"].map(String::from);
     let mut rig = RigBindings::default();
     rig.bones.insert("i0".into(), Entity::PLACEHOLDER);
@@ -252,10 +256,10 @@ fn faces_without_sides_play_sided_channels() {
     assert_eq!(app.world().get::<MorphWeights>(face).unwrap().weights(), [0.5, 0.5, 0.3, 0.4, 0.]);
     // The same without a performance.
     let mut c = app.world_mut().query::<&mut Character>().single_mut(app.world_mut()).unwrap();
-    *c = Character { face: "MouthSmileRight=0.6;JawOpen=0.2".into(), gaze_x: 0.7, ..default() };
+    *c = Character { face: "MouthSmileRight=0.6;JawOpen=0.2;EyeBlinkRight=0;EyeBlinkLeft=1".into(), gaze_x: 0.7, ..default() };
     show(&mut app, 0.);
     show(&mut app, 0.);
-    assert_eq!(app.world().get::<MorphWeights>(face).unwrap().weights(), [0.6, 0., 0.7, 0.2, 0.]);
+    assert_eq!(app.world().get::<MorphWeights>(face).unwrap().weights(), [0.3, 0.5, 0.7, 0.2, 0.]);
 }
 
 #[test]
@@ -283,8 +287,10 @@ fn gesture_keys_can_be_removed() {
     assert_eq!((found["gestures"]["R"].as_array().unwrap().len(), &found["tracks"]), (1, &doc["tracks"]));
     assert_eq!(run(&doc, "happy").unwrap()["tracks"]["happy"], json!([[9, 0]]));
     assert!(run(&doc, "gestures.L").is_none() && run(&doc, "gestures.X").is_none());
-    // Nothing is left to mirror.
+    // The last key goes too, and the other hand mirrors an empty list.
     let last = json!({"version":3,"gestures":{"R":[{"frame":5,"pose":"fist"}],"L":"mirror"}});
-    let found = run(&last, "gestures.R");
-    assert!(found.is_none_or(|v| read_score(&v.to_string(), &RigProfile::default()).is_some()));
+    let found = run(&last, "gestures.R").unwrap();
+    assert!(found["gestures"].get("R").is_none());
+    let score = read_score(&found.to_string(), &RigProfile::default()).unwrap().1;
+    assert!(score.gestures.iter().all(Vec::is_empty));
 }

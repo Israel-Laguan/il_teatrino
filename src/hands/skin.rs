@@ -113,7 +113,7 @@ pub fn fit(
         let skin = |(profile, joints, vertices, faces): &Hand| Skin::new(*profile, *joints, vertices, faces.iter().copied());
         if !gripped {
             let grip = score.grip.as_ref().expect("only a grip has bars");
-            let mut solve = |k: usize, bar: &grip::Bar| {
+            let mut solve = |hands: &HandRig, k: usize, bar: &grip::Bar| {
                 let index = look_up(&mut known, hands.hands[grip.hand_of(k)], grip.hand_of(k))?;
                 let Fits { hand, props, .. } = &mut known[index];
                 if let Some((_, grasp)) = props.iter().find(|(b, _)| b.half == bar.half && b.shape == bar.shape && b.wide == bar.wide) {
@@ -130,8 +130,17 @@ pub fn fit(
                 props.push((bar.clone(), grasp));
                 grasp
             };
-            let grasps = bars.iter().enumerate().map(|(k, bar)| solve(k, bar.as_ref()?)).collect();
-            hands.solved = Some(Solved { bars, skin: parts.clone(), grasps });
+            // How one hand holds the prop can decide the side of the other, so look again once.
+            let mut bars = bars;
+            for _ in 0..2 {
+                let grasps = bars.iter().enumerate().map(|(k, bar)| solve(&hands, k, bar.as_ref()?)).collect();
+                hands.solved = Some(Solved { bars: bars.clone(), skin: parts.clone(), grasps });
+                let now = grip.bars(&hands, scene);
+                if now == bars {
+                    break;
+                }
+                bars = now;
+            }
         }
         if !posed && poses.iter().any(|p| !p.is_empty()) {
             for i in 0..2 {

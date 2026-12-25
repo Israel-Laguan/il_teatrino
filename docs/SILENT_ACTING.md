@@ -8,7 +8,7 @@ The scenes and helper scripts in the examples belong to an [external workspace](
 
 The optional performance string on IlTeatrinoCharacter stores version 1, 2 or 3 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. The performance belongs to the actor's cut track. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
 
-Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting such a score with a grip writes version 2, and version 3 stays version 3. The operators start a new score at version 3 with `faceLimits`. They never add that field to an existing score. Keep the original score for older builds, because they reject versions that they do not know. Scores without grips retain their version.
+Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting such a score with a grip writes version 2, and version 3 stays version 3. The operators start a new score at version 3 with `faceLimits`. They never add that field to an existing score. Adding a [gesture](#gestures) raises a score to version 3, so keep the original for older builds. Keep the original score for older builds, because they reject versions that they do not know. Other edits of scores without grips retain their version.
 
 Copy and export validate the score. Capture waits for a stored performance to bind to the rig and times out if it cannot bind.
 
@@ -69,7 +69,7 @@ Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. I
 | --- | --- |
 | `pose` | One gesture, or several that blend by their weights |
 | `weight` | From the clip (0) to the gesture (1, the default) |
-| `ease` | Frames to get there, before `frame`. 10 by default, and less if the pose before is closer |
+| `ease` | Frames to get there, before `frame`. 10 by default, and never more than the frames since the pose before |
 | `fingers` | Degrees on top for `thumb`, `index`, `middle`, `ring` or `little`: base, middle, tip, spread towards the thumb, and opposition for the thumb. Leave out the last ones if they are 0 |
 
 `"mirror"` instead of a list copies the other hand.
@@ -81,7 +81,7 @@ Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. I
 | `pinch`, `precision`, `write` | The thumb meets the index finger, holds something small with index and middle finger, or holds a pen |
 | `cylinder`, `phone` | Around a bar of about 4 cm, or a cradle for a phone |
 
-- A hand with all five digits is fitted to its skin, so sizes other than the reference hands work too. Others use the plain angles.
+- `relaxed`, `open`, `talk`, `present` and `phone` use plain angles. The others are fitted to the skin of a hand with all five digits, so other sizes work too.
 - A fist closes the fingers before the thumb and opens the other way around. The result depends only on the frame.
 - Gestures turn only the digits. Use `il_teatrino.hand.wrist` for the wrist.
 - A grip wins over a gesture. The grip gestures hold nothing. To hold a prop, use [grips](#grips).
@@ -89,13 +89,13 @@ Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. I
 
 ## Face limits
 
-Morphs are made for a neutral face, and several at once add up. `"faceLimits": true` in a version 3 score keeps them from working against each other. Without it, faces play as in older versions. To get it in an old score, set `version` to 3 and add the field.
+Morphs are made for a neutral face, and several at once add up. `"faceLimits": true` in a version 3 score reduces how far they work against each other. Without it, faces play as in older versions. To get it in an old score, set `version` to 3 and add the field.
 
 - `MouthClose` and `MouthShrugLower` close the lips only as far as the jaw and the lips are open.
 - `TongueOut` opens the jaw as far as the tongue needs.
 - A blink takes back `EyeSquint` and `EyeWide`.
 - The same movement in an [exclusive group](CANONICAL_SKELETON_V1.md#optional-rig-bindings) is shared, also if an expression uses it.
-- Once the morphs open the mouth, the jaw joint of the clip goes to rest.
+- Once `JawOpen` opens the mouth, also through an expression or the tongue, the jaw joint of the clip goes to rest.
 - Expressions move both sides of a face equally far, if the model has one side weaker.
 
 [Measured results](VERIFICATION.md#faces) show the effect and what is left.

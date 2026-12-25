@@ -139,9 +139,13 @@ impl Skin {
     /// Bend a finger around its preset until its last segment touches.
     fn touch(&self, d: usize, bends: Bends, shape: &Shape) -> Bends {
         let handle = Handle { turn: Quat::IDENTITY, middle: Vec3::ZERO, half: Vec3::ZERO, shape };
-        let gap = |b: &Bends| handle.nearest(self.points(d, 2, self.pose(d, self.rest_bends(d, *b))));
+        // Skin inside the shape is worse than a gap.
+        let miss = |b: &Bends| {
+            let gap = handle.nearest(self.points(d, 2, self.pose(d, self.rest_bends(d, *b))));
+            gap.max(-gap * 5.)
+        };
         let tries = (0..=60).map(|i| [0, 1].map(|j| bends[j] - 15. + i as f32 * 0.5)).map(|[base, middle]| [base, middle, bends[2], bends[3], bends[4]]);
-        tries.min_by(|a, b| gap(a).abs().total_cmp(&gap(b).abs())).unwrap_or(bends)
+        tries.min_by(|a, b| miss(a).total_cmp(&miss(b))).unwrap_or(bends)
     }
 
     /// The thumb closest to its preset that touches the shape with its last segment and does not sink in. Its tip lies

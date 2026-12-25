@@ -135,9 +135,10 @@ impl Beat {
     fn shown(&self, pose: &impl Fn(Gesture) -> [Bends; 5]) -> Shown {
         let total: f32 = self.mix.iter().map(|m| m.1).sum();
         let mut out = self.extra;
-        for (gesture, share) in &self.mix {
+        for (gesture, share) in self.mix.iter().filter(|_| total > 0.) {
             for (to, from) in out.as_flattened_mut().iter_mut().zip(pose(*gesture).as_flattened()) {
-                *to += from * share / total;
+                // The share comes first, because large weights overflow with the angle.
+                *to += from * (share / total);
             }
         }
         out.map(|bends| (self.weight, bends))
@@ -226,6 +227,11 @@ mod tests {
         half.extra[1][0] = 7.;
         let shown = at(&[half], 0., Gesture::bends).unwrap();
         assert_eq!((shown[1].0, shown[1].1[0], shown[2].1[1]), (0.5, 85. / 4. + 7., 25.));
+        // Weights of any size, or none.
+        for (mix, bend) in [(vec![(Gesture::Fist, 1e38)], 85.), (vec![], 0.), (vec![(Gesture::Fist, 0.)], 0.)] {
+            let beats = [0., 20.].map(|frame| Beat { mix: mix.clone(), ..beat(frame, Gesture::Fist, 1.) });
+            assert_eq!(at(&beats, 15., Gesture::bends).unwrap()[1].1[0], bend);
+        }
     }
 
     #[test]
