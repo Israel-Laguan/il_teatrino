@@ -121,7 +121,7 @@ impl JackdawExtension for MyExtension {
                 .add_systems(PreUpdate, humanoid::advance)
                 .add_systems(
                     Update,
-                    (humanoid::index_rigs, detail::update, hands::measure, performance::bind, hands::sync, stage::suspend::update)
+                    (humanoid::index_rigs, detail::update, hands::measure, performance::bind, hands::skin::fit, hands::sync, stage::suspend::update)
                         .chain()
                         .before(stage::stage_tracks),
                 )

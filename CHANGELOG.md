@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Maintain the cut evaluation crate in this repository instead of fetching it from Ragatta.
 - Capture publishes a complete batch or nothing. It refuses missing asset digests, cancels when the sample changes, and writes the sample record last.
 - Share material variants between actors, skip unchanged poses, and suspend actors that no camera or shadow has needed for 30 frames.
-- **Held props look different.** Each hand is measured, so its palm and fingers meet the prop and the forearm takes half of the twist. Saved scenes load unchanged, but hands on held props move. See [Hands](docs/VERIFICATION.md#hands).
+- **Held props look different.** Each hand is measured, so its palm and fingers meet the prop and the forearm takes half of the twist. Two hands grip a bar palm first, with the thumb across from the palm. Saved scenes load unchanged, but hands on held props move. See [Hands](docs/VERIFICATION.md#hands).
 - `il_teatrino.hand.finger` limits each angle to what a finger can do. Saved offsets keep their values, and `il_teatrino.pose.set_bone` has no limits.
 - Hand targets just out of reach pull the upper arm along, by at most 15% of its length.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.

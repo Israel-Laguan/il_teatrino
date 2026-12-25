@@ -1,0 +1,3 @@
+# Fitting a hand to a prop takes seconds without optimization. `jd build` does not read the profiles in Cargo.toml.
+[profile.dev.package.core]
+opt-level = 1

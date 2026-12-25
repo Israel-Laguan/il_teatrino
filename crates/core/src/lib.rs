@@ -7,6 +7,7 @@ pub mod canonical;
 pub mod character;
 pub use character::{CharacterDef, CharacterId, Proportions};
 pub mod diff;
+pub mod grasp;
 pub mod group;
 pub mod hand;
 pub mod history;
@@ -26,6 +27,7 @@ pub use canonical::{
     parse_canonical_clip_id, parse_canonical_pose_id,
 };
 pub use diff::{Diff, ReconcileError, SideEffect, reconcile};
+pub use grasp::{Grasp, Skin};
 pub use hand::{Digit, HandProfile, WRIST_LIMITS, twist_of};
 pub use history::{History, UndoWatch};
 pub use model::*;

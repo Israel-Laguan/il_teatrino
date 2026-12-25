@@ -114,6 +114,13 @@ impl HandProfile {
         Quat::from_axis_angle(thumb.rotation.inverse() * axis, angle * self.side())
     }
 
+    /// At rest the curl axes lean, so bent fingers would run into each other. This turn makes one curl beside the others.
+    pub(crate) fn level(&self, digit: usize) -> Quat {
+        let Some(digit) = self.digits[digit] else { return Quat::IDENTITY };
+        let across = digit.rotation.inverse() * self.across;
+        Quat::from_rotation_arc(Vec3::Z, across * across.z.signum())
+    }
+
     /// Bend the wrist without any twist around the forearm.
     pub fn bend_wrist(&self, forearm: Vec3, flexion: f32, deviation: f32) -> Quat {
         let normal = self.normal.reject_from_normalized(forearm).normalize_or(self.normal);
@@ -139,7 +146,8 @@ impl HandProfile {
         palm + self.along * ((0.5 * size + reach(self.along)).clamp(0.8 * size, 1.1 * size) - GRIP * size)
     }
 
-    fn size(&self) -> f32 {
+    /// From the wrist to the knuckles.
+    pub fn size(&self) -> f32 {
         self.palm.dot(self.along) / GRIP
     }
 
@@ -186,9 +194,7 @@ impl HandProfile {
                 [swing * a, b, c]
             };
             if d > 0 {
-                // At rest the curl axes lean, so bent fingers would run into each other. Curl them side by side.
-                let across = digit.rotation.inverse() * self.across;
-                let level = Quat::from_rotation_arc(Vec3::Z, across * across.z.signum());
+                let level = self.level(d);
                 return turns(level, bend(level, straight, 0));
             }
             // Many thumb poses touch the prop. Take the one that lies flattest on it without sinking in.

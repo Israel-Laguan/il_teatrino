@@ -145,15 +145,17 @@ The checks cannot judge appearance, so a person also reviewed the sheet and appr
 
 ### Hands
 
-Measured on 2026-12-24. Each actor holds a baton and a phone in both hands. The check poses the skin with the joints that the editor reports and measures its distance to the prop. The numbers cover both hands. A negative distance means that the skin is inside the prop.
+Measured on 2026-12-25. Each actor holds a baton and a phone in both hands. The check poses the skin with the joints that the editor reports and measures its distance to the prop. The numbers cover both hands. A negative distance means that the skin is inside the prop.
 
 | | Fingers to prop, mm, before | After | Palm to prop, mm, before | After | Hand turned against the forearm, before | After |
 | --- | --- | --- | --- | --- | --- | --- |
-| Female_Adult_01 | 16.5 to 32.7 | -1.8 to 3.8 | 6.3 to 12.8 | 0.8 to 3.3 | 89° to 161° | 58° to 69° |
-| Male_Adult_01 | 19.2 to 39.0 | -1.5 to 1.4 | 9.9 to 19.1 | -2.5 to -1.0 | 85° to 161° | 62° to 70° |
-| Female_Child_01 | 28.2 to 49.9 | -4.4 to 2.3 | 20.5 to 28.6 | 0.0 to 6.1 | 92° to 164° | 57° to 68° |
-| Male_Child_01 | 24.1 to 41.5 | -2.1 to 1.1 | 16.9 to 28.7 | -2.0 to -1.8 | 83° to 163° | 59° to 70° |
+| Female_Adult_01 | 16.5 to 32.7 | -1.8 to 3.2 | 6.3 to 12.8 | 0.2 to 0.8 | 89° to 161° | 50° to 69° |
+| Male_Adult_01 | 19.2 to 39.0 | -1.5 to 1.4 | 9.9 to 19.1 | -2.5 to 0.0 | 85° to 161° | 51° to 70° |
+| Female_Child_01 | 28.2 to 49.9 | -4.4 to 1.3 | 20.5 to 28.6 | 0.0 | 92° to 164° | 48° to 68° |
+| Male_Child_01 | 24.1 to 41.5 | -2.1 to 0.7 | 16.9 to 28.7 | -2.0 to 0.1 | 83° to 163° | 50° to 70° |
 | Mannequin, no finger joints | none | none | -0.3 to 10.2 | -1.5 to -0.3 | 74° to 156° | 63° to 67° |
+
+The baton is held palm first and the phone is not. On the baton, fingers and thumbs end within 0.8 mm of the prop and palms within 0.2 mm.
 
 The wrists were on their targets before and after, so the contact residual was 0 in both cases and did not show the problem. The causes, most important first:
 
@@ -168,7 +170,19 @@ Other results:
 - Every finger, thumb and wrist control reaches its angle within 0.05°, and values beyond the [limits](MCP_TOOLS.md#example-key-an-actors-performance) stop at the limit.
 - An elbow target raises the elbows by 14 to 17 cm while both hands stay on the prop. It lowers the twist of the wrist but bends it further sideways.
 - A hand target 5% beyond the arm's length is reached by moving the upper arm 9 to 13% of its length. At 30% beyond, the arm stops at 15% and the hand stays 10 to 12 cm short, which `contact_residuals` reports.
-- **Baton grips still ask for more than a wrist can do.** The woman, the boy and the mannequin need a twist of 81° to 107° and the limit is 80°. The panel and the provenance file say so. The table shows less because the forearm takes half of the twist.
+- **The mannequin's baton grip still asks for more than a wrist can do.** It needs a twist of 81° and the limit is 80°. The panel and the provenance file say so. The table shows less because the forearm takes half of the twist. The measured hands stay within the limits, but with the elbows out they bend up to 5° too far sideways.
+
+`two_hands` holds a 90 cm baton, 4 cm thick, with both hands. It solves the grip a second time on the skin in Python, and shows it next to the grip of the extension (`current grip`):
+
+```bash
+python3 -m tools.verification.two_hands dist/matrix --hold 'palms down' --actor Female_Adult_01 Male_Adult_01 Female_Child_01 Male_Child_01
+```
+
+- Every digit and palm touches the baton within 0.7 mm on all four actors, and digits stay 4 mm or more apart.
+- No wrist passes its limits. The earlier grip needed a twist of 84° to 91° here, and now it is 61° to 72°.
+- Wrists arch by 29° to 38°.
+- The sharp edge of the baton cuts up to 2 mm into the skin between the measured points, mostly on the children.
+- `palms up` is a prototype. The extension does not hold a baton that way.
 
 The mannequin is a copy with a one-frame clip. The shipped file has no clip, so it gets no rig bindings and does not grip. Not tested in the editor: a prop attached to one hand while the other holds on. **The numbers cannot judge appearance, so a person still has to review the sheets.**
 

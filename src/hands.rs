@@ -1,9 +1,13 @@
 //! Grip points are in prop metres. The hand frame has a mirrored X axis.
 use super::*;
 use humanoid::RigBindings;
-use il_teatrino_core::{HandProfile, twist_of};
+use il_teatrino_core::{Grasp, HandProfile, twist_of};
 use il_teatrino_model::rig::DIGITS;
 use performance::Score;
+use std::f32::consts::{FRAC_PI_2, PI};
+pub mod skin;
+/// Bars up to this thick, in distances from wrist to knuckles, are held as a handle.
+const HANDLE: f32 = 0.35;
 #[derive(Clone)]
 pub struct Grip {
     pub path: String,
@@ -43,7 +47,7 @@ pub fn parse(v: &serde_json::Value) -> Option<Grip> {
     if half.min_element() <= 0. {
         return None;
     }
-    let angles = v.get("rotation").map_or(Some(Vec3::ZERO), vector)? * std::f32::consts::PI / 180.;
+    let angles = v.get("rotation").map_or(Some(Vec3::ZERO), vector)? * PI / 180.;
     Some(Grip {
         path: path.into(),
         pose: Transform::from_translation(vector(&v["position"])?).with_rotation(Quat::from_euler(EulerRot::XYZ, angles.x, angles.y, angles.z)),
@@ -57,6 +61,8 @@ pub fn parse(v: &serde_json::Value) -> Option<Grip> {
 pub struct HandRig {
     hands: [HandProfile; 2],
     held: [Fit; 2],
+    /// Both hands around a handle, with the half extents that they were solved for.
+    grasps: Option<(Vec3, [Option<Grasp>; 2])>,
 }
 /// The digits around a held prop, with the prop's turn in the hand and its size.
 #[derive(Clone, Copy, Default)]
@@ -72,16 +78,7 @@ pub fn measure(
         let profile = RigProfile::or_empty(profile);
         let hands = ["L", "R"].map(|side| {
             let hand = rig.bones.get(&format!("hand.{side}"));
-            // A joint in the hand's frame, with every joint between them at rest.
-            let joint = |name: &String| {
-                let (mut e, mut m) = (*rig.bones.get(name)?, Mat4::IDENTITY);
-                while Some(&e) != hand {
-                    let t = transforms.get(e).ok()?;
-                    m = t.with_rotation(rig.rest.get(&e).copied().unwrap_or(t.rotation)).to_matrix() * m;
-                    e = parents.get(e).ok()?.parent();
-                }
-                Some(m)
-            };
+            let joint = |name: &String| rest_in(*hand?, *rig.bones.get(name)?, rig, &parents, &transforms);
             HandProfile::measure(
                 side == "L",
                 DIGITS.map(|digit| {
@@ -90,8 +87,18 @@ pub fn measure(
                 }),
             )
         });
-        cmds.entity(root).insert(HandRig { hands, held: default() });
+        cmds.entity(root).insert(HandRig { hands, held: default(), grasps: None });
     }
+}
+/// A joint in the frame of one above it, with every joint between them at rest.
+fn rest_in(above: Entity, mut e: Entity, rig: &RigBindings, parents: &Query<&ChildOf>, transforms: &Query<&Transform>) -> Option<Mat4> {
+    let mut m = Mat4::IDENTITY;
+    while e != above {
+        let t = transforms.get(e).ok()?;
+        m = t.with_rotation(rig.rest.get(&e).copied().unwrap_or(t.rotation)).to_matrix() * m;
+        e = parents.get(e).ok()?.parent();
+    }
+    Some(m)
 }
 impl HandRig {
     pub fn hand(&self, i: usize) -> &HandProfile {
@@ -170,11 +177,20 @@ impl Grip {
             self.pose
         }
     }
+    /// Whether two hands hold a bar along Z that they can wrap. They grip it palm first.
+    // shortcut: one hand, wide props and bars along other axes still use `HandProfile::close`. Move them over in PR-010.
+    fn handle(&self, hands: &HandRig) -> bool {
+        let thick = self.half.x.max(self.half.y);
+        self.driver.is_none()
+            && self.points.iter().all(Option::is_some)
+            && self.half.z > thick
+            && hands.hands.iter().all(|h| h.measured && thick <= HANDLE * h.size())
+    }
     /// Turn a hand in the prop's frame so that its palm crosses the longest side. At rest the fingers point along X, away from
     /// the body, the palm faces down and the thumb is on the +Z side.
     fn wrist(&self, i: usize, prop: Quat) -> Quat {
         let side = if i == 0 { 1. } else { -1. };
-        let quarter = |n: f32| Quat::from_rotation_y(n * std::f32::consts::FRAC_PI_2);
+        let quarter = |n: f32| Quat::from_rotation_y(n * FRAC_PI_2);
         // Along X, and for props without a longest side, the palm comes from above.
         let (base, turns): (_, &[f32]) = if self.half.z > self.half.x.max(self.half.y) {
             (Quat::IDENTITY, &[0., 2.])
@@ -201,6 +217,18 @@ impl Grip {
         let side = if i == 0 { 1. } else { -1. };
         let level = Quat::from_mat3(&Mat3::from_cols(hand.along * side, -hand.normal, -hand.across)).inverse();
         let turn = self.wrist(i, prop.rotation) * level;
+        if self.handle(hands)
+            && let Some((half, grasps)) = hands.grasps
+            && half == self.half
+            && let Some(grasp) = grasps[i]
+        {
+            // The palm comes from above. Keep the thumb on the side where `wrist` has it.
+            let over = if (turn * hand.across).z < 0. { Quat::from_rotation_z(PI) } else { Quat::from_rotation_x(PI) };
+            // No prop has this size, so another grip is fitted again.
+            hands.held[i] = Fit(Quat::IDENTITY, Vec3::ZERO, grasp.turns);
+            let rot = prop.rotation * (grasp.handle * over).inverse();
+            return Some((prop.transform_point(point) - rot * grasp.middle, rot));
+        }
         hands.close(i, turn.inverse(), self.half);
         let rot = prop.rotation * turn;
         Some((prop.transform_point(point) - rot * hand.contact(turn.inverse(), self.half), rot))
@@ -208,7 +236,7 @@ impl Grip {
 }
 #[cfg(test)]
 pub fn plain_hands() -> HandRig {
-    HandRig { hands: [true, false].map(|left| HandProfile::measure(left, [None; 5])), held: default() }
+    HandRig { hands: [true, false].map(|left| HandProfile::measure(left, [None; 5])), held: default(), grasps: None }
 }
 #[test]
 fn grip_alignment() {
