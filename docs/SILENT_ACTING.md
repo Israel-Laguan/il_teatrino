@@ -1,6 +1,17 @@
 # Silent acting
 
-Select an actor that is in the current cut. The **Performance** buttons key the current frame, and **Clear tracks** removes the actor's score. Use the Inspector performance field or MCP for precise edits.
+Select an actor that is in the current cut, and open **Acting** from Jackdaw's Window menu. You can dock it beside the Inspector. It shows the actor at the playhead, in four cards:
+
+| Card | What you can do |
+| --- | --- |
+| Face | Key an expression or a speech shape. Move the sliders of every shape that this face has. It also lists what the face cannot play |
+| Eyes and gaze | Choose what the actor looks at and how far the head turns. Move both eyes or one. Set how far they turn |
+| Hands | Key a gesture for one hand or both. Bend single fingers and the wrist |
+| Grips | Pick up, hold, move, release or hand over a prop. The performance needs a [grip](#grips) first |
+
+Sliders of the actor save when you let them go. The other settings wait for their button. Each change is one undo step, and the same commands are in [MCP](MCP_TOOLS.md). If a command cannot be done, the window says why. Finger and wrist angles apply to the whole cut, everything else to the current frame.
+
+In the **Il Teatrino** panel, the **Performance** buttons key the current frame, and **Clear tracks** removes the actor's score. Use the Inspector performance field or MCP for precise edits.
 
 The scenes and helper scripts in the examples belong to an [external workspace](../tools/README.md#external-workspace). Planned work is in the [1.1.0 roadmap](../tracker/FEATURES.md#v110-roadmap).
 
@@ -43,7 +54,7 @@ Use performance.load with entity and json (string) to replace the score. Use per
 Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. Interpolation uses smoothstep and holds the first and last values outside the range. Add explicit zero keys for releases. Viseme intervals are non-overlapping seconds. Optional offsetSec shifts the speech, anticipation defaults to 40 ms, release is 45 ms and intensity scales cues. Future aligners can emit these cues. No audio is processed.
 
 - Use a morph target's exact name or its channel alias. The actor's [rig bindings](CANONICAL_SKELETON_V1.md#optional-rig-bindings) specify which channels need full geometry and which shapes are mutually exclusive.
-- Gaze accepts camera, a unique actor or prop name, or a world point in metres. gazeX and gazeY are signed normalized offsets. EyeBlinkLeft and EyeBlinkRight support winks. autoBlink and saccade use the character seed.
+- Gaze accepts camera, a unique actor or prop name, or a world point in metres. It is the older field, and [`look`](#eyes-and-gaze) aims better. gazeX and gazeY are signed normalized offsets. EyeBlinkLeft and EyeBlinkRight support winks. autoBlink and saccade use the character seed.
 - [Gestures](#gestures) have their own field. The tracks of older scores (open, relaxed, fist, pinch, point, thumbUp, victory and talk with an L or R suffix) still play, with their old angles. Mapped finger joints and `hand.L` or `hand.R` accept signed Z rotation in radians up to one. For pose offsets in degrees, use `il_teatrino.hand.finger`.
 - Grips have [their own section](#grips).
 
@@ -99,6 +110,52 @@ Morphs are made for a neutral face, and several at once add up. `"faceLimits": t
 - Expressions move both sides of a face equally far, if the model has one side weaker.
 
 [Measured results](VERIFICATION.md#faces) show the effect and what is left.
+
+- `MouthPress` pushes the corners of the lips through each other. A little `MouthFrown` takes about half of that back.
+
+## Eyes and gaze
+
+`look` in a version 3 score lists what the actor looks at and from which frame on. `eyes` sets how far the eyes turn. Both are optional.
+
+```json
+{
+  "version": 3,
+  "eyes": {"in": 35, "out": 35, "up": 20, "down": 20, "converge": 1},
+  "look": [
+    {"frame": 0, "at": "camera"},
+    {"frame": 30, "at": {"eyes": "Actor1"}, "head": 0.6, "ease": 4, "follow": 10},
+    {"frame": 60, "at": {"prop": "Actor1"}},
+    {"frame": 90, "at": [0, 1.2, 2]},
+    {"frame": 120, "at": "none"}
+  ]
+}
+```
+
+| `at` | Looks at |
+| --- | --- |
+| `"camera"` | The camera of the cut, also if it follows something |
+| `{"eyes": "Actor1"}` | The middle between the eyes of an actor. Two actors can look at each other |
+| `"prop"`, `{"prop": "Actor1"}` | The prop of this or of another actor, in the hand and out of it |
+| `{"object": "Lamp"}` | An object with this name |
+| `[x, y, z]` | A point in the scene, in metres |
+| `"none"` | Nothing. Eyes straight ahead, head as in the clip |
+
+| Field | Meaning |
+| --- | --- |
+| `head` | How much of the turn the head takes, from 0 to 1. 0.5 by default. It stays still for the first 8°, and helps with what the eyes cannot reach. 0 leaves everything to the eyes |
+| `ease` | Frames that the eyes take, before `frame`. 4 by default |
+| `follow` | Frames after `frame` until the head is there. 10 by default. The eyes stay on the target meanwhile |
+| `in`, `out`, `up`, `down` | Most degrees that an eye turns, up to 60 |
+| `converge` | How far the eyes turn towards each other for a near target, from 0 to 1 |
+
+- **Each eye aims on its own.** Its shapes turn it as far as they can, and the eye joint does the rest. The upper lids come down with the eyes.
+- `gazeX`, `gazeY` and `saccade` move both eyes from there. The tracks `gazeXL`, `gazeYL`, `gazeXR` and `gazeYR` move one eye, from -1 to 1 of its range. Positive is towards the actor's left, and up. They need `look` or `eyes`.
+- A key for an `EyeLook` shape itself takes over that eye.
+- The head turns after clips and constraints, and pose offsets stay on top. If a `LookAt` constraint already aims the head, it keeps it. Hands and props stay where they are.
+- A name must belong to exactly one object. `face.inspect` and the Acting window name those that do not.
+- Without these fields, `gaze` plays as in older versions. `eyes` together with `gaze` aims at the old target with the new accuracy. `look` replaces `gaze`.
+
+[Measured results](VERIFICATION.md#eyes) compare both.
 
 ## Grips
 
@@ -193,4 +250,4 @@ A carried prop follows wrist offsets and hand tracks, but not while the hand tak
 
 ## Limitations
 
-Grips use a two-bone arm. Props have no physics: nothing falls, and hands do not collide with anything but their own prop. Only one actor holds a prop, so actors cannot pass it to each other. If two hands on a prop are in each other's way, the panel and the provenance file say how deep. The hands are not moved. A hand without finger joints rests on the prop with straight fingers. The forearm takes half of the twist, and less beyond 120°. If a grip needs more than a wrist can do, the panel and the provenance file name the angle. The hand stays on the prop. An `elbow.L` or `elbow.R` target in `contact.set` can lower the twist, but bends the wrist further sideways. [Measured results](VERIFICATION.md#hands) show both. Props in actor mode follow root motion. Unreachable points clamp to available reach. If a hand cannot reach the place where it takes or leaves the prop, there is a gap between them at that frame, as large as `contact_residuals` reports. It closes and opens within `settle` frames. When a hand reaches back over the shoulder behind the neck, its elbow can swing around within a few frames. Gaze limits are fixed and head motion still uses pose controls. UI buttons cover common actions only. Numeric tracks, detailed grips and combined expressions use JSON or MCP. Repeated presets are independent tracks. Use explicit zero keys to clear previous contributions. The new path requires IlTeatrinoCharacter and a cut track. Existing legacy CMU scenes retain their original path. The shipped mannequin has no finger joints and no clip, and a grip needs a clip in the model file. [canonicalize](MODEL_TOOLS.md#canonicalize) adds one, but refuses models that are already tagged, like the mannequin. Export it from Blender with any clip and with [Custom Properties](CANONICAL_SKELETON_V1.md#blender-io_scene_gltf2-export-rules) on, or it loses its tag.
+Grips use a two-bone arm. Props have no physics: nothing falls, and hands do not collide with anything but their own prop. Only one actor holds a prop, so actors cannot pass it to each other. If two hands on a prop are in each other's way, the panel and the provenance file say how deep. The hands are not moved. A hand without finger joints rests on the prop with straight fingers. The forearm takes half of the twist, and less beyond 120°. If a grip needs more than a wrist can do, the panel and the provenance file name the angle. The hand stays on the prop. An `elbow.L` or `elbow.R` target in `contact.set` can lower the twist, but bends the wrist further sideways. [Measured results](VERIFICATION.md#hands) show both. Props in actor mode follow root motion. Unreachable points clamp to available reach. If a hand cannot reach the place where it takes or leaves the prop, there is a gap between them at that frame, as large as `contact_residuals` reports. It closes and opens within `settle` frames. When a hand reaches back over the shoulder behind the neck, its elbow can swing around within a few frames. The older `gaze` has fixed limits and leaves the head alone. The windows cover common actions. Grip shapes, carry places and blended gestures use JSON or MCP. Repeated presets are independent tracks. Use explicit zero keys to clear previous contributions. The new path requires IlTeatrinoCharacter and a cut track. Existing legacy CMU scenes retain their original path. The shipped mannequin has no finger joints and no clip, and a grip needs a clip in the model file. [canonicalize](MODEL_TOOLS.md#canonicalize) adds one, but refuses models that are already tagged, like the mannequin. Export it from Blender with any clip and with [Custom Properties](CANONICAL_SKELETON_V1.md#blender-io_scene_gltf2-export-rules) on, or it loses its tag.

@@ -202,7 +202,7 @@ Tasks are under M-015 to M-025 in [TASKS.md](TASKS.md). The current behavior is 
 2. **Reliable Grasping** — Contact-aware system with geometric proxies, dimension-aware fingers, and stable two-handed interaction
 3. **Facial Refinement** — Complete facial rig with channel diagnostics, alias handling, and visual polish
 4. **Eye & Head Coordination** — Natural gaze behavior with convergence, independent controls, and coordinated movement
-5. **Editor Integration** — Controls for face, eyes, hands and grips in Jackdaw's popover. The cut timeline is in [PR-014](prs/PR-014.md)
+5. **Editor Integration** — Controls for face, eyes, hands and grips in a docked window. The cut timeline is in [PR-014](prs/PR-014.md)
 6. **MCP Completeness** — Full operator coverage for all authoring functionality with undo/redo and serialization
 7. **Cinematic Demonstrations** — 10 example scenes showcasing integrated body language, facial acting, and physical interaction
 

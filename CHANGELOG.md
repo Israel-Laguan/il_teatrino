@@ -18,10 +18,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - New scores start at version 3 of the performance JSON, with `faceLimits`. Version 1.0.0 refuses them. Existing scores play as before, except on models whose [face names](docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings) are recognized now. Adding a new gesture to one raises it to version 3, without `faceLimits`. A hand that has gesture tracks keeps using them, at the same version.
 - `il_teatrino.hand.gesture` keys the new [gestures](docs/SILENT_ACTING.md#gestures).
 - Face shapes with a [known name](docs/CANONICAL_SKELETON_V1.md#optional-rig-bindings) from ARKit, FACS, SRanipal, Oculus or Headbox play without an alias in the model. A score that named such a channel had no effect on these models before.
+- A refused gesture, gaze or grip command tells its MCP caller the reason, not only the log.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 
 ### Added
 
+- [Eyes and gaze](docs/SILENT_ACTING.md#eyes-and-gaze): `look` aims each eye at the camera, an actor's eyes, a held prop, an object or a point, and the head follows. `eyes` sets how far they turn and converge. Scores without these fields play as before. See the [measurements](docs/VERIFICATION.md#eyes).
+- `il_teatrino.gaze.look` and `il_teatrino.gaze.limits`, and tracks for single eyes.
+- An **Acting** window with the face, eyes, hands and grips of the selected actor. See [Silent acting](docs/SILENT_ACTING.md).
 - [Grips](docs/SILENT_ACTING.md#grips) with contact shapes (boxes, cylinders, capsules, spheres and several of them together), a separate `closeL` and `closeR` strength, and timed holds in version 3 of the performance JSON.
 - `il_teatrino.grip.pick_up`, `grip.hold`, `grip.reposition`, `grip.release` and `grip.handoff`. See [Pick up a prop](docs/MCP_TOOLS.md#example-pick-up-a-prop).
 - A report when two hands on a prop overlap, also from opposite sides.

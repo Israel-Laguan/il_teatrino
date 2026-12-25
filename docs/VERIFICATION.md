@@ -225,20 +225,50 @@ Measured on 2026-12-25 on the full heads of the [v0.1.5 archives](ROCKETBOX_PIPE
 | Case | Measured | Before, mm | With `faceLimits`, mm |
 | --- | --- | --- | --- |
 | `MouthClose` without an open jaw | Lips cross | 21.2, worst 25.5 | 0.3, worst 0.5 |
-| `MouthClose` with `JawOpen` | Lips cross | 3.9, worst 8.3 | 0.0, worst 1.6 |
+| `MouthClose` with `JawOpen` | Lips cross | 3.9, worst 8.3 | 0.1, worst 2.4 |
 | `sad` | Lips cross | 2.7, worst 3.6 | 0.3, worst 0.6 |
-| `TongueOut` | Tongue inside the upper lip | 7.1, worst 10.3 | 0.0, worst 3.7 |
+| `TongueOut` | Tongue inside the upper lip | 7.1, worst 10.3 | 0.0, worst 1.1 |
 | Blink with squint | Lids cross | 3.4, worst 4.6 | 0.0 |
 | `crying` with a blink | Lids cross | 2.6, worst 3.7 | 0.0 |
 
 - **Asymmetry:** on the four reference heads the left frown moves 2.3 times as far as the right one, and the right lip press 1.6 times as far as the left. With limits, `sad` moves both halves of the face equally far, instead of 1.4 to 1.
 - **Jaw:** `surprised` opens the lips by 10 mm. The yawn clip turns the jaw by another 13°, which made it 30 mm. With limits the jaw joint rests.
-- **Not fixed:** the corners of the lips cross by up to 1.8 mm in `smirking`, `angry` and `determined`. In `angry` and `determined` that is up to 0.3 mm more than before. The `PP` viseme presses the lips up to 2.7 mm into each other. With `MouthClose` and a fully open jaw, the lips of some heads stay up to 3 mm apart.
+- **Corners of the lips**, measured again for PR-012 on the 104 heads with enough matching lip vertices. The first number is the median, the second the worst head:
+
+  | | Without limits, mm | Limits of PR-011, mm | Now, mm |
+  | --- | --- | --- | --- |
+  | `angry` | 1.0, 2.1 | 1.2, 1.9 | 0.7, 1.4 |
+  | `determined` | 1.1, 2.4 | 1.3, 2.2 | 0.8, 1.6 |
+  | `smirking` | 1.4, 2.1 | 1.4, 2.1 | 1.4, 2.1 |
+
+- **Closed lips and an open jaw:** `MouthClose` now uses the shapes of each head. With both at 1, the largest gap went from 3.6 to 2.2 mm (median), and from 10.2 to 6.4 mm on the worst head. In exchange, the lips of Male_Adult_21 now cross by 2.4 instead of 1.6 mm.
+- **The tongue** opens the jaw to 0.65 instead of 0.5. Before, it was up to 3.2 mm inside the upper lip in this measurement.
+- **Not fixed:** `smirking`. Every correction that was tried parts the lips and shows the teeth, which looks worse in the renders than the hidden overlap. The `PP` viseme presses the lips up to 2.7 mm into each other.
 - **Not found:** floating teeth. They stayed behind the lips in the renders of two heads.
 - The limits do not apply to `face.set`, which has no performance.
 - The mannequin has no facial morphs. Its face is under [T-110 to T-113](../tracker/TASKS.md#m-035-mannequin-quality).
 
 Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently. No model that has only FACS or SRanipal shapes was available.
+
+### Eyes
+
+Measured on 2026-12-25 with the systems of the extension, but **outside the editor**: Bevy loaded the full heads, and the direction of each eyeball was fitted to its skinned vertices. 115 heads have eye joints. Female_Adult_16 has none and was not measured. Each head looked at 4 directions at 0.5 and 3 m, without turning the head.
+
+| Target | Off with `gaze`, degrees | Off with `look`, degrees |
+| --- | --- | --- |
+| Straight ahead | 0.7, worst 1.8 | 0.1, worst 0.2 |
+| 15° to the side | 5.6, worst 7.1 | 0.1, worst 0.2 |
+| 10° down | 5.7, worst 6.1 | 0.1, worst 0.2 |
+| 25° to the side, 10° up | 10.8, worst 14.3 | 0.1, worst 0.2 |
+
+- **Why `gaze` falls short:** it assumes that a shape turns an eye by 31° to the side and 23° up or down. The shapes of these heads turn it by 18° to 24° and by 7° to 11°.
+- **Convergence:** at 0.5 m the eyes need 7.4° between them. `gaze` gives 4.2° and `look` 7.1°. At 0.25 m, on two heads, they need 14.1° and get 5.9° or 13.6°.
+- **Lids:** at rest, the skin around the eye already lies up to 2.2 mm inside the eyeball (median 1.1 mm). Turning the eye joint beyond the shape changes that by at most 0.2 mm, up to 30° to the side and 25° up or down.
+- **Looking down:** the shape of these heads leaves the upper lid where it is, so the top of the eyeball showed. The lids now come down with the eyes. Renders of two heads were looked at.
+- **Near the limits** an eye stops, and `head` does the rest.
+- **Hands:** a test turns the head as far as it goes and finds the arm in the same place, also on a rig whose arms hang on the neck.
+- **Older scores:** 15 scores of versions 1, 2 and 3 were played on the packaged avatar and on a full head, and every second frame was compared with the version before. Joints and weights are equal, with two exceptions. Scores with `faceLimits` differ where the lips, the jaw or the tongue meet. On full heads, `AU_61_EyesTurnLeft` and `AU_62_EyesTurnRight` no longer add a second turn to the eyes, which was an error of unreleased versions.
+- **Not tested:** the live editor, models with only FACS or SRanipal shapes, with one shape for both eyes, or without eye shapes. Tests with made-up faces cover the last two.
 
 ## Rocketbox catalog
 

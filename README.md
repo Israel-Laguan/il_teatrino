@@ -6,7 +6,7 @@
 
 - Create cuts from a camera, record start and end keys, and preview frames.
 - Pose characters, work with canonical humanoid controls and compatible garments, and direct animation and expressions.
-- Explore facial channels, visemes, gaze, hand gestures and prop grips using the panel, Inspector or operators.
+- Direct faces, eyes, head turns, hand gestures and prop grips in the Acting window, the Inspector or through operators.
 - Override [material slots](docs/MATERIAL_SLOTS.md) by placement or cut and capture [depth, semantic IDs and CelOutline](docs/DEPTH_SEMANTIC_PASSES.md).
 - Apply post-processing presets and capture a shot with provenance. Operators can also be called through Jackdaw's MCP interface.
 
