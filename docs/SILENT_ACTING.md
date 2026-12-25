@@ -6,7 +6,7 @@ The scenes and helper scripts in the examples belong to an [external workspace](
 
 ## Authoring
 
-The optional performance string on IlTeatrinoCharacter stores version 1 or 2 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. The performance belongs to the actor's cut track. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
+The optional performance string on IlTeatrinoCharacter stores version 1, 2 or 3 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. The performance belongs to the actor's cut track. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
 
 Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting a score with a grip writes version 2. Keep the original score for older builds because they reject version 2. Scores without grips retain their version.
 
@@ -45,8 +45,98 @@ Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. I
 - Use a morph target's exact name or its channel alias. The actor's [rig bindings](CANONICAL_SKELETON_V1.md#optional-rig-bindings) specify which channels need full geometry and which shapes are mutually exclusive.
 - Gaze accepts camera, a unique actor or prop name, or a world point in metres. gazeX and gazeY are signed normalized offsets. EyeBlinkLeft and EyeBlinkRight support winks. autoBlink and saccade use the character seed.
 - Hand names use L or R suffixes with open, relaxed, fist, pinch, point, thumbUp, victory, talk and grip. Mapped finger joints and `hand.L` or `hand.R` accept signed Z rotation in radians up to one. For pose offsets in degrees, use `il_teatrino.hand.finger`.
-- Grip JSON uses path, position in actor metres, rotation in XYZ degrees, half extents, and L or R prop-local points. Default driver is actor. L or R attaches the prop to that wrist and targets the other hand. gripL and gripR control reach and curl. The points lie in the middle of the handle. A hand with at least two mapped fingers besides the thumb is measured, so its palm rests on the surface and its fingers and thumb close until they touch the box of the half extents. With the default driver, two hands with all five digits grip a bar along Z palm first if it is thin enough to wrap: the bar crosses the palm and leaves between thumb and index finger, the thumb presses from the other side, and the fingers close until the skin touches. See tools/experiments/silent_lab.py for the reference poses. Hand drivers stay attached when curl is released.
+- Grips have [their own section](#grips).
+
+## Grips
+
+`grip` in the performance names a prop and says how the hands hold it. A minimal grip needs version 2:
+
+```json
+{
+  "version": 2,
+  "grip": {
+    "path": "models/canonical/prop_baton.glb",
+    "half": [0.015, 0.015, 0.18],
+    "position": [0, 1.2, 0.32], "rotation": [0, 90, 0],
+    "L": [0, 0, 0.245], "R": [0, 0, -0.075]
+  },
+  "tracks": {"gripL": [[0, 1]], "gripR": [[0, 1]]}
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `path` | Prop model, from the project's `assets/` |
+| `position`, `rotation` | Place in actor metres, and XYZ degrees. The prop follows root motion |
+| `L`, `R` | Grip point of each hand in prop metres, in the middle of the handle. One hand is enough |
+| `half` | Half extents of the prop as one box |
+| `shapes` | Several shapes instead of `half`. Needs version 3 |
+| `driver` | `L` or `R` attaches the prop to that hand, and `actor` is the default. The hand stays with the clip, and the prop keeps its `rotation` in the hand. Leave `rotation` out to let the hand grip it naturally |
+
+- `gripL` and `gripR` move a hand to the prop and close it. `closeL` and `closeR` are optional and set how far the digits close, for a looser hold.
+- **Bars:** a hand with all five digits grips a thin bar palm first, along any axis. The bar crosses the palm and leaves between thumb and index finger, the thumb presses from the other side, and the fingers close until the skin touches.
+- **Other props:** the prop moves until it touches the palm, and thumb and fingers close until the skin touches.
+- Hands without all five digits, and a hand on a wide prop that the other hand drives, close around the prop by the length of their bones, which is less exact.
+
+### Shapes
+
+Shapes let round props and handles with a head touch the hand where the model does. Lengths are in metres and `rotation` is in XYZ degrees. Cylinders and capsules are long along Z, and `length` is the whole length. A hand grips the shape closest to its grip point, and its digits avoid all of them.
+
+```json
+"shapes": [
+  {"type": "capsule", "radius": 0.012, "length": 0.3},
+  {"type": "box", "half": [0.05, 0.03, 0.03], "position": [0, 0, 0.17]},
+  {"type": "cylinder", "radius": 0.02, "length": 0.05, "rotation": [90, 0, 0]},
+  {"type": "sphere", "radius": 0.03}
+]
+```
+
+### Pick up, hold, pass on and release
+
+Version 3 can time each hand and say what carries the prop. `holds` and `carry` replace `gripL`, `gripR` and `driver`.
+
+```json
+{
+  "version": 3,
+  "grip": {
+    "path": "models/canonical/prop_baton.glb", "half": [0.015, 0.015, 0.18],
+    "L": [0, 0, 0.185], "R": [0, 0, -0.015],
+    "holds": [
+      {"hand": "R", "start": 30, "end": 70, "approach": 20, "strength": 0.9},
+      {"hand": "L", "start": 65, "end": 100}
+    ],
+    "carry": [
+      {"frame": 0, "by": "world", "position": [0, 1.1, 0.3], "rotation": [0, 90, 0]},
+      {"frame": 30, "by": "R"},
+      {"frame": 65, "by": "L", "position": [0, 1.25, 0.3], "rotation": [0, 90, 0]},
+      {"frame": 100, "by": "world", "position": [0.1, 1.1, 0.3], "rotation": [0, 90, 0]}
+    ]
+  }
+}
+```
+
+- **`holds`:** the hand touches the prop from `start` to `end`. Without `end`, it holds on until the cut ends. It moves there in `approach` frames before (15) and away in `release` frames after (10). `strength` is how far the digits close, from 0 to 1. `point` is a grip point for this hold only. Two holds of one hand cannot overlap, including approach and release.
+- **`carry`:** from each `frame` on, a hand has the prop, or it stays in the scene (`world`). The first key is at frame 0. A hand that carries it also needs a hold for that whole time. Without `carry`, the prop stays at `position`.
+- **Places in `carry` are in scene metres**, so the prop stays on its table while the actor walks. Between two `world` keys the prop moves, and hands that hold it follow.
+- **A handoff** is a hand key after another hand key. It needs a `position` where both hands meet.
+- While a hand carries the prop, the clip moves the arm. For `settle` frames (10) after it takes the prop and before it gives it away, the arm eases between the clip and that place.
+
+Each hold goes through these steps. The result depends only on the frame, so you can jump to any frame.
+
+| Step | When |
+| --- | --- |
+| Approach, turn the palm, place the wrist | First 60% of the approach, with the palm a little off the prop |
+| Open the fingers | 10% to 40% |
+| Lay the palm on the prop | 45% to 75% |
+| Bring the thumb to the other side | 55% to 80% |
+| Close the fingers | 70% to 95% |
+| Stabilize | Last 5% |
+| Keep contact | `start` to `end` |
+| Open the fingers and the thumb | First 40% of the release |
+| Lift the palm off and move away | 25% to 100% |
+
+The [grip commands](MCP_TOOLS.md#example-pick-up-a-prop) write holds and carry keys at the playhead.
 
 ## Limitations
 
-Grip fitting uses analytical two-bone reach and treats the prop as one box. Only a bar in two hands is fitted to the skin. Thumbs can sink into props that are wide for the hand, and two hands close together can touch. A hand without finger joints rests on the prop with straight fingers. The forearm takes half of the twist, and less beyond 120°. If a grip needs more than a wrist can do, the panel and the provenance file name the angle. The hand stays on the prop. An `elbow.L` or `elbow.R` target in `contact.set` can lower the twist, but bends the wrist further sideways. [Measured results](VERIFICATION.md#hands) show both. Props in actor mode follow root motion. Unreachable points clamp to available reach. There is no object handoff simulation. Gaze limits are fixed and head motion still uses pose controls. UI buttons cover common actions only. Numeric tracks, detailed grips and combined expressions use JSON or MCP. Repeated presets are independent tracks. Use explicit zero keys to clear previous contributions. The new path requires IlTeatrinoCharacter and a cut track. Existing legacy CMU scenes retain their original path. The shipped mannequin has no finger joints and no clip, and a grip needs a clip in the model file. [canonicalize](MODEL_TOOLS.md#canonicalize) adds one, but refuses models that are already tagged, like the mannequin. Export it from Blender with any clip and with [Custom Properties](CANONICAL_SKELETON_V1.md#blender-io_scene_gltf2-export-rules) on, or it loses its tag.
+Grips use a two-bone arm. Props have no physics: nothing falls, and hands do not collide with anything but their own prop. Only one actor holds a prop, so actors cannot pass it to each other. If two grip points are too close for both hands, the panel and the provenance file say so. A hand without finger joints rests on the prop with straight fingers. The forearm takes half of the twist, and less beyond 120°. If a grip needs more than a wrist can do, the panel and the provenance file name the angle. The hand stays on the prop. An `elbow.L` or `elbow.R` target in `contact.set` can lower the twist, but bends the wrist further sideways. [Measured results](VERIFICATION.md#hands) show both. Props in actor mode follow root motion. Unreachable points clamp to available reach. If a hand cannot reach the place where it takes the prop, the prop jumps by the distance that `contact_residuals` reports. When a hand reaches back over the shoulder behind the neck, its elbow can swing around within a few frames. Gaze limits are fixed and head motion still uses pose controls. UI buttons cover common actions only. Numeric tracks, detailed grips and combined expressions use JSON or MCP. Repeated presets are independent tracks. Use explicit zero keys to clear previous contributions. The new path requires IlTeatrinoCharacter and a cut track. Existing legacy CMU scenes retain their original path. The shipped mannequin has no finger joints and no clip, and a grip needs a clip in the model file. [canonicalize](MODEL_TOOLS.md#canonicalize) adds one, but refuses models that are already tagged, like the mannequin. Export it from Blender with any clip and with [Custom Properties](CANONICAL_SKELETON_V1.md#blender-io_scene_gltf2-export-rules) on, or it loses its tag.

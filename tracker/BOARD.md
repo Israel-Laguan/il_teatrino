@@ -225,10 +225,10 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 ### M-021: Grip contacts
 - **F-031** `feature` Contact-aware grasping system
 - **F-032** `feature` One/Two-handed interaction & prop manipulation
-- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes
-- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release
-- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object
-- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff
+- **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes [Done. Open: live editor checks]
+- **T-069** [F-031] [Files: 7] [PR-010] Implement 10-step grasping sequence: approach, orient palm, position wrist, prepare fingers, establish thumb opposition, close fingers, stabilize, maintain contact, open fingers, release [Done. Open: live editor checks]
+- **T-070** [F-032] [Files: 10] [PR-010] Implement one-handed and two-handed grip systems with independent grip strength and different grip points on same object [Done. Open: live editor checks]
+- **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff [Done. Open: live editor checks]
 
 <a id="m-022-m-023"></a>
 ### M-022-M-023: Timeline, editor and MCP

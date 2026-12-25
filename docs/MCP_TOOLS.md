@@ -32,7 +32,7 @@ The extension does **not** run its own MCP server or register each operation as 
 | Capture and audit a shot | `il_teatrino.cut.capture`, `cut.readiness`, `cut.write_provenance` | Render an offscreen PNG and sample sidecar, inspect readiness blockers, or write the standalone `<path>.provenance.json` sidecar. The sample is published last, once every asset is hashed and the whole batch is in place. Wait for it before using the PNG. |
 | Pose a named character | `il_teatrino.pose.set_bone`, `pose.apply_preset`, `pose.preset_seated`, `pose.preset_wave`, `pose.reset`, `pose.set_variation`, `canonical.apply_pose_json`, `canonical.play_clip` | Apply joint overrides, deterministic seeded variations, raw-name presets, or absolute-quaternion + hip-unit canonical poses/clips to a particular pose root. |
 | Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. A different `seed` on each actor of a crowd keeps them from moving in step, and always gives the same result. |
-| Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture`, `hand.finger`, `hand.wrist` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. `face.inspect` lists authored channels that the current level of detail cannot show under `missing_channels`. |
+| Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture`, `hand.finger`, `hand.wrist`, `grip.pick_up`, `grip.hold`, `grip.reposition`, `grip.release`, `grip.handoff` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. `face.inspect` lists authored channels that the current level of detail cannot show under `missing_channels`. |
 | Configure a canonical actor | `il_teatrino.canonical.apply_pose`, `canonical.set_base_mesh`, `canonical.set_slot`, `canonical.set_prop`, `canonical.set_proportions`, `canonical.set_quality`, `canonical.set_lod`, and appearance setters | Pass a project asset `path` to [set_base_mesh](PROJECT_MODELS.md), e.g. `cast/lead.glb`. Matching skeletons, metadata and asset packages are required; see the [canonical contract](CANONICAL_SKELETON_V1.md). |
 | Check a model | `il_teatrino.model.inspect`, `model.capabilities`, `model.validate` | Write what an actor's model contains, can do or needs fixed as JSON. They report the same facts as the [inspect command](MODEL_TOOLS.md#inspect), plus what the scene has bound. |
 | Change a material | `il_teatrino.material.set_slot` | Override a [named material slot](MATERIAL_SLOTS.md) on a placement or cut. |
@@ -111,6 +111,27 @@ call_operator
 Finger and wrist offsets save into the actor's pose offsets, so they apply to every cut of that actor. `pose.set_bone` has no limits.
 
 Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write available joint names, morph targets, optional rig bindings and current performance data; inspect the destination before copying a performance. Unsupported channel names have no effect. Performance keys use absolute zero-based frames at 30 Hz; viseme intervals use seconds. The [silent acting guide](SILENT_ACTING.md) explains the JSON format, gaze, grips, and known limits. See [src/performance.rs](../src/performance.rs) for parameter validation.
+
+## Example: pick up a prop
+
+First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gripL` and `gripR` tracks. Then go to a frame with `cut.apply` and call one of these. Each is one undo step.
+
+| Operator | What happens at the playhead |
+| --- | --- |
+| `grip.pick_up` | The hand (`side`) takes the prop. It reaches for it in the `approach` frames before |
+| `grip.hold` | The hand holds on without carrying, for `frames` or until the end |
+| `grip.reposition` | A prop that no hand carries moves to `x`, `y`, `z` in scene metres within `frames`. `rx`, `ry` and `rz` turn it |
+| `grip.handoff` | The other hand takes the prop, and the first lets go `overlap` frames later |
+| `grip.release` | The hand lets go and moves away within `frames`. A prop that it carried stays where it is |
+
+`pick_up`, `hold` and `handoff` also take `strength`, and a grip point as `x`, `y` and `z` in prop metres. A refused command changes nothing, and the log has the reason.
+
+```text
+call_operator
+{"id":"il_teatrino.cut.apply","history":false,"params":{"name":"shot_01","t":0.25}}
+call_operator
+{"id":"il_teatrino.grip.pick_up","history":true,"params":{"entity":"Actor0","side":"right","approach":20.0}}
+```
 
 ## Example: inspect a model
 

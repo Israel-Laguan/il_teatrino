@@ -147,6 +147,17 @@ fn face_playback_depends_only_on_the_sampled_time() {
 }
 
 #[test]
+fn documented_grips_are_valid() {
+    let guide = include_str!("../../docs/SILENT_ACTING.md");
+    let blocks: Vec<_> = guide.split("```json\n").skip(1).map(|b| b.split("```").next().unwrap()).collect();
+    let profile = RigProfile::default();
+    assert_eq!(blocks.iter().filter(|b| b.contains("\"grip\"")).inspect(|b| assert!(read_score(b, &profile).is_some(), "{b}")).count(), 2);
+    let shapes = blocks.iter().find(|b| b.starts_with("\"shapes\"")).unwrap();
+    let grip = format!(r#"{{"path":"props/test.glb","L":[0,0,0],"position":[0,1,0],{shapes}}}"#);
+    hands::grip::parse(&serde_json::from_str(&grip).unwrap()).unwrap();
+}
+
+#[test]
 fn holds_need_version_3_and_replace_the_grip_tracks() {
     let profile = RigProfile::default();
     let read = |version: u32, grip: Value, tracks: Value| {
@@ -159,6 +170,9 @@ fn holds_need_version_3_and_replace_the_grip_tracks() {
     assert!(read(3, holds.clone(), json!({"gripL":[[0,1]]})).is_none());
     let s = read(3, holds, json!({"closeL":[[0,0.5]]})).unwrap();
     assert_eq!((s.grip_phase(0, 30.).reach, s.grip_phase(0, 30.).close, s.grip_phase(1, 30.)), (1., 0.25, Phase::default()));
+    // A hold can start in the frame in which the last one has moved away.
+    let s = read(3, json!({"holds":[{"hand":"L","end":20},{"hand":"L","start":30,"approach":0}]}), json!({})).unwrap();
+    assert_eq!([25., 30.].map(|f| s.grip_phase(0, f).close), [0., 1.]);
     // A track moves everything at once, unless the digits have their own.
     let s = read(2, json!({}), json!({"gripL":[[0,0.6]]})).unwrap();
     assert_eq!(s.grip_phase(0, 0.), Phase::even(0.6, 0.6));

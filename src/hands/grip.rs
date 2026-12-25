@@ -196,11 +196,12 @@ impl Grip {
     }
     /// The hold of a hand at a frame. None without holds.
     pub fn hold(&self, i: usize, frame: f32) -> Option<&Hold> {
-        self.timing.as_ref()?.holds.iter().find(|h| h.hand == i && (h.span().0..=h.span().1).contains(&frame))
+        // Of two holds that meet at a frame, the first has ended.
+        self.timing.as_ref()?.holds.iter().rfind(|h| h.hand == i && (h.span().0..=h.span().1).contains(&frame))
     }
     fn place(&self, i: usize, frame: f32) -> Option<usize> {
         match &self.timing {
-            Some(timing) => timing.holds.iter().position(|h| h.hand == i && (h.span().0..=h.span().1).contains(&frame)),
+            Some(timing) => timing.holds.iter().rposition(|h| h.hand == i && (h.span().0..=h.span().1).contains(&frame)),
             None => self.places.iter().position(|p| p.hand == i),
         }
     }

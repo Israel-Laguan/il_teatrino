@@ -16,7 +16,7 @@ No release version is assigned yet.
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-010](./PR-010.md) | Grasping & Interaction | 35 | Not Started | T-068-T-071 | M-021 |
+| [PR-010](./PR-010.md) | Grasping & Interaction | 28 | Ready for Review; live checks open | T-068-T-071 | M-021 |
 | [PR-011](./PR-011.md) | Facial & Gesture Controls | 28 | Not Started | T-060-T-062, T-072-T-073 | M-015, M-020 |
 | [PR-012](./PR-012.md) | Eye Controls & Editor | 30 | Not Started | T-074-T-078 | M-019, M-023 |
 | [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 27 | Not Started | T-079-T-082 | M-023, M-025 |

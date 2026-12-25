@@ -197,11 +197,11 @@ def scene(project, actor, name, eye, end, target):
     file.write_text(text)
 
 
-def matrices(editor, folder, name, cut):
+def matrices(editor, folder, name, cut, t=0.):
     """Every joint of the actor as the editor shows it, with the rest of the provenance."""
     path = folder/f'{name}.provenance.json'
     path.unlink(missing_ok=True)
-    editor.op('cut.write_provenance', path=str(folder/name), cut=cut, t=0.)
+    editor.op('cut.write_provenance', path=str(folder/name), cut=cut, t=t)
     editor.wait_file(path, 10)
     provenance = json.loads(path.read_text())
     return {n: np.reshape(m, (4, 4)).T for n, m in provenance['poses'][0]['character']['world_matrices'].items()}, provenance
@@ -263,6 +263,59 @@ def arms(editor, folder, project, actor, body, spec):
     return found, wrong
 
 
+def props(editor, folder, project, actor, body, spec):
+    """One hand, a carried prop, and a pick-up, handoff and release made with the commands. Returns what went wrong."""
+    name, (_, y, z) = f'props-{actor}', spec['position']
+    scene(project, actor, name, (0., y+.16, z+1.1), (0., y+.16, z+1.1), (0., y-.05, z-.04))
+    editor.open(f'{name}.bsn', name, 1)
+    found, wrong, pictures = {}, [], []
+
+    def look(label, frame):
+        editor.op('cut.apply', name=name, t=frame/120)
+        editor.measure(15)
+        editor.capture(folder/f'{actor}-{label}.png', SIZE, SIZE)
+        pictures.append(f'{actor}-{label}')
+        constraints = matrices(editor, folder, f'{actor}-{label}', name, frame/120)[1]['poses'][0]['constraints'] or {}
+        found[label] = {r['limb']: round(r['residual_m']*1000, 1) for r in constraints.get('contact_residuals', [])}, constraints.get('contact_problems', [])
+        if any(v > .5 for v in found[label][0].values()):
+            wrong.append(f'{actor} {label}: a hand is not on the prop')
+
+    def load(grip, version=2, **tracks):
+        editor.op('performance.load', history=True, entity='Actor0', json=json.dumps(dict(version=version, grip=grip, tracks=tracks)))
+
+    without = lambda *keys: {k: v for k, v in spec.items() if k not in keys}
+    load(without('R'), gripL=[[0, 1]])
+    look('one hand', 0)
+    load(without('rotation') | dict(driver='L'), gripL=[[0, 1]], gripR=[[0, 1]])
+    look('carried', 0)
+    half = spec['half']
+    load(without('half') | dict(shapes=[dict(type='capsule', radius=half[0], length=2*half[2], position=[0, 0, (spec['L'][2]+spec['R'][2])/2])]), 3, gripL=[[0, 1]], gripR=[[0, 1]])
+    look('round', 0)
+    load(spec)
+    score = lambda: json.loads((folder/f'{actor}.face.json').read_text())['performance']
+
+    def saved():
+        (folder/f'{actor}.face.json').unlink(missing_ok=True)
+        editor.op('face.inspect', entity='Actor0', path=str(folder/f'{actor}.face.json'))
+        return score()
+
+    for frame, command, values in [(30, 'pick_up', dict(side='right', approach=20.)), (60, 'handoff', dict(approach=20.)), (90, 'release', dict(side='left'))]:
+        editor.op('cut.apply', name=name, t=frame/120)
+        editor.measure(5)
+        before = saved()
+        editor.op(f'grip.{command}', history=True, entity='Actor0', **values)
+        after = saved()
+        editor.editor_op('history.undo')
+        undone = saved()
+        editor.editor_op('history.redo')
+        if before == after or undone != before or saved() != after:
+            wrong.append(f'{actor}: grip.{command} does not undo and redo')
+    for frame in (0, 15, 24, 30, 45, 60, 75, 90, 95, 100):
+        look(f'frame {frame}', frame)
+    print(actor, json.dumps(found), flush=True)
+    return pictures, found, wrong
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
@@ -301,13 +354,16 @@ def main():
             found['profile'] = {side: check_profile(bodies[actor], side, hands[side]) for side in 'LR'}
             print(actor, prop, json.dumps(found), flush=True)
             (folder/'report.json').write_text(json.dumps(report, indent=1)+'\n')
+        handled = {a: props(editor, folder, project, a, bodies[a], specs[a, 'baton']) for a in AVATARS}
         moving = {a: arms(editor, folder, project, a, bodies[a], specs[a, 'baton']) for a in ARMS}
     (folder/'arms.json').write_text(json.dumps({a: found for a, (found, _) in moving.items()}, indent=1)+'\n')
+    (folder/'props.json').write_text(json.dumps({a: found for a, (_, found, _) in handled.items()}, indent=1)+'\n')
     states = next(iter(moving.values()))[0]
+    sheet(folder, [p for pictures, *_ in handled.values() for p in pictures], len(next(iter(handled.values()))[0]), 'props.png')
     sheet(folder, [f'{a}-{s}-{v}' for v in SIDES for a in ARMS for s in states], len(states), 'arms.png')
     sheet(folder, [f'{actor}-{prop}-{view}' for actor in actors for prop in PROPS for view in VIEWS], len(PROPS)*len(VIEWS))
-    if wrong := [w for _, wrong in moving.values() for w in wrong]:
-        raise SystemExit(f'arms are wrong: {wrong}')
+    if wrong := [w for *_, wrong in [*moving.values(), *handled.values()] for w in wrong]:
+        raise SystemExit(f'arms or props are wrong: {wrong}')
 
 
 if __name__ == '__main__':
