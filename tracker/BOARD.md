@@ -76,8 +76,8 @@ T-011 continues in [PR-014](prs/PR-014.md).
 - **T-012** `task` [M-003] [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake [Done]
 - **T-013** `task` [M-003] [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut [Done]
 - **T-014** `task` [M-003] [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [Open: manual review of the sheets]
-- **T-095** `task` [M-003] [Spike] Test per-cut pose and outfit stored on the cut: one actor in two cuts through undo, redo, save and restart. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-095)
-- **T-096** `task` [M-003] [Spike] Play two objects' Jackdaw clips together on our playhead, read through reflection. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-096)
+- **T-095** `task` [M-003] [Spike] Test per-cut pose and outfit stored on the cut: one actor in two cuts through undo, redo, save and restart. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-095) [Passed: [settings go on the cut](CUT_AND_TAKE_FINDINGS.md#spike-t-095)] [Done]
+- **T-096** `task` [M-003] [Spike] Play two objects' Jackdaw clips together on our playhead, read through reflection. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-096) [Passed: [cuts can refer to Jackdaw clips](CUT_AND_TAKE_FINDINGS.md#spike-t-096)] [Done]
 
 ### M-004: Crowd Scale & Performance
 - **F-007** `feature` Shared animation graphs / material variants & dirty-only pose updates
@@ -146,7 +146,7 @@ T-011 continues in [PR-014](prs/PR-014.md).
 
 ## Cuts, Takes and Jackdaw Updates
 
-T-095 and T-096 under M-003 come first. No release version is assigned yet.
+The spikes T-095 and T-096 under M-003 have passed. No release version is assigned yet.
 
 <a id="m-032"></a>
 ### M-032: Cuts and Takes

@@ -1,8 +1,8 @@
 # Scene, cut and take findings
 
-Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. **Nothing here is decided or built.** The open choices are under [Decisions](#decisions), and the first tests are [T-095](#spike-t-095) and [T-096](#spike-t-096). The work is planned in [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md).
+Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. **Nothing here is decided or built.** The open choices are under [Decisions](#decisions). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. Facts that PR-013 changed are updated. The work is planned in [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md).
 
-**[C]** means confirmed in documentation or source, **[I]** inferred and **[U]** unknown. No tool was run for this research, so [C] means that a source says so, not that it was seen working.
+**[C]** means confirmed in documentation or source, **[I]** inferred, **[U]** unknown and **[R]** seen in the running editor. No tool was run for the research, so [C] means that a source says so, not that it was seen working.
 
 ## Recommendation
 
@@ -17,10 +17,10 @@ This would change if a settings map on the cut does not survive save, reopen and
 
 - Each actor's track names one cut ([stage.rs](../src/stage.rs#L16)), and so does each light key ([core_eval.rs](../src/stage/core_eval.rs#L43)). [C]
 - Pose and outfit sit on the actor, so every cut shares them. [C] Material slots are the exception: they already hold a default plus per-cut values ([material_slots.rs](../src/performance/material_slots.rs#L11)). [C]
-- The core crate already models sparse per-cut overrides ([model.rs](../crates/core/src/model.rs#L432)), but not per-cut clothes. [C] For imported scenes the editor applies position, visibility and lights from them, but not pose, clip or face values ([core_eval.rs](../src/stage/core_eval.rs#L151)). [C]
+- The core crate already models sparse per-cut overrides ([model.rs](../crates/core/src/model.rs#L432)), but not per-cut clothes. [C] For imported scenes the editor applies position, visibility and lights from them, but not pose, clip or face values ([core_eval.rs](../src/stage/core_eval.rs#L152)). [C]
 - A photo's record holds the camera, materials and file fingerprints, but not the cut's settings, so it cannot restore the cut ([capture.rs](../src/capture.rs#L766)). [C] Capturing to the same path replaces the earlier photo. [C]
-- Cuts are found by a name stored inside them ([lib.rs](../src/lib.rs#L766)). [C] Jackdaw's plain Duplicate would probably leave two cuts with the same inner name, and the first would win. [I]
-- Most refusals return only "cancelled", with no reason for the caller. [C]
+- Cuts are found by a name stored inside them ([lib.rs](../src/lib.rs#L973)). [C] Jackdaw's plain Duplicate leaves two cuts with the same inner name, each with its own node id, and the first wins. [R]
+- Since PR-013, commands for actors give a reason when they refuse. [R] Commands for cuts, capture, core scenes, materials, lights and `canonical.*` still mostly return only "cancelled". [C]
 
 ## Comparison
 
@@ -139,7 +139,7 @@ This would change if a settings map on the cut does not survive save, reopen and
 | Photos | Screenshots | Crash-safe capture | Extend |
 | Notes | None found | One text field per cut | Extend |
 | Labels | [Tags](https://github.com/jbuehler23/jackdaw/blob/v0.20.2/crates/jackdaw_scene_types/src/lib.rs#L275), open scene only. ASCII, no spaces, 64 characters [C] | No | Reuse, add search across scenes later |
-| Grouped undo | [`with_history_span`](https://github.com/jbuehler23/jackdaw/blob/v0.20.2/book/src/developer-guide/editor-tooling.md) | A [comment](../src/lib.rs#L704) says it is impossible | Reuse |
+| Grouped undo | [`with_history_span`](https://github.com/jbuehler23/jackdaw/blob/v0.20.2/book/src/developer-guide/editor-tooling.md) | Used since PR-013 by `set_component` and by creating a cut [R] | Reuse |
 | Many actors, one playhead | One clip on one object; compiles [position, rotation and scale](https://github.com/jbuehler23/jackdaw/blob/v0.20.2/crates/jackdaw_animation/src/compile.rs#L276) only [C] | Yes | Keep ours |
 | Video | None found | No | Build later |
 
@@ -167,17 +167,17 @@ All are open. The recommendation comes first.
 
 | Assumption | Cheap test |
 | --- | --- |
-| A settings map on a cut survives save, reopen, undo and redo | T-095, below |
-| An extension can read Jackdaw's clips and play several at once | T-096, below |
-| Grouped undo works inside our operators. Jackdaw's guide advises against nested operator calls, though ours already make them | Create a cut inside `with_history_span` and undo once |
+| A settings map on a cut survives save, reopen, undo and redo | **Holds**, see T-095 |
+| An extension can read Jackdaw's clips and play several at once | **Holds**, see T-096 |
+| Grouped undo works inside our operators | **Holds.** PR-013 creates a cut with its settings in one span, and one undo removes both |
 | Loading a take restores the picture | Photograph, change everything, load, photograph. Compare settings, then pixels |
-| Takes do not bloat the scene file or slow undo | Save a scene with 50 cuts of 20 takes. Measure size and undo time |
+| Takes do not bloat the scene file or slow undo | **Holds.** 50 cuts with 40 entries of 3.2 KB each, as 20 takes of two actors: 6.6 MB. Opening took 0.4 s, an edit 0.02 to 0.04 s, undo 0.05 s and saving 0.1 s, on 4 virtual cores with software rendering |
 | Agents do better with `cut.change` than with small calls | Make the same ten edits both ways. Count errors and calls |
 
 <a id="spike-t-095"></a>
 ## Spike T-095: per-cut settings stored on the cut
 
-**Status:** not started.
+**Status:** passed on 2026-12-25, in Jackdaw 0.20.2 with the packed and signed extension. The code was thrown away.
 
 **Question:** can one actor have a different pose and outfit in two cuts when those settings live on the cut, and do they survive undo, redo, save and a restart?
 
@@ -193,12 +193,21 @@ All are open. The recommendation comes first.
 
 **Checks.** Compare the stored values first, then a capture.
 
-- [ ] A and B show different poses and outfits on the same actor, and switching back and forth repeats them.
-- [ ] Editing A leaves B unchanged.
-- [ ] Undo reverts only the last edit, and redo brings it back.
-- [ ] After save, quit, restart and reopen, both cuts hold equal values for the right actor.
-- [ ] Renaming the actor and a cut breaks nothing.
-- [ ] Clearing a value in A falls back to the actor's own value.
+- [x] A and B show different poses and outfits on the same actor, and switching back and forth repeats them.
+- [x] Editing A leaves B unchanged.
+- [x] Undo reverts only the last edit, and redo brings it back.
+- [x] After save, quit, restart and reopen, both cuts hold equal values for the right actor.
+- [x] Renaming the actor and a cut breaks nothing.
+- [x] Clearing a value in A falls back to the actor's own value.
+
+**Result: the settings go on the cut.** The mannequin wore a jacket with one arm out in A, and a tunic with another skin colour in B. All 29 checks of the storage passed, also for an entry that is removed from the map. The pictures of both cuts are equal pixel for pixel after switching and after a restart.
+
+What was learned:
+
+- **`set_component` cannot write an empty value yet.** It takes the `null` of an empty `Option` for a number that is not finite and cancels, without a reason ([has_null](../src/lib.rs#L888)). With Jackdaw's `component.set` alone, the same value is written, saved and undone correctly. PR-014 has to fix this first.
+- The file writes an empty value as `core::option::Option::None` and reads it back.
+- A node id stays the same after undoing a delete. The entry of a deleted actor stays on the cut meanwhile. A scene that has no ids yet gets new ones at each opening, until it is saved.
+- **Old scenes can be moved over when they open.** Writing the settings from the `SceneOpened` event works, and is one undo step. The scene then counts as changed. `component.remove` refuses if nothing is selected, so an old track has to be emptied instead of removed.
 
 **Outcome**
 
@@ -209,7 +218,7 @@ All are open. The recommendation comes first.
 <a id="spike-t-096"></a>
 ## Spike T-096: Jackdaw clips on our playhead
 
-**Status:** not started.
+**Status:** passed on 2026-12-25, in Jackdaw 0.20.2 with the packed and signed extension. The code was thrown away.
 
 **Question:** can an extension read Jackdaw's clips and move two objects together from our playhead?
 
@@ -224,12 +233,21 @@ Jackdaw 0.20.2 plays one clip on one object at a time, and its extension crate d
 
 **Checks**
 
-- [ ] Clip length, track paths, interpolation and all keys read back equal to the file.
-- [ ] Both cubes move together at the start, middle and end of a cut.
-- [ ] Each cube matches Jackdaw's own playback at the same times, tested one at a time.
-- [ ] A key edited in Jackdaw's timeline shows up without a restart.
-- [ ] Leaving the cut restores both cubes, and saving does not store preview positions.
-- [ ] The same holds after save, restart and reopen.
+- [x] Clip length, track paths, interpolation and all keys read back equal to the file.
+- [x] Both cubes move together at the start, middle and end of a cut.
+- [x] Each cube matches Jackdaw's own playback at the same times, tested one at a time.
+- [x] A key edited in Jackdaw's timeline shows up without a restart.
+- [x] Leaving the cut restores both cubes, and saving does not store preview positions.
+- [x] The same holds after save, restart and reopen.
+
+**Result: cuts can refer to Jackdaw clips for object movement.** All 22 checks passed, with one linear and one stepped object. The test objects were named nodes without a mesh, and their positions were read as numbers.
+
+What was learned:
+
+- The clip, its tracks and keys can be read by type path. Nothing has to be linked.
+- Jackdaw's own playback needs **Play** before it follows its playhead. After **Stop**, the object stays where it was last, until something else moves it. The document is not changed, but our preview takes that place for the authored one.
+- **Jackdaw's undo does not take back a key that its keyframe button (`animation.toggle_keyframe`) made**, and the key is saved. A key that is changed with `component.set` is undone. This is Jackdaw's behaviour, so our panel should not offer that button.
+- Cubic tracks were left out, as planned. They need the same tangents as Jackdaw, or a refusal.
 
 **Outcome**
 
@@ -239,7 +257,7 @@ Jackdaw 0.20.2 plays one clip on one object at a time, and its extension crate d
 
 ## Not checked
 
-- No tool, test or build was run, including Il Teatrino.
+- No tool, test or build was run for the research, including Il Teatrino. The two spikes ran only the checks listed there.
 - Some documentation was read through a summarising reader. The main FrameForge, Storyboarder, Unity and research paper pages were reopened directly, but not every link.
 - Not read: Unreal engine source, undo for Unreal's New Take, Blender's manual and conference talks.
 - FrameForge's current version, and the shot models of Previs Pro and Cine Tracer, are unknown. ShotPro's store listing returned 404. Storyboarder's desktop app is [no longer maintained](https://github.com/wonderunit/storyboarder/issues/2509).

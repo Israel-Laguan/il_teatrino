@@ -31,8 +31,8 @@
 - [x] **T-012** `[F-006]` [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
 - [x] **T-013** `[F-005]` [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
 - [ ] **T-014** `[F-005]` [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [Open: a person has to review the Matrix and CelOutline sheets, `sheet-*.png` in `dist/matrix/`, see [Verification](../docs/VERIFICATION.md#matrix-and-celoutline)]
-- [ ] **T-095** `[F-005]` [Spike] Test per-cut pose and outfit stored on the cut: one actor in two cuts through undo, redo, save and restart. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-095)
-- [ ] **T-096** `[F-005]` [Spike] Play two objects' Jackdaw clips together on our playhead, read through reflection. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-096)
+- [x] **T-095** `[F-005]` [Spike] Test per-cut pose and outfit stored on the cut: one actor in two cuts through undo, redo, save and restart. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-095) [Passed: [settings go on the cut](CUT_AND_TAKE_FINDINGS.md#spike-t-095)]
+- [x] **T-096** `[F-005]` [Spike] Play two objects' Jackdaw clips together on our playhead, read through reflection. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-096) [Passed: [cuts can refer to Jackdaw clips](CUT_AND_TAKE_FINDINGS.md#spike-t-096)]
 
 ### M-004: Crowd Scale & Performance
 - [x] **T-015** `[F-007]` [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors
@@ -121,7 +121,7 @@
 
 ## Cuts, Takes and Jackdaw Updates
 
-> **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. T-095 and T-096 under M-003 come first.
+> **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. The spikes T-095 and T-096 under M-003 have passed.
 
 ### M-032: Cuts and Takes
 - [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes

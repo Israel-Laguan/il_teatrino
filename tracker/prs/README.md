@@ -9,7 +9,7 @@ No release version is assigned yet.
 
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Not Started; waits for T-095 and T-096 | T-011, T-097-T-102 | M-032, M-003 |
+| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Both spikes passed. The plan waits for approval | T-011, T-097-T-102 | M-032, M-003 |
 | [PR-015](./PR-015.md) | Jackdaw Update | Not estimated | Not Started; port waits for a stable release | T-103-T-105 | M-033 |
 | [PR-016](./PR-016.md) | Compare and Video | Not estimated | Not Started | T-106-T-109 | M-034 |
 
@@ -20,12 +20,12 @@ No release version is assigned yet.
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-062, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-125. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
+**Open tasks without a plan:** T-005, T-014, T-062, T-083, T-084, and T-110 to T-125. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
 
 ## PR Dependencies
 
 ```
-T-095 + T-096 (spikes)
+T-095 + T-096 (spikes, both passed)
     └── PR-014 (Cuts and Takes)
         ├── T-038, which has no plan yet
         └── PR-016 (Compare and Video)
@@ -37,7 +37,7 @@ Stable Jackdaw release
     └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now
 ```
 
-**Suggested order:** T-095 and T-096, PR-014, PR-016, the rest of PR-013. T-103 can run alongside.
+**Suggested order:** PR-014, PR-016, the rest of PR-013. T-103 can run alongside.
 
 ## Merged Plans
 
