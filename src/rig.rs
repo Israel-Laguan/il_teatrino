@@ -1,10 +1,10 @@
 //! Optional bindings authored on the model, attached to its actor.
-use bevy::prelude::{Component, Deref};
+use bevy::prelude::{Component, Deref, DerefMut};
 pub use il_teatrino_model::rig::Bone;
 use serde::Serialize;
 use std::sync::LazyLock;
 
-#[derive(Component, Default, Deref, Serialize)]
+#[derive(Component, Clone, Default, Deref, DerefMut, Serialize)]
 pub struct RigProfile(il_teatrino_model::rig::RigProfile);
 
 impl RigProfile {

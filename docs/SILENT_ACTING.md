@@ -8,7 +8,7 @@ The scenes and helper scripts in the examples belong to an [external workspace](
 
 The optional performance string on IlTeatrinoCharacter stores version 1, 2 or 3 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. The performance belongs to the actor's cut track. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
 
-Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting such a score with a grip writes version 2, and version 3 stays version 3. Keep the original score for older builds, because they reject versions that they do not know. Scores without grips retain their version.
+Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting such a score with a grip writes version 2, and version 3 stays version 3. The operators start a new score at version 3 with `faceLimits`. They never add that field to an existing score. Keep the original score for older builds, because they reject versions that they do not know. Scores without grips retain their version.
 
 Copy and export validate the score. Capture waits for a stored performance to bind to the rig and times out if it cannot bind.
 
@@ -44,8 +44,61 @@ Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. I
 
 - Use a morph target's exact name or its channel alias. The actor's [rig bindings](CANONICAL_SKELETON_V1.md#optional-rig-bindings) specify which channels need full geometry and which shapes are mutually exclusive.
 - Gaze accepts camera, a unique actor or prop name, or a world point in metres. gazeX and gazeY are signed normalized offsets. EyeBlinkLeft and EyeBlinkRight support winks. autoBlink and saccade use the character seed.
-- Hand names use L or R suffixes with open, relaxed, fist, pinch, point, thumbUp, victory, talk and grip. Mapped finger joints and `hand.L` or `hand.R` accept signed Z rotation in radians up to one. For pose offsets in degrees, use `il_teatrino.hand.finger`.
+- [Gestures](#gestures) have their own field. The tracks of older scores (open, relaxed, fist, pinch, point, thumbUp, victory and talk with an L or R suffix) still play, with their old angles. Mapped finger joints and `hand.L` or `hand.R` accept signed Z rotation in radians up to one. For pose offsets in degrees, use `il_teatrino.hand.finger`.
 - Grips have [their own section](#grips).
+
+## Gestures
+
+`gestures` in a version 3 score lists the poses of each hand and the frame at which each is reached.
+
+```json
+{
+  "version": 3,
+  "gestures": {
+    "R": [
+      {"frame": 0, "pose": "relaxed"},
+      {"frame": 24, "pose": "point", "weight": 0.9, "ease": 8, "fingers": {"index": [5, 0, 0]}},
+      {"frame": 60, "pose": {"fist": 0.6, "point": 0.4}}
+    ],
+    "L": "mirror"
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `pose` | One gesture, or several that blend by their weights |
+| `weight` | From the clip (0) to the gesture (1, the default) |
+| `ease` | Frames to get there, before `frame`. 10 by default, and less if the pose before is closer |
+| `fingers` | Degrees on top for `thumb`, `index`, `middle`, `ring` or `little`: base, middle, tip, spread towards the thumb, and opposition for the thumb. Leave out the last ones if they are 0 |
+
+`"mirror"` instead of a list copies the other hand.
+
+| Gesture | Hand |
+| --- | --- |
+| `relaxed`, `open`, `talk`, `present` | Loose, spread flat, in conversation, offering something |
+| `fist`, `point`, `victory`, `thumbUp` | Fingers fold until they touch the palm. The thumb lies over them, except for `thumbUp` |
+| `pinch`, `precision`, `write` | The thumb meets the index finger, holds something small with index and middle finger, or holds a pen |
+| `cylinder`, `phone` | Around a bar of about 4 cm, or a cradle for a phone |
+
+- A hand with all five digits is fitted to its skin, so sizes other than the reference hands work too. Others use the plain angles.
+- A fist closes the fingers before the thumb and opens the other way around. The result depends only on the frame.
+- Gestures turn only the digits. Use `il_teatrino.hand.wrist` for the wrist.
+- A grip wins over a gesture. The grip gestures hold nothing. To hold a prop, use [grips](#grips).
+- One hand cannot have `gestures` and old gesture tracks.
+
+## Face limits
+
+Morphs are made for a neutral face, and several at once add up. `"faceLimits": true` in a version 3 score keeps them from working against each other. Without it, faces play as in older versions. To get it in an old score, set `version` to 3 and add the field.
+
+- `MouthClose` and `MouthShrugLower` close the lips only as far as the jaw and the lips are open.
+- `TongueOut` opens the jaw as far as the tongue needs.
+- A blink takes back `EyeSquint` and `EyeWide`.
+- The same movement in an [exclusive group](CANONICAL_SKELETON_V1.md#optional-rig-bindings) is shared, also if an expression uses it.
+- Once the morphs open the mouth, the jaw joint of the clip goes to rest.
+- Expressions move both sides of a face equally far, if the model has one side weaker.
+
+[Measured results](VERIFICATION.md#faces) show the effect and what is left.
 
 ## Grips
 
@@ -76,7 +129,7 @@ Frames are zero based at 30 Hz, independent of clip phase. Keys must increase. I
 - `gripL` and `gripR` move a hand to the prop and close it. `closeL` and `closeR` are optional and set how far the digits close, for a looser hold.
 - **Bars:** a hand with all five digits grips a thin bar palm first, along any axis. The bar crosses the palm and leaves between thumb and index finger, the thumb presses from the other side, and the fingers close until the skin touches.
 - **Other props:** the prop moves until it touches the palm, and thumb and fingers close until the skin touches.
-- Hands without all five digits, and a hand on a wide prop that the other hand drives, close around the prop by the length of their bones, which is less exact.
+- Hands without all five digits close around the prop by the length of their bones, which is less exact.
 
 ### Shapes
 
@@ -140,4 +193,4 @@ A carried prop follows wrist offsets and hand tracks, but not while the hand tak
 
 ## Limitations
 
-Grips use a two-bone arm. Props have no physics: nothing falls, and hands do not collide with anything but their own prop. Only one actor holds a prop, so actors cannot pass it to each other. If two grip points are too close for both hands, the panel and the provenance file say so. A hand without finger joints rests on the prop with straight fingers. The forearm takes half of the twist, and less beyond 120°. If a grip needs more than a wrist can do, the panel and the provenance file name the angle. The hand stays on the prop. An `elbow.L` or `elbow.R` target in `contact.set` can lower the twist, but bends the wrist further sideways. [Measured results](VERIFICATION.md#hands) show both. Props in actor mode follow root motion. Unreachable points clamp to available reach. If a hand cannot reach the place where it takes the prop, the prop jumps by the distance that `contact_residuals` reports. When a hand reaches back over the shoulder behind the neck, its elbow can swing around within a few frames. Gaze limits are fixed and head motion still uses pose controls. UI buttons cover common actions only. Numeric tracks, detailed grips and combined expressions use JSON or MCP. Repeated presets are independent tracks. Use explicit zero keys to clear previous contributions. The new path requires IlTeatrinoCharacter and a cut track. Existing legacy CMU scenes retain their original path. The shipped mannequin has no finger joints and no clip, and a grip needs a clip in the model file. [canonicalize](MODEL_TOOLS.md#canonicalize) adds one, but refuses models that are already tagged, like the mannequin. Export it from Blender with any clip and with [Custom Properties](CANONICAL_SKELETON_V1.md#blender-io_scene_gltf2-export-rules) on, or it loses its tag.
+Grips use a two-bone arm. Props have no physics: nothing falls, and hands do not collide with anything but their own prop. Only one actor holds a prop, so actors cannot pass it to each other. If two hands on a prop are in each other's way, the panel and the provenance file say how deep. The hands are not moved. A hand without finger joints rests on the prop with straight fingers. The forearm takes half of the twist, and less beyond 120°. If a grip needs more than a wrist can do, the panel and the provenance file name the angle. The hand stays on the prop. An `elbow.L` or `elbow.R` target in `contact.set` can lower the twist, but bends the wrist further sideways. [Measured results](VERIFICATION.md#hands) show both. Props in actor mode follow root motion. Unreachable points clamp to available reach. If a hand cannot reach the place where it takes or leaves the prop, there is a gap between them at that frame, as large as `contact_residuals` reports. It closes and opens within `settle` frames. When a hand reaches back over the shoulder behind the neck, its elbow can swing around within a few frames. Gaze limits are fixed and head motion still uses pose controls. UI buttons cover common actions only. Numeric tracks, detailed grips and combined expressions use JSON or MCP. Repeated presets are independent tracks. Use explicit zero keys to clear previous contributions. The new path requires IlTeatrinoCharacter and a cut track. Existing legacy CMU scenes retain their original path. The shipped mannequin has no finger joints and no clip, and a grip needs a clip in the model file. [canonicalize](MODEL_TOOLS.md#canonicalize) adds one, but refuses models that are already tagged, like the mannequin. Export it from Blender with any clip and with [Custom Properties](CANONICAL_SKELETON_V1.md#blender-io_scene_gltf2-export-rules) on, or it loses its tag.

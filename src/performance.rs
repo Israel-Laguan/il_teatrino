@@ -1,23 +1,28 @@
 mod channels;
+mod gestures;
 pub mod material_slots;
 mod texture_replacement;
 use super::*;
 use bevy::mesh::morph::MorphWeights;
 use humanoid::{IlTeatrinoCharacter as Character, RigBindings};
-use il_teatrino_core::Phase;
+use il_teatrino_core::{Beat, Phase};
 use il_teatrino_model::channels::{EXPRESSIONS, VISEMES as V};
+use il_teatrino_model::face;
+use il_teatrino_model::limits::{self, Limits};
 use rig::Bone;
 use serde_json::Value;
 use std::collections::BTreeMap;
-fn presets() -> &'static BTreeMap<String, Vec<(usize, f32)>> {
-    static MAP: std::sync::OnceLock<BTreeMap<String, Vec<(usize, f32)>>> = std::sync::OnceLock::new();
+/// By channel: the expression, its weight there, and whether it plays on both sides alike.
+type Presets = BTreeMap<String, Vec<(usize, f32, bool)>>;
+fn presets() -> &'static Presets {
+    static MAP: std::sync::OnceLock<Presets> = std::sync::OnceLock::new();
     MAP.get_or_init(|| {
-        let mut map = BTreeMap::<String, Vec<(usize, f32)>>::new();
+        let mut map = Presets::new();
         for (i, (_, spec)) in EXPRESSIONS.iter().enumerate() {
             for pair in spec.split_whitespace() {
                 let (k, v) = pair.split_once('=').unwrap();
                 for side in ["", "Left", "Right"] {
-                    map.entry(format!("{k}{side}")).or_default().push((i, v.parse().unwrap()));
+                    map.entry(format!("{k}{side}")).or_default().push((i, v.parse().unwrap(), face::base(k) == k));
                 }
             }
         }
@@ -34,9 +39,47 @@ pub struct Score {
     offset: f32,
     lead: f32,
     volume: f32,
-    names: Vec<(Entity, Vec<String>)>,
+    /// Poses of both hands, instead of tracks.
+    pub gestures: [Vec<Beat>; 2],
+    /// Keep channels that work against each other apart.
+    limited: bool,
+    faces: Vec<Face>,
     bones: Vec<(Entity, Quat, String, Bone)>,
     level: String,
+}
+struct Face {
+    mesh: Entity,
+    names: Vec<String>,
+    /// Factors that let both sides move as far. All 1 without limits.
+    balance: Vec<f32>,
+    limits: Option<Limits>,
+}
+impl Face {
+    /// `parts` are the meshes that share the weights. Hair and eyelashes can come before the face.
+    fn new(entity: Entity, names: Vec<String>, parts: &[&Mesh], groups: Option<&Vec<Vec<String>>>) -> Self {
+        let mut balance = vec![1.; names.len()];
+        if groups.is_some() {
+            let morphs: Vec<_> = parts.iter().filter_map(|m| m.try_morph_targets().ok()).collect();
+            let size = |i: usize| {
+                let of = |all: &Vec<bevy::mesh::morph::MorphAttributes>| {
+                    let count = all.len() / names.len();
+                    all[i * count..(i + 1) * count].iter().map(|m| m.position.length_squared()).sum::<f32>()
+                };
+                morphs.iter().map(|all| of(all)).sum::<f32>().sqrt()
+            };
+            for (left, name) in names.iter().enumerate().filter(|(_, n)| face::base(n) != n.as_str()) {
+                let Some(other) = name.strip_suffix("Left").map(|b| format!("{b}Right")) else { continue };
+                if let Some(right) = names.iter().position(|n| *n == other) {
+                    [balance[left], balance[right]] = limits::balance(size(left), size(right));
+                }
+            }
+        }
+        Self { mesh: entity, balance, limits: groups.map(|g| Limits::new(&names, g)), names }
+    }
+}
+/// What an operator starts a score with.
+fn fresh() -> Value {
+    json!({"version": 3, "faceLimits": true})
 }
 fn num(v: &Value) -> Option<f32> {
     let x = v.as_f64()? as f32;
@@ -82,6 +125,15 @@ fn compile(v: &Value, profile: &RigProfile) -> Option<Score> {
         }
         s.grip = Some(hands::grip::parse(g).inspect_err(|e| debug!("il-teatrino grip: {e}")).ok()?);
     }
+    if let Some(limited) = v.get("faceLimits") {
+        s.limited = limited.as_bool().filter(|_| v["version"] == 3)?;
+    }
+    if let Some(g) = v.get("gestures") {
+        if v["version"] != 3 {
+            return None;
+        }
+        s.gestures = gestures::parse(g).inspect_err(|e| debug!("il-teatrino gestures: {e}")).ok()?;
+    }
     let opt = |k: &str, d| v.get(k).map_or(Some(d), num);
     s.offset = opt("offsetSec", 0.)?;
     s.lead = opt("anticipation", 0.04)?.clamp(0., 0.2);
@@ -121,6 +173,10 @@ fn compile(v: &Value, profile: &RigProfile) -> Option<Score> {
             }
         }
     }
+    // A hand has either kind of gesture.
+    if (0..2).any(|i| !s.gestures[i].is_empty() && gestures::has_tracks(|k| s.curves.contains_key(k), i)) {
+        return None;
+    }
     // Holds and tracks would both move the hand.
     if s.grip.as_ref().is_some_and(|g| g.timed()) && ["gripL", "gripR"].iter().any(|k| s.curves.contains_key(*k)) {
         return None;
@@ -147,6 +203,14 @@ impl Score {
     }
     pub fn get(&self, k: &str, f: f32) -> f32 {
         self.curves.get(k).map_or(0., |c| sample(c, f))
+    }
+    /// The mean of both sides, for a morph that has none. None if neither is keyed.
+    fn both_sides(&self, name: &str, f: f32) -> Option<f32> {
+        if !name.starts_with(char::is_uppercase) || face::base(name) != name {
+            return None;
+        }
+        let sides = ["Left", "Right"].map(|side| self.curves.get(&format!("{name}{side}")).map(|keys| sample(keys, f)));
+        (sides != [None; 2]).then(|| sides.map(|v| v.unwrap_or(0.)).iter().sum::<f32>() / 2.)
     }
     /// How far a hand is in its grip. `closeL` and `closeR` close the digits less than the hand reaches.
     pub fn grip_phase(&self, i: usize, f: f32) -> Phase {
@@ -180,6 +244,33 @@ impl Score {
         out.map(|v| v / sum)
     }
 }
+/// The meshes whose morph names the rig profile knows.
+#[derive(Component)]
+pub struct Learned(Vec<AssetId<Mesh>>);
+/// Map morph names of a known convention that the model's tag does not list, so that the same score plays on more faces.
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+pub fn learn(
+    mut cmds: Commands,
+    actors: Query<(Entity, &RigBindings, Option<Ref<RigProfile>>, Option<&Learned>), With<Character>>,
+    holders: Query<&MorphWeights>,
+    meshes: Res<Assets<Mesh>>,
+) {
+    for (e, rig, profile, learned) in &actors {
+        let faces: Vec<_> = rig.faces.iter().filter_map(|e| holders.get(*e).ok()?.first_mesh()).collect();
+        let ids: Vec<_> = faces.iter().map(|m| m.id()).collect();
+        if faces.is_empty() || (learned.is_some_and(|l| l.0 == ids) && !profile.as_ref().is_some_and(|p| p.is_changed())) {
+            continue;
+        }
+        // Try again while a face is loading.
+        let Some(loaded) = faces.iter().map(|m| meshes.get(*m)).collect::<Option<Vec<_>>>() else { continue };
+        let names = loaded.iter().filter_map(|m| m.try_morph_target_names().ok().flatten()).flatten().map(String::as_str);
+        let mut known = RigProfile::or_empty(profile.as_deref()).clone();
+        if known.learn(names) {
+            cmds.entity(e).insert(known);
+        }
+        cmds.entity(e).insert(Learned(ids));
+    }
+}
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn bind(
     mut cmds: Commands,
@@ -187,6 +278,8 @@ pub fn bind(
     holders: Query<&MorphWeights>,
     meshes: Res<Assets<Mesh>>,
     bones: Query<(&Transform, Option<&Before>)>,
+    children: Query<&Children>,
+    primitives: Query<&Mesh3d>,
 ) {
     for (e, c, r, old, d, profile) in &actors {
         if c.performance.is_empty() {
@@ -206,14 +299,21 @@ pub fn bind(
         };
         s.level = level.into();
         for &h in &r.faces {
-            if let Some(ns) =
-                holders.get(h).ok().and_then(|m| m.first_mesh()).and_then(|m| meshes.get(m)).and_then(|m| m.try_morph_target_names().ok().flatten())
+            if let Some(mesh) = holders.get(h).ok().and_then(|m| m.first_mesh()).and_then(|m| meshes.get(m))
+                && let Some(ns) = mesh.try_morph_target_names().ok().flatten()
             {
-                s.names.push((h, ns.iter().map(|n| profile.channel(n).to_owned()).collect()))
+                let names = ns.iter().map(|n| profile.channel(n).to_owned()).collect();
+                let parts: Vec<_> = children.get(h).into_iter().flatten().filter_map(|e| meshes.get(&primitives.get(*e).ok()?.0)).collect();
+                s.faces.push(Face::new(
+                    h,
+                    names,
+                    if parts.is_empty() { std::slice::from_ref(&mesh) } else { &parts },
+                    s.limited.then_some(&profile.exclusive_groups),
+                ))
             }
         }
         // Retry while facial meshes load. Finger-only rigs need no morph targets.
-        if !r.faces.is_empty() && s.names.is_empty() {
+        if !r.faces.is_empty() && s.faces.is_empty() {
             if old.is_some() {
                 cmds.entity(e).remove::<Score>();
             }
@@ -301,14 +401,17 @@ pub fn apply(
             Some([eye(left)?, eye(right)?])
         });
         let shift = get("saccade") * ((phase * 2.4).floor() * 72.13).sin() * 0.045;
-        for (h, names) in &s.names {
-            let Ok(mut holder) = holders.get_mut(*h) else { continue };
-            for (name, slot) in names.iter().zip(holder.weights_mut()) {
+        // How far the jaw is open, for its joints.
+        let mut jaw = 0f32;
+        for face in &s.faces {
+            let Ok(mut holder) = holders.get_mut(face.mesh) else { continue };
+            for ((name, slot), side) in face.names.iter().zip(holder.weights_mut()).zip(&face.balance) {
                 let n = name.as_str();
                 let mut x = *slot;
                 if let Some(entries) = presets().get(n) {
-                    for &(j, v) in entries {
-                        x += expr[j] * v / total;
+                    for &(j, v, both) in entries {
+                        let weight = expr[j] * v / total;
+                        x += if both { limits::balanced(weight, *side) } else { weight };
                     }
                 }
                 if n.starts_with("EyeBlink") {
@@ -322,12 +425,19 @@ pub fn apply(
                     "EyeLookInLeft" | "EyeLookOutRight" => (-gx).max(0.),
                     "EyeLookUpLeft" | "EyeLookUpRight" => gy.max(0.),
                     "EyeLookDownLeft" | "EyeLookDownRight" => (-gy).max(0.),
+                    // Shapes for both eyes.
+                    "EyeLookLeft" => gx.max(0.),
+                    "EyeLookRight" => (-gx).max(0.),
+                    "EyeLookUp" => gy.max(0.),
+                    "EyeLookDown" => (-gy).max(0.),
                     _ => 0.,
                 };
                 if let Some(j) = V.iter().position(|v| *v == n) {
                     x = speech[j]
                 } else if let Some(keys) = s.curves.get(n) {
                     x = sample(keys, f)
+                } else if let Some(keyed) = s.both_sides(n, f) {
+                    x = keyed
                 }
                 if n.starts_with("Jaw") || n == "TongueOut" {
                     x *= 1. - strength.min(1.)
@@ -335,10 +445,11 @@ pub fn apply(
                 if n.starts_with("Mouth") {
                     x *= 1. - strength * 0.35 - closure * 0.65
                 }
-                if n == "EyeWideLeft" {
+                // With limits, any blink counts, not only a keyed one.
+                if n == "EyeWideLeft" && face.limits.is_none() {
                     x *= 1. - blink.max(get("EyeBlinkLeft"))
                 }
-                if n == "EyeWideRight" {
+                if n == "EyeWideRight" && face.limits.is_none() {
                     x *= 1. - blink.max(get("EyeBlinkRight"))
                 }
                 if x > 0. {
@@ -353,7 +464,11 @@ pub fn apply(
                 }
                 *slot = x.clamp(0., 1.);
             }
+            if let Some(limits) = &face.limits {
+                jaw = jaw.max(limits.apply(holder.weights_mut()));
+            }
         }
+        let poses = [0, 1].map(|i| il_teatrino_core::gesture::at(&s.gestures[i], f, |g| hands.map_or(g.bends(), |h| h.gesture(i, g))));
         for (id, rest, n, role) in &s.bones {
             let Ok(mut t) = bones.get_mut(*id) else { continue };
             let mut q = t.rotation;
@@ -396,13 +511,21 @@ pub fn apply(
                 } else {
                     0.
                 };
-                q = q.slerp(*rest, mix.max(hold)) * held * Quat::from_rotation_y(spread) * Quat::from_rotation_z(curl * angle * (1. - hold) + get(n));
+                q = if let Some(pose) = &poses[usize::from(!left)] {
+                    let (weight, bends) = pose[d];
+                    let turn = hands.map_or(Quat::IDENTITY, |h| h.hand(usize::from(!left)).digit(d, bends)[segment]);
+                    q.slerp(*rest * turn, weight).slerp(*rest, hold) * held * Quat::from_rotation_z(get(n))
+                } else {
+                    q.slerp(*rest, mix.max(hold)) * held * Quat::from_rotation_y(spread) * Quat::from_rotation_z(curl * angle * (1. - hold) + get(n))
+                };
             } else if *role == Bone::Hand {
                 q *= Quat::from_rotation_z(get(n))
             } else if *role == Bone::Eye && (aim.is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
                 q = *rest
             } else if *role == Bone::Mouth {
-                q = q.slerp(*rest, if s.cues.is_empty() { strength.max(get("JawOpen")).clamp(0., 1.) } else { 1. })
+                // The clip's jaw and the morphs would add up. A quarter open is enough for the morphs to take over.
+                let open = strength.max(get("JawOpen")).max(jaw * 4.);
+                q = q.slerp(*rest, if s.cues.is_empty() { open.clamp(0., 1.) } else { 1. })
             }
             if q != t.rotation {
                 cmds.entity(*id).insert(Before(t.rotation));
@@ -431,7 +554,7 @@ pub fn load(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> OperatorResult {
     humanoid::edit_with_profile(w, a, |c, profile| {
         let mut v = if c.performance.is_empty() {
-            json!({"version":1})
+            fresh()
         } else {
             let Some((v, _)) = read_score(&c.performance, profile) else { return false };
             v
@@ -473,7 +596,7 @@ pub fn set_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
     label = "Inspect rig",
     params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path")),
     writes_disk,
-    description = "Write named channels, bones, weights, performance JSON and the authored controls this model cannot play."
+    description = "Write named channels, bones, weights, performance JSON, which morph plays each channel, what each expression lacks, and the authored controls this model cannot play."
 )]
 pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(e) = character(w, &a) else { return OperatorResult::Cancelled };
@@ -496,6 +619,7 @@ pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
         "faces": faces,
         "rig": w.get::<RigProfile>(e),
         "lod": w.get::<detail::Detail>(e).map(|d| &d.current),
+        "face": face::FaceProfile::new(morphs.iter().map(String::as_str), profile),
         "missing_channels": channels::missing(c, profile, r, &morphs),
         "performance": serde_json::from_str::<Value>(&c.performance).ok()
     });
@@ -515,11 +639,15 @@ fn deterministic_cues() {
     assert_eq!(s.speech(6.)[1], 1.);
     assert!(compile(&json!({"tracks":{"x":[[1,2]]}}), &profile).is_none())
 }
-fn at_cursor(w: &mut World, a: &OperatorParameters, k: &str, x: f32) -> OperatorResult {
+/// The frame that the active cut shows.
+fn cursor(w: &mut World) -> Option<f32> {
     let state = w.resource::<ActiveCutState>();
     let (cut, t) = (state.cut_name.clone(), state.t);
-    let Some(c) = w.query::<&IlTeatrinoCut>().iter(w).find(|c| Some(&c.name) == cut.as_ref()) else { return OperatorResult::Cancelled };
-    key(w, a, k, (t * c.duration_frames.saturating_sub(1) as f32).round(), x)
+    let c = w.query::<&IlTeatrinoCut>().iter(w).find(|c| Some(&c.name) == cut.as_ref())?;
+    Some((t * c.duration_frames.saturating_sub(1) as f32).round())
+}
+fn at_cursor(w: &mut World, a: &OperatorParameters, k: &str, x: f32) -> OperatorResult {
+    cursor(w).map_or(OperatorResult::Cancelled, |frame| key(w, a, k, frame, x))
 }
 #[operator(
     id = "il_teatrino.face.set_channel",
@@ -577,23 +705,33 @@ pub fn set_viseme(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResul
     label = "Point",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        gesture(String, default = "point", doc = "Gesture name"),
-        side(String, default = "right", doc = "left or right"),
-        weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
+        gesture(String, default = "point", doc = "relaxed, open, fist, point, pinch, thumbUp, victory, talk, present, cylinder, precision, phone or write"),
+        side(String, default = "right", doc = "left, right or both"),
+        weight(f64, default = 1.0, doc = "From the clip (0) to the gesture (1)"),
+        ease(f64, doc = "Frames to get there, before this frame. 10 if omitted")
     ),
-    description = "Key a fist, point, pinch or open gesture."
+    description = "Key a hand gesture at the current frame. The hand reaches it in the frames before. A hand with older gesture tracks keeps using those."
 )]
 pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let n = a.as_str("gesture").unwrap_or("point");
-    if !matches!(n, "fist" | "point" | "open" | "pinch" | "grip" | "close" | "victory" | "thumbUp" | "relaxed" | "talk") {
-        return OperatorResult::Cancelled;
-    }
-    let side = match a.as_str("side").unwrap_or("right") {
-        "left" => "L",
-        "right" => "R",
+    let hands: &[usize] = match a.as_str("side").unwrap_or("right") {
+        "left" => &[0],
+        "right" => &[1],
+        "both" => &[0, 1],
         _ => return OperatorResult::Cancelled,
     };
-    at_cursor(w, &a, &format!("{n}{side}"), param_f32(&a, "weight", 1.))
+    let Some(frame) = cursor(w) else { return OperatorResult::Cancelled };
+    let ease = a.as_float("ease").map(|v| v as f32);
+    let name = a.as_str("gesture").unwrap_or("point");
+    humanoid::edit_with_profile(w, &a, |c, profile| match gestures::key(&c.performance, profile, hands, name, frame, param_f32(&a, "weight", 1.), ease) {
+        Ok(performance) => {
+            c.performance = performance;
+            true
+        }
+        Err(reason) => {
+            warn!("il-teatrino gesture: {reason}");
+            false
+        }
+    })
 }
 #[operator(
     id = "il_teatrino.performance.reset",
@@ -614,28 +752,36 @@ pub fn clear_tracks(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
     label = "Remove key",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        channel(String, doc = "Performance channel name"),
+        channel(String, doc = "Performance channel name, or gestures.L or gestures.R"),
         frame(f64, doc = "Zero-based frame")
     ),
-    description = "Remove one authored channel key."
+    description = "Remove one authored channel or gesture key."
 )]
 pub fn remove_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(k) = a.as_str("channel") else { return OperatorResult::Cancelled };
     let f = param_f32(&a, "frame", -1.);
     humanoid::edit_with_profile(w, &a, |c, profile| {
-        let Some((mut v, _)) = read_score(&c.performance, profile) else { return false };
-        let Some(keys) = v["tracks"][k].as_array_mut() else { return false };
-        let len = keys.len();
-        keys.retain(|p| num(&p[0]) != Some(f));
-        if len == keys.len() {
-            return false;
-        }
-        if keys.is_empty() {
-            v["tracks"].as_object_mut().unwrap().remove(k);
-        }
-        c.performance = v.to_string();
+        let Some(performance) = without_key(&c.performance, profile, k, f) else { return false };
+        c.performance = performance;
         true
     })
+}
+fn without_key(performance: &str, profile: &RigProfile, channel: &str, frame: f32) -> Option<String> {
+    let (mut v, _) = read_score(performance, profile)?;
+    // Gestures have their own list for each hand.
+    let (group, name) = channel.split_once('.').filter(|(g, hand)| *g == "gestures" && matches!(*hand, "L" | "R")).unwrap_or(("tracks", channel));
+    let keys = v[group][name].as_array_mut()?;
+    let len = keys.len();
+    keys.retain(|p| num(p.get("frame").unwrap_or(&p[0])) != Some(frame));
+    if len == keys.len() {
+        return None;
+    }
+    if keys.is_empty() {
+        v[group].as_object_mut()?.remove(name);
+    }
+    // The other hand may mirror this one.
+    let v = v.to_string();
+    read_score(&v, profile).map(|_| v)
 }
 #[operator(
     id = "il_teatrino.performance.copy",

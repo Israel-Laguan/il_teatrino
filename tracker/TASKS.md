@@ -163,9 +163,9 @@ No plan or release version is assigned yet.
 > **PR Groupings:** See [PR-011](prs/PR-011.md) through [PR-013](prs/PR-013.md). PR-009 and PR-010 are [merged](prs/README.md#merged-plans)
 
 ### M-015: Rig discovery, expressions
-- [ ] **T-060** [F-033] [Files: 8] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics
-- [ ] **T-061** [F-033] [Files: 4] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox
-- [ ] **T-062** [F-033] [Files: 6] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping
+- [x] **T-060** [F-033] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics [Live check: T-123]
+- [x] **T-061** [F-033] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox [Live check: T-123]
+- [ ] **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Lips, tongue, lids, jaw and asymmetry are limited and [measured](../docs/VERIFICATION.md#faces). No floating teeth were found. Open: lip corners still cross by up to 1.8 mm, and a person reviews the faces under T-123]
 
 ### M-019: Eyes and hand foundations
 - [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands). [The review of the hand sheets is T-119]
@@ -181,10 +181,11 @@ No plan or release version is assigned yet.
 - [ ] **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set. [Left open by PR-009: an older local model file has no rig data. Without the variable the test is skipped]
 - [ ] **T-121** [F-031] Hold a bar with the palms up. [Only a prototype in `tools/verification/two_hands.py` and `palm_grip.py`]
 - [ ] **T-122** [F-031] Run `hands`, `two_hands`, `hand_controls` and `lifecycle` on the grips of PR-010 in the live editor, with undo and redo of the `grip.*` commands. A person reviews `props.png` and `sheet.png`. [Left open by PR-010. Nobody has reported seeing these grips rendered]
+- [ ] **T-123** [F-034] Run `hand_controls` for the gestures of PR-011 in the live editor, with undo and redo of `hand.gesture`, and load a score with and without `faceLimits`. A person reviews the gesture sheets and the faces
 
 ### M-020: Natural hand gestures
-- [ ] **T-072** [F-034] [Files: 6] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip
-- [ ] **T-073** [F-034] [Files: 4] [PR-011] Add continuous intensity, gesture blending, individual finger corrections, mirroring, smooth transitions, keyframed timing
+- [x] **T-072** [F-034] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip [Live check: T-123]
+- [x] **T-073** [F-034] [PR-011] Add continuous intensity, gesture blending, individual finger corrections, mirroring, smooth transitions, keyframed timing [Live check: T-123]
 
 ### M-021: Grip contacts and prop interaction
 - [x] **T-068** [F-031] [Files: 8] [PR-010] Build contact-aware grasping system with geometric proxies: boxes, cylinders, capsules, spheres, compound shapes [Live check: T-122]

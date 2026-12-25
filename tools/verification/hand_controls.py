@@ -1,4 +1,4 @@
-"""Set every finger and wrist control in the live editor, compare the angles and capture the left hand. Run after `matrix OUT prepare`.
+"""Set every finger and wrist control in the live editor, compare the angles and capture the left hand, also in every gesture. Run after `matrix OUT prepare`.
 
 python3 -m tools.verification.hand_controls OUT
 
@@ -34,6 +34,8 @@ STATES = {
     'spread -20': [('finger', dict(finger=d, spread=-20.)) for d in ('thumb', 'index')],
     'pinch': [('finger', dict(finger='thumb', oppose=35., middle=15.)), ('finger', dict(finger='index', base=60., middle=35., tip=25.))],
 }
+# As `Gesture::name` spells them.
+GESTURES = ['relaxed', 'open', 'fist', 'point', 'pinch', 'thumbUp', 'victory', 'talk', 'present', 'cylinder', 'precision', 'phone', 'write']
 PICTURED = ['Female_Adult_01', 'Female_Child_01', 'mannequin']
 
 
@@ -146,10 +148,22 @@ def main():
             editor.measure(8)
             cleared, _ = matrices(editor, folder, actor, name)
             report[f'{actor} cleared'] = round(max(apart(unscaled(rest[n]), unscaled(cleared[n])) for n in rest), 2)
+            if actor in PICTURED and actor != 'mannequin':
+                for gesture in GESTURES:
+                    editor.op('hand.gesture', history=True, entity='Actor0', side='both', gesture=gesture)
+                    for view, t in dict(palm=0., thumb=1.).items():
+                        editor.op('cut.apply', name=name, t=t)
+                        editor.measure(8)
+                        editor.capture(folder/f'{actor}-gesture-{gesture}-{view}.png', SIZE, SIZE)
+                    # The key belongs at the first frame, so the next gesture replaces it.
+                    editor.op('cut.apply', name=name, t=0.)
+                editor.op('performance.reset', history=True, entity='Actor0')
             print(actor, {k.removeprefix(actor+' '): v for k, v in report.items() if k.startswith(actor)}, flush=True)
     (folder/'report.json').write_text(json.dumps(report, indent=1)+'\n')
     for actor in PICTURED:
         sheet(folder, [f'{actor}-{s}-{v}' for s in STATES if f'{actor} {s}' in report for v in ('palm', 'thumb')], 6, f'{actor}.png')
+        if actor != 'mannequin':
+            sheet(folder, [f'{actor}-gesture-{g}-{v}' for g in GESTURES for v in ('palm', 'thumb')], 6, f'{actor}-gestures.png')
     if wrong := {k: v for k, v in report.items() if v > .1}:
         raise SystemExit(f'angles differ: {wrong}')
 

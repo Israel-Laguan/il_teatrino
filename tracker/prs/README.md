@@ -16,13 +16,13 @@ No release version is assigned yet.
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-011](./PR-011.md) | Facial & Gesture Controls | See the plan | In Progress | T-060-T-062, T-072-T-073 | M-015, M-020 |
+| [PR-011](./PR-011.md) | Facial & Gesture Controls | 37 | Ready for Review; live checks open | T-060-T-062, T-072-T-073 | M-015, M-020 |
 | [PR-012](./PR-012.md) | Eye Controls & Editor | 30 | Not Started | T-074-T-078 | M-019, M-023 |
 | [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 27 | Not Started | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-122. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
+**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-123. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
 
 ## PR Dependencies
 

@@ -482,14 +482,17 @@ pub fn apply(
                         degenerate: false,
                     });
                 }
-                // The arm may not reach as far as planned, and the prop stays in the hand.
+                // The arm may not reach as far as planned. The prop stays in the hand, except where the hand takes or leaves it:
+                // there it is in its place, and what the arm lacks shows as a gap instead of a jump.
                 if let Some((mut at, carrier)) = held
                     && let Some(hands) = &mut hands
                 {
                     if let Some(c) = carrier
                         && let Some(hand) = rig.bones.get(["hand.L", "hand.R"][c.hand]).and_then(|e| world_pose(*e, Some(root), &parents, &bones))
                     {
-                        at = hand.mul_transform(c.held);
+                        let real = hand.mul_transform(c.held);
+                        at.translation = at.translation.lerp(real.translation, c.free);
+                        at.rotation = at.rotation.slerp(real.rotation, c.free);
                     }
                     hands.prop = Some((at, carrier));
                 }

@@ -15,6 +15,9 @@ const FLESH: [[f32; 3]; 2] = [[0.1, 0.14, 0.11], [0.12, 0.08, 0.055]];
 /// Degrees: flexion towards the palm, deviation towards the thumb, and twist that turns a lowered palm up.
 pub const WRIST_LIMITS: [[f32; 2]; 3] = [[-70., 80.], [-30., 20.], [-80., 80.]];
 
+/// Degrees that a digit turns: base, middle, tip, spread and opposition.
+pub type Bends = [f32; 5];
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HandProfile {
     /// False if the knuckles are unknown and the palm is that of the shipped mannequin.
@@ -122,6 +125,24 @@ impl HandProfile {
         Quat::from_rotation_arc(Vec3::Z, across * across.z.signum())
     }
 
+    /// The bends from rest that make a digit straight. A thumb's base has no bend, only a direction beside the palm.
+    pub fn straight(&self, digit: usize) -> Bends {
+        let [a, b, c] = self.digits[digit].map_or([0.; 3], |digit| digit.bend.map(|v| -v.to_degrees()));
+        [if digit == 0 { 0. } else { a }, b, c, 0., 0.]
+    }
+
+    /// Turns from rest, as `il_teatrino.hand.finger` makes them. Fingers also curl side by side.
+    pub fn turns(&self, digit: usize, [base, middle, tip, spread, oppose]: Bends) -> [Quat; 3] {
+        let curl = |v: f32| Quat::from_rotation_z(v.to_radians());
+        let swing = if digit == 0 { self.oppose(oppose.to_radians()) } else { self.level(digit) };
+        [swing * Quat::from_rotation_y(spread.to_radians()) * curl(base), curl(middle), curl(tip)]
+    }
+
+    /// The sign of a spread that moves a finger towards the thumb. Mirrored joints curl the same way, so they spread opposite ways.
+    pub(crate) fn toward_thumb(&self, digit: usize) -> f32 {
+        self.digits[digit].map_or(1., |digit| (digit.rotation * Vec3::Z).dot(self.across).signum())
+    }
+
     /// Bend the wrist without any twist around the forearm.
     pub fn bend_wrist(&self, forearm: Vec3, flexion: f32, deviation: f32) -> Quat {
         let normal = self.normal.reject_from_normalized(forearm).normalize_or(self.normal);
@@ -211,6 +232,31 @@ impl HandProfile {
             }
             best.1
         })
+    }
+
+    /// The hand as balls, for its digits turned from rest. Enough to tell whether two hands are in the same place.
+    pub fn volume(&self, turns: &[[Quat; 3]; 5]) -> Vec<(Vec3, f32)> {
+        let size = self.size();
+        let mut out = vec![];
+        for (d, digit) in self.digits.iter().enumerate() {
+            let Some(digit) = digit else { continue };
+            let (mut at, mut turn) = (digit.knuckle, digit.rotation);
+            for s in 0..3 {
+                turn *= if s == 0 { Quat::IDENTITY } else { Quat::from_rotation_z(digit.bend[s]) } * turns[d][s];
+                let (bone, radius) = (turn * Vec3::X * digit.lengths[s], FLESH[d.min(1)][s] * size);
+                // The flesh of a fingertip ends where its bone does.
+                let end = if s == 2 { 1. - (radius / digit.lengths[s]).min(1.) } else { 1. };
+                out.extend([0., 0.5, 1.].map(|t| (at + bone * t * end, radius)));
+                at += bone;
+            }
+        }
+        // The palm is about twice as deep as a finger, from the wrist to the knuckles.
+        let radius = size * 0.15;
+        let across = self.across * (self.width / 2.);
+        for t in [0.2, 0.5, 0.8] {
+            out.extend([-1., 0., 1.].map(|side| (self.along * size * t + across * side, radius)));
+        }
+        out
     }
 
     /// Flexion, deviation and twist of a turn from rest in radians, as `bend_wrist` and `twist` take them.

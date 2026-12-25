@@ -1,7 +1,7 @@
 //! Grip points are in prop metres. The hand frame has a mirrored X axis.
 use super::*;
 use humanoid::RigBindings;
-use il_teatrino_core::{Grasp, HandProfile, Shape, twist_of};
+use il_teatrino_core::{Bends, Gesture, Grasp, HandProfile, Shape, twist_of};
 use il_teatrino_model::rig::DIGITS;
 use performance::Score;
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
@@ -14,6 +14,10 @@ pub struct HandRig {
     hands: [HandProfile; 2],
     held: [Fit; 2],
     solved: Option<Solved>,
+    /// Gestures fitted to the skin of each hand. The others use their preset.
+    gestures: [Vec<(Gesture, [Bends; 5])>; 2],
+    /// The skin that they were fitted to, and which ones.
+    posed: Option<(skin::Parts, [Vec<Gesture>; 2])>,
     /// Where the prop goes at this frame, until `place` moves it there.
     pub prop: Option<(Transform, Option<grip::Carrier>)>,
     /// The cut and the time that the prop was last placed for.
@@ -52,7 +56,7 @@ pub fn measure(
                 }),
             )
         });
-        cmds.entity(root).insert(HandRig { hands, held: default(), solved: None, prop: None, placed: None });
+        cmds.entity(root).insert(HandRig::new(hands));
     }
 }
 /// A joint in the frame of one above it, with every joint between them at rest.
@@ -66,6 +70,13 @@ fn rest_in(above: Entity, mut e: Entity, rig: &RigBindings, parents: &Query<&Chi
     Some(m)
 }
 impl HandRig {
+    fn new(hands: [HandProfile; 2]) -> Self {
+        Self { hands, held: default(), solved: None, gestures: default(), posed: None, prop: None, placed: None }
+    }
+    /// The degrees of a gesture from straight digits.
+    pub fn gesture(&self, i: usize, gesture: Gesture) -> [Bends; 5] {
+        self.gestures[i].iter().find(|(g, _)| *g == gesture).map_or(gesture.bends(), |(_, bends)| *bends)
+    }
     pub fn hand(&self, i: usize) -> &HandProfile {
         &self.hands[i]
     }
@@ -79,6 +90,12 @@ impl HandRig {
             self.held[i] = Fit(prop, None, self.hands[i].close(prop, middle, &shape));
             self.held[i].1 = Some(shape);
         }
+    }
+    /// How deep the two hands are in each other as they hold a prop, for their places seen from it.
+    fn overlap(&self, places: [Transform; 2]) -> f32 {
+        let [left, right] =
+            [0, 1].map(|i| self.hands[i].volume(&self.held[i].2).into_iter().map(move |(at, r)| (places[i].transform_point(at), r)).collect::<Vec<_>>());
+        left.iter().flat_map(|(a, r)| right.iter().map(move |(b, s)| r + s - a.distance(*b))).fold(f32::MIN, f32::max)
     }
     /// Millimetres and degrees, for reports.
     pub fn report(&self) -> serde_json::Value {
@@ -183,7 +200,7 @@ pub fn sync(
 }
 #[cfg(test)]
 pub fn plain_hands() -> HandRig {
-    HandRig { hands: [true, false].map(|left| HandProfile::measure(left, [None; 5])), held: default(), solved: None, prop: None, placed: None }
+    HandRig::new([true, false].map(|left| HandProfile::measure(left, [None; 5])))
 }
 #[test]
 fn hands_are_measured_at_rest() {

@@ -38,6 +38,7 @@ The report keeps the tag's claims apart from what the file proves. Each capabili
 | `claim` | The tag, its kind and whether it was on the scene or a node |
 | `inventory` | Skins, joints, meshes, triangles, materials, textures, clips, morph targets and extensions |
 | `capabilities` | The table above |
+| `face` | The morphs behind each facial channel and the convention that names them, missing channels, shapes for one side only, morphs without a channel, and whether each expression plays in full, in part or not at all |
 | `problems` | Each with a code, a message and a fix |
 | `needs_scene` | Facts only the editor can check |
 
@@ -56,7 +57,7 @@ The command then:
 1. finds the 17 controls and refuses a rig that is incomplete or ambiguous
 2. bakes up axis, facing and units into the vertices, morph targets and bind matrices
 3. adds the 17 controls, unturned in a T pose, and keeps every native joint below them
-4. adds finger controls where the native joints do not bend around the [expected axis](CANONICAL_SKELETON_V1.md#optional-rig-bindings), and maps ARKit, Oculus and Rocketbox face names
+4. adds finger controls where the native joints do not bend around the [expected axis](CANONICAL_SKELETON_V1.md#optional-rig-bindings), and maps [face names of the known conventions](CANONICAL_SKELETON_V1.md#optional-rig-bindings)
 5. converts each clip, and refuses one that would move a joint by more than 0.1 mm
 6. writes the tag, the hand and head sockets, and a `bind` clip if there was none
 

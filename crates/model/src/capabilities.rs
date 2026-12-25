@@ -1,5 +1,6 @@
 //! Compare what the tag claims with what the file contains.
 use crate::channels::{EXPRESSIONS, GAZE, VISEMES};
+use crate::face::FaceProfile;
 use crate::inventory::{Inventory, index, list, morph_names};
 use crate::report::{Claim, Problem};
 use crate::rig::RigProfile;
@@ -171,10 +172,9 @@ fn fingers(names: &Names, rig: &RigProfile) -> Capability {
     capability(status, format!("{count} of 10 finger chains"), missing.collect(), "List three joints per finger under rig.fingers, or run canonicalize.")
 }
 
-/// Counts the channels a model can play out of those Il Teatrino uses. Only expressions fill in the side of a name.
-fn morphs(channels: &BTreeSet<&str>, wanted: &[&str], sides: &[&str], fix: &str) -> Capability {
-    let has = |k: &str| sides.iter().any(|side| channels.contains(format!("{k}{side}").as_str()));
-    let missing: Vec<_> = wanted.iter().filter(|k| !has(k)).map(|k| (*k).to_owned()).collect();
+/// Counts the channels a model can play out of those Il Teatrino uses.
+fn morphs(face: &FaceProfile, wanted: &[&str], fix: &str) -> Capability {
+    let missing: Vec<_> = wanted.iter().filter(|k| face.missing.iter().any(|m| m == *k)).map(|k| (*k).to_owned()).collect();
     let found = wanted.len() - missing.len();
     let status = match found {
         0 => Status::Missing,
@@ -190,7 +190,7 @@ pub(crate) fn evaluate(
     claim: &Claim,
     inventory: &Inventory,
     problems: &mut Vec<Problem>,
-) -> BTreeMap<&'static str, Capability> {
+) -> (BTreeMap<&'static str, Capability>, FaceProfile) {
     let names = Names::new(doc, reachable);
     let claimed = claim.kind.as_deref() == Some("canonical_humanoid");
     let tag = claim.tag.as_ref().unwrap_or(&Value::Null);
@@ -210,17 +210,17 @@ pub(crate) fn evaluate(
         problems.push(Problem::new("invalid_rig", message, "List each joint for one part. The hand controls are always hands."));
     }
 
-    let alias = "Name the morph targets after the channels, or map them in rig.aliases.";
+    let alias = "Name the morph targets as ARKit, FACS or SRanipal do, or map them in rig.aliases.";
     let (nodes, meshes) = (list(doc, "nodes"), list(doc, "meshes"));
     // Meshes outside the scene stay in the inventory, but nothing can play them.
     let morph_targets: BTreeSet<_> = reachable.iter().filter_map(|&i| meshes.get(index(&nodes[i]["mesh"])?)).flat_map(morph_names).collect();
-    let channels: BTreeSet<_> = morph_targets.iter().map(|n| rig.channel(n)).collect();
+    let face = FaceProfile::new(morph_targets.iter().map(String::as_str), &rig);
     let bases: BTreeSet<_> = EXPRESSIONS.iter().flat_map(|(_, spec)| spec.split_whitespace()).filter_map(|pair| Some(pair.split_once('=')?.0)).collect();
     // A sided name such as BrowDownLeft is covered by its base.
     let wanted: Vec<_> =
         bases.iter().copied().filter(|b| !["Left", "Right"].iter().any(|s| b.strip_suffix(s).is_some_and(|base| bases.contains(base)))).collect();
 
-    let mut gaze = morphs(&channels, &GAZE, &[""], "Add the eye morph targets and list both eye joints in rig.eyes.");
+    let mut gaze = morphs(&face, &GAZE, "Add the eye morph targets and list both eye joints in rig.eyes.");
     let eyes = rig.eyes.iter().flatten().filter(|n| names.has(n)).count();
     gaze.evidence += &format!(", {eyes} of 2 eye joints");
     if eyes < 2 {
@@ -264,14 +264,15 @@ pub(crate) fn evaluate(
         capability(Status::Claimed, slots, vec![], "Load each garment in the editor to check its bind matrices.")
     };
 
-    BTreeMap::from([
+    let capabilities = BTreeMap::from([
         ("posing", posing(&names, doc, reachable, claimed, problems)),
         ("fingers", fingers(&names, &rig)),
-        ("face", morphs(&channels, &wanted, &["", "Left", "Right"], alias)),
-        ("visemes", morphs(&channels, &VISEMES, &[""], alias)),
+        ("face", morphs(&face, &wanted, alias)),
+        ("visemes", morphs(&face, &VISEMES, alias)),
         ("gaze", gaze),
         ("sockets", sockets),
         ("garments", garments),
         ("animation", animation),
-    ])
+    ]);
+    (capabilities, face)
 }

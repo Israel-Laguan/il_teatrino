@@ -88,6 +88,14 @@ impl RigProfile {
         self.aliases.get(name).map_or(name, String::as_str)
     }
 
+    /// Add the morph names of a model that follow a known convention. True if there were new ones.
+    pub fn learn<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) -> bool {
+        let found = crate::face::aliases(names, self);
+        let new = !found.is_empty();
+        self.aliases.extend(found);
+        new
+    }
+
     pub fn needs_full(&self, face: &str, score: &str) -> bool {
         if self.full_prefixes.is_empty() {
             return false;

@@ -2,12 +2,19 @@
 use super::*;
 use il_teatrino_model::channels::{BLINK, GAZE};
 
-const GESTURES: [&str; 10] = ["fist", "point", "open", "pinch", "grip", "close", "victory", "thumbUp", "relaxed", "talk"];
-
 /// `morphs` holds the names of the current LOD. Each entry reads `authored control: what is missing`.
 pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, morphs: &[String]) -> Vec<String> {
     let mut out = Vec::new();
-    let has = |k: &str| morphs.iter().any(|n| profile.channel(n) == k);
+    // A shape without a side serves both, and one for both eyes each of them.
+    let own = |k: &str| morphs.iter().any(|n| profile.channel(n) == k);
+    let has = |k: &str| {
+        let eyes = match k {
+            "EyeLookOutLeft" | "EyeLookInRight" => "EyeLookLeft",
+            "EyeLookInLeft" | "EyeLookOutRight" => "EyeLookRight",
+            _ => k,
+        };
+        own(k) || own(face::base(k)) || own(eyes)
+    };
     let mut need = |control: &str, channels: &[&str]| {
         let absent: Vec<_> = channels.iter().copied().filter(|k| !has(k)).collect();
         if !absent.is_empty() {
@@ -37,6 +44,10 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
             need("viseme", &[name]);
         }
     }
+    let fingers = |side: &str| {
+        let digits = il_teatrino_model::rig::DIGITS;
+        digits.iter().any(|digit| profile.finger(side, digit).is_some_and(|chain| chain.iter().any(|n| rig.bones.contains_key(n))))
+    };
     for k in s.curves.keys().map(String::as_str) {
         match k {
             "autoBlink" => need(k, &BLINK),
@@ -51,16 +62,13 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
             "gripL" | "gripR" | "closeL" | "closeR" if !s.grip.as_ref().is_some_and(|g| g.has(usize::from(k.ends_with('R')))) => need(k, &["grip target"]),
             _ => {
                 if let Some((_, spec)) = EXPRESSIONS.iter().find(|e| e.0 == k) {
-                    let bases = spec.split_whitespace().filter_map(|pair| pair.split_once('=')).map(|(base, _)| base);
-                    let absent: Vec<_> = bases.filter(|b| !["", "Left", "Right"].iter().any(|side| has(&format!("{b}{side}")))).collect();
+                    let absent: Vec<_> = face::parts(spec).map(|p| p.0).filter(|k| !face::covers(own, k)).collect();
                     need(k, &absent);
-                } else if let Some((side, _)) =
-                    [("left", 'L'), ("right", 'R')].into_iter().find(|(_, end)| k.strip_suffix(*end).is_some_and(|base| GESTURES.contains(&base)))
+                } else if let Some((side, _)) = [("left", 'L'), ("right", 'R')]
+                    .into_iter()
+                    .find(|(_, end)| k.strip_suffix(*end).is_some_and(|base| matches!(base, "grip" | "close") || gestures::TRACKS.contains(&base)))
                 {
-                    if !["thumb", "index", "middle", "ring", "little"]
-                        .iter()
-                        .any(|digit| profile.finger(side, digit).is_some_and(|chain| chain.iter().any(|n| rig.bones.contains_key(n))))
-                    {
+                    if !fingers(side) {
                         need(k, &["finger joints"]);
                     }
                 } else {
@@ -69,13 +77,22 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
             }
         }
     }
+    for (beats, side) in s.gestures.iter().zip(["left", "right"]) {
+        if !beats.is_empty() && !fingers(side) {
+            out.push(format!("{side} gestures: finger joints"));
+        }
+    }
+    let mut need = |control: &str, channels: &[&str]| out.push(format!("{control}: {}", channels.join(", ")));
     for (k, hand) in ["hand.L", "hand.R"].into_iter().enumerate() {
         if s.grip.as_ref().is_some_and(|g| g.timed() && g.has(k)) && !rig.bones.contains_key(hand) {
             need("grip hold", &[hand]);
         }
     }
     if s.gaze.is_some() {
-        need("gaze target", &GAZE);
+        let absent: Vec<_> = GAZE.into_iter().filter(|k| !has(k)).collect();
+        if !absent.is_empty() {
+            need("gaze target", &absent);
+        }
         if !profile.eyes.as_ref().is_some_and(|eyes| eyes.iter().all(|n| rig.bones.contains_key(n))) || !rig.bones.contains_key("head") {
             out.push("gaze target: head or eye joints".into());
         }

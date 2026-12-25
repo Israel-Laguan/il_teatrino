@@ -1,10 +1,11 @@
-//! Fits both hands to a handle on their own skin.
+//! Fits both hands to props and gestures on their own skin.
 use super::*;
 use bevy::mesh::{
     VertexAttributeValues,
     skinning::{SkinnedMesh, SkinnedMeshInverseBindposes},
 };
 use il_teatrino_core::Skin;
+use il_teatrino_core::gesture::Contact;
 use il_teatrino_core::grasp::{Joint, Vertex};
 
 /// The meshes of an actor and what binds them to its joints. Each detail level has its own.
@@ -12,7 +13,12 @@ pub type Parts = Vec<(AssetId<Mesh>, AssetId<SkinnedMeshInverseBindposes>)>;
 /// A hand, its joints and its skin, as the solver gets them.
 type Hand = (HandProfile, [[Mat4; 3]; 5], Vec<Vertex>, Vec<[usize; 3]>);
 /// Grips by hand and prop, because one takes up to 0.1 s. A crowd shares its hands, and so do most detail levels.
-type Known = Vec<(Hand, Vec<(grip::Bar, Option<Grasp>)>)>;
+type Known = Vec<Fits>;
+pub struct Fits {
+    hand: Hand,
+    props: Vec<(grip::Bar, Option<Grasp>)>,
+    gestures: Vec<(Gesture, [Bends; 5])>,
+}
 
 /// Solve the grips that need it. Hands without skin or finger joints keep the fit of `HandProfile::close`.
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
@@ -27,13 +33,22 @@ pub fn fit(
     mut known: Local<Known>,
 ) {
     for (root, score, rig, profile, detail, mut hands) in &mut actors {
-        let Some(grip) = &score.grip else { continue };
+        // Every beat of a hand is known beforehand, so all its gestures are fitted at once.
+        let poses: [Vec<Gesture>; 2] = [0, 1].map(|i| {
+            let mut all: Vec<_> = score.gestures[i].iter().flat_map(|b| &b.mix).map(|m| m.0).filter(|g| g.contact() != Contact::Free).collect();
+            all.sort();
+            all.dedup();
+            all
+        });
+        if score.grip.is_none() && poses.iter().all(Vec::is_empty) {
+            continue;
+        }
         // The turn of the actor in the scene. Nothing above it is scaled unevenly.
         let scene = std::iter::successors(Some(root), |e| parents.get(*e).ok().map(ChildOf::parent))
             .filter_map(|e| transforms.get(e).ok())
             .fold(Quat::IDENTITY, |q, t| t.rotation * q);
-        let bars = grip.bars(&hands, scene);
-        if bars.iter().all(Option::is_none) {
+        let bars = score.grip.as_ref().map(|grip| grip.bars(&hands, scene)).unwrap_or_default();
+        if bars.iter().all(Option::is_none) && poses.iter().all(Vec::is_empty) {
             continue;
         }
         let mut found: Vec<_> = children.iter_descendants(root).filter_map(|e| skins.get(e).ok()).collect();
@@ -41,7 +56,9 @@ pub fn fit(
         let parts: Parts = found.iter().map(|(mesh, skin)| (mesh.id(), skin.inverse_bindposes.id())).collect();
         // The triangles of the lowest level are as long as parts of a finger, so a grip from another level fits it better.
         let rough = detail.is_some_and(|d| d.current == "low");
-        if hands.solved.as_ref().is_some_and(|s| s.bars == bars && (rough || s.skin == parts)) {
+        let gripped = bars.iter().all(Option::is_none) || hands.solved.as_ref().is_some_and(|s| s.bars == bars && (rough || s.skin == parts));
+        let posed = hands.posed.as_ref().is_some_and(|(skin, all)| *all == poses && (rough || *skin == parts));
+        if gripped && (posed || poses.iter().all(Vec::is_empty)) {
             continue;
         }
         // Try again next frame if a part is still loading.
@@ -49,8 +66,8 @@ pub fn fit(
             continue;
         }
         let profile = RigProfile::or_empty(profile);
-        let mut solve = |k: usize, bar: &grip::Bar| {
-            let i = grip.hand_of(k);
+        // The hand's place in `known`.
+        let look_up = |known: &mut Known, measured: HandProfile, i: usize| {
             let side = ["L", "R"][i];
             let hand = *rig.bones.get(&format!("hand.{side}"))?;
             let place = |e: Entity| rest_in(hand, e, rig, &parents, &transforms);
@@ -83,32 +100,54 @@ pub fn fit(
                     read(mesh, &joints, &mut vertices, &mut faces);
                 }
             }
-            let hand = (hands.hands[i], joints, vertices, faces);
-            let index = known.iter().position(|(h, _)| *h == hand).unwrap_or_else(|| {
+            let hand = (measured, joints, vertices, faces);
+            Some(known.iter().position(|k| k.hand == hand).unwrap_or_else(|| {
                 // A hand takes about 0.2 MB, so only the last 64 stay. Actors keep their own grips.
                 if known.len() == 64 {
                     known.remove(0);
                 }
-                known.push((hand, vec![]));
+                known.push(Fits { hand, props: vec![], gestures: vec![] });
                 known.len() - 1
-            });
-            let ((profile, joints, vertices, faces), props) = &mut known[index];
-            if let Some((_, grasp)) = props.iter().find(|(b, _)| b.half == bar.half && b.shape == bar.shape && b.wide == bar.wide) {
-                return *grasp;
-            }
-            let skin = Skin::new(*profile, *joints, vertices, faces.iter().copied());
-            let grasp = match bar.wide {
-                Some((turn, at)) => skin.wrap(turn, at, &bar.shape),
-                None => skin.grasp(bar.half, &bar.shape),
-            };
-            if props.len() == 64 {
-                props.remove(0);
-            }
-            props.push((bar.clone(), grasp));
-            grasp
+            }))
         };
-        let grasps = bars.iter().enumerate().map(|(k, bar)| solve(k, bar.as_ref()?)).collect();
-        hands.solved = Some(Solved { bars, skin: parts, grasps });
+        let skin = |(profile, joints, vertices, faces): &Hand| Skin::new(*profile, *joints, vertices, faces.iter().copied());
+        if !gripped {
+            let grip = score.grip.as_ref().expect("only a grip has bars");
+            let mut solve = |k: usize, bar: &grip::Bar| {
+                let index = look_up(&mut known, hands.hands[grip.hand_of(k)], grip.hand_of(k))?;
+                let Fits { hand, props, .. } = &mut known[index];
+                if let Some((_, grasp)) = props.iter().find(|(b, _)| b.half == bar.half && b.shape == bar.shape && b.wide == bar.wide) {
+                    return *grasp;
+                }
+                let skin = skin(hand);
+                let grasp = match bar.wide {
+                    Some((turn, at)) => skin.wrap(turn, at, &bar.shape),
+                    None => skin.grasp(bar.half, &bar.shape),
+                };
+                if props.len() == 64 {
+                    props.remove(0);
+                }
+                props.push((bar.clone(), grasp));
+                grasp
+            };
+            let grasps = bars.iter().enumerate().map(|(k, bar)| solve(k, bar.as_ref()?)).collect();
+            hands.solved = Some(Solved { bars, skin: parts.clone(), grasps });
+        }
+        if !posed && poses.iter().any(|p| !p.is_empty()) {
+            for i in 0..2 {
+                let Some(index) = (!poses[i].is_empty()).then(|| look_up(&mut known, hands.hands[i], i)).flatten() else { continue };
+                let Fits { hand, gestures, .. } = &mut known[index];
+                let mut ready = None;
+                for gesture in &poses[i] {
+                    if !gestures.iter().any(|(g, _)| g == gesture) {
+                        let skin = ready.get_or_insert_with(|| skin(hand));
+                        gestures.push((*gesture, skin.gesture(*gesture)));
+                    }
+                }
+                hands.gestures[i] = gestures.clone();
+            }
+            hands.posed = Some((parts, poses));
+        }
     }
 }
 

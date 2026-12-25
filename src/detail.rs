@@ -209,16 +209,17 @@ pub fn expressions(
             for (i, name) in names.iter().enumerate() {
                 let alias = profile.channel(name);
                 let mut value = match alias {
-                    "EyeBlinkLeft" | "EyeBlinkRight" => blink,
-                    "EyeLookUpLeft" | "EyeLookUpRight" => c.gaze_y,
-                    "EyeLookDownLeft" | "EyeLookDownRight" => -c.gaze_y,
-                    "EyeLookOutLeft" | "EyeLookInRight" => c.gaze_x,
-                    "EyeLookInLeft" | "EyeLookOutRight" => -c.gaze_x,
+                    "EyeBlink" | "EyeBlinkLeft" | "EyeBlinkRight" => blink,
+                    "EyeLookUp" | "EyeLookUpLeft" | "EyeLookUpRight" => c.gaze_y,
+                    "EyeLookDown" | "EyeLookDownLeft" | "EyeLookDownRight" => -c.gaze_y,
+                    "EyeLookLeft" | "EyeLookOutLeft" | "EyeLookInRight" => c.gaze_x,
+                    "EyeLookRight" | "EyeLookInLeft" | "EyeLookOutRight" => -c.gaze_x,
                     _ => 0.,
                 };
                 for item in c.face.split(';') {
                     if let Some((k, v)) = item.split_once('=')
-                        && (k == name || k.eq_ignore_ascii_case(alias))
+                        // A shape without a side also takes the weight of one side.
+                        && (k == name || k.eq_ignore_ascii_case(alias) || il_teatrino_model::face::base(k) == alias)
                         && let Ok(x) = v.parse::<f32>()
                     {
                         value = x
