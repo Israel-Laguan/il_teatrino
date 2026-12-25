@@ -309,7 +309,7 @@ pub(super) fn arrange(
 }
 
 /// Show the actor at the playhead.
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub(super) fn refresh(
     mut commands: Commands,
     form: Res<Form>,
@@ -354,7 +354,7 @@ pub(super) fn refresh(
         let to = match key {
             Live::Channel(k) => score.map_or(0., |s| s.get(k, frame)),
             Live::Track(k) => score.map_or(0., |s| s.get(k, frame)),
-            Live::Limit(k) => score.map_or_else(Default::default, performance::Score::gaze_limits).get(*k),
+            Live::Limit(k) => score.map_or_else(Default::default, performance::Score::gaze_limits).get(k),
         };
         if !drag.dragging && now.0 != to {
             commands.entity(e).insert(SliderValue(to));

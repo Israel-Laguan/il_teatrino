@@ -302,7 +302,7 @@ pub fn learn(
         cmds.entity(e).insert(Learned(ids));
     }
 }
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn bind(
     mut cmds: Commands,
     actors: Query<(Entity, Ref<Character>, Ref<RigBindings>, Option<&Score>, Option<&detail::Detail>, Option<Ref<RigProfile>>)>,

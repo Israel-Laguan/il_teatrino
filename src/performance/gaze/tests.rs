@@ -271,13 +271,8 @@ fn each_eye_has_its_own_track_and_limits() {
 #[test]
 fn a_shape_for_both_eyes_takes_them_to_the_middle() {
     let turn = |yaw: f32| Quat::from_rotation_y(yaw) * Vec3::Z - Vec3::Z;
-    let eyes = |jointed| {
-        [0, 1].map(|_| EyeShapes {
-            shapes: [Some(("EyeLookLeft".into(), turn(0.4), true)), Some(("EyeLookRight".into(), turn(-0.4), true)), None, None],
-            lid: false,
-            jointed,
-        })
-    };
+    let shape = |channel: &str, yaw: f32| Some(Shape { channel: channel.into(), turn: turn(yaw), both: true });
+    let eyes = |jointed| [0, 1].map(|_| EyeShapes { shapes: [shape("EyeLookLeft", 0.4), shape("EyeLookRight", -0.4), None, None], lid: false, jointed });
     let goals = [0.1, 0.3].map(|yaw| direction(Vec2::new(yaw, 0.)));
     let loose = eyes(false);
     let (weights, rest) = pose(&loose, goals);

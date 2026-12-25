@@ -154,11 +154,19 @@ fn checked(v: &Value, profile: &RigProfile) -> Result<String, String> {
     Ok(v)
 }
 
+/// A shape that turns an eye.
+#[derive(Clone, Debug, PartialEq)]
+struct Shape {
+    channel: String,
+    /// How it changes the direction of the eye.
+    turn: Vec3,
+    /// It also turns the other eye.
+    both: bool,
+}
 /// The shapes that turn one eye: to the left, to the right, up and down.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EyeShapes {
-    /// The channel of each shape, how it turns the eye, and whether it also turns the other one.
-    shapes: [Option<(String, Vec3, bool)>; 4],
+    shapes: [Option<Shape>; 4],
     /// The eyeball hangs on its joint, so the joint can turn it further than the shapes.
     jointed: bool,
     /// The shape that looks down leaves the upper lid where it is, so a blink has to lower it.
@@ -193,13 +201,13 @@ pub fn measure(parts: &[Part], joints: [bool; 2]) -> [EyeShapes; 2] {
                 let vertices: Vec<_> = ball.iter().map(|(v, at)| [*at, morphs[index * count + v].position]).collect();
                 turn_of(&vertices, turn.inverse() * Vec3::Z).map(|change| *turn * change)
             });
-            Some((channel.to_owned(), measured.unwrap_or(usual[k]), channel != own))
+            Some(Shape { channel: channel.to_owned(), turn: measured.unwrap_or(usual[k]), both: channel != own })
         });
         // The lid is what a blink moves most. The first number is how far, the second how far the shape that looks down moves it.
         let lids = parts.iter().filter_map(|part| {
             let morphs = part.mesh.try_morph_targets().ok()?;
             let at = |channel: &str| part.names.iter().position(|n| n == channel);
-            let (blink, down) = (at(BLINK[eye]).or_else(|| at("EyeBlink"))?, at(&shapes[3].as_ref()?.0)?);
+            let (blink, down) = (at(BLINK[eye]).or_else(|| at("EyeBlink"))?, at(&shapes[3].as_ref()?.channel)?);
             let count = morphs.len() / part.names.len();
             let size = |shape: usize, v: usize| morphs[shape * count + v].position.length();
             let most = (0..count).max_by(|a, b| size(blink, *a).total_cmp(&size(blink, *b)))?;
@@ -223,9 +231,9 @@ fn ball(mesh: &Mesh, joint: usize) -> Option<Vec<(usize, Vec3)>> {
 
 impl EyeShapes {
     /// The channels and the weights that come closest to a direction. In the order side and up.
-    fn towards(&self, goal: Vec3) -> [Option<(&(String, Vec3, bool), f32)>; 2] {
+    fn towards(&self, goal: Vec3) -> [Option<(&Shape, f32)>; 2] {
         let used = [&self.shapes[usize::from(goal.x < 0.)], &self.shapes[2 + usize::from(goal.y < 0.)]];
-        let found = weights(used.map(|s| s.as_ref().map(|s| s.1)), goal);
+        let found = weights(used.map(|s| s.as_ref().map(|s| s.turn)), goal);
         [0, 1].map(|i| Some((used[i].as_ref()?, found[i])))
     }
 }
@@ -236,7 +244,7 @@ fn pose(eyes: &[EyeShapes; 2], goals: [Vec3; 2]) -> (Vec<(&str, f32)>, [Option<Q
     let mean = (goals[0] + goals[1]).normalize_or(Vec3::Z);
     for k in 0..2 {
         // A shape for both eyes can only take them to the middle.
-        if found.iter().any(|f| f[k].is_some_and(|(s, _)| s.2)) {
+        if found.iter().any(|f| f[k].is_some_and(|(s, _)| s.both)) {
             for (i, eye) in found.iter_mut().enumerate() {
                 eye[k] = eyes[i].towards(mean)[k];
             }
@@ -244,10 +252,10 @@ fn pose(eyes: &[EyeShapes; 2], goals: [Vec3; 2]) -> (Vec<(&str, f32)>, [Option<Q
     }
     let rest = [0, 1].map(|i| {
         let used = found[i];
-        let now = turned(used.map(|u| u.map(|(s, _)| s.1)), used.map(|u| u.map_or(0., |(_, w)| w)));
+        let now = turned(used.map(|u| u.map(|(s, _)| s.turn)), used.map(|u| u.map_or(0., |(_, w)| w)));
         eyes[i].jointed.then(|| Quat::from_rotation_arc(now, goals[i]))
     });
-    (found.into_iter().flatten().flatten().map(|(s, w)| (s.0.as_str(), w)).collect(), rest)
+    (found.into_iter().flatten().flatten().map(|(s, w)| (s.channel.as_str(), w)).collect(), rest)
 }
 
 /// What the shapes and joints of an actor's eyes look like, for `bind`.
