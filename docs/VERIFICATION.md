@@ -208,7 +208,9 @@ The mannequin is a copy with a one-frame clip. The shipped file has no clip, so 
 
 #### Shapes, holds and handoffs
 
-The grips changed after the measurements above, and **the live editor checks have not been repeated yet**. `hands` now also covers one hand, a carried prop, a round prop, and a pick-up, handoff and release with undo and redo.
+The grips changed after the measurements above, and `hands` was repeated in the editor on 2026-12-25. On all four avatars the digits and palms are within 0.8 mm of the baton and 1.5 mm of the phone. It now also covers one hand, a carried prop, a round prop, and a pick-up, handoff and release with undo and redo.
+
+**One part of `hands` fails:** a hand that should take or hold a prop while the other hand carries it with a hanging arm. It ends 2 to 25 cm short, and its arm goes through the body. The prop follows the clip, and nothing keeps arms out of the body. Lift the prop first, with `world` keys as in the `handoff` [demo scene](#demo-scenes), or use a clip that holds it in front.
 
 Without the editor, the solver was run once on the skin of the shipped `Female_Adult_01.low.glb`, the only packaged avatar in this repository. The numbers are the distance of the nearest vertex to the prop in mm, for both hands. Negative is inside. The triangles of this level are large, so a palm can touch between its vertices.
 
@@ -232,7 +234,7 @@ An automated test turns the chest once around while a hand holds on to a prop th
 
 #### Gestures
 
-Fitted once to the skin of `Female_Adult_01.low.glb`, for both hands, and rendered outside the editor. **Nobody has looked at them in the editor yet.** `hand_controls` captures them.
+Fitted once to the skin of `Female_Adult_01.low.glb`, for both hands, and rendered outside the editor. `hand_controls` captured them in the editor on 2026-12-25. All 65 finger, wrist and rest states of the five bodies are within 0.05° of what was asked for. **A person still has to review the sheets.**
 
 - `fist`, `point` and `victory`: the thumb touches the fingers below it within 0.7 mm.
 - `pinch`, `precision`, `write`: the thumb touches what it holds. In `write`, thumb and index finger are about 6 mm apart, around the pen.
