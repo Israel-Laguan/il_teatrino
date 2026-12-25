@@ -268,7 +268,11 @@ Measured on 2026-12-25 with the systems of the extension, but **outside the edit
 - **Near the limits** an eye stops, and `head` does the rest.
 - **Hands:** a test turns the head as far as it goes and finds the arm in the same place, also on a rig whose arms hang on the neck.
 - **Older scores:** 15 scores of versions 1, 2 and 3 were played on the packaged avatar and on a full head, and every second frame was compared with the version before. Joints and weights are equal, with two exceptions. Scores with `faceLimits` differ where the lips, the jaw or the tongue meet. On full heads, `AU_61_EyesTurnLeft` and `AU_62_EyesTurnRight` no longer add a second turn to the eyes, which was an error of unreleased versions.
-- **Not tested:** the live editor, models with only FACS or SRanipal shapes, with one shape for both eyes, or without eye shapes. Tests with made-up faces cover the last two.
+- **In the editor:** Jackdaw 0.20.2 from crates.io, with the extension linked in instead of packed, on software Vulkan and a virtual display. One scene with two full heads.
+  - 12 commands for gaze, faces, gestures and grips were each done, undone and redone. Each was one undo step.
+  - The head turned by up to 60° while the actor picked up a prop, passed it on and let it go. No hand, forearm or chest joint moved.
+  - In the Acting window, two buttons and one slider were used with the mouse. Each made one undo step. The list of targets opened and named the other actor.
+- **Not tested:** the packed extension, saving and opening a scene again, the other controls of the window with the mouse, models with only FACS or SRanipal shapes, with one shape for both eyes, or without eye shapes. Tests with made-up faces cover the last two.
 
 ## Rocketbox catalog
 
