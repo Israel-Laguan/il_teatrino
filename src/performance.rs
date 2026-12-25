@@ -225,6 +225,9 @@ impl Score {
     fn look_names(&self) -> impl Iterator<Item = &str> {
         self.look.iter().flat_map(|gaze| &gaze.looks).filter_map(|(_, target)| target.name())
     }
+    pub fn gaze_limits(&self) -> gaze::Degrees {
+        gaze::Degrees(self.look.as_ref().map(|gaze| gaze.limits).unwrap_or_default())
+    }
     /// Small deterministic jumps of both eyes, as a part of their range.
     fn saccade(&self, c: &Character, f: f32) -> f32 {
         self.get("saccade", f) * (((f / 30. + c.phase() * 5.) * 2.4).floor() * 72.13).sin() * 0.045
@@ -635,6 +638,15 @@ pub fn set_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
     let Some(n) = a.as_str("channel") else { return OperatorResult::Cancelled };
     key(w, &a, n, param_f32(&a, "frame", 0.), param_f32(&a, "weight", 1.))
 }
+/// What the actor cannot play, from its rig, its face and the names it looks at.
+pub fn missing(w: &mut World, e: Entity) -> Vec<String> {
+    let (Some(r), Some(c)) = (w.get::<RigBindings>(e), w.get::<Character>(e)) else { return vec![] };
+    let meshes = w.resource::<Assets<Mesh>>();
+    let names = r.faces.iter().filter_map(|e| meshes.get(w.get::<MorphWeights>(*e)?.first_mesh()?)?.try_morph_target_names().ok()?);
+    let mut found = channels::missing(c, RigProfile::or_empty(w.get(e)), r, &names.flatten().cloned().collect::<Vec<_>>());
+    found.extend(gaze::lost(w, e));
+    found
+}
 #[operator(
     id = "il_teatrino.face.inspect",
     allows_undo = false,
@@ -659,7 +671,6 @@ pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
             Some(json!({"names":names,"weights":h.weights()}))
         })
         .collect();
-    let mut missing = channels::missing(c, profile, r, &morphs);
     let mut data = json!({
         "bones": r.bones.keys().collect::<Vec<_>>(),
         "faces": faces,
@@ -669,8 +680,7 @@ pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
         "performance": serde_json::from_str::<Value>(&c.performance).ok()
     });
     let path = path.to_owned();
-    missing.extend(gaze::lost(w, e));
-    data["missing_channels"] = json!(missing);
+    data["missing_channels"] = json!(missing(w, e));
     if path.ends_with(".json") && jackdaw_extension::document::write_atomic(std::path::Path::new(&path), data.to_string().as_bytes()).is_ok() {
         OperatorResult::Finished
     } else {
@@ -770,16 +780,7 @@ pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(frame) = cursor(w) else { return OperatorResult::Cancelled };
     let ease = a.as_float("ease").map(|v| v as f32);
     let name = a.as_str("gesture").unwrap_or("point");
-    humanoid::edit_with_profile(w, &a, |c, profile| match gestures::key(&c.performance, profile, hands, name, frame, param_f32(&a, "weight", 1.), ease) {
-        Ok(performance) => {
-            c.performance = performance;
-            true
-        }
-        Err(reason) => {
-            warn!("il-teatrino gesture: {reason}");
-            false
-        }
-    })
+    humanoid::edit_performance(w, &a, "gesture", |old, profile| gestures::key(old, profile, hands, name, frame, param_f32(&a, "weight", 1.), ease))
 }
 #[operator(
     id = "il_teatrino.performance.reset",

@@ -186,6 +186,7 @@ impl JackdawExtension for MyExtension {
     }
 
     fn register(&self, registrar: &mut ExtensionRegistrar<'_>) {
+        registrar.register_window(WindowDescriptor::new("il_teatrino.acting").with_name("Acting").with_build(ui::acting::window));
         registrar.register_window(WindowDescriptor::new("il_teatrino.panel").with_name("Il Teatrino").with_build(|window| {
             window.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), padding: UiRect::all(Val::Px(8.0)), ..default() }).with_children(
                 |col| {
@@ -718,6 +719,11 @@ fn update_panel_status(
             text.0 = msg.clone();
         }
     }
+}
+
+/// Refuse a command. The log, an MCP caller and the Acting window get the reason.
+pub(crate) fn refuse(world: &mut World, what: &str, reason: &str) {
+    jackdaw_extension::op::warn_caller(world, format!("il-teatrino {what}: {reason}"));
 }
 
 fn param_f32(params: &OperatorParameters, key: &str, default: f32) -> f32 {

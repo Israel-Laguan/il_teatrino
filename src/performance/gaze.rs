@@ -519,7 +519,7 @@ pub fn look(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
         Ok(entry)
     };
     let found = entry().and_then(|e| Ok((e, cursor(w).ok_or("no cut is active")?)));
-    edit(w, &a, |performance, profile| {
+    humanoid::edit_performance(w, &a, "look", |performance, profile| {
         let (mut entry, frame) = found?;
         entry["frame"] = json!(frame);
         key(performance, profile, entry)
@@ -542,19 +542,23 @@ pub fn look(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 pub fn limits(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let given: Vec<_> =
         LIMITS.into_iter().zip(["inward", "outward", "up", "down", "converge"]).filter_map(|(k, name)| Some((k, a.as_float(name)? as f32))).collect();
-    edit(w, &a, |performance, profile| limit(performance, profile, &given))
+    humanoid::edit_performance(w, &a, "eyes", |performance, profile| limit(performance, profile, &given))
 }
-fn edit(w: &mut World, a: &OperatorParameters, change: impl FnOnce(&str, &RigProfile) -> Result<String, String>) -> OperatorResult {
-    humanoid::edit_with_profile(w, a, |c, profile| match change(&c.performance, profile) {
-        Ok(performance) => {
-            c.performance = performance;
-            true
+/// Limits by the names that `gaze.limits` has for them.
+#[derive(Default)]
+pub struct Degrees(pub EyeLimits);
+impl Degrees {
+    pub fn get(&self, key: &str) -> f32 {
+        let l = &self.0;
+        // One slider step is a degree.
+        match key {
+            "inward" => l.inward.to_degrees().round(),
+            "outward" => l.outward.to_degrees().round(),
+            "up" => l.up.to_degrees().round(),
+            "down" => l.down.to_degrees().round(),
+            _ => l.converge,
         }
-        Err(reason) => {
-            warn!("il-teatrino gaze: {reason}");
-            false
-        }
-    })
+    }
 }
 
 #[cfg(test)]

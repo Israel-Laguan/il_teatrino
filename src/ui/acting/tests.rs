@@ -1,0 +1,158 @@
+use super::actions::{calls, live, note};
+use super::*;
+use jackdaw_extension::prelude::ParamSpec;
+
+const ALL: [Action; 14] = [
+    Action::Expression,
+    Action::NoExpression,
+    Action::Viseme,
+    Action::Look,
+    Action::NoLook,
+    Action::Gesture,
+    Action::NoGesture,
+    Action::Finger,
+    Action::Wrist,
+    Action::PickUp,
+    Action::Hold,
+    Action::Release,
+    Action::HandOver,
+    Action::Move,
+];
+
+fn specs(id: &str) -> &'static [ParamSpec] {
+    macro_rules! find {
+        ($($op:ty),+) => { $(if id == <$op>::ID { return <$op>::PARAMETERS; })+ };
+    }
+    use hands::interact::{HandoffPropOp, HoldPropOp, PickUpPropOp, ReleasePropOp, RepositionPropOp};
+    use performance::{GestureOp, RemoveKeyframeOp, SetChannelOp, SetExpressionOp, SetVisemeOp, gaze};
+    find!(HandoffPropOp, HoldPropOp, PickUpPropOp, ReleasePropOp, RepositionPropOp, GestureOp, RemoveKeyframeOp, SetChannelOp, SetExpressionOp, SetVisemeOp);
+    find!(gaze::LookOp, gaze::LimitsOp, hands::FingerOp, hands::WristOp);
+    panic!("{id} is not an operator of the window")
+}
+
+/// A form with every list on its first actor and a point.
+fn form() -> Form {
+    let look = |kind: &'static str, name: Option<&str>| Look { label: kind.into(), kind, name: name.map(str::to_owned) };
+    Form { targets: vec![look("camera", None), look("eyes", Some("Trinity")), look("point", None)], ..default() }
+}
+
+#[test]
+fn controls_call_operators_with_parameters_that_exist() {
+    let mut form = form();
+    for target in 0..3 {
+        form.choices.insert("target", target);
+        for side in 0..3 {
+            form.choices.insert("hand", side);
+            for action in ALL {
+                let calls = calls(action, &form, 12.);
+                assert_eq!(calls.len(), if side == 2 && matches!(action, Action::NoGesture | Action::Finger | Action::Wrist) { 2 } else { 1 }, "{action:?}");
+                for (id, params) in calls {
+                    for (name, value) in params {
+                        let spec = specs(id).iter().find(|s| s.name == name).unwrap_or_else(|| panic!("{id} has no {name}"));
+                        assert_eq!(matches!(value, PropertyValue::String(_)), spec.ty == "String", "{id} {name}");
+                    }
+                }
+            }
+        }
+    }
+    let sliders =
+        performance::gaze::TRACKS.as_flattened().iter().map(|t| Live::Track(t)).chain(["inward", "outward", "up", "down", "converge"].map(Live::Limit));
+    for slider in sliders.chain([Live::Channel("JawOpen".into())]) {
+        let (id, params) = live(&slider, 0.5).pop().unwrap();
+        assert!(params.iter().all(|(name, _)| specs(id).iter().any(|s| s.name == *name)), "{slider:?}");
+    }
+    let (id, params) = calls(Action::Look, &form, 0.).pop().unwrap();
+    assert!(id == "il_teatrino.gaze.look" && params.iter().any(|p| p.0 == "x"));
+}
+
+#[test]
+fn a_face_gets_sliders_for_what_it_has() {
+    let [eyes, mouth, jaw, speech] =
+        shapes(["JawOpen", "MouthSmileLeft", "PP", "aa", "BrowInnerUp", "EyeLookUpLeft", "EyeBlinkLeft", "JawOpen", "Wink"].map(String::from));
+    assert_eq!(
+        (eyes.join(" ").as_str(), mouth.join(" ").as_str(), jaw.join(" ").as_str(), speech.join(" ").as_str()),
+        ("BrowInnerUp EyeBlinkLeft", "MouthSmileLeft", "JawOpen", "PP aa")
+    );
+}
+
+fn window_app() -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::world_serialization::WorldSerializationPlugin, bevy::scene::ScenePlugin))
+        .init_asset::<Font>()
+        .init_asset::<Image>()
+        .init_asset::<Mesh>()
+        .init_resource::<bevy::feathers::controls::UnitsRegistry>()
+        .init_resource::<bevy::feathers::theme::UiTheme>()
+        .init_resource::<bevy::input_focus::InputFocus>()
+        .init_resource::<humanoid::Transport>()
+        .insert_resource(ActiveCutState { cut_name: Some("A".into()), t: 0.5 });
+    install(&mut app);
+    app.world_mut().spawn(IlTeatrinoCut { name: "A".into(), duration_frames: 41, ..default() });
+    app.world_mut().spawn(Node::default()).with_children(window);
+    app
+}
+fn line(app: &mut App, wanted: fn(&Line) -> bool) -> String {
+    let world = app.world_mut();
+    world.query::<(&Line, &Text)>().iter(world).find(|(l, _)| wanted(l)).unwrap().1.0.clone()
+}
+
+#[test]
+fn the_window_shows_the_selected_actor() {
+    let mut app = window_app();
+    app.update();
+    app.update();
+    assert_eq!(line(&mut app, |l| matches!(l, Line::Actor)), "Select an actor");
+    let world = app.world_mut();
+    let mesh = Mesh::from(Cuboid::default()).with_morph_target_names(vec!["jawOpen".into(), "MouthPucker".into()]);
+    let mesh = world.resource_mut::<Assets<Mesh>>().add(mesh);
+    let face = world.spawn(MorphWeights::new(vec![0.; 2], Some(mesh)).unwrap()).id();
+    let profile = RigProfile::from_tag(&json!({"rig":{"aliases":{"jawOpen":"JawOpen"}}})).unwrap();
+    let score =
+        json!({"version":3,"eyes":{"up":12},"look":[{"frame":0,"at":{"eyes":"Smith"}}],"tracks":{"JawOpen":[[0,0],[20,0.6]],"gazeXR":[[0,-0.5]]}}).to_string();
+    let track = IlTeatrinoTrack { cut: "A".into(), ..default() };
+    let score_now = performance::read_score(&score, &profile).unwrap().1;
+    let actor = (
+        Name::new("Neo"),
+        Selected,
+        IlTeatrinoCharacter { performance: score, ..default() },
+        track,
+        RigBindings { faces: vec![face], ..default() },
+        profile,
+        score_now,
+    );
+    world.spawn(actor);
+    world.spawn((Name::new("Trinity"), IlTeatrinoCharacter::default()));
+    for _ in 0..3 {
+        app.update();
+    }
+    assert_eq!(line(&mut app, |l| matches!(l, Line::Actor)), "Neo, frame 20 of 40");
+    let lacks = line(&mut app, |l| matches!(l, Line::Missing));
+    assert!(lacks.contains("there is no Smith"), "{lacks}");
+    let world = app.world_mut();
+    let mut shown: HashMap<String, f32> = world.query::<(&Live, &SliderValue)>().iter(world).map(|(l, v)| (format!("{l:?}"), v.0)).collect();
+    let mut take = |k: &str| shown.remove(k).unwrap_or_else(|| panic!("no slider for {k}"));
+    assert_eq!((take("Channel(\"JawOpen\")"), take("Channel(\"MouthPucker\")"), take("Track(\"gazeXR\")"), take("Limit(\"up\")")), (0.6, 0., -0.5, 12.));
+    let labels: Vec<_> = world.resource::<Form>().targets.iter().map(|t| t.label.clone()).collect();
+    assert_eq!(labels, ["Camera", "Own prop", "Trinity: eyes", "Trinity: prop", "Point below", "Nothing (clip)"]);
+    // The chosen actor stays chosen when the list changes.
+    world.resource_mut::<Form>().choices.insert("target", 2);
+    world.spawn((Name::new("Cypher"), IlTeatrinoCharacter::default()));
+    app.update();
+    let form = app.world().resource::<Form>();
+    assert_eq!(form.targets[form.choice("target")].label, "Trinity: eyes");
+}
+
+#[test]
+fn a_refused_command_says_why() {
+    let mut app = window_app();
+    let world = app.world_mut();
+    let refuses = world.register_system(|_: In<OperatorParameters>, world: &mut World| {
+        refuse(world, "look", "eyes needs a name");
+        OperatorResult::Cancelled
+    });
+    assert!(!world.run_system_with(refuses, OperatorParameters::default()).unwrap().is_finished());
+    assert_eq!(world.resource::<OperatorWarnings>().0, ["il-teatrino look: eyes needs a name"]);
+    let refused = std::mem::take(&mut world.resource_mut::<OperatorWarnings>().0);
+    assert_eq!(note(false, &refused), "il-teatrino look: eyes needs a name");
+    assert!(note(false, &[]).starts_with("This does not work here") && note(true, &[]).is_empty());
+}

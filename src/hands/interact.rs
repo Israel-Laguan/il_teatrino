@@ -129,20 +129,11 @@ fn edit(world: &mut World, params: &OperatorParameters, change: impl FnOnce(&mut
     let now = match now(world, params) {
         Ok(now) => now,
         Err(reason) => {
-            warn!("il-teatrino grip: {reason}");
+            refuse(world, "grip", &reason);
             return OperatorResult::Cancelled;
         }
     };
-    humanoid::edit_with_profile(world, params, |c, profile| match apply(&c.performance, profile, |grip| change(grip, &now)) {
-        Ok(performance) => {
-            c.performance = performance;
-            true
-        }
-        Err(reason) => {
-            warn!("il-teatrino grip: {reason}");
-            false
-        }
-    })
+    humanoid::edit_performance(world, params, "grip", |performance, profile| apply(performance, profile, |grip| change(grip, &now)))
 }
 fn apply(performance: &str, profile: &RigProfile, change: impl FnOnce(&mut Value) -> Result<(), String>) -> Result<String, String> {
     let (mut v, _) = performance::read_score(performance, profile).ok_or("the performance is not valid")?;
