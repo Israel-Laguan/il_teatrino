@@ -28,11 +28,18 @@ pub struct Limits {
     close: Vec<usize>,
     lower: Vec<usize>,
     upper: Vec<usize>,
-    /// The press and the frown of each side.
-    corners: Vec<[Vec<usize>; 2]>,
+    corners: Vec<Corner>,
     /// Shapes that move a lid, with the blinks of the same eye.
     lids: Vec<(usize, Vec<usize>)>,
     groups: Vec<Vec<Vec<usize>>>,
+}
+
+/// The press and the frown of one side, and the same frown under other names.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Corner {
+    press: Vec<usize>,
+    frown: Vec<usize>,
+    others: Vec<Vec<usize>>,
 }
 
 fn most(x: &[f32], list: &[usize]) -> f32 {
@@ -59,6 +66,11 @@ impl Limits {
                 at(&format!("{k}{side}")).into_iter().map(move |i| (i, blinks.clone()))
             })
         });
+        let corners = ["", "Left", "Right"].map(|side| {
+            let frown = format!("MouthFrown{side}");
+            let others = exclusive.iter().filter(|g| g.contains(&frown)).flatten().filter(|k| **k != frown).map(|k| at(k));
+            Corner { press: at(&format!("MouthPress{side}")), frown: at(&frown), others: others.collect() }
+        });
         Self {
             open,
             shut: SHUT.iter().flat_map(sides).collect(),
@@ -67,7 +79,7 @@ impl Limits {
             close: at("MouthClose"),
             lower: at("MouthShrugLower"),
             upper: at("MouthShrugUpper"),
-            corners: ["", "Left", "Right"].map(|side| [at(&format!("MouthPress{side}")), at(&format!("MouthFrown{side}"))]).into(),
+            corners: corners.into(),
             lids: lids.filter(|(_, blinks)| !blinks.is_empty()).collect(),
             groups: exclusive.iter().map(|g| g.iter().map(|k| at(k)).filter(|k| !k.is_empty()).collect::<Vec<_>>()).filter(|g| g.len() > 1).collect(),
         }
@@ -87,14 +99,8 @@ impl Limits {
     pub fn apply(&self, x: &mut [f32]) -> f32 {
         let tongue = most(x, &self.tongue);
         let jaw = TONGUE * tongue * tongue;
-        // An open mouth has nothing to press on. This comes before the groups, which share a frown under several names.
+        // An open mouth has nothing to press on.
         let shut = 1. - (most(x, &self.jaw).max(jaw) * 4.).min(1.);
-        for [press, frown] in &self.corners {
-            let more = CORNER * shut * most(x, press);
-            for &i in frown {
-                x[i] = (x[i] + more).min(1.);
-            }
-        }
         // The same movement under several names.
         for group in &self.groups {
             let mut used = 0f32;
@@ -103,6 +109,13 @@ impl Limits {
                     x[i] *= 1. - used;
                 }
                 used = used.max(most(x, same));
+            }
+        }
+        for Corner { press, frown, others } in &self.corners {
+            let more = CORNER * shut * most(x, press);
+            let room = 1. - others.iter().map(|same| most(x, same)).sum::<f32>();
+            for &i in frown {
+                x[i] = x[i].max((x[i] + more).min(room));
             }
         }
         for (i, blinks) in &self.lids {
@@ -195,11 +208,13 @@ mod tests {
         };
         assert_eq!(run([0., 0.6, 0., 0., 0.2]), [0., 0.6, 0., 0.3, 0.2]);
         assert_eq!(run([0.25, 0.6, 0.6, 0., 0.]), [0.25, 0.6, 0.6, 0., 0.]);
-        // The same frown under two names is not more than one.
+        // The same frown under two names: together as much as under one, and never more than all of it.
         let group = vec!["MouthFrownLeft".to_owned(), "AU_15".to_owned()];
-        let mut x = [0.6, 0., 1.];
-        Limits::new(&["MouthPressLeft", "MouthFrownLeft", "AU_15"].map(str::to_owned), &[group]).apply(&mut x);
-        assert!(x[1] + x[2] < 1.001, "{x:?}");
+        for (set, expected) in [([0.6, 0., 1.], [0.6, 0., 1.]), ([0.6, 0., 0.5], [0.6, 0.3, 0.5]), ([0.6, 0.9, 0.], [0.6, 1., 0.])] {
+            let mut x = set;
+            Limits::new(&["MouthPressLeft", "MouthFrownLeft", "AU_15"].map(str::to_owned), std::slice::from_ref(&group)).apply(&mut x);
+            assert!(x.iter().zip(expected).all(|(x, y)| (x - y).abs() < 1e-6), "{x:?} is not {expected:?}");
+        }
     }
 
     #[test]
