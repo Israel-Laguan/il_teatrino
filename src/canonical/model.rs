@@ -161,13 +161,15 @@ pub(super) fn switch_model(world: &mut World, params: &OperatorParameters, targe
 }
 
 /// Jackdaw saves, undoes and reloads the model from the source on imported roots. `WorldAssetRoot` changes only the live instance.
-/// shortcut: undo takes two steps, the model and then the wardrobe, until Jackdaw lets extensions group edits.
+/// The wardrobe goes with it, as one undo step.
 fn commit_model(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
-    let result = commit_wardrobe(world, root, w);
-    if !result.is_finished() || !world.entity(root).contains::<GltfSource>() {
-        return result;
-    }
-    set_component(world, root, &GltfSource { path: w.base_mesh.clone(), scene_index: 0 })
+    jackdaw_extension::op::with_history_span(world, "Change model", |world| {
+        let result = commit_wardrobe(world, root, w);
+        if !result.is_finished() || !world.entity(root).contains::<GltfSource>() {
+            return result;
+        }
+        set_component(world, root, &GltfSource { path: w.base_mesh.clone(), scene_index: 0 })
+    })
 }
 
 fn switch_with_commit(

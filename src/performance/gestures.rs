@@ -78,6 +78,11 @@ pub fn has_tracks(names: impl Fn(&str) -> bool, hand: usize) -> bool {
     TRACKS.iter().any(|t| names(&format!("{t}{}", HANDS[hand])))
 }
 
+/// The old gesture tracks of a hand that play at a frame, with their weights.
+pub fn playing(score: &Score, hand: usize, frame: f32) -> Vec<(String, f32)> {
+    let all = TRACKS.iter().map(|t| format!("{t}{}", HANDS[hand])).map(|name| (score.get(&name, frame), name));
+    all.filter(|(weight, _)| *weight > 0.).map(|(weight, name)| (name, weight)).collect()
+}
 /// Key a gesture in a score. A hand that already has gesture tracks keeps them, so an old score looks the same.
 pub fn key(performance: &str, profile: &RigProfile, hands: &[usize], name: &str, frame: f32, weight: f32, ease: Option<f32>) -> Result<String, String> {
     let mut v = if performance.is_empty() { fresh() } else { read_score(performance, profile).ok_or("the performance is not valid")?.0 };

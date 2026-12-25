@@ -290,6 +290,19 @@ pub fn cut_components_from_core(cut: &CutDef) -> (IlTeatrinoCut, crate::camera::
 #[reflect(Component, Default)]
 pub struct ImportedCut;
 
+/// Show each cut of the core scene once. A cut in the document with the same name wins, and after its undo the imported one is back.
+pub fn sync_cuts(mut commands: Commands, source: Res<CoreSceneSource>, cuts: Query<(Entity, &IlTeatrinoCut, Has<ImportedCut>)>) {
+    let Some(scene) = source.state.as_ref().and_then(AppState::active_scene) else { return };
+    for cut in &scene.cuts {
+        let mut same = cuts.iter().filter(|(_, c, _)| c.name == cut.id).peekable();
+        if same.peek().is_none() {
+            commands.spawn((jackdaw_extension::EditorEntity, ImportedCut, cut_components_from_core(cut)));
+        } else if same.clone().any(|(.., imported)| !imported) {
+            same.filter(|(.., imported)| *imported).for_each(|(e, ..)| commands.entity(e).despawn());
+        }
+    }
+}
+
 /// Load a Ragatta/core `scene.json` manifest into [`CoreSceneSource`].
 #[operator(
     id = "il_teatrino.core.load_scene",
@@ -468,10 +481,6 @@ mod tests {
         assert!(world.run_system_with(op, params.clone()).unwrap().is_finished());
         for dispatched in [false, true] {
             let old_cut = world.query_filtered::<Entity, With<ImportedCut>>().single(&world).unwrap();
-            // It has no document node, so an edit goes to the component.
-            let edited = IlTeatrinoCut { end_fov: 12., ..world.get::<IlTeatrinoCut>(old_cut).unwrap().clone() };
-            assert!(set_component(&mut world, old_cut, &edited).is_finished());
-            assert_eq!(world.get::<IlTeatrinoCut>(old_cut).unwrap().end_fov, 12.);
             let mut still = capture::Still::new("shot".into(), 0., 1, 1, "unused.png".into(), json!({}));
             still.dispatched = dispatched;
             let camera = world.spawn(still).id();
@@ -486,6 +495,34 @@ mod tests {
             assert_eq!(world.resource::<ActiveCutState>().t, 0.);
         }
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_cut_in_the_document_replaces_the_imported_one_until_undo() {
+        let anchor = json!({"camera":CameraDef::default()});
+        let cut = |id: &str| json!({"id":id,"name":id,"durationFrames":10,"order":0,"deterministicSeed":0,"start":anchor,"end":anchor});
+        let scene: SceneDoc = serde_json::from_value(json!({"schemaVersion":1,"id":"s","name":"s","cuts":[cut("a"),cut("b")]})).unwrap();
+        let mut state = AppState { active_scene_id: Some("s".into()), ..default() };
+        state.scenes.insert("s".into(), scene);
+        let mut app = App::new();
+        app.insert_resource(CoreSceneSource { state: Some(state) }).add_systems(Update, sync_cuts);
+        let seen = |app: &mut App| {
+            app.update();
+            let mut all: Vec<_> = app.world_mut().query::<(&IlTeatrinoCut, Has<ImportedCut>)>().iter(app.world()).map(|(c, i)| (c.name.clone(), i)).collect();
+            all.sort();
+            all
+        };
+        let imported = [("a".to_owned(), true), ("b".to_owned(), true)];
+        assert_eq!(seen(&mut app), imported);
+        let mine = app.world_mut().spawn(IlTeatrinoCut { name: "a".into(), ..default() }).id();
+        assert_eq!(seen(&mut app), [("a".to_owned(), false), ("b".to_owned(), true)]);
+        // Undo removes the node.
+        app.world_mut().entity_mut(mine).despawn();
+        assert_eq!(seen(&mut app), imported);
+        assert_eq!(seen(&mut app), imported);
+        // Without a core scene, nothing is touched.
+        app.world_mut().resource_mut::<CoreSceneSource>().state = None;
+        assert_eq!(seen(&mut app), imported);
     }
 
     #[test]

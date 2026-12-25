@@ -197,7 +197,48 @@ fn place(params: &OperatorParameters, keys: [&str; 3]) -> Result<Option<[f64; 3]
         _ => Err(format!("give all of {} or none", keys.join(", "))),
     }
 }
-
+/// What a hand does with the prop at a frame. Each part of the grip goes from 0 to 1.
+pub fn phase(score: &Score, i: usize, frame: f32) -> Value {
+    let p = score.grip_phase(i, frame);
+    let hold = score.grip.as_ref().and_then(|g| g.hold(i, frame));
+    // JSON has no number for a hold without an end.
+    let hold = hold
+        .map(|h| json!({"start": h.start, "end": h.end.is_finite().then_some(h.end), "approach": h.approach, "release": h.release, "strength": h.strength}));
+    json!({"touches": p.reach >= 1. && p.away <= 0., "reach": p.reach, "off_the_prop": p.away, "open": p.open, "oppose": p.oppose, "close": p.close, "hold": hold})
+}
+#[operator(
+    id = "il_teatrino.grip.inspect",
+    allows_undo = false,
+    label = "Inspect grip",
+    params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path, ending in .json")),
+    writes_disk,
+    description = "Write the grip of an actor: its prop and shapes, where the prop is at the current frame and what carries it, what each hand does, and problems such as wrists beyond their limit or hands in each other."
+)]
+pub fn inspect_grip(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let Some(root) = one_actor(world, &params, "grip") else { return OperatorResult::Cancelled };
+    let now = match now(world, &params) {
+        Ok(now) => now,
+        Err(reason) => return refused(world, "grip", &reason),
+    };
+    let raw = world.get::<humanoid::IlTeatrinoCharacter>(root).map(|c| c.performance.clone()).unwrap_or_default();
+    let grip = match performance::check_score(&raw, RigProfile::or_empty(world.get(root))) {
+        Ok((v, _)) => v["grip"].clone(),
+        Err(reason) => return refused(world, "grip", &reason),
+    };
+    let Some(score) = world.get::<Score>(root) else { return refused(world, "grip", NOT_READY) };
+    let driver = score.grip.as_ref().and_then(|g| g.driver);
+    let by = match carrier(&grip, now.frame) {
+        Some((hand, ..)) => hand.map_or("world", |h| HANDS[h]),
+        // Without keys, the prop stays with the actor or its driver, and with holds in its place.
+        None => driver.map_or("actor", |h| HANDS[h]),
+    };
+    let found = world.get::<constraints::ConstraintDiagnostics>(root).cloned().unwrap_or_default();
+    let hands: serde_json::Map<_, _> = HANDS.iter().enumerate().map(|(i, h)| (h.to_string(), phase(score, i, now.frame))).collect();
+    let residuals: Vec<_> = found.contact_residuals.iter().filter(|r| r.limb.starts_with("hand.")).collect();
+    let data = json!({"frame": now.frame, "carried_by": by, "prop": {"position": now.prop[0], "rotation": now.prop[1]}, "hands": hands,
+        "residuals": residuals, "problems": found.contact_problems, "grip": grip});
+    write_json(world, &params, "grip", &data)
+}
 #[operator(
     id = "il_teatrino.grip.pick_up",
     allows_undo = false,

@@ -5,7 +5,7 @@ use il_teatrino_core::gaze::{angles, change_of};
 const MODELS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/assets/models/rocketbox/v2");
 
 /// The systems that move an actor, in the order of the editor, for a cut of 101 frames. Only `real` ones are indexed and bound.
-fn stage(real: bool) -> App {
+pub fn stage(real: bool) -> App {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -18,14 +18,18 @@ fn stage(real: bool) -> App {
     ))
     .init_resource::<Assets<StandardMaterial>>()
     .init_resource::<stage::preview::PreviewLayer>()
+    .init_resource::<stage::GraphCache>()
+    .init_resource::<humanoid::Transport>()
     .insert_resource(ActiveCutState { cut_name: Some("c".into()), t: 0. })
     .add_observer(canonical::detect_canonical_actors)
     .add_systems(First, stage::preview::restore)
-    .add_systems(Update, (humanoid::index_rigs, learn, hands::measure, bind).chain().run_if(move || real))
-    .add_systems(PostUpdate, (super::restore, stage::restore, performance::restore, constraints::restore).chain().before(constraints::apply))
+    .add_systems(Update, (humanoid::index_rigs, learn, hands::measure, bind, hands::skin::fit, hands::sync, stage::stage_tracks).chain().run_if(move || real))
+    .add_systems(PostUpdate, (super::restore, stage::restore, performance::restore, constraints::restore).chain().before(bevy::app::AnimationSystems))
     .add_systems(
         PostUpdate,
-        (constraints::apply, detail::expressions, performance::apply, stage::pose, hands::place, stage::preview::apply, super::apply).chain(),
+        (constraints::apply, detail::expressions, performance::limit, performance::apply, stage::pose, hands::place, stage::preview::apply, super::apply)
+            .chain()
+            .after(bevy::app::AnimationSystems),
     );
     app.finish();
     app.cleanup();
@@ -38,11 +42,11 @@ fn stage(real: bool) -> App {
     });
     app
 }
-fn show(app: &mut App, frame: f32) {
+pub fn show(app: &mut App, frame: f32) {
     app.world_mut().resource_mut::<ActiveCutState>().t = frame / 100.;
     app.update();
 }
-fn world(app: &App, e: Entity) -> Transform {
+pub fn world(app: &App, e: Entity) -> Transform {
     std::iter::successors(Some(e), |e| app.world().get::<ChildOf>(*e).map(ChildOf::parent))
         .skip(1)
         .fold(*app.world().get::<Transform>(e).unwrap(), |t, e| app.world().get::<Transform>(e).unwrap().mul_transform(t))
@@ -379,14 +383,21 @@ fn eyeballs(app: &App, actor: Entity) -> [(Vec3, Vec3); 2] {
             .expect("an eyeball")
     })
 }
-fn model(app: &mut App, file: &str, at: Vec3, turn: f32, performance: Value) -> Entity {
+pub fn model(app: &mut App, file: &str, at: Vec3, turn: f32, performance: Value) -> Entity {
     let scene = WorldAssetRoot(app.world().resource::<AssetServer>().load(format!("{file}#Scene0")));
-    let place = stage::preview::PreviewPose { node_id: None, cut: "c".into(), t: 0., translation: Some(at), rotation: None, scale: None, visible: None };
     let character = Character { performance: performance.to_string(), ..default() };
-    let track = IlTeatrinoTrack { cut: "c".into(), ..default() };
+    let track = IlTeatrinoTrack { cut: "c".into(), start: at, end: at, ..default() };
     let actor = app
         .world_mut()
-        .spawn((scene, Name::new(file.to_owned()), Transform::from_rotation(Quat::from_rotation_y(turn)), Visibility::default(), character, track, place))
+        .spawn((
+            scene,
+            Name::new(file.to_owned()),
+            Transform::from_rotation(Quat::from_rotation_y(turn)),
+            Visibility::default(),
+            character,
+            track,
+            IlTeatrinoPose::default(),
+        ))
         .id();
     let start = std::time::Instant::now();
     while app.world().get::<Score>(actor).is_none() || app.world().get::<RigProfile>(actor).is_none() {
