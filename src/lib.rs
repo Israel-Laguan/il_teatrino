@@ -625,8 +625,11 @@ mod pose_diagnostics_tests {
         assert_eq!(changed_fields(Some(old.clone()), new).unwrap(), [("clip".to_owned(), json!("run")), ("performance".to_owned(), json!("{}"))]);
         assert!(changed_fields(Some(old.clone()), old.clone()).unwrap().is_empty());
         assert_eq!(changed_fields(None, old.clone()).unwrap(), [(String::new(), old.clone())]);
-        // Nothing is written if one of the numbers cannot be.
-        assert!(changed_fields(Some(old), json!({"clip": "run", "fade": f32::INFINITY})).is_none());
+        // Nothing is written if one of the numbers cannot be, also inside a vector.
+        for bad in [json!({"clip": "run", "fade": f32::INFINITY}), json!({"clip": "run", "eye": [0., f32::NAN, 0.]})] {
+            assert!(changed_fields(Some(old.clone()), bad.clone()).is_none(), "{bad}");
+            assert!(changed_fields(None, bad).is_none());
+        }
     }
 
     #[test]
@@ -785,13 +788,21 @@ pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, e
 
 /// The fields to write. Jackdaw undoes a write of the whole component to what the scene file holds, and a field that the file
 /// leaves out would keep its new value. Written alone, it goes back to its default. An added component is written whole.
-/// None if a number is infinite. JSON has null for it, which Jackdaw would refuse after it wrote the fields before.
+/// None if a number is not finite. JSON has null for it, which Jackdaw would refuse after it wrote the fields before.
 fn changed_fields(old: Option<serde_json::Value>, new: serde_json::Value) -> Option<Vec<(String, serde_json::Value)>> {
     let edits: Vec<_> = match (old, new) {
         (Some(serde_json::Value::Object(old)), serde_json::Value::Object(new)) => new.into_iter().filter(|(k, v)| old.get(k) != Some(v)).collect(),
         (_, new) => vec![(String::new(), new)],
     };
-    (!edits.iter().any(|(_, value)| value.is_null())).then_some(edits)
+    (!edits.iter().any(|(_, value)| has_null(value))).then_some(edits)
+}
+
+fn has_null(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Array(values) => values.iter().any(has_null),
+        serde_json::Value::Object(values) => values.values().any(has_null),
+        value => value.is_null(),
+    }
 }
 
 fn record_cut_key(world: &mut World, name: Option<&str>, which: &str) -> OperatorResult {

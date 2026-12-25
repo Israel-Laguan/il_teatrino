@@ -76,6 +76,10 @@ pub fn fit(
             }
             let hand = (hands.hands[i], joints, vertices, faces);
             let known = solved.iter().position(|(h, _)| *h == hand).unwrap_or_else(|| {
+                // A hand takes about 0.2 MB, so only the last 64 stay. Actors keep their own grips.
+                if solved.len() == 64 {
+                    solved.remove(0);
+                }
                 solved.push((hand, vec![]));
                 solved.len() - 1
             });

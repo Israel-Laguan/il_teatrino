@@ -70,7 +70,7 @@ Errors and differences are in 8-bit channel steps. `metrics.json` lists every fr
 - A material override and a cut-specific override keep their colours at low, mid, high and cinematic detail, when switching cuts, and after a respawn.
 - All 174 operators are listed and described through MCP.
 - All 22 steps of the walkthrough pass. It creates and records a cut, scrubs, drags a pose slider, undoes and redoes, sets the sheen, replaces the base mesh and undoes both, respawns the model, and restarts the editor. Pointer events are synthetic.
-- Repeated on 2026-12-24 with the same result, now for 178 operators. A new check makes each of 14 commands the first edit of a scene that leaves out the fields it writes. One undo restores every live value, and redo brings the edit back. Before the fix, 10 of the 14 kept their edit after undo. On 2026-12-25 `hand.finger` and `hand.wrist` joined the check, and all 16 pass.
+- Repeated on 2026-12-24 with the same result, now for 178 operators. A new check makes each of 14 commands the first edit of a scene that leaves out the fields it writes. One undo restores every live value, and redo brings the edit back. Before the fix, 10 of the 14 kept their edit after undo. On 2026-12-25, with the palm-first grip in place, `hand.finger` and `hand.wrist` joined the check, and all 16 pass.
 - One earlier walkthrough run missed the **Record End** click. It did not recur in 92 further recordings, and the cause is unknown.
 
 ### Crowds

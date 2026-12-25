@@ -94,7 +94,7 @@ call_operator
 {"id":"il_teatrino.hand.finger","history":true,"params":{"entity":"Actor0","side":"right","finger":"index","base":28.0,"middle":60.0,"tip":28.0,"spread":0.0}}
 ```
 
-`il_teatrino.hand.wrist` bends and turns a wrist, also on the mannequin. `flexion` goes towards the palm (-70 to 80), `deviation` towards the thumb (-30 to 20), and `twist` turns a lowered palm up (-80 to 80). Each call replaces the saved offset of the hand, and omitting all angles clears it. The forearm takes half of the twist and keeps its elbow bend. A later call without a twist takes that half back, but leaves a forearm twist that is more than 45° away from the hand's, because `pose.set_bone` made it. On a held prop, the offset moves the palm off the grip.
+`il_teatrino.hand.wrist` bends and turns a wrist, also on the mannequin. `flexion` goes towards the palm (-70 to 80), `deviation` towards the thumb (-30 to 20), and `twist` turns a lowered palm up (-80 to 80). Each call replaces the saved offset of the hand, and omitting all angles clears it. The forearm takes half of the twist and keeps its elbow bend. A later call without a twist takes that half back, but leaves a forearm twist that is 45° or more away from the hand's, because `pose.set_bone` made it. On a held prop, the offset moves the palm off the grip.
 
 ```text
 call_operator
