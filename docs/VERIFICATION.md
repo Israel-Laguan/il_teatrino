@@ -44,7 +44,7 @@ python3 -m tools.verification.session dist/acting
 
 | Check | Command after `python3 -m tools.verification.` | Result in `dist/acting/` |
 | --- | --- | --- |
-| Undo and redo of 38 commands, inspecting, reasons | `acting dist/acting commands` | `acting/commands/` |
+| Undo and redo of 34 command cases, inspecting, reasons | `acting dist/acting commands` | `acting/commands/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
@@ -311,7 +311,7 @@ Measured on 2026-12-25 with the systems of the extension, but **outside the edit
 
 Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2, on software Vulkan and a virtual display.
 
-- **Undo:** 38 commands were each done, undone and redone. Each is one undo step, and brings back the document and what the scene shows. Inspecting is no undo step.
+- **Undo:** 34 command cases were each done, undone and redone. Each is one undo step, and brings back the document and what the scene shows. Inspecting is no undo step.
 - **Creating a cut, changing a model and editing the cut of a core scene** are one step each. The edited cut is still there after saving and opening.
 - **Saving:** a score with `look`, `eyes`, holds, gestures, speech and `faceLimits` plays the same after closing, opening and a restart. Every joint and weight is equal at 7 frames.
 - **Two actors:** editing one does not move a joint of the other.
