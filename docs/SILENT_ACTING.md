@@ -13,7 +13,7 @@ Sliders of the actor save when you let them go. The other settings wait for thei
 
 In the **Il Teatrino** panel, the **Performance** buttons key the current frame, and **Clear tracks** removes the actor's score. Use the Inspector performance field or MCP for precise edits.
 
-The scenes and helper scripts in the examples belong to an [external workspace](../tools/README.md#external-workspace). Planned work is in the [1.1.0 roadmap](../tracker/FEATURES.md#v110-roadmap).
+Ten [example scenes](#example-scenes) show what is possible. The other scenes and helper scripts below belong to an [external workspace](../tools/README.md#external-workspace). Planned work is in the [1.1.0 roadmap](../tracker/FEATURES.md#v110-roadmap).
 
 ## Authoring
 
@@ -32,7 +32,7 @@ python3 mcp.py call_operator '{"id":"il_teatrino.hand.gesture","history":true,"p
 python3 mcp.py call_operator '{"id":"il_teatrino.performance.export","history":false,"params":{"entity":"Actor0","path":"/tmp/acting.json"}}'
 ```
 
-Use performance.load with entity and json (string) to replace the score. Use performance.remove_keyframe with channel and frame or performance.reset for a complete reset. The face.set_expression, face.set_channel and face.set_viseme operators use preset, channel and viseme respectively, plus weight, at the cursor.
+Use performance.load with entity and json (string) to replace the score. Use performance.remove_keyframe with channel and frame, performance.reset with a [region](MCP_TOOLS.md#example-reset-one-region), or performance.reset alone for a complete reset. The face.set_expression, face.set_channel and face.set_viseme operators use preset, channel and viseme respectively, plus weight, at the cursor.
 
 ```json
 {
@@ -111,7 +111,10 @@ Morphs are made for a neutral face, and several at once add up. `"faceLimits": t
 
 [Measured results](VERIFICATION.md#faces) show the effect and what is left.
 
-- `MouthPress` pushes the corners of the lips through each other. A little `MouthFrown` takes about half of that back.
+- `MouthPress` pushes the corners of the lips through each other. A little `MouthFrown` takes about half of that back, on faces with a shape for each side.
+- The `PP` viseme opens the jaw as far as the lips would go through each other. This is measured on each face.
+
+`il_teatrino.face.set` has the same limits for faces without a performance, if you set `limits`. They do not move the jaw joint.
 
 ## Eyes and gaze
 
@@ -248,6 +251,29 @@ Each hold goes through these steps. The result depends only on the frame, so you
 | Lift the palm off and move away | 25% to 100% |
 
 A carried prop follows wrist offsets and hand tracks, but not while the hand takes or leaves it. The [grip commands](MCP_TOOLS.md#example-pick-up-a-prop) write holds and carry keys at the playhead.
+
+## Example scenes
+
+![Two frames of each scene](images/acting-demos.jpg)
+
+[scenes/demos](../scenes/demos) has ten cuts of four seconds. Each one shows something else:
+
+| Scene | Shows |
+| --- | --- |
+| `wave` | A look, a smile and a wave |
+| `walk` | Talking and gesturing on the move |
+| `phone-read` | Picking up a phone and reading |
+| `phone-react` | Surprise, joy, and a look into the camera |
+| `baton` | A prop in both hands |
+| `eye-contact` | Two actors talk, and one looks away and back |
+| `point` | An adult points, and a child follows the hand |
+| `handoff` | A prop goes from hand to hand and down |
+| `talk` | Speech shapes in close-up |
+| `news` | An expression that changes from joy to grief |
+
+The scenes only refer to the avatars, which are not in this repository. [Get them and make the pictures](VERIFICATION.md#demo-scenes) with one tool. Then copy a scene and the `assets/models` folder into your project.
+
+**To let someone read a phone,** lay it on its screen (`"rotation": [0, 0, 180]`), because a hand takes a prop from above. Then let the hand carry it in the `phone_text` clip, which turns the palm and the screen up.
 
 ## Limitations
 

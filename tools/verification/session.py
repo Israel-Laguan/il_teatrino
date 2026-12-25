@@ -15,6 +15,8 @@ from tools.paths import JACKDAW_HOME, REPO_ROOT, WORKSPACE
 from tools.verification.mcp import Client
 
 clock = time.perf_counter
+# Software rendering is slow. Captures do not depend on the window, so checks that only capture use a small one.
+SMALL = '1024x600'
 EMPTY = '''// jackdaw 0.20.2 | bevy 0.20
 #SceneRoot
 bevy_transform::components::transform::Transform

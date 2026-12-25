@@ -1,4 +1,4 @@
-"""Set every finger and wrist control in the live editor, compare the angles and capture the left hand, also in every gesture. Run after `matrix OUT prepare`.
+"""Set every finger and wrist control in the live editor, compare the angles and capture the left hand, also in every gesture. Run after `session OUT` or `matrix OUT prepare`.
 
 python3 -m tools.verification.hand_controls OUT
 
@@ -13,7 +13,7 @@ import numpy as np
 from tools.verification.crowd import AVATARS, copy_rocketbox
 from tools.verification.hands import DIGITS, Body, copy_mannequin, matrices, model_path, scene, sheet
 from tools.verification.grip_solver import turn, unscaled
-from tools.verification.session import Session
+from tools.verification.session import SMALL as WINDOW, Session
 from tools.verification.two_hands import rotvec
 
 SIZE = 512
@@ -92,14 +92,16 @@ def check(body, calls, rest, now, hands):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    out = parser.parse_args().out.resolve()
+    parser.add_argument('--port', type=int, default=15740)
+    args = parser.parse_args()
+    out = args.out.resolve()
     folder, project = out/'hands/controls', out/'profile/project'
     folder.mkdir(parents=True, exist_ok=True)
     copy_rocketbox(project)
     copy_mannequin(project)
     actors = [*AVATARS, 'mannequin']
     report = {}
-    with Session(out/'profile', 'empty.bsn', log='hand_controls.log') as editor:
+    with Session(out/'profile', 'empty.bsn', log='hand_controls.log', port=args.port, size=WINDOW) as editor:
         for actor in actors:
             body = Body(model_path(project, actor))
             shoulder, elbow, wrist = (body.rest[f'{n}.L'][:3, 3] for n in ('upper_arm', 'forearm', 'hand'))

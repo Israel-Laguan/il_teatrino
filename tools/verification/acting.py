@@ -19,7 +19,7 @@ import numpy as np
 
 from tools.generators import props
 from tools.verification.crowd import copy_rocketbox, rocketbox_scene
-from tools.verification.session import EMPTY, Session
+from tools.verification.session import EMPTY, SMALL, Session
 
 ACTORS = [('Female_Adult_01', 'idle', (-.45, 0., 0.), 'cinematic', 3), ('Male_Adult_01', 'talk', (.45, 0., 0.), 'mid', 5)]
 BATON = dict(path='models/canonical/prop_baton.glb', half=[.015, .015, .18], position=[0, 1.1, .35], rotation=[0, 90, 0], L=[0, 0, .24], R=[0, 0, .08])
@@ -35,8 +35,6 @@ SCORE = dict(
           'holds': [dict(hand='R', start=40, end=75), dict(hand='L', start=70)],
           'carry': [dict(frame=0, by='world', position=[-.45, 1.1, .4], rotation=[0, 90, 0]), dict(frame=40, by='R'),
                     dict(frame=70, by='L', position=[-.45, 1.2, .4], rotation=[0, 90, 0])]})
-# Software rendering is slow, and these parts look at numbers.
-SMALL = '1024x600'
 FRAMES = [0, 20, 40, 58, 72, 100, 120]
 
 

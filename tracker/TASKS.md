@@ -165,7 +165,7 @@ No plan or release version is assigned yet.
 ### M-015: Rig discovery, expressions
 - [x] **T-060** [F-033] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics [Live check: T-123]
 - [x] **T-061** [F-033] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox [Live check: T-123]
-- [ ] **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Lips, tongue, lids, jaw and asymmetry are limited and [measured](../docs/VERIFICATION.md#faces). No floating teeth were found. PR-012 reduced what was left of lip corners, closed lips and the tongue. Open: the corners in `smirking` still cross by up to 2.1 mm, because every correction showed the teeth. A person reviews the faces under T-123]
+- [ ] **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Lips, tongue, lids, jaw and asymmetry are limited and [measured](../docs/VERIFICATION.md#faces). No floating teeth were found. PR-012 reduced what was left of lip corners, closed lips and the tongue. Open: the corners in `smirking` still cross by up to 2.1 mm, because every correction showed the teeth, again in PR-013. A person reviews the faces under T-123]
 
 ### M-019: Eyes and hand foundations
 - [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands). [The review of the hand sheets is T-119]
@@ -177,13 +177,13 @@ No plan or release version is assigned yet.
 - [x] **T-075** [F-035] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed [Live check: T-125]
 - [x] **T-076** [F-035] [PR-012] Implement coordinated neck and head movement with eye movement precedence [Live check: T-125]
 
-- [ ] **T-119** [F-030] A person reviews the phone, finger and wrist sheets from `hands` and `hand_controls`, and the palm-first grip while the hands move. [Left open by PR-009. Needs the live editor]
+- [ ] **T-119** [F-030] A person reviews the phone, finger and wrist sheets from `hands` and `hand_controls`, and the palm-first grip while the hands move. [Left open by PR-009. PR-013 ran both in the editor, see [Verification](../docs/VERIFICATION.md#hands). Open: the review]
 - [ ] **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set. [Left open by PR-009: an older local model file has no rig data. Without the variable the test is skipped]
 - [ ] **T-121** [F-031] Hold a bar with the palms up. [Only a prototype in `tools/verification/two_hands.py` and `palm_grip.py`]
-- [ ] **T-122** [F-031] Run `hands`, `two_hands`, `hand_controls` and `lifecycle` on the grips of PR-010 in the live editor, with undo and redo of the `grip.*` commands. A person reviews `props.png` and `sheet.png`. [Left open by PR-010. Nobody has reported seeing these grips rendered]
-- [ ] **T-123** [F-034] Run `hand_controls` for the gestures of PR-011 in the live editor, with undo and redo of `hand.gesture`, and load a score with and without `faceLimits`. A person reviews the gesture sheets and the faces. [Left open by PR-011. The gesture part of `hand_controls` has never been run]
-- [ ] **T-124** [F-033] Known limits of PR-011: `faceLimits` does not apply to `face.set`, a name without a side in `face.set` does not move sided shapes, and `PP` presses the lips up to 2.7 mm into each other. No model with only FACS or SRanipal shapes was available to test the names. [Left open by PR-011. Kept unless there is a simple fix]
-- [ ] **T-125** [F-035] [Left open by PR-012] Live check with the packed extension: use every card of the Acting window, and save, close and open a scene with `look` and `eyes`. A person reviews eyes, lids and head turns. [Commands, undo, redo and part of the window were [checked in an editor](../docs/VERIFICATION.md#eyes) with the extension linked in]
+- [ ] **T-122** [F-031] A person reviews `props.png` and `sheet.png` from `hands` for the grips of PR-010. [Left open by PR-010. PR-013 ran `hands`, and undo and redo of the `grip.*` commands, in the editor. Open: the review, `two_hands`, and the Matrix part of `lifecycle`]
+- [ ] **T-123** [F-034] A person reviews the gesture sheets and the faces. [Left open by PR-011. PR-013 ran the gestures of `hand_controls` in the editor, undo and redo of `hand.gesture`, and scores with and without `faceLimits`. Open: the review]
+- [ ] **T-124** [F-033] Test the face names on a model that was made with only FACS or SRanipal shapes. [Left open by PR-011. PR-013 fixed the other points: limits and names without a side in `face.set`, and lips in `PP`. Real heads with only the FACS or SRanipal names were tested]
+- [ ] **T-125** [F-035] A person reviews eyes, lids and head turns. [Left open by PR-012. PR-013 used every control of the Acting window with the packed extension, and saved, closed and opened a scene with `look` and `eyes`, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor). Open: the review]
 
 ### M-020: Natural hand gestures
 - [x] **T-072** [F-034] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip [Live check: T-123]
@@ -198,12 +198,12 @@ No plan or release version is assigned yet.
 ### M-023: Timeline, editor and MCP
 - [x] **T-077** [F-037] [PR-012] Edit an actor's face, eyes and gaze, hands and grips in a docked window. Jackdaw 0.20.2 has no popover that an extension can extend [Live check: T-125]
 - [x] **T-078** [F-037] [PR-012] Add the controls for them: expression presets, sliders, gaze picker, gesture presets, grip controls [Live check: T-125]
-- [ ] **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment (done in PR-012), performance import/export/copy. Cut and timeline commands are in PR-014
-- [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering. [Open: creating a cut and changing a model take two undo steps, and edits to cuts of a loaded core scene cannot be undone or saved]
+- [x] **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014
+- [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering. [Done, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor), except for different settings per cut, which need PR-014]
 
 ### M-025: Extended shapes, evidence and benchmarks
-- [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction
-- [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108
+- [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [The [scenes](../docs/SILENT_ACTING.md#example-scenes) are there. Open: a person reviews them]
+- [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [The sheets are made with [demos.py](../tools/rendering/demos.py). Open: videos, and a person reviews the sheets]
 
 ### Silent acting 1.0.0 status
 - [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs

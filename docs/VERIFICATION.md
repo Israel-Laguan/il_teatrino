@@ -36,7 +36,27 @@ python3 -m tools.verification.matrix dist/matrix install
 
 `prepare` creates a separate Jackdaw configuration, project and signing key in `dist/matrix/profile`. Your own profile is not touched, and source models are copied. After a code change, repeat `jd build` and `install`.
 
-The last five rows use the four packaged Rocketbox avatars from the demo project. The hand checks add the mannequin. The checks give their copies today's [rig profile](ROCKETBOX.md#upgrade-existing-glbs) first.
+The checks of hands and acting need no Ragatta checkout. Prepare them with `session` instead of `matrix`:
+
+```bash
+python3 -m tools.verification.session dist/acting
+```
+
+| Check | Command after `python3 -m tools.verification.` | Result in `dist/acting/` |
+| --- | --- | --- |
+| Undo and redo of 38 commands, inspecting, reasons | `acting dist/acting commands` | `acting/commands/` |
+| Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
+| Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
+| Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
+| Hands and grips | `hands`, `two_hands` and `hand_controls` | `hands/` |
+
+`old_scores` compares two versions of the extension frame by frame. It needs no editor and only the avatar in this repository:
+
+```bash
+python3 -m tools.verification.old_scores dist/scores --base origin/main
+```
+
+The last five rows of the first table use the four packaged Rocketbox avatars from the demo project. The hand checks add the mannequin. The checks give their copies today's [rig profile](ROCKETBOX.md#upgrade-existing-glbs) first.
 
 Close other heavy programs before `crowd time` and `crowd mixed`. The report holds the system load at each trial so that a busy run can be recognized.
 
@@ -241,14 +261,25 @@ Measured on 2026-12-25 on the full heads of the [v0.1.5 archives](ROCKETBOX_PIPE
   | `determined` | 1.1, 2.4 | 1.3, 2.2 | 0.8, 1.6 |
   | `smirking` | 1.4, 2.1 | 1.4, 2.1 | 1.4, 2.1 |
 
-- **Closed lips and an open jaw:** `MouthClose` now uses the shapes of each head. With both at 1, the largest gap went from 3.6 to 2.2 mm (median), and from 10.2 to 6.4 mm on the worst head. In exchange, the lips of Male_Adult_21 now cross by 2.4 instead of 1.6 mm.
+- **Measured again for PR-013** on 112 heads, with `cargo run --release --manifest-path tools/Cargo.toml --example faces -- HEAD.glb ...`. Pairs of vertices that touch at rest now tell each face how far its lips go. The table has the median and the worst head, in mm:
+
+  | | Lips cross, before | Now | Largest gap, before | Now |
+  | --- | --- | --- | --- | --- |
+  | `PP` | 0.9, 2.7 | 0.5, 0.6 | 0.4, 1.9 | 0.7, 2.0 |
+  | `MouthClose` with `JawOpen` | 0.1, 2.4 | 0.1, 1.4 | 2.1, 6.4 | 2.1, 6.4 |
+
+  At rest, the largest gap is 2.4 mm, so `PP` shows no more teeth than a face at rest. Only Male_Adult_21 closes differently with an open jaw: its lips cross by 1.4 instead of 2.4 mm, and its gap grew from 1.1 to 1.8 mm.
+- **Names of other conventions**, on real shapes: three of the heads were played with only their FACS or only their SRanipal names. With FACS names, the correction of the lip corners made `angry` and `determined` worse, by up to 0.9 mm. It is now only for shapes of one side.
+- **One blink for both eyes, and the same frown under three names** work on a real head. To test them, the other names were taken out of a copy. No real head with only one eye joint was found. In a copy without one joint, that eye turns only as far as its shape does.
+
+- **Closed lips and an open jaw:** `MouthClose` now uses the shapes of each head. With both at 1, the largest gap went from 3.6 to 2.2 mm (median), and from 10.2 to 6.4 mm on the worst head. In exchange, the lips of Male_Adult_21 crossed by 2.4 instead of 1.6 mm, until PR-013.
 - **The tongue** opens the jaw to 0.65 instead of 0.5. Before, it was up to 3.2 mm inside the upper lip in this measurement.
-- **Not fixed:** `smirking`. Every correction that was tried parts the lips and shows the teeth, which looks worse in the renders than the hidden overlap. The `PP` viseme presses the lips up to 2.7 mm into each other.
+- **Not fixed:** `smirking`. Every correction that was tried parts the lips and shows the teeth, which looks worse in the renders than the hidden overlap. For PR-013, every shape of the mouth was tried as a correction. The two best ones, `MouthUpperUpRight` and `MouthLowerDownRight`, showed a white line of teeth on both heads that were rendered.
 - **Not found:** floating teeth. They stayed behind the lips in the renders of two heads.
-- The limits do not apply to `face.set`, which has no performance.
+- `face.set` has these limits only with `limits`.
 - The mannequin has no facial morphs. Its face is under [T-110 to T-113](../tracker/TASKS.md#m-035-mannequin-quality).
 
-Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently. No model that has only FACS or SRanipal shapes was available.
+Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently. No model that was made with only FACS or SRanipal shapes was available.
 
 ### Eyes
 
@@ -273,6 +304,38 @@ Measured on 2026-12-25 with the systems of the extension, but **outside the edit
   - The head turned by up to 60° while the actor picked up a prop, passed it on and let it go. No hand, forearm or chest joint moved.
   - In the Acting window, two buttons and one slider were used with the mouse. Each made one undo step. The list of targets opened and named the other actor.
 - **Not tested:** the packed extension, saving and opening a scene again, the other controls of the window with the mouse, models with only FACS or SRanipal shapes, with one shape for both eyes, or without eye shapes. Tests with made-up faces cover the last two.
+
+### Acting in the editor
+
+Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2, on software Vulkan and a virtual display.
+
+- **Undo:** 38 commands were each done, undone and redone. Each is one undo step, and brings back the document and what the scene shows. Inspecting is no undo step.
+- **Creating a cut, changing a model and editing the cut of a core scene** are one step each. The edited cut is still there after saving and opening.
+- **Saving:** a score with `look`, `eyes`, holds, gestures, speech and `faceLimits` plays the same after closing, opening and a restart. Every joint and weight is equal at 7 frames.
+- **Two actors:** editing one does not move a joint of the other.
+- **Detail levels:** joints are equal at low, mid, high and cinematic detail. On a prop they may differ by less than 2 cm, because the grip fits the skin of each level.
+- **Acting window:** every list, slider, number and button was used with the mouse. Each change was one undo step, and a refused button said why.
+- **Older scores:** 25 scores of versions 1, 2 and 3 play exactly as before PR-013, except for the jaw in `PP` with `faceLimits`.
+- **Not tested:** other graphics drivers, macOS and Windows, and different settings for each cut, which need [PR-014](../tracker/prs/PR-014.md).
+
+### Demo scenes
+
+Ten [scenes](SILENT_ACTING.md#example-scenes) compare a clip alone with the same clip and acting. The first command downloads about 620 MB, checks it and converts it.
+
+```bash
+python3 -m tools.rendering.demos assets dist/assets
+export JACKDAW_WORKSPACE=$PWD/dist/assets JACKDAW_HOME=/path/to/jackdaw
+jd build
+python3 -m tools.verification.session dist/acting
+python3 -m tools.rendering.demos capture dist/acting
+```
+
+The sheets are in `dist/demos/`, which stays out of git. [The manifest](../scenes/demos/manifest.json) has the checksums of the scenes, the downloads and the sheets that were looked at. The tool also prints what `contact.inspect` finds:
+
+- `phone-read` needs up to 100° of twist to take the phone, where a wrist has 80°.
+- `handoff` bends the wrists up to 16° too far sideways at the table, and needs 83° of twist where both hands meet.
+- A prop cannot be held from below unless the clip turns the palm up ([T-121](../tracker/TASKS.md)).
+- There are no videos yet. They need the frame export of T-108.
 
 ## Rocketbox catalog
 

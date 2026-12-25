@@ -11,7 +11,7 @@ Run Python modules from the repository root with `python3 -m tools.<group>.<modu
 | [canonicalize](canonicalize/) | Convert skinned humanoids. Retarget the reference suit, add canonical controls and rig metadata, and import motion | [Model tools](../docs/MODEL_TOOLS.md#canonicalize), [example avatar conversion](../docs/ROCKETBOX.md), [CMU](../docs/CMU.md) |
 | [optimize](optimize/) | Shrink any model with a checked profile. Build level-of-detail packages, textures and shared clips for the example avatars | [Model tools](../docs/MODEL_TOOLS.md#optimize), [offline conversion](../docs/ROCKETBOX_PIPELINE.md#offline-conversion) |
 | [generators](generators/) | Generate canonical mannequins, garments and props | [Skeleton contract](../docs/CANONICAL_SKELETON_V1.md) |
-| [rendering](rendering/) | Render comparison sheets using the Ragatta CLI | [Rocketbox comparisons](../docs/ROCKETBOX.md) |
+| [rendering](rendering/) | Render comparison sheets using the Ragatta CLI, and the [demo scenes](../docs/VERIFICATION.md#demo-scenes) in the editor | [Rocketbox comparisons](../docs/ROCKETBOX.md) |
 | [experiments](experiments/) | Run Jackdaw labs, capture evidence and summarize benchmarks | [Labs](#labs) |
 | [verification](verification/) | Run portable Rust tests or manual checks of generated packages and editor behavior | [Running the checks](../README.md#running-the-checks) |
 
@@ -79,11 +79,13 @@ These modules start the real editor with its own configuration, project and sign
 
 | Module | Purpose |
 | --- | --- |
-| [session.py](verification/session.py) | Create the profile, install the built extension, start the editor, wait, measure and capture |
+| [session.py](verification/session.py) | Create the profile, also without the Matrix scenes, install the built extension, start the editor, wait, measure and capture |
 | [matrix.py](verification/matrix.py) | Render all 12 Matrix cuts in Ragatta and Jackdaw and compare them |
 | [lifecycle.py](verification/lifecycle.py) | Undo, redo, save and reopen real scenes, change detail levels, and describe every operator |
 | [walkthrough.py](verification/walkthrough.py) | Follow the cut and character tutorials by clicking in the dock |
 | [heads.py](verification/heads.py) | Check tint, full-only expressions and gaze on the packaged Rocketbox heads |
 | [hands.py](verification/hands.py) | Measure the skin of both hands against a held prop, and check elbows and reach |
 | [hand_controls.py](verification/hand_controls.py) | Check every finger and wrist angle and capture the hands |
+| [acting.py](verification/acting.py) | Undo, save, reload and replay acting, and use the whole Acting window with the mouse |
+| [mcp.py](verification/mcp.py) | A small client for `jd mcp`, which the other checks use |
 | [crowd.py](verification/crowd.py) | Measure 92 and 336 actors, Rocketbox crowds at mixed detail, and memory over repeated loads |

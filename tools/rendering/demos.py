@@ -3,6 +3,7 @@
 python3 -m tools.rendering.demos assets FOLDER             Download the avatars, check them and convert them for JACKDAW_WORKSPACE=FOLDER
 python3 -m tools.rendering.demos scenes [--check]          Write the scenes to scenes/demos, or compare them with what is there
 python3 -m tools.rendering.demos capture OUT [NAME ...]    Capture them in the live editor. The sheets go to dist/demos
+python3 -m tools.rendering.demos overview OUT              Make docs/images/acting-demos.jpg and the manifest from the last captures
 
 `capture` needs the profile that `tools.verification.session OUT` makes, and the avatars. The scenes only refer to their models, which
 stay out of git. The avatars are from Microsoft Rocketbox under the MIT license. The baton and the phone are made here.
@@ -244,6 +245,28 @@ def capture(out, names, port):
             print(f'{name}: {time.monotonic()-started:.0f} s', json.dumps(report, indent=1) if report else 'no problems', flush=True)
 
 
+def overview(folder):
+    """Two frames of every scene for the guide, and what the sheets were when a person last looked at them."""
+    tile, font = 320, ImageFont.truetype('DejaVuSans.ttf', 15)
+    out = Image.new('RGB', (tile*6, (tile+24)*4), '#141922')
+    draw = ImageDraw.Draw(out)
+    manifest = {}
+    for i, (name, demo) in enumerate(DEMOS.items()):
+        x, y = i % 3*tile*2, i//3*(tile+24)
+        draw.text((x+8, y+3), demo['title'], fill='#e6eaf0', font=font)
+        for k, frame in enumerate([demo['frames'][2], demo['frames'][4]]):
+            with Image.open(folder/f'{name}-acting-{frame}.png') as picture:
+                out.paste(picture.convert('RGB').resize((tile, tile), Image.Resampling.LANCZOS), (x+k*tile, y+24))
+        manifest[name] = dict(title=demo['title'], frames=demo['frames'], scene_sha256=digest(SCENES/f'{name}.bsn'), sheet_sha256=digest(SHEETS/f'{name}.png'))
+    out.save(REPO_ROOT/'docs/images/acting-demos.jpg', quality=85, optimize=True)
+    note = 'The sheets are not in git. Another graphics driver draws them with other checksums.'
+    (SCENES/'manifest.json').write_text(json.dumps(dict(note=note, downloads=SHA256, scenes=manifest), indent=1)+'\n')
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def assets(folder):
     """The files are only used if they are the ones that these scenes were made with."""
     from tools.optimize import rocketbox_pack
@@ -254,7 +277,7 @@ def assets(folder):
         if not path.exists():
             print('download', url, flush=True)
             subprocess.run(['curl', '-fsSL', '--retry', '3', '--output', path, url], check=True)
-        if (found := hashlib.sha256(path.read_bytes()).hexdigest()) != expected:
+        if (found := digest(path)) != expected:
             raise SystemExit(f'{path} has the checksum {found}, not {expected}')
     source, decoder = downloads/'meshoptimizer', downloads/'decoder.so'
     if not source.exists():
@@ -276,7 +299,10 @@ def main():
     shots.add_argument('out', type=Path)
     shots.add_argument('names', nargs='*', metavar='NAME')
     shots.add_argument('--port', type=int, default=15740)
+    commands.add_parser('overview').add_argument('out', type=Path)
     args = parser.parse_args()
+    if args.command == 'overview':
+        return overview(args.out.resolve()/'demos')
     if args.command == 'assets':
         return assets(args.folder.resolve())
     if args.command == 'capture':

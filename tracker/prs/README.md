@@ -16,7 +16,7 @@ No release version is assigned yet.
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | Not estimated | In Progress; cuts wait for PR-014, videos for PR-016 | T-079-T-082 | M-023, M-025 |
+| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | Not estimated | First part in Review; cuts wait for PR-014, videos for PR-016 | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 

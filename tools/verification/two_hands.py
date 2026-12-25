@@ -1,4 +1,4 @@
-"""Prototype for PR-009: lay a long baton across both palms, out between thumb and index finger, and close both hands. Run after `matrix OUT prepare`.
+"""Prototype for PR-009: lay a long baton across both palms, out between thumb and index finger, and close both hands. Run after `session OUT` or `matrix OUT prepare`.
 
 python3 -m tools.verification.two_hands OUT --actor Female_Adult_01 --hold 'palms up'
 
@@ -14,11 +14,11 @@ import numpy as np
 
 from tools.canonicalize.import_rocketbox import load_asset
 from tools.canonicalize.retarget_to_canonical_v1 import read_accessor, write_glb
-from tools.generators import props
+from tools.generators.props import build as build_props
 from tools.verification.crowd import AVATARS, copy_rocketbox
 from tools.verification.grip_solver import HANDLE, Hand, Prop, arc, bend_digits, close_fingers, crowding, difference, euler, gaps, grasp, opposite, pincer, unscaled
 from tools.verification.hands import PROPS, REFERENCE_ARM, SIZE, Body, matrices, model_path, scene, sheet
-from tools.verification.session import Session
+from tools.verification.session import SMALL as WINDOW, Session
 
 NAME = 'long baton'
 # Half extents of the handle. Only this script knows this prop.
@@ -42,7 +42,7 @@ OWN = {('Male_Adult_01', 'palms up'): (58., 'L', .318, -.181, (0., -.058, .139))
 
 def long_baton(project):
     """The shipped baton with a longer and thicker handle."""
-    props.build(project/'assets/models')
+    build_props(project/'assets/models')
     doc, blob, _ = load_asset(project/'assets/models/canonical/prop_baton.glb')
     index = doc['meshes'][0]['primitives'][0]['attributes']['POSITION']
     points = read_accessor(doc, blob, index).reshape(-1, 24, 3).astype(float)
@@ -321,6 +321,7 @@ def run(editor, out, project, actor, hold):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
+    parser.add_argument('--port', type=int, default=15740)
     parser.add_argument('--actor', nargs='+', choices=AVATARS, default=['Female_Adult_01'])
     parser.add_argument('--hold', nargs='+', choices=HOLDS, default=list(HOLDS))
     args = parser.parse_args()
@@ -328,7 +329,7 @@ def main():
     project = out/'profile/project'
     copy_rocketbox(project)
     long_baton(project)
-    with Session(out/'profile', 'empty.bsn', log='two_hands.log') as editor:
+    with Session(out/'profile', 'empty.bsn', log='two_hands.log', port=args.port, size=WINDOW) as editor:
         wrong = [w for case in itertools.product(args.actor, args.hold) for w in run(editor, out, project, *case)]
     if wrong:
         raise SystemExit(f'wrong pose: {wrong}')
