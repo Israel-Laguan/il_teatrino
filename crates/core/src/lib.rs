@@ -7,6 +7,7 @@ pub mod canonical;
 pub mod character;
 pub use character::{CharacterDef, CharacterId, Proportions};
 pub mod diff;
+pub mod gaze;
 pub mod gesture;
 pub mod grasp;
 pub mod group;

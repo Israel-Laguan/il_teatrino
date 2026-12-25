@@ -80,7 +80,7 @@ pub fn update(
     let playing = transport.0 || probe.is_some_and(|p| p.advancing());
     let wake_all = !still.is_empty() || (state.is_changed() && !playing);
     // A visible actor can look at, aim at or hold on to one that is out of frame.
-    let mut watched: HashSet<&str> = scores.iter().filter_map(performance::Score::gaze_target).collect();
+    let mut watched: HashSet<&str> = scores.iter().flat_map(performance::Score::gaze_targets).collect();
     for rig in &rigs {
         let targets = rig.look_at.iter().map(|l| &l.target).chain(rig.aim_at.iter().map(|a| &a.target));
         watched.extend(targets.filter_map(RigTarget::bone).map(|(id, _)| id));

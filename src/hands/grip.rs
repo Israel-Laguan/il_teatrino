@@ -195,6 +195,10 @@ pub fn parse(v: &Value) -> Result<Grip, String> {
 }
 
 impl Grip {
+    /// The middle of the prop's shapes, in the frame of the prop.
+    pub fn middle(&self) -> Vec3 {
+        self.shape.middle()
+    }
     /// Whether this hand ever holds the prop.
     pub fn has(&self, i: usize) -> bool {
         self.places.iter().any(|p| p.hand == i)

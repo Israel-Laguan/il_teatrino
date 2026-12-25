@@ -54,6 +54,11 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
         match k {
             "autoBlink" => need(k, &BLINK),
             "gazeX" | "gazeY" | "saccade" => need(k, &GAZE),
+            _ if gaze::TRACKS.as_flattened().contains(&k) => {
+                if s.look.is_none() {
+                    need(k, &["eyes or look in the performance"]);
+                }
+            }
             // Playback reads a track by joint name only for these two roles.
             _ if matches!(profile.bone(k), Some(Bone::Hand | Bone::Finger { .. })) => {
                 if !rig.bones.contains_key(k) {
@@ -90,7 +95,20 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
             need("grip hold", &[hand]);
         }
     }
-    if s.gaze.is_some() {
+    if let Some(gaze) = &s.look {
+        let [joints, head] = [profile.eyes.as_ref().is_some_and(|eyes| eyes.iter().all(|n| rig.bones.contains_key(n))), rig.bones.contains_key("head")];
+        if !head {
+            need("look", &["head joint"]);
+        }
+        let absent: Vec<_> = GAZE.into_iter().filter(|k| !turns(k)).collect();
+        if !joints && !absent.is_empty() {
+            need("look", &absent);
+        }
+        // The shapes of one eye, not of both.
+        if !joints && gaze.limits.converge > 0. && !GAZE[4..].iter().all(|k| own(k)) {
+            need("converge", &["eye joints, or shapes for each eye"]);
+        }
+    } else if s.gaze.is_some() {
         let absent: Vec<_> = GAZE.into_iter().filter(|k| !turns(k)).collect();
         if !absent.is_empty() {
             need("gaze target", &absent);

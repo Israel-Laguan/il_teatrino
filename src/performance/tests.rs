@@ -108,6 +108,15 @@ fn missing_channels_are_named_per_control() {
     let found = channels::missing(&c, &profile, &rig, &morphs);
     assert_eq!(found[..7], ["viseme: PP", "Dimple: Dimple", "broad_smile: CheekSquint", "fistL: finger joints", "gripR: grip target", "i2: joint", "jaw: jaw"]);
     assert!(found[7].starts_with("gaze target: EyeLookUpLeft") && found[8] == "gaze target: head or eye joints");
+    // The new gaze also turns eye joints, but one shape for both eyes cannot make them converge.
+    c.performance = json!({"version":3,"eyes":{},"tracks":{"gazeXL":[[0,1]]}}).to_string();
+    rig.bones.insert("head".into(), Entity::PLACEHOLDER);
+    let both = ["EyeLookLeft", "EyeLookRight", "EyeLookUp", "EyeLookDown"].map(String::from);
+    assert_eq!(channels::missing(&c, &profile, &rig, &both), ["converge: eye joints, or shapes for each eye"]);
+    let jointed = RigProfile::from_tag(&json!({"rig":{"eyes":["i0","jaw"]}})).unwrap();
+    assert!(channels::missing(&c, &jointed, &rig, &[]).is_empty());
+    c.performance = json!({"version":3,"tracks":{"gazeXL":[[0,1]]}}).to_string();
+    assert_eq!(channels::missing(&c, &jointed, &rig, &[]), ["gazeXL: eyes or look in the performance"]);
     c.performance = "{".into();
     assert_eq!(channels::missing(&c, &profile, &rig, &morphs), ["performance: invalid document"]);
 }
