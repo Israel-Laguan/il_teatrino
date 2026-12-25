@@ -9,14 +9,7 @@ pub(super) fn missing(c: &Character, profile: &RigProfile, rig: &RigBindings, mo
     let own = |k: &str| morphs.iter().any(|n| profile.channel(n) == k);
     let has = |k: &str| own(k) || own(face::base(k));
     // Only gaze turns both eyes with one shape. A track for one eye does not.
-    let turns = |k: &str| {
-        let eyes = match k {
-            "EyeLookOutLeft" | "EyeLookInRight" => "EyeLookLeft",
-            "EyeLookInLeft" | "EyeLookOutRight" => "EyeLookRight",
-            _ => k,
-        };
-        has(k) || own(eyes)
-    };
+    let turns = |k: &str| has(k) || face::BOTH_EYES.iter().any(|(both, each)| each.contains(&k) && own(both));
     let mut need = |control: &str, channels: &[&str]| {
         let absent: Vec<_> = channels.iter().copied().filter(|k| if channels == GAZE { !turns(k) } else { !has(k) }).collect();
         if !absent.is_empty() {

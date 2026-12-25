@@ -67,6 +67,7 @@ pub fn update(
     )>,
     rigs: Query<&constraints::ConstraintRig>,
     scores: Query<&performance::Score>,
+    cuts: Query<&IlTeatrinoCut>,
     children: Query<&Children>,
     meshes: Query<(), With<Mesh3d>>,
     props: Query<(Entity, &canonical::PropSocketRoot)>,
@@ -79,8 +80,9 @@ pub fn update(
     let carrying: EntityHashSet = attached.filter(|(e, _)| children.iter_descendants(*e).any(|m| seen.contains(&m))).map(|(_, base)| base).collect();
     let playing = transport.0 || probe.is_some_and(|p| p.advancing());
     let wake_all = !still.is_empty() || (state.is_changed() && !playing);
+    let frame = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref()).map_or(0., |c| state.t * c.duration_frames.saturating_sub(1) as f32);
     // A visible actor can look at, aim at or hold on to one that is out of frame.
-    let mut watched: HashSet<&str> = scores.iter().flat_map(performance::Score::gaze_targets).collect();
+    let mut watched: HashSet<&str> = scores.iter().flat_map(|s| s.gaze_targets(frame)).collect();
     for rig in &rigs {
         let targets = rig.look_at.iter().map(|l| &l.target).chain(rig.aim_at.iter().map(|a| &a.target));
         watched.extend(targets.filter_map(RigTarget::bone).map(|(id, _)| id));

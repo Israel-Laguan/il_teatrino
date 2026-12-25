@@ -94,13 +94,18 @@ pub fn live(slider: &Live, value: f64) -> Vec<Call> {
 pub fn run(w: &mut World, label: &str, calls: Vec<Call>) {
     w.get_resource_or_init::<OperatorWarnings>().0.clear();
     let done = with_history_span(w, label.to_owned(), |w| {
-        calls.into_iter().all(|(id, params)| {
+        // One hand can refuse what the other one does.
+        any(calls, |(id, params)| {
             let call = params.into_iter().fold(w.operator(id), |call, (k, v)| call.param(k, v));
             call.call().is_ok_and(|r| r.is_finished())
         })
     });
     let said = std::mem::take(&mut w.get_resource_or_init::<OperatorWarnings>().0);
     w.resource_mut::<Form>().note = note(done, &said);
+}
+/// Do all of them, and tell whether one worked.
+pub fn any<T>(all: Vec<T>, act: impl FnMut(T) -> bool) -> bool {
+    all.into_iter().map(act).fold(false, |a, b| a | b)
 }
 /// What the window says after a command.
 pub fn note(done: bool, said: &[String]) -> String {

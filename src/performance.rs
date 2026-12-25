@@ -65,10 +65,14 @@ impl Face {
         let mut limits = groups.map(|g| Limits::new(&names, g));
         if let Some(found) = &mut limits {
             let morphs: Vec<_> = parts.iter().filter_map(|m| m.try_morph_targets().ok()).collect();
-            if let [Some(close), Some(jaw)] = ["MouthClose", "JawOpen"].map(|k| names.iter().position(|n| n == k)) {
+            // Several shapes can play a channel. The limits count each of them, so their mean is what one counts for.
+            let shapes = ["MouthClose", "JawOpen"].map(|k| (0..names.len()).filter(|i| names[*i] == k).collect::<Vec<_>>());
+            if shapes.iter().all(|s| !s.is_empty()) {
                 let of = |all: &Vec<bevy::mesh::morph::MorphAttributes>| {
                     let count = all.len() / names.len();
-                    (0..count).map(|v| [close, jaw].map(|i| all[i * count + v].position.y)).collect::<Vec<_>>()
+                    (0..count)
+                        .map(|v| shapes.each_ref().map(|s| s.iter().map(|i| all[i * count + v].position.y).sum::<f32>() / s.len() as f32))
+                        .collect::<Vec<_>>()
                 };
                 if let Some(share) = limits::closing(&morphs.iter().flat_map(|all| of(all)).collect::<Vec<_>>()) {
                     *found = std::mem::take(found).with_closing(share);
@@ -218,12 +222,21 @@ fn sample(keys: &[(f32, f32)], f: f32) -> f32 {
     x + (y - x) * smooth((f - a) / (b - a))
 }
 impl Score {
-    /// Names of the actors and objects this performance looks at.
-    pub(crate) fn gaze_targets(&self) -> impl Iterator<Item = &str> {
-        self.gaze.as_ref().and_then(Value::as_str).filter(|name| *name != "camera").into_iter().chain(self.look_names())
+    fn old_target(&self) -> Option<&str> {
+        self.gaze.as_ref()?.as_str().filter(|name| *name != "camera")
     }
-    fn look_names(&self) -> impl Iterator<Item = &str> {
-        self.look.iter().flat_map(|gaze| &gaze.looks).filter_map(|(_, target)| target.name())
+    /// Names of the actors and objects this performance looks at, at a frame.
+    pub(crate) fn gaze_targets(&self, frame: f32) -> impl Iterator<Item = &str> {
+        self.old_target().into_iter().chain(self.look.iter().flat_map(move |gaze| gaze.names(frame)))
+    }
+    /// The same for all frames.
+    fn gaze_names(&self) -> impl Iterator<Item = &str> {
+        self.old_target().into_iter().chain(self.look.iter().flat_map(|gaze| &gaze.looks).filter_map(|(_, target)| target.name()))
+    }
+    /// The new gaze, if anything moves the eyes. Limits alone leave them to the clip.
+    fn aims(&self, c: &Character) -> Option<&gaze::Gaze> {
+        let moved = || ["gazeX", "gazeY", "saccade"].iter().chain(gaze::TRACKS.as_flattened()).any(|k| self.curves.contains_key(*k));
+        self.look.as_ref().filter(|gaze| !gaze.looks.is_empty() || c.gaze_x != 0. || c.gaze_y != 0. || moved())
     }
     pub fn gaze_limits(&self) -> gaze::Degrees {
         gaze::Degrees(self.look.as_ref().map(|gaze| gaze.limits).unwrap_or_default())
@@ -363,8 +376,12 @@ pub fn bind(
             let eyes = profile.eyes.as_ref().map_or([None; 2], |names| names.each_ref().map(|n| r.bones.get(n).copied()));
             let mut parts = vec![];
             for face in &s.faces {
-                for &child in children.get(face.mesh).into_iter().flatten() {
+                // The mesh can also be on the entity with the weights.
+                for child in children.get(face.mesh).into_iter().flatten().copied().chain([face.mesh]) {
                     let Some(mesh) = primitives.get(child).ok().and_then(|m| meshes.get(&m.0)) else { continue };
+                    if mesh.try_morph_targets().is_err() {
+                        continue;
+                    }
                     parts.push(gaze::Part { mesh, names: &face.names, eyes: eyes.map(|eye| skins.place(child, eye?, e, &r)) });
                 }
             }
@@ -563,7 +580,7 @@ pub fn apply(
                 };
             } else if *role == Bone::Hand {
                 q *= Quat::from_rotation_z(get(n))
-            } else if *role == Bone::Eye && (aim.is_some() || s.look.is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
+            } else if *role == Bone::Eye && (aim.is_some() || s.aims(c).is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
                 q = *rest
             } else if *role == Bone::Mouth {
                 // The clip's jaw and the morphs would add up. A quarter open is enough for the morphs to take over.

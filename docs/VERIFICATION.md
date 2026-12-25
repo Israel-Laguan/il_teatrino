@@ -252,7 +252,7 @@ Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the s
 
 ### Eyes
 
-Measured on 2026-12-25 with the systems of the extension, but **outside the editor**: Bevy loaded the full heads, and the direction of each eyeball was fitted to its skinned vertices. 115 heads have eye joints. Female_Adult_16 has none and was not measured. Each head looked at 4 directions at 0.5 and 3 m, without turning the head.
+Measured on 2026-12-25 with the systems of the extension, but **outside the editor**: Bevy loaded the full heads, and the direction of each eyeball was fitted to its skinned vertices. 114 of the 115 full heads have eye joints, and Female_Adult_16 has none. The low level of Female_Adult_01, which is packaged here, was measured too. Each head looked at 4 directions at 0.5 and 3 m, without turning the head.
 
 | Target | Off with `gaze`, degrees | Off with `look`, degrees |
 | --- | --- | --- |

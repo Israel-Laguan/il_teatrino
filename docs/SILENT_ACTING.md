@@ -9,7 +9,7 @@ Select an actor that is in the current cut, and open **Acting** from Jackdaw's W
 | Hands | Key a gesture for one hand or both. Bend single fingers and the wrist |
 | Grips | Pick up, hold, move, release or hand over a prop. The performance needs a [grip](#grips) first |
 
-Sliders of the actor save when you let them go. The other settings wait for their button. Each change is one undo step, and the same commands are in [MCP](MCP_TOOLS.md). If a command cannot be done, the window says why. Finger and wrist angles apply to the whole cut, everything else to the current frame.
+Sliders of the actor save when you let them go. The other settings wait for their button. Each change is one undo step, and the same commands are in [MCP](MCP_TOOLS.md). If a command cannot be done, the window says why. Finger and wrist angles and the eye limits apply to the whole cut, everything else to the current frame.
 
 In the **Il Teatrino** panel, the **Performance** buttons key the current frame, and **Clear tracks** removes the actor's score. Use the Inspector performance field or MCP for precise edits.
 
@@ -149,6 +149,7 @@ Morphs are made for a neutral face, and several at once add up. `"faceLimits": t
 | `converge` | How far the eyes turn towards each other for a near target, from 0 to 1 |
 
 - **Each eye aims on its own.** Its shapes turn it as far as they can, and the eye joint does the rest. The upper lids come down with the eyes.
+- `eyes` alone, without anything that moves the eyes, leaves them to the clip.
 - `gazeX`, `gazeY` and `saccade` move both eyes from there. The tracks `gazeXL`, `gazeYL`, `gazeXR` and `gazeYR` move one eye, from -1 to 1 of its range. Positive is towards the actor's left, and up. They need `look` or `eyes`.
 - A key for an `EyeLook` shape itself takes over that eye.
 - The head turns after clips and constraints, and pose offsets stay on top. If a `LookAt` constraint already aims the head, it keeps it. Hands and props stay where they are.

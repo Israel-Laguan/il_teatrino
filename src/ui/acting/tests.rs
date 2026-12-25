@@ -1,4 +1,4 @@
-use super::actions::{calls, live, note};
+use super::actions::{any, calls, live, note};
 use super::*;
 use jackdaw_extension::prelude::ParamSpec;
 
@@ -134,12 +134,40 @@ fn the_window_shows_the_selected_actor() {
     assert_eq!((take("Channel(\"JawOpen\")"), take("Channel(\"MouthPucker\")"), take("Track(\"gazeXR\")"), take("Limit(\"up\")")), (0.6, 0., -0.5, 12.));
     let labels: Vec<_> = world.resource::<Form>().targets.iter().map(|t| t.label.clone()).collect();
     assert_eq!(labels, ["Camera", "Own prop", "Trinity: eyes", "Trinity: prop", "Point below", "Nothing (clip)"]);
+    // Another actor has its own report, and one that is not in the cut shows no values.
+    let mut actors = world.query::<(Entity, &Name)>();
+    let [neo, trinity] = ["Neo", "Trinity"].map(|name| actors.iter(world).find(|(_, n)| n.as_str() == name).unwrap().0);
+    world.entity_mut(neo).remove::<Selected>();
+    world.entity_mut(trinity).insert((Selected, RigBindings::default()));
+    app.update();
+    app.update();
+    let world = app.world_mut();
+    world.entity_mut(trinity).remove::<Selected>();
+    world.entity_mut(neo).insert(Selected);
+    app.update();
+    assert!(line(&mut app, |l| matches!(l, Line::Missing)).contains("there is no Smith"));
+    app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some("B".into());
+    app.update();
+    let world = app.world_mut();
+    assert!(world.query::<(&Live, &SliderValue)>().iter(world).all(|(l, v)| matches!(l, Live::Limit(_)) || v.0 == 0.));
+    world.resource_mut::<ActiveCutState>().cut_name = Some("A".into());
     // The chosen actor stays chosen when the list changes.
     world.resource_mut::<Form>().choices.insert("target", 2);
     world.spawn((Name::new("Cypher"), IlTeatrinoCharacter::default()));
     app.update();
     let form = app.world().resource::<Form>();
     assert_eq!(form.targets[form.choice("target")].label, "Trinity: eyes");
+}
+
+#[test]
+fn one_hand_does_not_stop_the_other() {
+    let mut done = vec![];
+    assert!(any(vec!["left", "right"], |hand| {
+        done.push(hand);
+        hand == "right"
+    }));
+    assert_eq!(done, ["left", "right"]);
+    assert!(!any(vec!["left", "right"], |_| false));
 }
 
 #[test]

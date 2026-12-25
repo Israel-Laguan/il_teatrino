@@ -21,7 +21,7 @@ No release version is assigned yet.
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-125. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
+**Open tasks without a plan:** T-005, T-014, T-083, T-084, the T-095 and T-096 spikes, and T-110 to T-124. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
 
 ## PR Dependencies
 

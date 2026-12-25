@@ -279,11 +279,7 @@ impl FaceProfile {
             .collect();
         let mut missing: BTreeSet<_> = expressions.values().flat_map(|e| e.missing.iter().cloned()).collect();
         // Gaze also plays from shapes that turn both eyes.
-        let both = |k: &str| match k {
-            "EyeLookOutLeft" | "EyeLookInRight" => has("EyeLookLeft"),
-            "EyeLookInLeft" | "EyeLookOutRight" => has("EyeLookRight"),
-            _ => false,
-        };
+        let both = |k: &str| BOTH_EYES.iter().any(|(both, each)| each.contains(&k) && has(both));
         missing.extend(VISEMES.iter().chain(&GAZE).filter(|k| !has(k) && !has(base(k)) && !both(k)).map(|k| (*k).to_owned()));
         let other = |k: &str| k.strip_suffix("Left").map(|b| format!("{b}Right")).or_else(|| k.strip_suffix("Right").map(|b| format!("{b}Left")));
         let one_sided = channels.keys().filter(|k| base(k) != k.as_str() && !has(base(k)) && other(k).is_some_and(|o| !has(&o))).cloned().collect();

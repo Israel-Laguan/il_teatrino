@@ -246,6 +246,8 @@ mod tests {
         assert_eq!(weights(turns, direction(Vec2::new(0.6, 0.4))), [1., 1.]);
         let [side, up] = weights([turns[0], None], direction(Vec2::new(0.2, 0.3)));
         assert!(up == 0. && (angles(turned([turns[0], None], [side, 0.])).x - 0.2).abs() < 1e-3);
+        // Also straight up, where the missing shape has nothing to do.
+        assert!(weights([None, turns[1]], direction(Vec2::new(0., 0.1)))[1] > 0.5);
         assert_eq!(weights([None, None], Vec3::Z), [0.; 2]);
     }
 

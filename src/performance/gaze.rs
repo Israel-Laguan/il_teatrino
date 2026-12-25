@@ -74,6 +74,10 @@ pub struct Gaze {
 }
 
 impl Gaze {
+    /// The names that are looked at at a frame.
+    pub fn names(&self, frame: f32) -> impl Iterator<Item = &str> {
+        self.now(frame).filter_map(|(.., target)| target.name())
+    }
     /// The looks that count at a frame, each with the progress of the eyes and the head. What a finished look replaced does not.
     fn now(&self, frame: f32) -> impl Iterator<Item = ([f32; 2], &Moment, &Target)> {
         let first = self.looks.iter().rposition(|(m, _)| m.progress(frame) == [1.; 2]).unwrap_or(0);
@@ -404,8 +408,8 @@ pub fn apply(
     let parents = &scene.parents;
     let playing: Vec<_> = actors
         .iter()
-        .filter(|(_, s, _, track, ..)| s.look.is_some() && track.cut == cut.name)
-        .filter_map(|(root, s, c, _, rig, profile)| Some((root, s, s.look.as_ref()?, c, joints(root, rig, RigProfile::or_empty(profile), parents)?)))
+        .filter(|(_, _, _, track, ..)| track.cut == cut.name)
+        .filter_map(|(root, s, c, _, rig, profile)| Some((root, s, s.aims(c)?, c, joints(root, rig, RigProfile::or_empty(profile), parents)?)))
         .collect();
     let mut heads = vec![];
     for (root, _, gaze, _, j) in &playing {
@@ -480,17 +484,18 @@ pub fn apply(
     }
 }
 
-/// Targets that no single object has, for the report and the window.
+/// Targets of the current performance that no single object has, for the report and the window.
 pub fn lost(w: &mut World, root: Entity) -> Vec<String> {
-    let names: std::collections::BTreeSet<_> = w.get::<Score>(root).into_iter().flat_map(Score::look_names).map(str::to_owned).collect();
+    let score = w.get::<Character>(root).and_then(|c| read_score(&c.performance, RigProfile::or_empty(w.get(root))));
+    let names: std::collections::BTreeSet<_> = score.iter().flat_map(|(_, s)| s.gaze_names()).map(str::to_owned).collect();
     let mut query = w.query::<&Name>();
     let mut count = |name: &str| query.iter(w).filter(|n| n.as_str() == name).count();
     let mut found: Vec<_> = vec![];
     for name in &names {
         match count(name) {
-            0 => found.push(format!("look: there is no {name}")),
+            0 => found.push(format!("gaze target: there is no {name}")),
             1 => {}
-            n => found.push(format!("look: {n} objects are named {name}")),
+            n => found.push(format!("gaze target: {n} objects are named {name}")),
         }
     }
     found

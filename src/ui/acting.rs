@@ -326,7 +326,8 @@ pub(super) fn refresh(
     let actor = actor.single().ok();
     let last = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref()).map(|c| c.duration_frames.saturating_sub(1));
     let frame = (state.t * last.unwrap_or(0) as f32).round();
-    let score = actor.and_then(|a| a.1);
+    // The actor plays only in its own cut.
+    let score = actor.filter(|a| a.2.is_some_and(|t| Some(&t.cut) == state.cut_name.as_ref())).and_then(|a| a.1);
     for (line, mut text) in &mut lines {
         let words = match line {
             Line::Actor => match (actor, last) {
@@ -362,12 +363,14 @@ pub(super) fn refresh(
     }
 }
 /// Say what the face cannot play, when the actor or its performance changes.
-pub(super) fn missing(w: &mut World) {
+pub(super) fn missing(w: &mut World, mut shown: Local<Option<Entity>>) {
     let mut lines = w.query::<(&Line, Entity)>();
     let Some(line) = lines.iter(w).find(|(l, _)| matches!(l, Line::Missing)).map(|l| l.1) else { return };
     let mut actors = w.query_filtered::<(Entity, Ref<IlTeatrinoCharacter>, Ref<RigBindings>, Option<Ref<performance::Score>>), With<Selected>>();
     let found = actors.single(w).ok().map(|(e, c, rig, score)| (e, c.is_changed() || rig.is_changed() || score.is_some_and(|s| s.is_changed())));
-    if found.is_some_and(|(_, changed)| !changed) && w.get::<Text>(line).is_some_and(|t| !t.0.is_empty()) {
+    let now = found.map(|f| f.0);
+    let same = std::mem::replace(&mut *shown, now) == now;
+    if same && found.is_some_and(|(_, changed)| !changed) && w.get::<Text>(line).is_some_and(|t| !t.0.is_empty()) {
         return;
     }
     let words = found.map_or_else(String::new, |(e, _)| {

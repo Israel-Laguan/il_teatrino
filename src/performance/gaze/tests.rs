@@ -75,11 +75,14 @@ fn figure(app: &mut App, name: &str, at: Vec3, turn: f32, performance: Value) ->
         rig.bones.insert(name.into(), e);
     }
     let profile = RigProfile::from_tag(&json!({"rig":{"eyes":["eye.L","eye.R"]}})).unwrap();
+    let character = Character { performance: performance.to_string(), ..default() };
     let mut s = score(performance);
     s.eyes = measure(&[], [true; 2]);
+    // As `bind` does.
+    s.bones = ["eye.L", "eye.R"].map(|name| (rig.bones[name], rig.rest[&rig.bones[name]], name.to_owned(), Bone::Eye)).into();
     let track = IlTeatrinoTrack { cut: "c".into(), ..default() };
     let place = stage::preview::PreviewPose { node_id: None, cut: "c".into(), t: 0., translation: Some(at), rotation: None, scale: None, visible: None };
-    app.world_mut().entity_mut(root).insert((rig, profile, s, track, place, IlTeatrinoPose::default(), Character::default()));
+    app.world_mut().entity_mut(root).insert((rig, profile, s, track, place, IlTeatrinoPose::default(), character));
     root
 }
 
@@ -160,7 +163,7 @@ fn eyes_reach_every_kind_of_target() {
     assert!(facing(&app, neo).angle_between(Quat::from_rotation_y(0.3) * Vec3::Z) < 1e-3);
     // A second lamp makes the name useless.
     app.world_mut().spawn((Name::new("lamp"), Transform::IDENTITY));
-    assert_eq!(lost(app.world_mut(), neo), ["look: 2 objects are named lamp"]);
+    assert_eq!(lost(app.world_mut(), neo), ["gaze target: 2 objects are named lamp"]);
     show(&mut app, 55.);
     assert!(off(&app, neo, point)[0] > 5.);
 }
@@ -228,7 +231,7 @@ fn the_head_respects_constraints_offsets_and_arms() {
 }
 
 #[test]
-fn a_held_prop_is_followed_in_the_hand_and_out_of_it() {
+fn the_middle_of_a_prop_is_the_target() {
     let mut app = stage(false);
     let neo = figure(&mut app, "Neo", Vec3::ZERO, 0., json!({"version":3,"look":[{"frame":0,"at":{"prop":"Trinity"}}]}));
     let grip = json!({"path":"props/test.glb","shapes":[{"type":"sphere","radius":0.05,"position":[0,0,0.2]}],"position":[0,1,0],"L":[0,0,0.2],
@@ -247,6 +250,48 @@ fn a_held_prop_is_followed_in_the_hand_and_out_of_it() {
 }
 
 #[test]
+fn a_prop_is_followed_from_the_table_into_the_hand_and_back() {
+    let mut app = stage(false);
+    let neo = figure(&mut app, "Neo", Vec3::ZERO, 0., json!({"version":3,"look":[{"frame":0,"at":{"prop":"Trinity"}}]}));
+    let grip = json!({"path":"props/test.glb","half":[0.01,0.01,0.1],"R":[0,0,0],"holds":[{"hand":"R","start":30,"end":70}],
+        "carry":[{"frame":0,"by":"world","position":[0.1,1.45,1.6]},{"frame":30,"by":"R"},{"frame":70,"by":"world","position":[0.25,1.55,1.65]}]});
+    let trinity = figure(
+        &mut app,
+        "Trinity",
+        Vec3::new(0., 0., 2.),
+        PI,
+        json!({"version":3,"grip":grip,"eyes":{"in":50,"out":50,"down":50},"look":[{"frame":0,"at":"prop","head":1}]}),
+    );
+    let upper = joint(&app, trinity, "upper_arm.R");
+    let mut above = upper;
+    for (name, at) in [("forearm.R", Vec3::new(-0.15, -0.2, 0.05)), ("hand.R", Vec3::new(0., -0.1, 0.22))] {
+        above = app.world_mut().spawn((Transform::from_translation(at), ChildOf(above))).id();
+        let mut rig = app.world_mut().get_mut::<RigBindings>(trinity).unwrap();
+        rig.rest.insert(above, Quat::IDENTITY);
+        rig.bones.insert(name.into(), above);
+    }
+    app.world_mut().entity_mut(trinity).insert(hands::plain_hands());
+    let prop = app.world_mut().spawn((hands::Held::test(trinity), Transform::IDENTITY, ChildOf(trinity))).id();
+    let mut held = vec![];
+    for frame in [0., 25., 45., 50., 55., 90.] {
+        // The arm moves with its clip.
+        app.world_mut().get_mut::<Transform>(upper).unwrap().rotation = Quat::from_rotation_x(-0.2 - frame * 0.004);
+        show(&mut app, frame);
+        let (at, hand) = (world(&app, prop).translation, world(&app, above));
+        if (45. ..=55.).contains(&frame) {
+            held.push((at, hand.rotation.inverse() * (at - hand.translation)));
+        }
+        for actor in [neo, trinity] {
+            let found = off(&app, actor, at);
+            assert!(found.iter().all(|a| *a < 0.05), "{found:?} at frame {frame}");
+        }
+    }
+    assert!(held[0].0.distance(held[2].0) > 0.005 && held[0].1.distance(held[2].1) < 1e-4, "the hand does not carry it: {held:?}");
+    let left = world(&app, prop).translation;
+    assert!(left.distance(Vec3::new(0.25, 1.55, 1.65)) < 1e-4, "{left}");
+}
+
+#[test]
 fn only_looks_that_still_count_are_used() {
     let look = |frame: u32| json!({"frame":frame,"at":"camera","ease":4,"follow":10});
     let gaze = parse(Some(&json!([look(0), look(20), look(40)])), None, None).unwrap();
@@ -262,6 +307,13 @@ fn each_eye_has_its_own_track_and_limits() {
     show(&mut app, 0.);
     let seen = ["eye.L", "eye.R"].map(|n| angles(world(&app, joint(&app, neo, n)).rotation * Quat::from_rotation_x(-1.) * Vec3::Z) * (180. / PI));
     assert!(seen[0].distance(Vec2::new(20., 0.)) < 0.01 && seen[1].distance(Vec2::new(-20., -5.)) < 0.01, "{seen:?}");
+    // Limits alone leave the eyes to the clip.
+    let still = figure(&mut app, "Still", Vec3::ZERO, 0., json!({"version":3,"eyes":{"in":20}}));
+    let eye = joint(&app, still, "eye.L");
+    let clip = Quat::from_rotation_y(0.2);
+    app.world_mut().get_mut::<Transform>(eye).unwrap().rotation = clip;
+    show(&mut app, 0.);
+    assert_eq!(app.world().get::<Transform>(eye).unwrap().rotation, clip);
     // Without one of the new fields these tracks do nothing, as before.
     let old = figure(&mut app, "Old", Vec3::ZERO, 0., json!({"version":3,"tracks":tracks}));
     show(&mut app, 0.);
