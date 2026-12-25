@@ -108,6 +108,26 @@ fn missing_channels_are_named_per_control() {
     let found = channels::missing(&c, &profile, &rig, &morphs);
     assert_eq!(found[..7], ["viseme: PP", "Dimple: Dimple", "broad_smile: CheekSquint", "fistL: finger joints", "gripR: grip target", "i2: joint", "jaw: jaw"]);
     assert!(found[7].starts_with("gaze target: EyeLookUpLeft") && found[8] == "gaze target: head or eye joints");
+    // The new gaze also turns eye joints, but one shape for both eyes cannot make them converge.
+    c.performance = json!({"version":3,"eyes":{},"tracks":{"gazeXL":[[0,1]]}}).to_string();
+    rig.bones.insert("head".into(), Entity::PLACEHOLDER);
+    let both = ["EyeLookLeft", "EyeLookRight", "EyeLookUp", "EyeLookDown"].map(String::from);
+    let each = "eye joints, or shapes for each eye";
+    assert_eq!(channels::missing(&c, &profile, &rig, &both), [format!("gazeXL: {each}"), format!("converge: {each}")]);
+    let jointed = RigProfile::from_tag(&json!({"rig":{"eyes":["i0","jaw"]}})).unwrap();
+    assert!(channels::missing(&c, &jointed, &rig, &[]).is_empty());
+    // One eye has a joint, the other one shapes of its own.
+    let half = RigProfile::from_tag(&json!({"rig":{"eyes":["i0","none"]}})).unwrap();
+    c.performance = json!({"version":3,"eyes":{"converge":0},"tracks":{"gazeXL":[[0,1]],"gazeXR":[[0,1]]}}).to_string();
+    let right = il_teatrino_model::channels::GAZE.into_iter().filter(|k| k.ends_with("Right")).map(String::from).collect::<Vec<_>>();
+    assert!(channels::missing(&c, &half, &rig, &right).is_empty());
+    assert_eq!(channels::missing(&c, &half, &rig, &[]), [format!("gazeXR: {each}"), format!("look: {}", right.join(", "))]);
+    c.performance = json!({"version":3,"eyes":{},"tracks":{"gazeX":[[0,1]]}}).to_string();
+    c.gaze_y = 0.5;
+    assert!(channels::missing(&c, &jointed, &rig, &[]).is_empty());
+    c.gaze_y = 0.;
+    c.performance = json!({"version":3,"tracks":{"gazeXL":[[0,1]]}}).to_string();
+    assert_eq!(channels::missing(&c, &jointed, &rig, &[]), ["gazeXL: eyes or look in the performance"]);
     c.performance = "{".into();
     assert_eq!(channels::missing(&c, &profile, &rig, &morphs), ["performance: invalid document"]);
 }

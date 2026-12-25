@@ -329,6 +329,34 @@ pub(crate) fn edit(world: &mut World, args: &OperatorParameters, change: impl Fn
     edit_with_profile(world, args, |c, _| change(c))
 }
 
+/// Change the performance of an actor as one undo step, or tell the caller why not.
+pub(crate) fn edit_performance(
+    world: &mut World,
+    args: &OperatorParameters,
+    what: &str,
+    change: impl FnOnce(&str, &RigProfile) -> Result<String, String>,
+) -> OperatorResult {
+    if character(world, args).is_none_or(|e| world.get::<IlTeatrinoCharacter>(e).is_none()) {
+        refuse(world, what, "there is no single actor with this name, or none is selected");
+        return OperatorResult::Cancelled;
+    }
+    let mut refused = None;
+    let result = edit_with_profile(world, args, |c, profile| match change(&c.performance, profile) {
+        Ok(performance) => {
+            c.performance = performance;
+            true
+        }
+        Err(reason) => {
+            refused = Some(reason);
+            false
+        }
+    });
+    if let Some(reason) = refused {
+        refuse(world, what, &reason);
+    }
+    result
+}
+
 pub(crate) fn edit_with_profile(
     world: &mut World,
     args: &OperatorParameters,

@@ -74,6 +74,9 @@ const SRANIPAL: &str = "Cheek_Puff_Left=CheekPuff Cheek_Puff_Right=CheekPuff Eye
 /// The extra shapes of the Rocketbox heads, without their number.
 const HEADBOX: &str = "L_Jaw=JawLeft R_Jaw=JawRight JawOut=JawForward MouthInflated=CheekPuff MouthSmile=MouthSmile* TongueOut=TongueOut";
 
+/// Shapes that turn both eyes sideways, with the shapes for each eye that do the same.
+pub const BOTH_EYES: [(&str, [&str; 2]); 2] = [("EyeLookLeft", ["EyeLookOutLeft", "EyeLookInRight"]), ("EyeLookRight", ["EyeLookInLeft", "EyeLookOutRight"])];
+
 /// A name without a leading `XX_12_`.
 fn unnumbered<'a>(name: &'a str, prefix: &str) -> Option<&'a str> {
     let (number, rest) = name.strip_prefix(prefix)?.split_once('_')?;
@@ -170,7 +173,12 @@ pub fn aliases<'a>(names: impl IntoIterator<Item = &'a str>, profile: &RigProfil
     let names: BTreeSet<&str> = names.into_iter().collect();
     let mut taken: BTreeSet<String> = names.iter().filter(|n| profile.aliases.contains_key(**n)).map(|n| profile.channel(n).to_owned()).collect();
     // Each side counts on its own, but a shape without a side is both of them.
-    let is_taken = |taken: &BTreeSet<String>, k: &str| taken.contains(base(k)) || covers(|k| taken.contains(k), k);
+    let is_taken = |taken: &BTreeSet<String>, k: &str| {
+        // A shape for both eyes makes the same turn as one for each.
+        let turns =
+            BOTH_EYES.iter().any(|(both, each)| if k == *both { each.iter().any(|k| taken.contains(*k)) } else { each.contains(&k) && taken.contains(*both) });
+        turns || taken.contains(base(k)) || covers(|k| taken.contains(k), k)
+    };
     // Within a convention, one side is better than both at once, and FACS has several units for some channels.
     let mut found: Vec<_> = names
         .iter()
@@ -271,11 +279,7 @@ impl FaceProfile {
             .collect();
         let mut missing: BTreeSet<_> = expressions.values().flat_map(|e| e.missing.iter().cloned()).collect();
         // Gaze also plays from shapes that turn both eyes.
-        let both = |k: &str| match k {
-            "EyeLookOutLeft" | "EyeLookInRight" => has("EyeLookLeft"),
-            "EyeLookInLeft" | "EyeLookOutRight" => has("EyeLookRight"),
-            _ => false,
-        };
+        let both = |k: &str| BOTH_EYES.iter().any(|(both, each)| each.contains(&k) && has(both));
         missing.extend(VISEMES.iter().chain(&GAZE).filter(|k| !has(k) && !has(base(k)) && !both(k)).map(|k| (*k).to_owned()));
         let other = |k: &str| k.strip_suffix("Left").map(|b| format!("{b}Right")).or_else(|| k.strip_suffix("Right").map(|b| format!("{b}Left")));
         let one_sided = channels.keys().filter(|k| base(k) != k.as_str() && !has(base(k)) && other(k).is_some_and(|o| !has(&o))).cloned().collect();
@@ -343,6 +347,11 @@ mod tests {
         assert!(aliases(["MouthSmileLeft", "mouthSmileRight", "AU12", "AU_12_L_LipCornerPuller"], &none).keys().eq(["mouthSmileRight"]));
         assert!(aliases(["MouthSmile", "mouthSmileRight"], &none).is_empty());
         assert_eq!(aliases(["Cheek_Puff_Left", "Cheek_Puff_Right"], &none).len(), 2);
+        // A shape for both eyes would turn them again, whichever convention has it.
+        assert!(
+            aliases(["AK_15_EyeLookOutLeft", "AK_14_EyeLookInRight", "AU_61_EyesTurnLeft"], &none).keys().eq(["AK_14_EyeLookInRight", "AK_15_EyeLookOutLeft"])
+        );
+        assert!(aliases(["AU61", "AU62", "Eye_Left_Left", "Eye_Right_Left"], &none).keys().eq(["AU61", "AU62"]));
     }
 
     #[test]

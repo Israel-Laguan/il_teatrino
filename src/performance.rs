@@ -1,4 +1,5 @@
 mod channels;
+pub mod gaze;
 mod gestures;
 pub mod material_slots;
 mod texture_replacement;
@@ -34,6 +35,9 @@ type Curves = BTreeMap<String, Vec<(f32, f32)>>;
 pub struct Score {
     pub grip: Option<hands::grip::Grip>,
     gaze: Option<Value>,
+    /// Replaces `gaze`, with its own system.
+    look: Option<gaze::Gaze>,
+    eyes: [gaze::EyeShapes; 2],
     curves: Curves,
     cues: Vec<(f32, f32, usize, f32)>,
     offset: f32,
@@ -58,8 +62,22 @@ impl Face {
     /// `parts` are the meshes that share the weights. Hair and eyelashes can come before the face.
     fn new(entity: Entity, names: Vec<String>, parts: &[&Mesh], groups: Option<&Vec<Vec<String>>>) -> Self {
         let mut balance = vec![1.; names.len()];
-        if groups.is_some() {
+        let mut limits = groups.map(|g| Limits::new(&names, g));
+        if let Some(found) = &mut limits {
             let morphs: Vec<_> = parts.iter().filter_map(|m| m.try_morph_targets().ok()).collect();
+            // Several shapes can play a channel. The limits count each of them, so their mean is what one counts for.
+            let shapes = ["MouthClose", "JawOpen"].map(|k| (0..names.len()).filter(|i| names[*i] == k).collect::<Vec<_>>());
+            if shapes.iter().all(|s| !s.is_empty()) {
+                let of = |all: &Vec<bevy::mesh::morph::MorphAttributes>| {
+                    let count = all.len() / names.len();
+                    (0..count)
+                        .map(|v| shapes.each_ref().map(|s| s.iter().map(|i| all[i * count + v].position.y).sum::<f32>() / s.len() as f32))
+                        .collect::<Vec<_>>()
+                };
+                if let Some(share) = limits::closing(&morphs.iter().flat_map(|all| of(all)).collect::<Vec<_>>()) {
+                    *found = std::mem::take(found).with_closing(share);
+                }
+            }
             let size = |i: usize| {
                 let of = |all: &Vec<bevy::mesh::morph::MorphAttributes>| {
                     let count = all.len() / names.len();
@@ -74,7 +92,7 @@ impl Face {
                 }
             }
         }
-        Self { mesh: entity, balance, limits: groups.map(|g| Limits::new(&names, g)), names }
+        Self { mesh: entity, balance, limits, names }
     }
 }
 /// What an operator starts a score with.
@@ -124,6 +142,13 @@ fn compile(v: &Value, profile: &RigProfile) -> Option<Score> {
             return None;
         }
         s.grip = Some(hands::grip::parse(g).inspect_err(|e| debug!("il-teatrino grip: {e}")).ok()?);
+    }
+    if v.get("look").is_some() || v.get("eyes").is_some() {
+        if v["version"] != 3 {
+            return None;
+        }
+        let gaze = gaze::parse(v.get("look"), v.get("eyes"), v.get("gaze"));
+        s.look = Some(gaze.inspect_err(|e| debug!("il-teatrino gaze: {e}")).ok()?);
     }
     if let Some(limited) = v.get("faceLimits") {
         s.limited = limited.as_bool().filter(|_| v["version"] == 3)?;
@@ -197,9 +222,28 @@ fn sample(keys: &[(f32, f32)], f: f32) -> f32 {
     x + (y - x) * smooth((f - a) / (b - a))
 }
 impl Score {
-    /// Name of the actor or prop this performance looks at.
-    pub(crate) fn gaze_target(&self) -> Option<&str> {
+    fn old_target(&self) -> Option<&str> {
         self.gaze.as_ref()?.as_str().filter(|name| *name != "camera")
+    }
+    /// Names of the actors and objects this performance looks at, at a frame.
+    pub(crate) fn gaze_targets(&self, frame: f32) -> impl Iterator<Item = &str> {
+        self.old_target().into_iter().chain(self.look.iter().flat_map(move |gaze| gaze.names(frame)))
+    }
+    /// The same for all frames.
+    fn gaze_names(&self) -> impl Iterator<Item = &str> {
+        self.old_target().into_iter().chain(self.look.iter().flat_map(|gaze| &gaze.looks).filter_map(|(_, target)| target.name()))
+    }
+    /// The new gaze, if anything moves the eyes. Limits alone leave them to the clip.
+    fn aims(&self, c: &Character) -> Option<&gaze::Gaze> {
+        let moved = || ["gazeX", "gazeY", "saccade"].iter().chain(gaze::TRACKS.as_flattened()).any(|k| self.curves.contains_key(*k));
+        self.look.as_ref().filter(|gaze| !gaze.looks.is_empty() || c.gaze_x != 0. || c.gaze_y != 0. || moved())
+    }
+    pub fn gaze_limits(&self) -> gaze::Degrees {
+        gaze::Degrees(self.look.as_ref().map(|gaze| gaze.limits).unwrap_or_default())
+    }
+    /// Small deterministic jumps of both eyes, as a part of their range.
+    fn saccade(&self, c: &Character, f: f32) -> f32 {
+        self.get("saccade", f) * (((f / 30. + c.phase() * 5.) * 2.4).floor() * 72.13).sin() * 0.045
     }
     pub fn get(&self, k: &str, f: f32) -> f32 {
         self.curves.get(k).map_or(0., |c| sample(c, f))
@@ -271,7 +315,7 @@ pub fn learn(
         cmds.entity(e).insert(Learned(ids));
     }
 }
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn bind(
     mut cmds: Commands,
     actors: Query<(Entity, Ref<Character>, Ref<RigBindings>, Option<&Score>, Option<&detail::Detail>, Option<Ref<RigProfile>>)>,
@@ -280,6 +324,7 @@ pub fn bind(
     bones: Query<(&Transform, Option<&Before>)>,
     children: Query<&Children>,
     primitives: Query<&Mesh3d>,
+    skins: gaze::Skins,
 ) {
     for (e, c, r, old, d, profile) in &actors {
         if c.performance.is_empty() {
@@ -326,6 +371,21 @@ pub fn bind(
                 let rest = old.and_then(|o| o.bones.iter().find(|x| x.0 == id)).map_or_else(|| prev.map_or(tf.rotation, |b| b.0), |b| b.1);
                 s.bones.push((id, r.rest.get(&id).copied().unwrap_or(rest), n.clone(), role))
             }
+        }
+        if s.look.is_some() {
+            let eyes = profile.eyes.as_ref().map_or([None; 2], |names| names.each_ref().map(|n| r.bones.get(n).copied()));
+            let mut parts = vec![];
+            for face in &s.faces {
+                // The mesh can also be on the entity with the weights.
+                for child in children.get(face.mesh).into_iter().flatten().copied().chain([face.mesh]) {
+                    let Some(mesh) = primitives.get(child).ok().and_then(|m| meshes.get(&m.0)) else { continue };
+                    if mesh.try_morph_targets().is_err() {
+                        continue;
+                    }
+                    parts.push(gaze::Part { mesh, names: &face.names, eyes: eyes.map(|eye| skins.place(child, eye?, e, &r)) });
+                }
+            }
+            s.eyes = gaze::measure(&parts, eyes.map(|eye| eye.is_some()));
         }
         cmds.entity(e).insert(s);
     }
@@ -378,7 +438,7 @@ pub fn apply(
             }
             Some(t)
         };
-        let aim = s.gaze.as_ref().and_then(|v| {
+        let aim = s.gaze.as_ref().filter(|_| s.look.is_none()).and_then(|v| {
             let target = match v.as_str() {
                 Some("camera") => cut.sample(state.t).0,
                 Some(name) => {
@@ -400,7 +460,7 @@ pub fn apply(
             let [left, right] = profile.eyes.as_ref()?;
             Some([eye(left)?, eye(right)?])
         });
-        let shift = get("saccade") * ((phase * 2.4).floor() * 72.13).sin() * 0.045;
+        let shift = s.saccade(c, f);
         // How far the jaw is open, for its joints.
         let mut jaw = 0f32;
         for face in &s.faces {
@@ -520,7 +580,7 @@ pub fn apply(
                 };
             } else if *role == Bone::Hand {
                 q *= Quat::from_rotation_z(get(n))
-            } else if *role == Bone::Eye && (aim.is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
+            } else if *role == Bone::Eye && (aim.is_some() || s.aims(c).is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
                 q = *rest
             } else if *role == Bone::Mouth {
                 // The clip's jaw and the morphs would add up. A quarter open is enough for the morphs to take over.
@@ -559,6 +619,11 @@ fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> Ope
             let Some((v, _)) = read_score(&c.performance, profile) else { return false };
             v
         };
+        // The tracks of one eye belong to the new gaze.
+        if gaze::TRACKS.as_flattened().contains(&name) && v.get("look").is_none() && v.get("eyes").is_none() {
+            v["eyes"] = json!({});
+            v["version"] = json!(3);
+        }
         let k = &mut v["tracks"][name];
         if k.is_null() {
             *k = json!([])
@@ -584,11 +649,20 @@ fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> Ope
         frame(f64, default = 0.0, doc = "Zero-based frame"),
         weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
     ),
-    description = "Key a facial channel, emotion, viseme or hand gesture at an absolute cut frame."
+    description = "Key a facial channel, emotion, viseme or hand gesture at an absolute cut frame. gazeXL, gazeYL, gazeXR and gazeYR turn one eye, from -1 to 1 of its range."
 )]
 pub fn set_keyframe(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(n) = a.as_str("channel") else { return OperatorResult::Cancelled };
     key(w, &a, n, param_f32(&a, "frame", 0.), param_f32(&a, "weight", 1.))
+}
+/// What the actor cannot play, from its rig, its face and the names it looks at.
+pub fn missing(w: &mut World, e: Entity) -> Vec<String> {
+    let (Some(r), Some(c)) = (w.get::<RigBindings>(e), w.get::<Character>(e)) else { return vec![] };
+    let meshes = w.resource::<Assets<Mesh>>();
+    let names = r.faces.iter().filter_map(|e| meshes.get(w.get::<MorphWeights>(*e)?.first_mesh()?)?.try_morph_target_names().ok()?);
+    let mut found = channels::missing(c, RigProfile::or_empty(w.get(e)), r, &names.flatten().cloned().collect::<Vec<_>>());
+    found.extend(gaze::lost(w, e));
+    found
 }
 #[operator(
     id = "il_teatrino.face.inspect",
@@ -614,16 +688,17 @@ pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
             Some(json!({"names":names,"weights":h.weights()}))
         })
         .collect();
-    let data = json!({
+    let mut data = json!({
         "bones": r.bones.keys().collect::<Vec<_>>(),
         "faces": faces,
         "rig": w.get::<RigProfile>(e),
         "lod": w.get::<detail::Detail>(e).map(|d| &d.current),
         "face": face::FaceProfile::new(morphs.iter().map(String::as_str), profile),
-        "missing_channels": channels::missing(c, profile, r, &morphs),
         "performance": serde_json::from_str::<Value>(&c.performance).ok()
     });
-    if path.ends_with(".json") && jackdaw_extension::document::write_atomic(std::path::Path::new(path), data.to_string().as_bytes()).is_ok() {
+    let path = path.to_owned();
+    data["missing_channels"] = json!(missing(w, e));
+    if path.ends_with(".json") && jackdaw_extension::document::write_atomic(std::path::Path::new(&path), data.to_string().as_bytes()).is_ok() {
         OperatorResult::Finished
     } else {
         OperatorResult::Cancelled
@@ -722,16 +797,7 @@ pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(frame) = cursor(w) else { return OperatorResult::Cancelled };
     let ease = a.as_float("ease").map(|v| v as f32);
     let name = a.as_str("gesture").unwrap_or("point");
-    humanoid::edit_with_profile(w, &a, |c, profile| match gestures::key(&c.performance, profile, hands, name, frame, param_f32(&a, "weight", 1.), ease) {
-        Ok(performance) => {
-            c.performance = performance;
-            true
-        }
-        Err(reason) => {
-            warn!("il-teatrino gesture: {reason}");
-            false
-        }
-    })
+    humanoid::edit_performance(w, &a, "gesture", |old, profile| gestures::key(old, profile, hands, name, frame, param_f32(&a, "weight", 1.), ease))
 }
 #[operator(
     id = "il_teatrino.performance.reset",
@@ -752,7 +818,7 @@ pub fn clear_tracks(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
     label = "Remove key",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        channel(String, doc = "Performance channel name, or gestures.L or gestures.R"),
+        channel(String, doc = "Performance channel name, look, or gestures.L or gestures.R"),
         frame(f64, doc = "Zero-based frame")
     ),
     description = "Remove one authored channel or gesture key."
@@ -770,6 +836,23 @@ fn without_key(performance: &str, profile: &RigProfile, channel: &str, frame: f3
     let (mut v, _) = read_score(performance, profile)?;
     // Gestures have their own list for each hand.
     let (group, name) = channel.split_once('.').filter(|(g, hand)| *g == "gestures" && matches!(*hand, "L" | "R")).unwrap_or(("tracks", channel));
+    if channel == "look" {
+        let keys = v["look"].as_array_mut()?;
+        let len = keys.len();
+        keys.retain(|k| num(&k["frame"]) != Some(frame));
+        if len == keys.len() {
+            return None;
+        }
+        if keys.is_empty() {
+            v.as_object_mut()?.remove("look");
+            // Tracks of one eye need one of the two fields.
+            if v["eyes"].is_null() && gaze::TRACKS.as_flattened().iter().any(|k| v["tracks"].get(*k).is_some()) {
+                v["eyes"] = json!({});
+            }
+        }
+        let v = v.to_string();
+        return read_score(&v, profile).map(|_| v);
+    }
     let keys = v[group][name].as_array_mut()?;
     let len = keys.len();
     keys.retain(|p| num(p.get("frame").unwrap_or(&p[0])) != Some(frame));

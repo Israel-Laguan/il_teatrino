@@ -5,6 +5,7 @@ use bevy::{
     ui_widgets::{Activate, SliderDragState, SliderPrecision, SliderRange, SliderValue, ValueChange},
 };
 
+pub(crate) mod acting;
 mod cut_selector;
 mod frame_scrubber;
 mod pose_sliders;
@@ -15,7 +16,12 @@ pub(super) fn install(app: &mut App) {
         .add_observer(cut_selector::select)
         .add_observer(frame_scrubber::scrub)
         .add_observer(pose_sliders::step)
-        .add_observer(pose_sliders::edit);
+        .add_observer(pose_sliders::edit)
+        .init_resource::<acting::Form>()
+        .add_systems(Update, (acting::build, acting::arrange, acting::refresh, acting::missing).chain())
+        .add_observer(acting::moved)
+        .add_observer(acting::chosen)
+        .add_observer(acting::press);
 }
 
 pub(super) fn cuts(col: &mut ChildSpawner) {
@@ -55,6 +61,7 @@ mod tests {
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::world_serialization::WorldSerializationPlugin, bevy::scene::ScenePlugin))
             .init_asset::<Font>()
             .init_asset::<Image>()
+            .init_asset::<Mesh>()
             .init_resource::<humanoid::Transport>()
             .insert_resource(ActiveCutState { cut_name: Some("A".into()), t: 1. });
         install(&mut app);

@@ -108,7 +108,7 @@ pub fn key(performance: &str, profile: &RigProfile, hands: &[usize], name: &str,
 }
 
 /// Add an entry to a list in the order of its frames, or replace the one at its frame.
-fn put(list: &mut Value, frame: f32, entry: Value, at: impl Fn(&Value) -> Option<f32>) -> Result<(), String> {
+pub fn put(list: &mut Value, frame: f32, entry: Value, at: impl Fn(&Value) -> Option<f32>) -> Result<(), String> {
     if list.is_null() {
         *list = json!([]);
     }

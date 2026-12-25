@@ -98,7 +98,7 @@ This would change if a settings map on the cut does not survive save, reopen and
 
 | Journey | By hand | Through MCP |
 | --- | --- | --- |
-| Make and refine a cut | Add a cut, tick an actor "In shot", choose pose and coat in the popover, frame the camera, take a photo. Warm the light, take another, choose take 2 | `cut.get`, `cut.change` with pose, coat and light together, `screenshot`, `cut.capture`, `take.choose` |
+| Make and refine a cut | Add a cut, tick an actor "In shot", choose pose and coat in a docked window, frame the camera, take a photo. Warm the light, take another, choose take 2 | `cut.get`, `cut.change` with pose, coat and light together, `screenshot`, `cut.capture`, `take.choose` |
 | Try three moods and go back | Retake from take 2, change the light, take a photo, repeat. Compare side by side and choose | `take.load`, `cut.change`, `cut.capture`, repeated, then `take.compare`. The agent reports differences and the person chooses |
 | Turn a still into a move | Open the chosen take, set the end camera and pose, scrub, photograph start, middle and end | `cut.change` with end values, `cut.apply` at several frames, `cut.capture` |
 

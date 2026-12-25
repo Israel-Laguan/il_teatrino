@@ -99,6 +99,12 @@ impl Shape {
         self.0.iter().min_by(|a, b| a.gap(p).total_cmp(&b.gap(p))).expect("a shape has parts")
     }
 
+    /// The middle between the outermost points along each axis.
+    pub fn middle(&self) -> Vec3 {
+        let most = |axis: Vec3| self.0.iter().map(|part| part.reach(axis)).fold(f32::MIN, f32::max);
+        Vec3::from_array(Vec3::AXES.map(|axis| (most(axis) - most(-axis)) / 2.))
+    }
+
     pub fn seen_from(&self, origin: Vec3, turn: Quat) -> Self {
         Self(self.0.iter().map(|p| p.seen_from(origin, turn)).collect())
     }
@@ -149,6 +155,8 @@ mod tests {
         let head = Part { solid: Solid::Box { half: Vec3::splat(0.2) }, at: Vec3::Z * 0.5, turn: Quat::IDENTITY };
         let hammer = Shape::new(vec![handle, head]).unwrap();
         assert_eq!((hammer.nearest(Vec3::NEG_Z * 0.2), hammer.nearest(Vec3::Z * 0.6)), (&handle, &head));
+        // From -0.3 to 0.7 along Z.
+        assert!(hammer.middle().distance(Vec3::Z * 0.2) < 1e-6);
         let (origin, turn) = (Vec3::new(0.1, 0.2, 0.3), Quat::from_rotation_y(1.));
         let moved = hammer.seen_from(origin, turn);
         for p in [Vec3::ZERO, Vec3::ONE, Vec3::new(0.2, 0., 0.5)] {

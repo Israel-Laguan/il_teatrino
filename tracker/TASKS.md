@@ -124,7 +124,7 @@
 > **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. T-095 and T-096 under M-003 come first.
 
 ### M-032: Cuts and Takes
-- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting and held props. Migrate old scenes
+- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes
 - [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes
 - [ ] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal
 - [ ] **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step
@@ -160,12 +160,12 @@ No plan or release version is assigned yet.
 ## v1.1.0 Tasks — Hands, Prop Contact and Silent Acting
 
 > **Roadmap:** See [Silent acting 1.1.0](FEATURES.md#v110-roadmap).
-> **PR Groupings:** See [PR-011](prs/PR-011.md) through [PR-013](prs/PR-013.md). PR-009 and PR-010 are [merged](prs/README.md#merged-plans)
+> **PR Groupings:** See [PR-012](prs/PR-012.md) and [PR-013](prs/PR-013.md). PR-009 to PR-011 are [merged](prs/README.md#merged-plans)
 
 ### M-015: Rig discovery, expressions
 - [x] **T-060** [F-033] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics [Live check: T-123]
 - [x] **T-061** [F-033] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox [Live check: T-123]
-- [ ] **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Lips, tongue, lids, jaw and asymmetry are limited and [measured](../docs/VERIFICATION.md#faces). No floating teeth were found. Open: lip corners still cross by up to 1.8 mm, and a person reviews the faces under T-123]
+- [ ] **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Lips, tongue, lids, jaw and asymmetry are limited and [measured](../docs/VERIFICATION.md#faces). No floating teeth were found. PR-012 reduced what was left of lip corners, closed lips and the tongue. Open: the corners in `smirking` still cross by up to 2.1 mm, because every correction showed the teeth. A person reviews the faces under T-123]
 
 ### M-019: Eyes and hand foundations
 - [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands). [The review of the hand sheets is T-119]
@@ -173,15 +173,17 @@ No plan or release version is assigned yet.
 - [x] **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits. Poses save per actor. Different ones per cut come with T-097
 - [x] **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination. Poses save per actor. Different ones per cut come with T-097
 - [x] **T-067** [F-031] [Files: 5] [PR-009] Implement anatomically plausible arm IK with configurable elbow bend planes and shoulder-aware reaching. [Some grips still ask for more twist than a wrist has, and the panel says so]
-- [ ] **T-074** [F-035] [Files: 5] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits
-- [ ] **T-075** [F-035] [Files: 6] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed
-- [ ] **T-076** [F-035] [Files: 5] [PR-012] Implement coordinated neck and head movement with eye movement precedence
+- [x] **T-074** [F-035] [PR-012] Implement independent left/right eye controls with convergence and configurable rotation limits [[Measured](../docs/VERIFICATION.md#eyes). Live check: T-125]
+- [x] **T-075** [F-035] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed [Live check: T-125]
+- [x] **T-076** [F-035] [PR-012] Implement coordinated neck and head movement with eye movement precedence [Live check: T-125]
 
 - [ ] **T-119** [F-030] A person reviews the phone, finger and wrist sheets from `hands` and `hand_controls`, and the palm-first grip while the hands move. [Left open by PR-009. Needs the live editor]
 - [ ] **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set. [Left open by PR-009: an older local model file has no rig data. Without the variable the test is skipped]
 - [ ] **T-121** [F-031] Hold a bar with the palms up. [Only a prototype in `tools/verification/two_hands.py` and `palm_grip.py`]
 - [ ] **T-122** [F-031] Run `hands`, `two_hands`, `hand_controls` and `lifecycle` on the grips of PR-010 in the live editor, with undo and redo of the `grip.*` commands. A person reviews `props.png` and `sheet.png`. [Left open by PR-010. Nobody has reported seeing these grips rendered]
-- [ ] **T-123** [F-034] Run `hand_controls` for the gestures of PR-011 in the live editor, with undo and redo of `hand.gesture`, and load a score with and without `faceLimits`. A person reviews the gesture sheets and the faces
+- [ ] **T-123** [F-034] Run `hand_controls` for the gestures of PR-011 in the live editor, with undo and redo of `hand.gesture`, and load a score with and without `faceLimits`. A person reviews the gesture sheets and the faces. [Left open by PR-011. The gesture part of `hand_controls` has never been run]
+- [ ] **T-124** [F-033] Known limits of PR-011: `faceLimits` does not apply to `face.set`, a name without a side in `face.set` does not move sided shapes, and `PP` presses the lips up to 2.7 mm into each other. No model with only FACS or SRanipal shapes was available to test the names. [Left open by PR-011. Kept unless there is a simple fix]
+- [ ] **T-125** [F-035] Live check of PR-012 with the packed extension: use every card of the Acting window, and save, close and open a scene with `look` and `eyes`. A person reviews eyes, lids and head turns. [Commands, undo, redo and part of the window were [checked in an editor](../docs/VERIFICATION.md#eyes) with the extension linked in]
 
 ### M-020: Natural hand gestures
 - [x] **T-072** [F-034] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip [Live check: T-123]
@@ -194,9 +196,9 @@ No plan or release version is assigned yet.
 - [x] **T-071** [F-032] [Files: 10] [PR-010] Add prop interaction: hand-driven props, world-driven props, pick up, hold, reposition, release, handoff [Live check: T-122]
 
 ### M-023: Timeline, editor and MCP
-- [ ] **T-077** [F-037] [Files: 7] [PR-012] Edit an actor's face, eyes and gaze, hands and grips in sections of Jackdaw's normal popover
-- [ ] **T-078** [F-037] [Files: 7] [PR-012] Add the controls for those sections: expression presets, sliders, gaze picker, gesture presets, grip controls
-- [ ] **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014
+- [x] **T-077** [F-037] [PR-012] Edit an actor's face, eyes and gaze, hands and grips in a docked window. Jackdaw 0.20.2 has no popover that an extension can extend [Live check: T-125]
+- [x] **T-078** [F-037] [PR-012] Add the controls for them: expression presets, sliders, gaze picker, gesture presets, grip controls [Live check: T-125]
+- [ ] **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment (done in PR-012), performance import/export/copy. Cut and timeline commands are in PR-014
 - [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering. [Open: creating a cut and changing a model take two undo steps, and edits to cuts of a loaded core scene cannot be undone or saved]
 
 ### M-025: Extended shapes, evidence and benchmarks
