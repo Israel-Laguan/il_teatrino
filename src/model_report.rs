@@ -34,12 +34,14 @@ struct Loaded {
     /// Finger joints named by the rig bindings that the scene does not have.
     missing_finger_joints: Vec<String>,
     morph_targets: BTreeSet<String>,
+    /// Palm and fingers in the frame of each hand.
+    hands: Value,
 }
 
 type Models<'w, 's> = Query<
     'w,
     's,
-    (&'static WorldAssetRoot, Option<&'static RigBindings>, Option<&'static RigProfile>),
+    (&'static WorldAssetRoot, Option<&'static RigBindings>, Option<&'static RigProfile>, Option<&'static hands::HandRig>),
     (With<Selected>, Without<canonical::GarmentSlotRoot>, Without<canonical::PropSocketRoot>),
 >;
 
@@ -49,13 +51,14 @@ fn read(server: &AssetServer, path: &AssetPath) -> Result<ModelReport, String> {
     inspect(&bytes, &|uri| block_on(capture::read_source_bytes(source, &path.path().parent()?.join(uri))))
 }
 
-fn loaded(rig: &RigBindings, profile: Option<&RigProfile>, weights: impl Fn(Entity) -> Option<Vec<String>>) -> Loaded {
+fn loaded(rig: &RigBindings, profile: Option<&RigProfile>, hands: Option<&hands::HandRig>, weights: impl Fn(Entity) -> Option<Vec<String>>) -> Loaded {
     let missing: Vec<_> = CanonicalBone::CORE_BONES.iter().map(|b| b.crosswalk_name()).filter(|n| !rig.bones.contains_key(*n)).collect();
     Loaded {
         bound_controls: CanonicalBone::CORE_BONES.len() - missing.len(),
         missing_controls: missing,
         missing_finger_joints: RigProfile::or_empty(profile).fingers.values().flatten().filter(|n| !rig.bones.contains_key(*n)).cloned().collect(),
         morph_targets: rig.faces.iter().filter_map(|e| weights(*e)).flatten().collect(),
+        hands: hands.map_or(Value::Null, hands::HandRig::report),
     }
 }
 
@@ -106,7 +109,7 @@ pub(crate) fn refresh(
 ) {
     let reloaded: Vec<_> = events.read().filter_map(|e| if let AssetEvent::Modified { id } = e { Some(*id) } else { None }).collect();
     let mut msg = String::new();
-    if let (Ok((root, rig, profile)), Some(server)) = (selected.single(), server)
+    if let (Ok((root, rig, profile, hands)), Some(server)) = (selected.single(), server)
         && let Some(path) = root.0.path()
     {
         let id = root.0.id();
@@ -123,7 +126,7 @@ pub(crate) fn refresh(
             None => format!("Model {file}: reading"),
             Some(Err(e)) => format!("Model {file}: {e}"),
             Some(Ok(report)) => {
-                let loaded = rig.map(|rig| loaded(rig, profile, |e| morph_names(weights.get(e).ok()?, meshes.as_deref()?)));
+                let loaded = rig.map(|rig| loaded(rig, profile, hands, |e| morph_names(weights.get(e).ok()?, meshes.as_deref()?)));
                 summary(&file.to_string(), report, loaded.as_ref())
             }
         };
@@ -163,7 +166,7 @@ fn write(world: &mut World, params: &OperatorParameters, view: impl FnOnce(&Mode
     };
     let loaded = world
         .get::<RigBindings>(root)
-        .map(|rig| loaded(rig, world.get(root), |e| morph_names(world.get::<MorphWeights>(e)?, world.get_resource::<Assets<Mesh>>()?)));
+        .map(|rig| loaded(rig, world.get(root), world.get(root), |e| morph_names(world.get::<MorphWeights>(e)?, world.get_resource::<Assets<Mesh>>()?)));
     let mut data = view(&report, loaded.as_ref());
     data["model"] = json!(model.to_string());
     data["loaded"] = json!(loaded);

@@ -32,7 +32,7 @@ The extension does **not** run its own MCP server or register each operation as 
 | Capture and audit a shot | `il_teatrino.cut.capture`, `cut.readiness`, `cut.write_provenance` | Render an offscreen PNG and sample sidecar, inspect readiness blockers, or write the standalone `<path>.provenance.json` sidecar. The sample is published last, once every asset is hashed and the whole batch is in place. Wait for it before using the PNG. |
 | Pose a named character | `il_teatrino.pose.set_bone`, `pose.apply_preset`, `pose.preset_seated`, `pose.preset_wave`, `pose.reset`, `pose.set_variation`, `canonical.apply_pose_json`, `canonical.play_clip` | Apply joint overrides, deterministic seeded variations, raw-name presets, or absolute-quaternion + hip-unit canonical poses/clips to a particular pose root. |
 | Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. A different `seed` on each actor of a crowd keeps them from moving in step, and always gives the same result. |
-| Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture`, `hand.finger` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. `face.inspect` lists authored channels that the current level of detail cannot show under `missing_channels`. |
+| Direct a performance | `il_teatrino.performance.set_keyframe`, `performance.load`, `performance.copy`, `performance.export`, `performance.remove_keyframe`, `performance.reset`, `face.inspect`, `face.set_channel`, `face.set_expression`, `face.set_viseme`, `hand.gesture`, `hand.finger`, `hand.wrist` | Author and inspect timed facial, speech-shape and hand tracks, or move a score between compatible actors. These controls support specific acting beats beyond basic clip playback. `face.inspect` lists authored channels that the current level of detail cannot show under `missing_channels`. |
 | Configure a canonical actor | `il_teatrino.canonical.apply_pose`, `canonical.set_base_mesh`, `canonical.set_slot`, `canonical.set_prop`, `canonical.set_proportions`, `canonical.set_quality`, `canonical.set_lod`, and appearance setters | Pass a project asset `path` to [set_base_mesh](PROJECT_MODELS.md), e.g. `cast/lead.glb`. Matching skeletons, metadata and asset packages are required; see the [canonical contract](CANONICAL_SKELETON_V1.md). |
 | Check a model | `il_teatrino.model.inspect`, `model.capabilities`, `model.validate` | Write what an actor's model contains, can do or needs fixed as JSON. They report the same facts as the [inspect command](MODEL_TOOLS.md#inspect), plus what the scene has bound. |
 | Change a material | `il_teatrino.material.set_slot` | Override a [named material slot](MATERIAL_SLOTS.md) on a placement or cut. |
@@ -82,10 +82,33 @@ call_operator
 
 For a pose offset on a [mapped finger](CANONICAL_SKELETON_V1.md#optional-rig-bindings), use degrees. Omit all angles to clear that finger’s offset. The operator cancels if the actor lacks the requested chain.
 
+Values beyond what a finger can do are limited, with a warning in the log. The bends of a finger count from a straight finger, so the offset that fits depends on its bend at rest. Bends that a clip adds are not counted, and fingers can still pass through the hand.
+
+| | base | middle | tip | spread | oppose |
+| --- | --- | --- | --- | --- | --- |
+| Fingers | -20 to 90 | 0 to 100 | 0 to 80 | -30 to 30 | none |
+| Thumb | -20 to 50, from its rest | 0 to 60 | 0 to 80 | -30 to 30 | 0 to 45, swings it in front of the palm |
+
 ```text
 call_operator
 {"id":"il_teatrino.hand.finger","history":true,"params":{"entity":"Actor0","side":"right","finger":"index","base":28.0,"middle":60.0,"tip":28.0,"spread":0.0}}
 ```
+
+`il_teatrino.hand.wrist` bends and turns a wrist, also on the mannequin. `flexion` goes towards the palm (-70 to 80), `deviation` towards the thumb (-30 to 20), and `twist` turns a lowered palm up (-80 to 80). Each call replaces the saved offset of the hand, and omitting all angles clears it. The forearm takes half of the twist and keeps its elbow bend. A twist that `pose.set_bone` gave to the forearm is replaced only if the call has a twist. On a held prop, the offset moves the palm off the grip.
+
+```text
+call_operator
+{"id":"il_teatrino.hand.wrist","history":true,"params":{"entity":"Actor0","side":"left","flexion":20.0,"deviation":-10.0,"twist":45.0}}
+```
+
+`il_teatrino.contact.set` also takes `elbow.L` and `elbow.R`, with the same time windows as hands and feet. The elbow bends towards that point and the hand stays on its target or grip. Hand targets just out of reach pull the upper arm along, by at most 15% of its length. Feet get no such help.
+
+```text
+call_operator
+{"id":"il_teatrino.contact.set","history":true,"params":{"entity":"Actor0","targets":"hand.L@0.2:0.8=0.3,1.2,0.4;elbow.L@0.2:0.8=0.8,1.3,0.2"}}
+```
+
+Finger and wrist offsets save into the actor's pose offsets, so they apply to every cut of that actor. `pose.set_bone` has no limits.
 
 Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write available joint names, morph targets, optional rig bindings and current performance data; inspect the destination before copying a performance. Unsupported channel names have no effect. Performance keys use absolute zero-based frames at 30 Hz; viseme intervals use seconds. The [silent acting guide](SILENT_ACTING.md) explains the JSON format, gaze, grips, and known limits. See [src/performance.rs](../src/performance.rs) for parameter validation.
 
@@ -96,7 +119,7 @@ call_operator
 {"id":"il_teatrino.model.validate","history":false,"params":{"entity":"Actor0","path":"/tmp/actor0.json"}}
 ```
 
-Omit `entity` to use the selected actor. The file always has `model` and `loaded`, where `loaded` is null if the scene has no rig bindings. The rest depends on the operator.
+Omit `entity` to use the selected actor. The file always has `model` and `loaded`, where `loaded` is null if the scene has no rig bindings. `loaded.hands` has the palm, knuckles, finger lengths and rest bend of both hands, in the frame of each `hand.*` control. `measured` is false for a hand without at least two finger chains, whose palm is that of the mannequin. The rest depends on the operator.
 
 | Operator | Adds |
 | --- | --- |

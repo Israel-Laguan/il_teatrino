@@ -22,7 +22,7 @@ fn editor(assets: PathBuf) -> App {
         .init_resource::<Assets<bevy::animation::graph::AnimationGraph>>()
         .init_resource::<Inspected>()
         .add_observer(canonical::detect_canonical_actors)
-        .add_systems(Update, (humanoid::index_rigs, refresh).chain());
+        .add_systems(Update, (humanoid::index_rigs, hands::measure, refresh).chain());
     app.finish();
     app.cleanup();
     app.world_mut().spawn((Text::new(""), ModelReportText));
@@ -74,6 +74,8 @@ fn panel_and_operators_share_the_library_report() {
     let data = call(&mut app, inspect_model, "Mannequin", &out).unwrap();
     assert_eq!(data["report"], serde_json::to_value(&expected).unwrap());
     assert_eq!((&data["model"], &data["loaded"]["bound_controls"]), (&json!(MANNEQUIN), &json!(17)));
+    // It has no finger joints.
+    assert_eq!((&data["loaded"]["hands"]["L"]["measured"], &data["loaded"]["hands"]["L"]["digits"]), (&json!(false), &json!({})));
     let data = call(&mut app, model_capabilities, "Mannequin", &out).unwrap();
     assert_eq!(data["capabilities"], serde_json::to_value(&expected.capabilities).unwrap());
     assert_eq!(call(&mut app, validate_model, "Mannequin", &out).unwrap()["passed"], true);

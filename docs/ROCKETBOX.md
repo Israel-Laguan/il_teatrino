@@ -71,7 +71,7 @@ python3 mcp.py call_operator '{"id":"il_teatrino.cut.apply","history":false,"par
 python3 mcp.py call_operator '{"id":"il_teatrino.hand.finger","history":true,"params":{"entity":"RocketboxMale","side":"right","finger":"index","base":28.0,"middle":60.0,"tip":28.0,"spread":0.0}}'
 ```
 
-Use left or right and thumb, index, middle, ring or little. Each call replaces that digit's local Euler offsets in degrees. Missing angles default to zero. Omitting all angles clears the edit for that digit. The extension adds curl around local Z and base spread around local Y after animation evaluation. For thumb opposition and fine three-axis control, use `il_teatrino.pose.set_bone` with raw names such as `Bip01 R Finger0`, `Bip01 R Finger01`, `Bip01 R Finger02`. Digit numbering starts at thumb 0 and ends at little 4. These are joint controls without automatic collision avoidance.
+Use left or right and thumb, index, middle, ring or little. Each call replaces that digit's local Euler offsets in degrees. Missing angles default to zero. Omitting all angles clears the edit for that digit. The extension adds curl around local Z and base spread around local Y after animation evaluation. For the thumb, `oppose` swings it in front of the palm. [Limits](MCP_TOOLS.md#example-key-an-actors-performance) apply. For fine three-axis control without limits, use `il_teatrino.pose.set_bone` with raw names such as `Bip01 R Finger0`, `Bip01 R Finger01`, `Bip01 R Finger02`. Digit numbering starts at thumb 0 and ends at little 4. These are joint controls without automatic collision avoidance.
 
 ## Original pilot images
 

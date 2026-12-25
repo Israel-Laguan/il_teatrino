@@ -122,13 +122,6 @@ pub(super) fn edit(
     }
     let mut values = angles(pose, name);
     values[axis.0] = value;
-    let spec = crate::replace_joint(&pose.bone_overrides, name, values);
-    commands
-        .operator("component.set")
-        .param("entity", root)
-        .param("type_path", std::any::type_name::<IlTeatrinoPose>().to_owned())
-        .param("field", String::new())
-        .param("value", json!({"preset":pose.preset,"bone_overrides":spec}).to_string())
-        .settings(CallOperatorSettings { creates_history_entry: true, ..default() })
-        .call();
+    let pose = IlTeatrinoPose { bone_overrides: crate::replace_joint(&pose.bone_overrides, name, values), ..pose.clone() };
+    commands.queue(move |world: &mut World| _ = set_component(world, root, &pose));
 }

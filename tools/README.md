@@ -84,4 +84,6 @@ These modules start the real editor with its own configuration, project and sign
 | [lifecycle.py](verification/lifecycle.py) | Undo, redo, save and reopen real scenes, change detail levels, and describe every operator |
 | [walkthrough.py](verification/walkthrough.py) | Follow the cut and character tutorials by clicking in the dock |
 | [heads.py](verification/heads.py) | Check tint, full-only expressions and gaze on the packaged Rocketbox heads |
+| [hands.py](verification/hands.py) | Measure the skin of both hands against a held prop, and check elbows and reach |
+| [hand_controls.py](verification/hand_controls.py) | Check every finger and wrist angle and capture the hands |
 | [crowd.py](verification/crowd.py) | Measure 92 and 336 actors, Rocketbox crowds at mixed detail, and memory over repeated loads |

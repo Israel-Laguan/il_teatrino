@@ -123,7 +123,7 @@ pub fn index_rigs(
     children: Query<&Children>,
     sources: Query<&WorldAssetRoot>,
     names: Query<&Name>,
-    transforms: Query<&Transform>,
+    transforms: Query<(&Transform, Option<&RestBoneRotation>)>,
     targets: Query<&bevy::animation::AnimationTargetId>,
     skins: Query<(), With<bevy::mesh::skinning::SkinnedMesh>>,
     players: Query<(), With<AnimationPlayer>>,
@@ -196,8 +196,12 @@ pub fn index_rigs(
                     rig.named_bones.push((name.to_string(), e));
                 }
                 rig.bones.insert(name.to_string(), e);
-                if let Ok(t) = transforms.get(e) {
-                    rig.rest.insert(e, t.rotation);
+                if let Ok((t, posed)) = transforms.get(e) {
+                    // A joint may be posed by now, for example when a prop appears. Only the first index sees its rest, and
+                    // in an opened scene the saved pose offsets are applied even before that.
+                    let known = old.filter(|_| e != root).and_then(|o| o.rest.get(&e));
+                    let rest = posed.filter(|p| p.active).map_or(t.rotation, |p| p.base);
+                    rig.rest.insert(e, known.copied().unwrap_or(rest));
                 }
                 if let Ok(id) = targets.get(e) {
                     rig.targets.push((name.to_string(), *id));
@@ -271,6 +275,43 @@ mod rig_cache_tests {
         assert!(!rig.named_bones.iter().any(|(_, e)| *e == nested_joint));
         assert!(rig.bones.contains_key("inner"));
     }
+
+    #[test]
+    fn a_new_index_keeps_the_rest_of_posed_joints() {
+        let mut app = App::new();
+        app.add_systems(Update, index_rigs);
+        let root = app.world_mut().spawn((IlTeatrinoCharacter::default(), Name::new("actor"), Transform::IDENTITY)).id();
+        let mesh = app.world_mut().spawn(bevy::mesh::skinning::SkinnedMesh { inverse_bindposes: default(), joints: vec![] }).id();
+        let player = app.world_mut().spawn(AnimationPlayer::default()).id();
+        let rest = Quat::from_rotation_z(0.2);
+        let finger = app.world_mut().spawn((Name::new("finger"), Transform::from_rotation(rest))).id();
+        let turned = Quat::from_rotation_y(1.);
+        // An opened scene has its saved pose before the first index.
+        let saved = (Name::new("saved"), Transform::from_rotation(turned), RestBoneRotation { base: rest, written: turned, active: true });
+        let saved = app.world_mut().spawn(saved).id();
+        app.world_mut().entity_mut(root).add_children(&[mesh, player, finger, saved]);
+        app.update();
+        assert_eq!(app.world().get::<RigBindings>(root).unwrap().rest[&saved], rest);
+        for e in [root, finger] {
+            app.world_mut().get_mut::<Transform>(e).unwrap().rotation = turned;
+        }
+        // A prop appears, goes away and appears again.
+        for builds in 2..5 {
+            if builds == 3 {
+                app.world_mut().entity_mut(root).detach_all_children().add_children(&[mesh, player, finger]);
+            } else {
+                app.world_mut().spawn((Name::new("prop"), Transform::from_rotation(turned), ChildOf(root)));
+            }
+            app.update();
+            let rig = app.world().get::<RigBindings>(root).unwrap();
+            assert_eq!((rig.cache_builds, rig.rest[&finger]), (builds, rest));
+            // The user may turn the actor itself.
+            assert_eq!(rig.rest[&root], turned);
+            if let Some(prop) = rig.bones.get("prop") {
+                assert_eq!(rig.rest[prop], turned);
+            }
+        }
+    }
 }
 
 #[derive(Resource, Default)]
@@ -298,18 +339,7 @@ pub(crate) fn edit_with_profile(
     if !change(&mut c, RigProfile::or_empty(world.get(root))) {
         return OperatorResult::Cancelled;
     }
-    let data = json!({"avatar":c.avatar,"family":c.family,"lod":c.lod,"near":c.near,"medium":c.medium,"far":c.far,"hysteresis":c.hysteresis,
-    "clip":c.clip,"previous":c.previous,"transition":c.transition,"fade":c.fade,"speed":c.speed,"once":c.once,"in_place":c.in_place,
-    "layer":c.layer,"mask":c.mask,"weight":c.weight,"performance":c.performance,"face":c.face,"blink":c.blink,"gaze_x":c.gaze_x,"gaze_y":c.gaze_y,
-    "tint":c.tint,"contacts":c.contacts,"seed":c.seed});
-    world
-        .operator("component.set")
-        .param("entity", root)
-        .param("type_path", std::any::type_name::<IlTeatrinoCharacter>().to_string())
-        .param("field", String::new())
-        .param("value", data.to_string())
-        .call()
-        .unwrap_or(OperatorResult::Cancelled)
+    set_component(world, root, &c)
 }
 
 #[operator(
@@ -468,7 +498,7 @@ pub fn face(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     allows_undo = false,
     params(entity(String, doc = "Target name. Omit to use selection."), targets(String, doc = "Contact target bindings")),
     label = "Contacts",
-    description = "Set targets as foot.L=x,y,z;hand.R=x,y,z in actor-local metres. Empty releases."
+    description = "Set targets as foot.L=x,y,z;hand.R=x,y,z in actor-local metres. elbow.L and elbow.R set where an elbow points. Empty releases."
 )]
 pub fn contact(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     edit(w, &a, |c| {

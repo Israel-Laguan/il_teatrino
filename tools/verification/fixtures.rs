@@ -2,8 +2,11 @@
 #[allow(dead_code, reason = "each test file uses a part of it")]
 mod support;
 
-use glam::{Mat4, Vec3};
+use glam::{DMat3, DVec3, Mat4, Vec3};
 use gltf::{Gltf, binary::Glb, image::Source};
+use il_teatrino_core::HandProfile;
+use il_teatrino_model::rig::{DIGITS, RigProfile};
+use model_tools::{document::Model, scene::Tree};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
@@ -104,6 +107,39 @@ fn editor_pose_limb_directions() {
             }
         }
     }
+}
+
+#[test]
+fn hand_profiles_match_the_skin() {
+    for (file, measured) in [(AVATAR, true), (MANNEQUIN, false)] {
+        let source = Model::read(&model(file)).unwrap();
+        let worlds = Tree::new(&source.doc).unwrap().rest(&source.doc);
+        let rig = RigProfile::from_tag(&source.doc["scenes"][0]["extras"]["il_teatrino"]).unwrap_or_default();
+        let (points, triangles) = (support::skinned(&source, &worlds), support::triangles(&source));
+        for side in ["L", "R"] {
+            let frame = worlds[support::node(&source.doc, &format!("hand.{side}"))];
+            let joint = |name: &String| (frame.inverse() * worlds[support::node(&source.doc, name)]).as_mat4();
+            let hand = HandProfile::measure(side == "L", DIGITS.map(|d| rig.fingers.get(&format!("{d}.{side}")).map(|names| names.each_ref().map(joint))));
+            assert_eq!((hand.measured, hand.digits.iter().all(Option::is_some)), (measured, measured), "{file}");
+            // A straight handle touches the highest skin across the palm.
+            let depth = hand.palm.dot(hand.normal);
+            let up = frame.transform_vector3(hand.normal.as_dvec3());
+            let skin = (-5..=5)
+                .flat_map(|k| {
+                    let start = hand.palm - hand.normal * depth + hand.across * hand.width * k as f32 / 10.;
+                    let start = frame.transform_point3(start.as_dvec3());
+                    triangles.iter().filter_map(|t| hit(start, up, t.map(|i| points[i]))).filter(|d| *d < 0.1).collect::<Vec<_>>()
+                })
+                .fold(0., f64::max);
+            assert!((skin - f64::from(depth)).abs() < 0.002, "{file} {side}: skin at {skin}, palm at {depth}");
+        }
+    }
+}
+
+/// Distance along a ray to a triangle.
+fn hit(start: DVec3, direction: DVec3, [a, b, c]: [DVec3; 3]) -> Option<f64> {
+    let [x, y, z] = DMat3::from_cols(b - a, c - a, -direction).inverse().mul_vec3(start - a).to_array();
+    (x >= 0. && y >= 0. && x + y <= 1. && z > 0.).then_some(z)
 }
 
 #[test]

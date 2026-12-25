@@ -31,10 +31,12 @@ python3 -m tools.verification.matrix dist/matrix install
 | Rocketbox crowds at mixed detail | `crowd dist/matrix mixed` | `crowd/mixed.json` |
 | Memory over repeated loads | `crowd dist/matrix retention` | `crowd/retention.json` |
 | Rocketbox heads | `heads dist/matrix` | `heads/`, with `sheet.png` to look at |
+| Grips, elbows and reach | `hands dist/matrix --label NAME` | `hands/NAME/`, with `sheet.png` and `arms.png` to look at |
+| Finger and wrist controls | `hand_controls dist/matrix` | `hands/controls/`, with one sheet per actor to look at |
 
 `prepare` creates a separate Jackdaw configuration, project and signing key in `dist/matrix/profile`. Your own profile is not touched, and source models are copied. After a code change, repeat `jd build` and `install`.
 
-The last three rows use the four packaged Rocketbox avatars from the demo project. The checks give their copies today's [rig profile](ROCKETBOX.md#upgrade-existing-glbs) first.
+The last five rows use the four packaged Rocketbox avatars from the demo project. The hand checks add the mannequin. The checks give their copies today's [rig profile](ROCKETBOX.md#upgrade-existing-glbs) first.
 
 Close other heavy programs before `crowd time` and `crowd mixed`. The report holds the system load at each trial so that a busy run can be recognized.
 
@@ -68,6 +70,7 @@ Errors and differences are in 8-bit channel steps. `metrics.json` lists every fr
 - A material override and a cut-specific override keep their colours at low, mid, high and cinematic detail, when switching cuts, and after a respawn.
 - All 174 operators are listed and described through MCP.
 - All 22 steps of the walkthrough pass. It creates and records a cut, scrubs, drags a pose slider, undoes and redoes, sets the sheen, replaces the base mesh and undoes both, respawns the model, and restarts the editor. Pointer events are synthetic.
+- Repeated on 2026-12-24 with the same result, now for 178 operators. A new check makes each of 14 commands the first edit of a scene that leaves out the fields it writes. One undo restores every live value, and redo brings the edit back. Before the fix, 10 of the 14 kept their edit after undo.
 - One earlier walkthrough run missed the **Record End** click. It did not recur in 92 further recordings, and the cause is unknown.
 
 ### Crowds
@@ -138,7 +141,36 @@ All 72 checks passed on Adult 01 and Child 01 of both families:
 - An expression that only the full head has raises the detail from mid to full. Clearing it restores mid detail and the exact picture.
 - Four gaze directions move both eyes the same way, and centring them restores the exact picture.
 
-**A person still has to look at the sheet.** Hashes cannot judge appearance.
+The checks cannot judge appearance, so a person also reviewed the sheet and approved it on 2026-12-24.
+
+### Hands
+
+Measured on 2026-12-24. Each actor holds a baton and a phone in both hands. The check poses the skin with the joints that the editor reports and measures its distance to the prop. The numbers cover both hands. A negative distance means that the skin is inside the prop.
+
+| | Fingers to prop, mm, before | After | Palm to prop, mm, before | After | Hand turned against the forearm, before | After |
+| --- | --- | --- | --- | --- | --- | --- |
+| Female_Adult_01 | 16.5 to 32.7 | -1.8 to 3.8 | 6.3 to 12.8 | 0.8 to 3.3 | 89° to 161° | 58° to 69° |
+| Male_Adult_01 | 19.2 to 39.0 | -1.5 to 1.4 | 9.9 to 19.1 | -2.5 to -1.0 | 85° to 161° | 62° to 70° |
+| Female_Child_01 | 28.2 to 49.9 | -4.4 to 2.3 | 20.5 to 28.6 | 0.0 to 6.1 | 92° to 164° | 57° to 68° |
+| Male_Child_01 | 24.1 to 41.5 | -2.1 to 1.1 | 16.9 to 28.7 | -2.0 to -1.8 | 83° to 163° | 59° to 70° |
+| Mannequin, no finger joints | none | none | -0.3 to 10.2 | -1.5 to -0.3 | 74° to 156° | 63° to 67° |
+
+The wrists were on their targets before and after, so the contact residual was 0 in both cases and did not show the problem. The causes, most important first:
+
+1. When a prop appeared, the rig was indexed again and the already bent fingers were stored as their rest pose. The bend was then applied twice.
+2. The hands assumed a handle along the X axis of the prop. The baton and the phone are long along Z, so the fingers ran along them and the left wrist turned about 160°.
+3. One palm point and two finger lengths were used for every body. On the children the palm point lay 3 to 4 cm past the knuckles.
+4. The thumb only curled with the fingers and did not move in front of the palm.
+
+Other results:
+
+- The measured hand profile matches the models within 1.0 mm at the palm, 0.1 mm at the joints and 1.0 mm at the fingertips.
+- Every finger, thumb and wrist control reaches its angle within 0.05°, and values beyond the [limits](MCP_TOOLS.md#example-key-an-actors-performance) stop at the limit.
+- An elbow target raises the elbows by 14 to 17 cm while both hands stay on the prop. It lowers the twist of the wrist but bends it further sideways.
+- A hand target 5% beyond the arm's length is reached by moving the upper arm 9 to 13% of its length. At 30% beyond, the arm stops at 15% and the hand stays 10 to 12 cm short, which `contact_residuals` reports.
+- **Baton grips still ask for more than a wrist can do.** The woman, the boy and the mannequin need a twist of 81° to 107° and the limit is 80°. The panel and the provenance file say so. The table shows less because the forearm takes half of the twist.
+
+The mannequin is a copy with a one-frame clip. The shipped file has no clip, so it gets no rig bindings and does not grip. Not tested in the editor: a prop attached to one hand while the other holds on. **The numbers cannot judge appearance, so a person still has to review the sheets.**
 
 ## Rocketbox catalog
 
