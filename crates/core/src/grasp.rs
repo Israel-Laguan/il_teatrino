@@ -182,10 +182,10 @@ impl Skin {
         let mut thumb = start;
         let mut handle = self.lay(&self.bed(self.pose(THUMB, thumb)), half)?;
         // The ball of the thumb pushes the handle up, so press and lay in turn.
-        for left in (0..5).rev() {
+        for _ in 0..5 {
             thumb = self.press(&handle, start, thumb);
             let bed = self.bed(self.pose(THUMB, thumb));
-            if left == 0 || handle.nearest(bed.iter().copied()).abs() < TOUCH {
+            if handle.nearest(bed.iter().copied()).abs() < TOUCH {
                 break;
             }
             handle = self.lay(&bed, half)?;

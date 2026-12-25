@@ -32,7 +32,7 @@ python3 -m tools.verification.matrix dist/matrix install
 | Memory over repeated loads | `crowd dist/matrix retention` | `crowd/retention.json` |
 | Rocketbox heads | `heads dist/matrix` | `heads/`, with `sheet.png` to look at |
 | Grips, elbows and reach | `hands dist/matrix --label NAME` | `hands/NAME/`, with `sheet.png` and `arms.png` to look at |
-| Finger and wrist controls | `hand_controls dist/matrix` | `hands/controls/`, with one sheet per actor to look at |
+| Finger and wrist controls | `hand_controls dist/matrix` | `hands/controls/`, with sheets of Female_Adult_01, Female_Child_01 and the mannequin to look at |
 
 `prepare` creates a separate Jackdaw configuration, project and signing key in `dist/matrix/profile`. Your own profile is not touched, and source models are copied. After a code change, repeat `jd build` and `install`.
 
@@ -70,7 +70,7 @@ Errors and differences are in 8-bit channel steps. `metrics.json` lists every fr
 - A material override and a cut-specific override keep their colours at low, mid, high and cinematic detail, when switching cuts, and after a respawn.
 - All 174 operators are listed and described through MCP.
 - All 22 steps of the walkthrough pass. It creates and records a cut, scrubs, drags a pose slider, undoes and redoes, sets the sheen, replaces the base mesh and undoes both, respawns the model, and restarts the editor. Pointer events are synthetic.
-- Repeated on 2026-12-24 with the same result, now for 178 operators. A new check makes each of 14 commands the first edit of a scene that leaves out the fields it writes. One undo restores every live value, and redo brings the edit back. Before the fix, 10 of the 14 kept their edit after undo.
+- Repeated on 2026-12-24 with the same result, now for 178 operators. A new check makes each of 14 commands the first edit of a scene that leaves out the fields it writes. One undo restores every live value, and redo brings the edit back. Before the fix, 10 of the 14 kept their edit after undo. On 2026-12-25 `hand.finger` and `hand.wrist` joined the check, and all 16 pass.
 - One earlier walkthrough run missed the **Record End** click. It did not recur in 92 further recordings, and the cause is unknown.
 
 ### Crowds
@@ -155,7 +155,7 @@ Measured on 2026-12-25. Each actor holds a baton and a phone in both hands. The 
 | Male_Child_01 | 24.1 to 41.5 | -2.1 to 0.7 | 16.9 to 28.7 | -2.0 to 0.1 | 83° to 163° | 50° to 70° |
 | Mannequin, no finger joints | none | none | -0.3 to 10.2 | -1.5 to -0.3 | 74° to 156° | 63° to 67° |
 
-The baton is held palm first and the phone is not. On the baton, fingers and thumbs end within 0.8 mm of the prop and palms within 0.2 mm.
+The baton is held palm first and the phone is not. On the baton, fingers and thumbs end within 0.8 mm of the prop and palms within 0.3 mm.
 
 The wrists were on their targets before and after, so the contact residual was 0 in both cases and did not show the problem. The causes, most important first:
 
@@ -168,9 +168,9 @@ Other results:
 
 - The measured hand profile matches the models within 1.0 mm at the palm, 0.1 mm at the joints and 1.0 mm at the fingertips.
 - Every finger, thumb and wrist control reaches its angle within 0.05°, and values beyond the [limits](MCP_TOOLS.md#example-key-an-actors-performance) stop at the limit.
-- An elbow target raises the elbows by 14 to 17 cm while both hands stay on the prop. It lowers the twist of the wrist but bends it further sideways.
+- An elbow target raises the elbows by 15 to 17 cm while both hands stay on the prop. It lowers the twist of the wrist but bends it further sideways.
 - A hand target 5% beyond the arm's length is reached by moving the upper arm 9 to 13% of its length. At 30% beyond, the arm stops at 15% and the hand stays 10 to 12 cm short, which `contact_residuals` reports.
-- **The mannequin's baton grip still asks for more than a wrist can do.** It needs a twist of 81° and the limit is 80°. The panel and the provenance file say so. The table shows less because the forearm takes half of the twist. The measured hands stay within the limits, but with the elbows out they bend up to 5° too far sideways.
+- **Some grips still ask for more than a wrist can do.** The limit is 80° of twist. The phone needs 110° to 119° on the avatars and 88° on the mannequin, and the baton up to 83°. The phone also bends the avatars' wrists up to 8° too far sideways. On the mannequin it is 9° with the baton and 14° with the phone. With the elbows out it is up to 5° on the avatars and 44° on the mannequin. The panel and the provenance file name each angle. The table shows less twist because the forearm takes half of it.
 
 `two_hands` holds a 90 cm baton, 4 cm thick, with both hands. It solves the grip a second time on the skin in Python, and shows it next to the grip of the extension (`current grip`):
 

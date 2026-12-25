@@ -6,15 +6,18 @@ use bevy::mesh::{
 };
 use il_teatrino_core::Skin;
 use il_teatrino_core::grasp::{Joint, Vertex};
-use std::collections::HashMap;
 
-/// Models and prop sizes that were solved before, because a crowd shares them and one hand takes up to 0.1 s.
-type Solved = HashMap<(Vec<AssetId<Mesh>>, [u32; 3]), [Option<Grasp>; 2]>;
+/// The meshes of an actor and what binds them to its joints. Each detail level has its own.
+pub type Parts = Vec<(AssetId<Mesh>, AssetId<SkinnedMeshInverseBindposes>)>;
+/// A hand, its joints and its skin, as the solver gets them.
+type Hand = (HandProfile, [[Mat4; 3]; 5], Vec<Vertex>, Vec<[usize; 3]>);
+/// Grips by hand and prop size, because one takes up to 0.1 s. A crowd shares its hands, and so do most detail levels.
+type Solved = Vec<(Hand, Vec<(Vec3, Option<Grasp>)>)>;
 
 /// Solve the grips that need it. Hands without skin or finger joints keep the fit of `HandProfile::close`.
-#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
+#[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn fit(
-    mut actors: Query<(Entity, &Score, &RigBindings, Option<&RigProfile>, &mut HandRig)>,
+    mut actors: Query<(Entity, &Score, &RigBindings, Option<&RigProfile>, Option<&detail::Detail>, &mut HandRig)>,
     children: Query<&Children>,
     parents: Query<&ChildOf>,
     transforms: Query<&Transform>,
@@ -23,57 +26,68 @@ pub fn fit(
     binds: Res<Assets<SkinnedMeshInverseBindposes>>,
     mut solved: Local<Solved>,
 ) {
-    for (root, score, rig, profile, mut hands) in &mut actors {
+    for (root, score, rig, profile, detail, mut hands) in &mut actors {
         let Some(half) = score.grip.as_ref().filter(|g| g.handle(&hands)).map(|g| g.half) else { continue };
-        if hands.grasps.is_some_and(|(h, _)| h == half) {
+        let mut found: Vec<_> = children.iter_descendants(root).filter_map(|e| skins.get(e).ok()).collect();
+        found.sort_by_key(|(mesh, _)| mesh.id());
+        let parts: Parts = found.iter().map(|(mesh, skin)| (mesh.id(), skin.inverse_bindposes.id())).collect();
+        // The triangles of the lowest level are as long as parts of a finger, so a grip from another level fits it better.
+        let rough = detail.is_some_and(|d| d.current == "low");
+        if hands.grasps.as_ref().is_some_and(|(h, p, _)| *h == half && (rough || *p == parts)) {
             continue;
         }
-        let mut found: Vec<_> = children.iter_descendants(root).filter_map(|e| skins.get(e).ok()).collect();
         // Try again next frame if a part is still loading.
         if found.iter().any(|(mesh, skin)| !meshes.contains(&mesh.0) || !binds.contains(&skin.inverse_bindposes)) {
             continue;
         }
-        found.sort_by_key(|(mesh, _)| mesh.id());
-        let key = (found.iter().map(|(mesh, _)| mesh.id()).collect(), half.to_array().map(f32::to_bits));
         let profile = RigProfile::or_empty(profile);
-        let grasps = solved.entry(key).or_insert_with(|| {
-            [0, 1].map(|i| {
-                let side = ["L", "R"][i];
-                let hand = *rig.bones.get(&format!("hand.{side}"))?;
-                let place = |e: Entity| rest_in(hand, e, rig, &parents, &transforms);
-                let mut digits = [[Entity::PLACEHOLDER; 3]; 5];
-                let mut joints = [[Mat4::IDENTITY; 3]; 5];
-                for (d, digit) in DIGITS.iter().enumerate() {
-                    for (s, name) in profile.fingers.get(&format!("{digit}.{side}"))?.iter().enumerate() {
-                        digits[d][s] = *rig.bones.get(name)?;
-                        joints[d][s] = place(digits[d][s])?;
-                    }
+        let grasps = [0, 1].map(|i| {
+            let side = ["L", "R"][i];
+            let hand = *rig.bones.get(&format!("hand.{side}"))?;
+            let place = |e: Entity| rest_in(hand, e, rig, &parents, &transforms);
+            let mut digits = [[Entity::PLACEHOLDER; 3]; 5];
+            let mut joints = [[Mat4::IDENTITY; 3]; 5];
+            for (d, digit) in DIGITS.iter().enumerate() {
+                for (s, name) in profile.fingers.get(&format!("{digit}.{side}"))?.iter().enumerate() {
+                    digits[d][s] = *rig.bones.get(name)?;
+                    joints[d][s] = place(digits[d][s])?;
                 }
-                // What a joint of the skin moves with, and its place in that frame.
-                let moves = |mut e: Entity| -> Option<(Joint, Mat4)> {
-                    let at = place(e)?;
-                    loop {
-                        if let Some((d, s)) = (0..5).flat_map(|d| (0..3).map(move |s| (d, s))).find(|(d, s)| digits[*d][*s] == e) {
-                            return Some((Some((d, s)), joints[d][s].inverse() * at));
-                        }
-                        if e == hand {
-                            return Some((None, at));
-                        }
-                        e = parents.get(e).ok()?.parent();
+            }
+            // What a joint of the skin moves with, and its place in that frame.
+            let moves = |mut e: Entity| -> Option<(Joint, Mat4)> {
+                let at = place(e)?;
+                loop {
+                    if let Some((d, s)) = (0..5).flat_map(|d| (0..3).map(move |s| (d, s))).find(|(d, s)| digits[*d][*s] == e) {
+                        return Some((Some((d, s)), joints[d][s].inverse() * at));
                     }
-                };
-                let (mut vertices, mut faces) = (vec![], vec![]);
-                for (mesh, skin) in &found {
-                    let (mesh, binds) = (meshes.get(&mesh.0)?, binds.get(&skin.inverse_bindposes)?);
-                    let joints: Vec<_> = skin.joints.iter().zip(binds.iter()).map(|(e, bind)| moves(*e).map(|(j, at)| (j, at * *bind))).collect();
-                    if joints.iter().any(Option::is_some) {
-                        read(mesh, &joints, &mut vertices, &mut faces);
+                    if e == hand {
+                        return Some((None, at));
                     }
+                    e = parents.get(e).ok()?.parent();
                 }
-                Skin::new(hands.hands[i], joints, &vertices, faces.into_iter()).grasp(half)
-            })
+            };
+            let (mut vertices, mut faces) = (vec![], vec![]);
+            for (mesh, skin) in &found {
+                let (mesh, binds) = (meshes.get(&mesh.0)?, binds.get(&skin.inverse_bindposes)?);
+                let joints: Vec<_> = skin.joints.iter().zip(binds.iter()).map(|(e, bind)| moves(*e).map(|(j, at)| (j, at * *bind))).collect();
+                if joints.iter().any(Option::is_some) {
+                    read(mesh, &joints, &mut vertices, &mut faces);
+                }
+            }
+            let hand = (hands.hands[i], joints, vertices, faces);
+            let known = solved.iter().position(|(h, _)| *h == hand).unwrap_or_else(|| {
+                solved.push((hand, vec![]));
+                solved.len() - 1
+            });
+            let ((profile, joints, vertices, faces), sizes) = &mut solved[known];
+            if let Some((_, grasp)) = sizes.iter().find(|(size, _)| *size == half) {
+                return *grasp;
+            }
+            let grasp = Skin::new(*profile, *joints, vertices, faces.iter().copied()).grasp(half);
+            sizes.push((half, grasp));
+            grasp
         });
-        hands.grasps = Some((half, *grasps));
+        hands.grasps = Some((half, parts, grasps));
     }
 }
 
@@ -118,6 +132,42 @@ fn only_the_hand_of_a_mesh_is_read() {
 }
 
 #[test]
+fn another_skin_is_solved_again() {
+    use bevy::{asset::RenderAssetUsages, render::render_resource::PrimitiveTopology};
+    let mut app = App::new();
+    app.init_resource::<Assets<Mesh>>().init_resource::<Assets<SkinnedMeshInverseBindposes>>().add_systems(Update, fit);
+    let [low, high] =
+        [(); 2].map(|_| app.world_mut().resource_mut::<Assets<Mesh>>().add(Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())));
+    let inverse_bindposes = app.world_mut().resource_mut::<Assets<SkinnedMeshInverseBindposes>>().add(vec![]);
+    let raw = json!({"version":2,"grip":{"path":"props/test.glb","L":[0,0,0.1],"R":[0,0,-0.1],"half":[0.015,0.015,0.2],"position":[0,1,0.3]},"tracks":{"gripL":[[0,1]]}});
+    let score = performance::read_score(&raw.to_string(), &RigProfile::default()).unwrap().1;
+    let mut hands = plain_hands();
+    for hand in &mut hands.hands {
+        hand.measured = true;
+    }
+    let body = app.world_mut().spawn((Mesh3d(low.clone()), SkinnedMesh { inverse_bindposes, joints: vec![] })).id();
+    let root = app.world_mut().spawn((score, RigBindings::default(), hands)).add_child(body).id();
+    app.update();
+    // This actor has no joints, so only the mark below can be a grip.
+    let mut kept_after = |change: &dyn Fn(&mut World)| {
+        let marked = Grasp { handle: Quat::IDENTITY, middle: Vec3::ZERO, turns: [[Quat::IDENTITY; 3]; 5] };
+        app.world_mut().get_mut::<HandRig>(root).unwrap().grasps.as_mut().unwrap().2 = [Some(marked); 2];
+        change(app.world_mut());
+        app.update();
+        app.world().get::<HandRig>(root).unwrap().grasps.as_ref().unwrap().2[0].is_some()
+    };
+    assert!(kept_after(&|_| {}));
+    assert!(!kept_after(&|w| w.get_mut::<Mesh3d>(body).unwrap().0 = high.clone()), "the detail level changed");
+    let distant = |w: &mut World| {
+        let mut detail = detail::Detail::default();
+        detail.current = "low".into();
+        w.entity_mut(root).insert(detail);
+        w.get_mut::<Mesh3d>(body).unwrap().0 = low.clone();
+    };
+    assert!(kept_after(&distant), "the lowest level keeps a better grip");
+}
+
+#[test]
 fn two_hands_hold_a_bar_palm_first() {
     let grip = |half: [f32; 3], more: serde_json::Value| {
         let mut g = json!({"path":"props/test.glb","L":[0,0,0.1],"R":[0,0,-0.1],"half":half,"position":[0,1,0.3],"rotation":[0,90,0]});
@@ -138,7 +188,7 @@ fn two_hands_hold_a_bar_palm_first() {
     let turns = [[Quat::from_rotation_z(0.5); 3]; 5];
     let handle =
         |side: f32| Quat::from_mat3(&Mat3::from_cols(Vec3::X * side, Vec3::NEG_Y, Vec3::NEG_Z * side)) * Quat::from_rotation_y(if side > 0. { PI } else { 0. });
-    hands.grasps = Some((bar.half, [1., -1.].map(|side| Some(Grasp { handle: handle(side), middle: Vec3::new(0.05 * side, -0.04, 0.), turns }))));
+    hands.grasps = Some((bar.half, vec![], [1., -1.].map(|side| Some(Grasp { handle: handle(side), middle: Vec3::new(0.05 * side, -0.04, 0.), turns }))));
     for (i, side) in [(0, 1.), (1, -1.)] {
         let (p, q) = bar.target(&mut hands, i, None).unwrap();
         // The handle's middle is on the grip point, the palm looks down and the thumb points to the other hand.

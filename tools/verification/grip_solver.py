@@ -34,6 +34,18 @@ def turn(axis, degrees):
     return np.eye(3)+np.sin(a)*k+(1-np.cos(a))*k@k
 
 
+def arc(a, b):
+    """The shortest rotation from one direction to another."""
+    a, b = a/np.linalg.norm(a), b/np.linalg.norm(b)
+    v = np.cross(a, b)
+    if 1+a@b < 1e-9:
+        # Opposite directions. Any axis at right angles will do.
+        side = np.cross(a, np.eye(3)[np.abs(a).argmin()])
+        return 2*np.outer(side, side)/(side@side)-np.eye(3)
+    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3)+k+k@k/(1+a@b)
+
+
 def unscaled(m):
     return m[:3, :3]/np.linalg.norm(m[:3, :3], axis=0)
 
@@ -92,9 +104,7 @@ class Hand:
     def level(self, digit):
         """At rest the curl axes lean, so bent fingers would run into each other. This turns one across the palm, as `HandProfile::close` does."""
         across = (unscaled(self.body.rest[self.wrist]).T@unscaled(self.body.rest[self.chain[digit][0]])).T@self.across
-        across *= np.sign(across[2])
-        z = np.array([0, 0, 1.])
-        return turn(np.cross(z, across), np.degrees(np.arccos(np.clip(across@z, -1, 1))))
+        return arc(np.array([0, 0, 1.]), -across if across[2] < 0 else across)
 
     def skin(self, worlds, mask):
         """Points on the skin of some vertices."""

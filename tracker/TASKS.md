@@ -168,7 +168,7 @@ No plan or release version is assigned yet.
 - [ ] **T-062** [F-033] [Files: 6] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping
 
 ### M-019: Eyes and hand foundations
-- [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands)
+- [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands). [A person still has to review the hand sheets]
 - [x] **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths
 - [x] **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits. Poses save per actor. Different ones per cut come with T-097
 - [x] **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination. Poses save per actor. Different ones per cut come with T-097

@@ -12,7 +12,9 @@ import numpy as np
 
 from tools.verification.crowd import AVATARS, copy_rocketbox
 from tools.verification.hands import DIGITS, Body, copy_mannequin, matrices, model_path, scene, sheet
+from tools.verification.grip_solver import turn, unscaled
 from tools.verification.session import Session
+from tools.verification.two_hands import rotvec
 
 SIZE = 512
 FIST = [('finger', dict(finger=d, base=200., middle=200., tip=200.)) for d in DIGITS[1:]]+[('finger', dict(finger='thumb', middle=200., tip=200., oppose=200.))]
@@ -28,32 +30,42 @@ STATES = {
     'too much': [('wrist', dict(flexion=500., twist=-500.)), *FIST],
     'oppose 20': [('finger', dict(finger='thumb', oppose=20.))],
     'oppose 45': [('finger', dict(finger='thumb', oppose=45.))],
+    'spread 20': [('finger', dict(finger=d, spread=20.)) for d in ('thumb', 'index')],
+    'spread -20': [('finger', dict(finger=d, spread=-20.)) for d in ('thumb', 'index')],
     'pinch': [('finger', dict(finger='thumb', oppose=35., middle=15.)), ('finger', dict(finger='index', base=60., middle=35., tip=25.))],
 }
 PICTURED = ['Female_Adult_01', 'Female_Child_01', 'mannequin']
 
 
-def turn(a, b, name):
-    """Degrees between two poses of a joint in the world."""
-    m, n = (w[name][:3, :3]/np.linalg.norm(w[name][:3, :3], axis=0) for w in (a, b))
-    return float(np.degrees(np.arccos(np.clip((np.trace(m.T@n)-1)/2, -1, 1))))
+def apart(a, b):
+    """Degrees between two rotations."""
+    return float(np.degrees(np.linalg.norm(rotvec(a.T@b))))
 
 
-def local(worlds, name, above):
-    return {name: np.linalg.inv(worlds[above])@worlds[name]}
+def moved(rest, now, name, above):
+    """How a joint turned from its pose at rest, in its own frame."""
+    a, b = (unscaled(w[above]).T@unscaled(w[name]) for w in (rest, now))
+    return a.T@b
 
 
 def check(body, calls, rest, now, hands):
-    """Largest difference in degrees between the angles that were asked for and the joints."""
+    """Largest difference in degrees between the rotations that were asked for and the joints."""
     wrist = {k: v for name, params in calls if name == 'wrist' for k, v in params.items()}
     limit = lambda k, low, high: float(np.clip(wrist.get(k, 0.), low, high))
     flexion, deviation, twist = limit('flexion', -70, 80), limit('deviation', -30, 20), limit('twist', -80, 80)
     worst = 0.
     for side in 'LR':
-        forearm, hand = f'forearm.{side}', f'hand.{side}'
-        # The hand has the other half of the twist, and a bend at right angles to it. No state both flexes and deviates.
-        both = 2*np.degrees(np.arccos(np.cos(np.radians(twist/4))*np.cos(np.radians(flexion+deviation)/2)))
-        errors = [turn(rest, now, forearm)-abs(twist)/2, turn(local(rest, hand, forearm), local(now, hand, forearm), hand)-both]
+        upper, forearm, hand = (f'{n}.{side}' for n in ('upper_arm', 'forearm', 'hand'))
+        along, normal, across = (np.array(hands[side][k]) for k in ('along', 'normal', 'across'))
+        # A turn around `cross(a, b)` moves `a` towards `b`. The forearm and the hand have the same axes at rest.
+        lateral = np.array([1. if side == 'L' else -1., 0, 0])
+        palm = normal-lateral*(normal@lateral)
+        # `across` points to the little finger, so this points to the thumb.
+        inner = lateral*(across@lateral)-across
+        half = turn(lateral*np.sign(np.cross(palm, inner)@lateral), twist/2)
+        # No state both flexes and deviates.
+        bend = turn(np.cross(lateral, palm), flexion)@turn(palm*np.sign(np.cross(lateral, inner)@palm), deviation)
+        errors = [apart(half, moved(rest, now, forearm, upper)), apart(half@bend, moved(rest, now, hand, forearm))]
         for name, params in calls:
             if name != 'finger':
                 continue
@@ -61,13 +73,17 @@ def check(body, calls, rest, now, hands):
             straight = hands[side]['digits'][params['finger']]['rest_bend_deg']
             thumb = params['finger'] == 'thumb'
             for i, (key, high) in enumerate(zip(('base', 'middle', 'tip'), (90, 60 if thumb else 100, 80))):
+                # Fingers curl around Z and spread around Y.
+                expected = turn(np.array([0, 0, 1.]), min(params.get(key, 0.), high if thumb and i == 0 else high-straight[i]))
+                if i == 0:
+                    expected = turn(np.array([0, 1., 0]), np.clip(params.get('spread', 0.), -30, 30))@expected
                 if thumb and i == 0:
-                    expected = min(params['oppose'], 45.)
-                else:
-                    expected = min(params.get(key, 0.), high-straight[i])
-                above = ([f'hand.{side}', *chain])[i]
-                errors.append(turn(local(rest, chain[i], above), local(now, chain[i], above), chain[i])-expected)
-        worst = max(worst, *np.abs(errors))
+                    # As `HandProfile::oppose` does.
+                    mirror = 1 if side == 'L' else -1
+                    axis = unscaled(body.rest[chain[0]]).T@unscaled(body.rest[hand])@turn(normal, -30*mirror)@along
+                    expected = turn(axis, min(params.get('oppose', 0.), 45.)*mirror)@expected
+                errors.append(apart(expected, moved(rest, now, chain[i], ([hand, *chain])[i])))
+        worst = max(worst, *errors)
     return round(float(worst), 2)
 
 
@@ -129,7 +145,7 @@ def main():
             editor.op('cut.apply', name=name, t=0.)
             editor.measure(8)
             cleared, _ = matrices(editor, folder, actor, name)
-            report[f'{actor} cleared'] = round(max(turn(rest, cleared, n) for n in rest), 2)
+            report[f'{actor} cleared'] = round(max(apart(unscaled(rest[n]), unscaled(cleared[n])) for n in rest), 2)
             print(actor, {k.removeprefix(actor+' '): v for k, v in report.items() if k.startswith(actor)}, flush=True)
     (folder/'report.json').write_text(json.dumps(report, indent=1)+'\n')
     for actor in PICTURED:

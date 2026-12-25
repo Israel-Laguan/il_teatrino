@@ -622,9 +622,11 @@ mod pose_diagnostics_tests {
     fn an_edit_writes_only_the_changed_fields() {
         let old = json!({"clip": "walk", "fade": 0.3, "performance": ""});
         let new = json!({"clip": "run", "fade": 0.3, "performance": "{}"});
-        assert_eq!(changed_fields(Some(old.clone()), new), [("clip".to_owned(), json!("run")), ("performance".to_owned(), json!("{}"))]);
-        assert!(changed_fields(Some(old.clone()), old.clone()).is_empty());
-        assert_eq!(changed_fields(None, old.clone()), [(String::new(), old)]);
+        assert_eq!(changed_fields(Some(old.clone()), new).unwrap(), [("clip".to_owned(), json!("run")), ("performance".to_owned(), json!("{}"))]);
+        assert!(changed_fields(Some(old.clone()), old.clone()).unwrap().is_empty());
+        assert_eq!(changed_fields(None, old.clone()).unwrap(), [(String::new(), old.clone())]);
+        // Nothing is written if one of the numbers cannot be.
+        assert!(changed_fields(Some(old), json!({"clip": "run", "fade": f32::INFINITY})).is_none());
     }
 
     #[test]
@@ -769,7 +771,7 @@ pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, e
     let json = |v: &T| serde_json::to_value(bevy::reflect::serde::TypedReflectSerializer::new(v, &registry.read()));
     let Ok(new) = json(value) else { return OperatorResult::Cancelled };
     let old = world.get::<T>(entity).and_then(|v| json(v).ok());
-    let edits = changed_fields(old, new);
+    let Some(edits) = changed_fields(old, new) else { return OperatorResult::Cancelled };
     // The fields are one undo step.
     let label = format!("Edit {}", value.reflect_short_type_path());
     let finished = jackdaw_extension::op::with_history_span(world, label, |world| {
@@ -783,11 +785,13 @@ pub(crate) fn set_component<T: Component + Reflect + Clone>(world: &mut World, e
 
 /// The fields to write. Jackdaw undoes a write of the whole component to what the scene file holds, and a field that the file
 /// leaves out would keep its new value. Written alone, it goes back to its default. An added component is written whole.
-fn changed_fields(old: Option<serde_json::Value>, new: serde_json::Value) -> Vec<(String, serde_json::Value)> {
-    match (old, new) {
+/// None if a number is infinite. JSON has null for it, which Jackdaw would refuse after it wrote the fields before.
+fn changed_fields(old: Option<serde_json::Value>, new: serde_json::Value) -> Option<Vec<(String, serde_json::Value)>> {
+    let edits: Vec<_> = match (old, new) {
         (Some(serde_json::Value::Object(old)), serde_json::Value::Object(new)) => new.into_iter().filter(|(k, v)| old.get(k) != Some(v)).collect(),
         (_, new) => vec![(String::new(), new)],
-    }
+    };
+    (!edits.iter().any(|(_, value)| value.is_null())).then_some(edits)
 }
 
 fn record_cut_key(world: &mut World, name: Option<&str>, which: &str) -> OperatorResult {

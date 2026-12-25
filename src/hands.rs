@@ -4,9 +4,9 @@ use humanoid::RigBindings;
 use il_teatrino_core::{Grasp, HandProfile, twist_of};
 use il_teatrino_model::rig::DIGITS;
 use performance::Score;
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 pub mod skin;
-/// Bars up to this thick, in distances from wrist to knuckles, are held as a handle.
+/// Bars up to twice this thick, in distances from wrist to knuckles, are held as a handle.
 const HANDLE: f32 = 0.35;
 #[derive(Clone)]
 pub struct Grip {
@@ -61,24 +61,28 @@ pub fn parse(v: &serde_json::Value) -> Option<Grip> {
 pub struct HandRig {
     hands: [HandProfile; 2],
     held: [Fit; 2],
-    /// Both hands around a handle, with the half extents that they were solved for.
-    grasps: Option<(Vec3, [Option<Grasp>; 2])>,
+    /// Both hands around a handle, with the half extents and the skin that they were solved for.
+    grasps: Option<(Vec3, skin::Parts, [Option<Grasp>; 2])>,
 }
 /// The digits around a held prop, with the prop's turn in the hand and its size.
 #[derive(Clone, Copy, Default)]
 struct Fit(Quat, Vec3, [[Quat; 3]; 5]);
-#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn measure(
     mut cmds: Commands,
-    actors: Query<(Entity, &RigBindings, Option<&RigProfile>), Or<(Changed<RigBindings>, Changed<RigProfile>)>>,
+    actors: Query<(Entity, Ref<RigBindings>, Option<Ref<RigProfile>>)>,
+    mut removed: RemovedComponents<RigProfile>,
     parents: Query<&ChildOf>,
     transforms: Query<&Transform>,
 ) {
+    let removed: Vec<_> = removed.read().collect();
     for (root, rig, profile) in &actors {
-        let profile = RigProfile::or_empty(profile);
+        if !rig.is_changed() && !profile.as_ref().is_some_and(|p| p.is_changed()) && !removed.contains(&root) {
+            continue;
+        }
+        let profile = RigProfile::or_empty(profile.as_deref());
         let hands = ["L", "R"].map(|side| {
             let hand = rig.bones.get(&format!("hand.{side}"));
-            let joint = |name: &String| rest_in(*hand?, *rig.bones.get(name)?, rig, &parents, &transforms);
+            let joint = |name: &String| rest_in(*hand?, *rig.bones.get(name)?, &rig, &parents, &transforms);
             HandProfile::measure(
                 side == "L",
                 DIGITS.map(|digit| {
@@ -218,8 +222,8 @@ impl Grip {
         let level = Quat::from_mat3(&Mat3::from_cols(hand.along * side, -hand.normal, -hand.across)).inverse();
         let turn = self.wrist(i, prop.rotation) * level;
         if self.handle(hands)
-            && let Some((half, grasps)) = hands.grasps
-            && half == self.half
+            && let Some((half, _, grasps)) = &hands.grasps
+            && *half == self.half
             && let Some(grasp) = grasps[i]
         {
             // The palm comes from above. Keep the thumb on the side where `wrist` has it.
@@ -292,6 +296,10 @@ fn hands_are_measured_at_rest() {
     app.world_mut().entity_mut(root).remove::<HandRig>();
     app.update();
     assert_eq!(app.world().get::<HandRig>(root).unwrap().report(), first);
+    // Without a profile, no joint is known to be a finger.
+    app.world_mut().entity_mut(root).remove::<RigProfile>();
+    app.update();
+    assert_eq!(app.world().get::<HandRig>(root).unwrap().report()["L"]["measured"], false);
 }
 #[test]
 fn palms_cross_the_longest_side() {
@@ -432,9 +440,11 @@ fn set_wrist(spec: &str, [forearm, hand]: [&str; 2], profile: &HandProfile, axis
     let moved = |q: Quat| q.angle_between(Quat::IDENTITY) > 1e-3;
     let half = profile.twist(axis, twist / 2.);
     let mut out = without_joint(spec, hand);
-    // A forearm twist that did not come from an earlier call is someone's pose.
-    if twist != 0. || moved(twist_of(saved(hand), axis)) {
-        let bend = saved(forearm) * twist_of(saved(forearm), axis).inverse();
+    // An earlier call left the same twist on both joints, and editing the elbow since then can change the forearm's.
+    // A twist that is far from the hand's is someone's pose.
+    let [lower, upper] = [hand, forearm].map(|name| twist_of(saved(name), axis));
+    if twist != 0. || (moved(lower) && lower.angle_between(upper) < FRAC_PI_4) {
+        let bend = saved(forearm) * upper.inverse();
         out = without_joint(&out, forearm);
         if moved(bend * half) {
             out = replace_joint(&out, forearm, degrees(bend * half));
@@ -459,9 +469,18 @@ fn wrist_offsets_keep_the_rest_of_the_pose() {
         let cleared = set(&twisted, [0.; 3]);
         near(read(&cleared, names[0]), 0., -65., 0.);
         assert_eq!((read(&cleared, "head"), read(&cleared, names[1])), (Some(Vec3::new(1., 2., 3.)), None));
+        // Editing the elbow or the hand in between does not hide the forearm's half.
+        let elbow = Vec3::from(degrees(Quat::from_rotation_y(-65f32.to_radians()) * Quat::from_rotation_x(-30f32.to_radians()))) - Vec3::Y * 20.;
+        for edited in [replace_joint(&twisted, names[0], elbow.into()), replace_joint(&twisted, names[1], [-10., 0., 0.])] {
+            let [x, y, z] = read(&set(&edited, [0.; 3]), names[0]).unwrap().to_array().map(f32::to_radians);
+            let left = twist_of(Quat::from_euler(EulerRot::XYZ, x, y, z), Vec3::X);
+            assert!(left.angle_between(Quat::IDENTITY) < 1e-3, "{edited}");
+        }
         // Without a twist the forearm entry is not even rewritten.
         let own = format!("{}=65,0,0", names[0]);
         assert_eq!(set(&set(&own, [40., 10., 0.]), [0.; 3]), own);
+        let both = format!("{own};{}=10,0,0", names[1]);
+        assert_eq!(set(&both, [0.; 3]), own);
         assert_eq!(set("", [0.; 3]), "");
     }
 }

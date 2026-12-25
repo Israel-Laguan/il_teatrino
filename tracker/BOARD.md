@@ -203,7 +203,7 @@ T-095 and T-096 under M-003 come first. No release version is assigned yet.
 - **F-030** `feature` Hand rig & diagnostics (anatomy, articulation, wrist controls)
 - **F-031** `feature` Arm IK
 - **F-035** `feature` Eye & head coordination (independent eyes, gaze targeting, coordination)
-- **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames [Done]
+- **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames [Done. Open: review of the hand sheets]
 - **T-064** [F-030] [Files: 8] [PR-009] Develop reusable hand rig profile: measure wrist position, palm center, palm normal, dimensions, knuckle positions, finger lengths [Done]
 - **T-065** [F-030] [Files: 7] [PR-009] Implement MCP/PIP/DIP finger articulation and thumb opposition with anatomically plausible joint limits [Done]
 - **T-066** [F-030] [Files: 5] [PR-009] Implement wrist controls: flexion, extension, radial and ulnar deviation, pronation/supination [Done]

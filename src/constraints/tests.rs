@@ -246,3 +246,20 @@ fn a_grip_shares_its_twist_with_the_forearm() {
     let diag = app.world().get::<ConstraintDiagnostics>(root).unwrap();
     assert!(diag.contact_residuals[0].residual_m < 1e-4);
 }
+
+#[test]
+fn the_forearm_does_not_flip_when_a_twist_passes_half_a_turn() {
+    let (mut app, root, joints) = limbs("");
+    app.world_mut().entity_mut(root).insert((IlTeatrinoTrack { cut: "c".into(), ..default() }, hands::plain_hands()));
+    let mut last = None;
+    let steps = (0..=360).step_by(5).map(|turn| {
+        let grip = json!({"path":"props/test.glb","L":[0,0,0],"half":[0.01,0.01,0.01],"position":[0.6,2,1.2],"rotation":[0,0,turn]});
+        let raw = json!({"version":2,"grip":grip,"tracks":{"gripL":[[0,1]]}});
+        app.world_mut().entity_mut(root).insert(performance::read_score(&raw.to_string(), &RigProfile::default()).unwrap().1);
+        app.update();
+        let now = app.world().get::<Transform>(joints["forearm.L"]).unwrap().rotation;
+        now.angle_between(last.replace(now).unwrap_or(now)).to_degrees()
+    });
+    let largest = steps.fold(0f32, f32::max);
+    assert!(largest < 20., "{largest} degrees at once");
+}

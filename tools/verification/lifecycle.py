@@ -183,6 +183,8 @@ il_teatrino::humanoid::IlTeatrinoCharacter {{ avatar: "Female_Adult_01", family:
         'animation.layer': (dict(person, clip='wave', mask='upper', weight=.5), None),
         'lod.set': (dict(person, mode='low'), None),
         'pose.set_bone': (dict(person, bone='Bip01 Neck', rx=20.), None),
+        'hand.finger': (dict(person, side='left', finger='index', base=20.), None),
+        'hand.wrist': (dict(person, side='left', twist=30.), None),
         'cut.set_lens': (dict(name='first', start_focal_mm=85., start_roll_deg=5.), None),
         'cut.record_key': (dict(name='first', which='start'), None),
     }

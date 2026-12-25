@@ -100,7 +100,7 @@ def skin(body, side, start, direction):
         u = np.einsum('ij,ij->i', start-a, n)/det
         q = np.cross(start-a, b-a)
         v, t = q@direction/det, np.einsum('ij,ij->i', c-a, q)/det
-        hits = t[(u >= 0) & (v >= 0) & (u+v <= 1) & (t > 0)]
+        hits = t[(u >= 0) & (v >= 0) & (u+v <= 1) & (t > 0) & (t < .1)]
     return float(hits.max()) if len(hits) else float('nan')
 
 
@@ -253,7 +253,9 @@ def arms(editor, folder, project, actor, body, spec):
         found[state] = dict(residuals_mm=residuals, shoulder_percent=round(float(moved/upper*100), 1),
                             elbow_height_mm=round(float(at(worlds, 'forearm.L')[1]-y)*1000), wrist=bend(worlds, 'L')['twist'].round(1).item(),
                             problems=constraints['contact_problems'])
-        if moved > .151*upper or (state != 'reach 1.3' and max(residuals.values()) > .5) or residuals.get('foot.L', 0) > .5:
+        # A rejected target has no residual.
+        solved = set(residuals) == ({'hand.L', 'foot.L'} if state.startswith('reach') else {'hand.L', 'hand.R'})
+        if not solved or moved > .151*upper or (state != 'reach 1.3' and max(residuals.values()) > .5) or residuals.get('foot.L', 0) > .5:
             wrong.append(f'{actor} {state}')
     if found['elbows out']['elbow_height_mm'] < found['grip']['elbow_height_mm']+50:
         wrong.append(f'{actor}: the elbows stay down')

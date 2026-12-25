@@ -16,7 +16,7 @@ from tools.canonicalize.import_rocketbox import load_asset
 from tools.canonicalize.retarget_to_canonical_v1 import read_accessor, write_glb
 from tools.paths import DEMO_PROJECT
 from tools.verification.crowd import AVATARS, copy_rocketbox
-from tools.verification.grip_solver import HANDLE, Hand, Prop, bend_digits, close_fingers, crowding, difference, euler, gaps, grasp, opposite, pincer, unscaled
+from tools.verification.grip_solver import HANDLE, Hand, Prop, arc, bend_digits, close_fingers, crowding, difference, euler, gaps, grasp, opposite, pincer, unscaled
 from tools.verification.hands import PROPS, REFERENCE_ARM, SIZE, Body, matrices, model_path, scene, sheet
 from tools.verification.session import Session
 
@@ -58,17 +58,13 @@ def long_baton(project):
     write_glb(path, doc, blob[:start]+data.tobytes()+blob[start+data.nbytes:])
 
 
-def arc(a, b):
-    """The shortest rotation from one direction to another."""
-    a, b = a/np.linalg.norm(a), b/np.linalg.norm(b)
-    v = np.cross(a, b)
-    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
-    return np.eye(3)+k+k@k/(1+a@b)
-
-
 def rotvec(m):
     v = np.array([m[2, 1]-m[1, 2], m[0, 2]-m[2, 0], m[1, 0]-m[0, 1]])/2
     s = np.linalg.norm(v)
+    if s < 1e-6 and np.trace(m) < 0:
+        # Half a turn has no sine to read the axis from.
+        axis = (m+np.eye(3))[:, np.diag(m).argmax()]
+        return axis/np.linalg.norm(axis)*np.pi
     return v/max(s, 1e-12)*np.arctan2(s, (np.trace(m)-1)/2)
 
 

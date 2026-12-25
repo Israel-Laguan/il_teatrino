@@ -3,6 +3,7 @@ use super::*;
 use humanoid::{IlTeatrinoCharacter, RigBindings};
 use il_teatrino_core::{AimAt, LookAt, Placement, RigTarget, Socket, SocketOffsetMode};
 use std::collections::HashMap;
+use std::f32::consts::{FRAC_PI_3, PI};
 
 #[derive(Component)]
 pub struct BeforeContact(Transform);
@@ -414,13 +415,18 @@ pub fn apply(
                     let above = second * first * tb.rotation;
                     let mut local = (above.inverse() * wrist.map_or(tc.rotation, |(q, _)| q)).normalize();
                     // A forearm takes half of the twist that a grip needs. The skin would fold if the wrist took it all.
+                    // The share grows with the weight, or a twist from the clip would jump to the forearm when a grip starts.
+                    // It fades out before half a turn. There the twist changes sides, and the forearm would flip with it.
                     let mut half = Quat::IDENTITY;
                     if let (Some((_, weight)), Some(i), Some(hands)) = (wrist, hand, &hands)
                         && let Some(axis) = (tb.rotation.inverse() * (tc.translation - tb.translation)).try_normalize()
                     {
                         let turn = local * rig.rest.get(&tip).copied().unwrap_or_default().inverse();
-                        half = Quat::IDENTITY.slerp(il_teatrino_core::twist_of(turn, axis), 0.5 * weight);
+                        let twist = il_teatrino_core::twist_of(turn, axis);
+                        let fade = ((PI - twist.angle_between(Quat::IDENTITY)) / FRAC_PI_3).min(1.);
+                        half = Quat::IDENTITY.slerp(twist, 0.5 * weight * fade);
                         local = (half.inverse() * local).normalize();
+                        // The limits are for the whole twist, wherever it is.
                         let angles = hands.hand(i).wrist_angles(axis, turn).map(f32::to_degrees);
                         for ((name, angle), [low, high]) in ["flexion", "deviation", "twist"].into_iter().zip(angles).zip(il_teatrino_core::WRIST_LIMITS) {
                             if angle < low - 0.5 || angle > high + 0.5 {
