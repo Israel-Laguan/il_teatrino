@@ -529,9 +529,9 @@ mod tests {
                 let parts = |d: usize| Shape::new(skin.segments(d, bends[d]).to_vec()).unwrap();
                 let thumb = |d: usize| skin.points(THUMB, 0, segments[THUMB]).map(|p| parts(d).gap(p)).fold(f32::MAX, f32::min);
                 // No finger goes through the palm, which is 2 cm below the joints here.
-                for d in 1..5 {
+                for (d, segment) in segments.iter().enumerate().skip(1) {
                     // The palm ends at the knuckles, and its height map has cells of 4 mm.
-                    let lowest = skin.points(d, 1, segments[d]).filter(|p| p.x * side < 0.076 && p.z.abs() < 0.028).map(|p| -p.y).fold(f32::MAX, f32::min);
+                    let lowest = skin.points(d, 1, *segment).filter(|p| p.x * side < 0.076 && p.z.abs() < 0.028).map(|p| -p.y).fold(f32::MAX, f32::min);
                     assert!(lowest > 0.019, "{gesture:?}, digit {d}: {lowest}");
                 }
                 if gesture == Gesture::Fist {

@@ -6,7 +6,7 @@ The root workspace contains the editor extension and the GPU-free [core](../crat
 
 ```bash
 cargo fmt --all --check
-cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace --all-targets
 cargo test --locked --workspace --doc
 cargo fmt --manifest-path tools/Cargo.toml --all --check
