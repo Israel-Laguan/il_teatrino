@@ -8,6 +8,7 @@ version has its own checkout and build folder in OUT, which take about 6 GB. Sco
 `faceLimits`, and `--expect limits` allows them to differ. `--prove` breaks the new version on purpose and fails if nobody notices.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -60,7 +61,8 @@ def build(out, label, commit, broken=False):
     return Path(program), name
 
 
-def play(out, label, program, name, assets, models, scores):
+def play(out, label, built, assets, models, scores):
+    program, name = built
     folder = out/label/'frames'
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
@@ -74,10 +76,11 @@ def play(out, label, program, name, assets, models, scores):
     return folder
 
 
-def compare(a, b):
+def compare(a, b, count):
     report = {}
-    files = sorted(p.stem for p in a.glob('*.json'))
-    assert files == sorted(p.stem for p in b.glob('*.json')), 'the versions played different scores'
+    files = sorted(p.name.removesuffix('.json') for p in a.glob('*.json'))
+    if len(files) != count or files != sorted(p.name.removesuffix('.json') for p in b.glob('*.json')):
+        raise SystemExit(f'{len(files)} of {count} scores were played, or the versions played different ones')
     for file in files:
         names = [json.loads((d/f'{file}.json').read_text()) for d in (a, b)]
         rows = [np.fromfile(d/f'{file}.f32', '<f4').reshape(-1, len(n)) for d, n in zip((a, b), names, strict=True)]
@@ -116,12 +119,18 @@ def main():
     for path in {f for m in args.models for f in [m, *m.parent.glob('*.ktx2')]}:
         (assets/path.name).symlink_to(path.resolve())
     prop(assets/'prop.glb')
-    built = [build(out, 'base', base), build(out, 'new', new, args.prove)]
+    built = [build(out, 'base', base)]
+    if not (out/'new/target').exists():
+        # The libraries are the same, so only the extension itself has to be built twice.
+        shutil.copytree(out/'base/target', out/'new/target', symlinks=True)
+    built.append(build(out, 'new', new, args.prove))
     hashes = [hashlib.sha256(p.read_bytes()).hexdigest() for p, _ in built]
     if hashes[0] == hashes[1]:
         raise SystemExit('Both programs are the same file')
-    a, b = (play(out, label, *of, assets, args.models, HERE/'old_scores.json') for label, of in zip(('base', 'new'), built, strict=True))
-    report = compare(a, b)
+    scores = HERE/'old_scores.json'
+    with ThreadPoolExecutor() as pool:
+        a, b = pool.map(lambda label, of: play(out, label, of, assets, args.models, scores), ('base', 'new'), built)
+    report = compare(a, b, len(args.models)*len(json.loads(scores.read_text())))
     (out/'report.json').write_text(json.dumps(dict(base=built[0][1], new=built[1][1], programs=hashes, scores=report), indent=1)+'\n')
     differ = {k for k, v in report.items() if v.get('largest', 1) > 0}
     print(f'{built[0][1][:9]} and {built[1][1][:9]}: {len(report)} scores, {sum(v.get("frames", 0) for v in report.values())} frames')

@@ -145,12 +145,20 @@ fn dump() {
     std::fs::write(out.join("commit"), env!("OLD_SCORES_COMMIT")).unwrap();
     let scores: BTreeMap<String, Value> = serde_json::from_slice(&std::fs::read(var("OLD_SCORES")).unwrap()).unwrap();
     let assets = var("OLD_SCORES_ASSETS");
-    for file in var("OLD_SCORES_MODELS").split(',') {
-        for (name, entry) in &scores {
-            let (names, values) = play(&assets, file, entry);
-            let to = out.join(format!("{}~{name}", Path::new(file).file_stem().unwrap().to_string_lossy()));
-            std::fs::write(to.with_extension("json"), serde_json::to_vec(&names).unwrap()).unwrap();
-            std::fs::write(to.with_extension("f32"), values.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>()).unwrap();
+    let models = var("OLD_SCORES_MODELS");
+    let all: Vec<_> = models.split(',').flat_map(|file| scores.iter().map(move |(name, entry)| (file, name, entry))).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    // Each has its own app, so they do not share anything.
+    std::thread::scope(|s| {
+        for _ in 0..2 {
+            s.spawn(|| {
+                while let Some((file, name, entry)) = all.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let (names, values) = play(&assets, file, entry);
+                    let to = |end: &str| out.join(format!("{}~{name}.{end}", Path::new(file).file_stem().unwrap().to_string_lossy()));
+                    std::fs::write(to("json"), serde_json::to_vec(&names).unwrap()).unwrap();
+                    std::fs::write(to("f32"), values.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>()).unwrap();
+                }
+            });
         }
-    }
+    });
 }
