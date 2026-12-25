@@ -44,13 +44,14 @@ python3 -m tools.verification.session dist/acting
 
 | Check | Command after `python3 -m tools.verification.` | Result in `dist/acting/` |
 | --- | --- | --- |
-| Undo and redo of 34 command cases, inspecting, reasons | `acting dist/acting commands` | `acting/commands/` |
+| Undo and redo of 34 command cases, inspecting, reasons, saving after all of them, memory | `acting dist/acting commands` | `acting/commands/` |
+| One actor in two cuts, and refused commands | `acting dist/acting cuts` | `acting/cuts/`, with a picture of each cut |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
 | Hands and grips | `hands dist/acting`, `two_hands dist/acting` and `hand_controls dist/acting` | `hands/` |
 
-`old_scores` compares two versions of the extension frame by frame. It needs no editor and only the avatar in this repository:
+`old_scores` compares two versions of the extension frame by frame, in a scene of two cuts that a newer version first moves to its own form. It needs no editor and only the avatar in this repository. With several full heads, run it once for each, because every app watches its files and Linux limits how many can:
 
 ```bash
 python3 -m tools.verification.old_scores dist/scores --base origin/main
@@ -318,7 +319,21 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 - **Detail levels:** joints are equal at low, mid, high and cinematic detail. On a prop they may differ by less than 2 cm, because the grip fits the skin of each level.
 - **Acting window:** every list, slider, number and button was used with the mouse. Each change was one undo step, and a refused button said why.
 - **Older scores:** 25 scores of versions 1, 2 and 3 play exactly as before PR-013, except for the jaw in `PP` with `faceLimits`.
-- **Not tested:** other graphics drivers, macOS and Windows, and different settings for each cut, which need [PR-014](../tracker/prs/PR-014.md).
+- **Not tested:** other graphics drivers, macOS and Windows.
+
+### Settings per cut
+
+Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2, on software Vulkan and a virtual display. The scene is in its old form, with two cuts added.
+
+- **Older scenes look the same.** All 120 pictures of the ten demo scenes are equal to those of `1b5cf6a`, pixel for pixel. The move to settings per cut is one undo step, and the scene plays the same without it.
+- **Older scores play the same.** 25 scores of versions 1, 2 and 3 were compared with `1b5cf6a` on the packaged avatar and on the full heads of the four demo avatars: 20,625 frames, no difference in joints, faces and props. Each score played in a scene of two cuts with their own actors, from the first cut to the second and back.
+- **One actor, two cuts:** place, clip, pose, face, performance, contacts and the held prop differ. 20 commands for actors were called in each of the two cuts. Each left the other cut alone, was one undo step and could be redone. Everything is the same after saving, closing, opening and a restart.
+- **`cut.change`** wrote settings for three nodes as one undo step. With an old fingerprint or one wrong value it wrote nothing.
+- **Objects:** a clip with curved keys moves an object within 0.1 mm of Jackdaw's own playback, at six times.
+- **Refused commands:** 33 cases of commands for actors, cuts, capture, core scenes, materials, models and mannequins say why.
+- **Saving after many commands:** 26 different commands were applied to one scene, which was the same after saving and opening.
+- **Hands:** `hands` gives the same numbers and joints as `1b5cf6a`, and fails in [the same places](#shapes-holds-and-handoffs). Of 105 pictures, 101 are equal. In the others, one pixel on the edge of the mannequin differs, as [between other cold starts](#determinism). An earlier run had none. `hand_controls` is within 0.05° as before. `two_hands` ran for four avatars, and the sheet of Male_Adult_01 was looked at.
+- **Not tested:** other graphics drivers, macOS and Windows, the Matrix scenes, and settings for the cast of a real core scene in the editor. An automated test covers those.
 
 ### Demo scenes
 

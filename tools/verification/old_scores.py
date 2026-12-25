@@ -1,5 +1,8 @@
 """Play the same scores in two versions of the extension and compare every joint, face weight and prop, frame by frame.
 
+Each score plays in a scene of two cuts with their own actors, and the playhead goes from the first cut to the second and back.
+A version with settings per cut first moves the scene to them.
+
 python3 -m tools.verification.old_scores OUT --base origin/main
 python3 -m tools.verification.old_scores OUT --base origin/main --models /path/to/heads/*.glb
 
@@ -46,6 +49,21 @@ def build(out, label, commit, broken=False):
     else:
         git('worktree', 'add', '-q', '--force', '--detach', str(tree), commit)
     shutil.copy(HERE/'old_scores.rs', tree/'src/performance/old_scores.rs')
+    # A version with settings per cut moves the scene to them, as the editor does when it opens an old scene.
+    moved = '''pub fn install(app: &mut App) { cuts::resolve_in(app, PreUpdate); }
+    pub fn migrate(world: &mut World) {
+        let moves = cuts::migration(world);
+        assert_eq!(moves.len(), 5, "two cuts and three actors");
+        for m in moves {
+            match m {
+                cuts::Move::Settings(e, v) => _ = world.entity_mut(e).insert(v),
+                cuts::Move::Track(e) => _ = world.entity_mut(e).insert(IlTeatrinoTrack::default()),
+                _ => unreachable!(),
+            }
+        }
+    }''' if (tree/'src/cuts.rs').exists() else 'pub fn install(_: &mut App) {}\n    pub fn migrate(_: &mut World) {}'
+    player = tree/'src/performance/old_scores.rs'
+    player.write_text(player.read_text()+f'\nmod moved {{\n    use super::*;\n    {moved}\n}}\n')
     source = tree/'src/performance.rs'
     source.write_text(source.read_text()+'\n#[cfg(test)]\nmod old_scores;\n')
     if broken:

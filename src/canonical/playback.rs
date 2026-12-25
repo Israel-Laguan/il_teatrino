@@ -84,7 +84,7 @@ pub fn restore(mut commands: Commands, mut bones: Query<(Entity, &mut Transform,
 pub fn apply(
     mut commands: Commands,
     actors: Query<
-        (&CanonicalPlayback, &humanoid::RigBindings, Option<&CanonicalHumanoidActor>, Option<&CanonicalRigProfile>, Option<&IlTeatrinoTrack>),
+        (&CanonicalPlayback, &humanoid::RigBindings, Option<&CanonicalHumanoidActor>, Option<&CanonicalRigProfile>, Option<&Shown<IlTeatrinoTrack>>),
         Without<stage::suspend::Suspended>,
     >,
     state: Res<ActiveCutState>,
@@ -145,19 +145,22 @@ pub fn apply_pose_json(
 ) -> OperatorResult {
     let target = params.as_str("entity");
     let Some((entity, _, _, actor)) = actors.iter().find(|(_, n, sel, _)| target.map_or(*sel, |t| n.is_some_and(|n| n.as_str() == t))) else {
-        return OperatorResult::Cancelled;
+        return cannot(&mut commands, "canonical", NO_ACTOR);
     };
-    let Some(raw) = params.as_str("json") else { return OperatorResult::Cancelled };
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else { return OperatorResult::Cancelled };
+    let Some(raw) = params.as_str("json") else { return cannot(&mut commands, "canonical", "json is missing") };
+    let val = match serde_json::from_str::<serde_json::Value>(raw) {
+        Ok(val) => val,
+        Err(e) => return cannot(&mut commands, "canonical", &format!("json cannot be read: {e}")),
+    };
     let pose = if let Ok(p) = serde_json::from_value::<CanonicalPose>(val.clone()) {
         p
     } else if let Ok(p) = CanonicalPose::from_s013_json("inline", "Inline", &val) {
         p
     } else {
-        return OperatorResult::Cancelled;
+        return cannot(&mut commands, "canonical", "json is no canonical pose");
     };
-    if pose.validate().is_err() {
-        return OperatorResult::Cancelled;
+    if let Err(e) = pose.validate() {
+        return cannot(&mut commands, "canonical", &format!("the pose is not valid: {e}"));
     }
     let hip_height_m = actor.map_or(0.92, |a| a.hip_height_m);
     commands.entity(entity).insert(CanonicalPlayback { pose: Some(pose), clip: None, time_sec: 0.0, hip_height_m });
@@ -184,12 +187,15 @@ pub fn play_clip(
 ) -> OperatorResult {
     let target = params.as_str("entity");
     let Some((entity, _, _, actor)) = actors.iter().find(|(_, n, sel, _)| target.map_or(*sel, |t| n.is_some_and(|n| n.as_str() == t))) else {
-        return OperatorResult::Cancelled;
+        return cannot(&mut commands, "canonical", NO_ACTOR);
     };
-    let Some(raw) = params.as_str("json") else { return OperatorResult::Cancelled };
-    let Ok(clip) = serde_json::from_str::<CanonicalClip>(raw) else { return OperatorResult::Cancelled };
-    if clip.validate().is_err() {
-        return OperatorResult::Cancelled;
+    let Some(raw) = params.as_str("json") else { return cannot(&mut commands, "canonical", "json is missing") };
+    let clip = match serde_json::from_str::<CanonicalClip>(raw) {
+        Ok(clip) => clip,
+        Err(e) => return cannot(&mut commands, "canonical", &format!("json is no canonical clip: {e}")),
+    };
+    if let Err(e) = clip.validate() {
+        return cannot(&mut commands, "canonical", &format!("the clip is not valid: {e}"));
     }
     let time_sec = param_f32(&params, "time_sec", 0.0);
     let hip_height_m = actor.map_or(0.92, |a| a.hip_height_m);

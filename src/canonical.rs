@@ -71,8 +71,9 @@ pub struct CanonicalHumanoidActor {
 }
 
 /// Undoable, `.bsn`-persisted wardrobe & proportion state for a `CanonicalHumanoidActor`.
-#[derive(Component, Reflect, Clone)]
+#[derive(Component, Reflect, Clone, PartialEq)]
 #[reflect(Component, Default)]
+#[component(on_insert = crate::cuts::show::<Self>, on_remove = crate::cuts::hide::<Self>)]
 pub struct IlTeatrinoWardrobe {
     pub base_mesh: String,
     pub quality: String,
@@ -205,7 +206,7 @@ impl CanonicalHumanoidActor {
 
 pub fn sync_garment_slots(
     mut commands: Commands,
-    actors: Query<(Entity, Ref<IlTeatrinoWardrobe>, &CanonicalHumanoidActor)>,
+    actors: Query<(Entity, Ref<Shown<IlTeatrinoWardrobe>>, &CanonicalHumanoidActor)>,
     existing_slots: Query<(Entity, &GarmentSlotRoot)>,
     server: Res<AssetServer>,
 ) {
@@ -368,7 +369,7 @@ pub fn rebind_pending_garments(
 /// and hides `body_hair` when `wardrobe.hair_length < 0.0`.
 #[allow(clippy::type_complexity)]
 pub fn sync_body_region_masks(
-    actors: Query<(Entity, Option<&IlTeatrinoWardrobe>, Option<&humanoid::RigBindings>), With<CanonicalHumanoidActor>>,
+    actors: Query<(Entity, Option<&Shown<IlTeatrinoWardrobe>>, Option<&humanoid::RigBindings>), With<CanonicalHumanoidActor>>,
     garment_slots: Query<&GarmentSlotRoot>,
     children: Query<&Children>,
     names: Query<&Name>,
@@ -448,7 +449,7 @@ pub fn sync_body_region_masks(
 
 pub fn sync_prop_sockets(
     mut commands: Commands,
-    actors: Query<(Entity, &CanonicalHumanoidActor, &IlTeatrinoWardrobe, Option<&humanoid::RigBindings>)>,
+    actors: Query<(Entity, &CanonicalHumanoidActor, &Shown<IlTeatrinoWardrobe>, Option<&humanoid::RigBindings>)>,
     existing_props: Query<(Entity, &PropSocketRoot)>,
     children: Query<&Children>,
     names: Query<&Name>,
@@ -548,7 +549,7 @@ pub fn sync_prop_sockets(
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply_proportions(
     mut commands: Commands,
-    mut actors: Query<(Entity, Ref<IlTeatrinoWardrobe>, &mut Transform, Option<&BaseActorScale>), With<CanonicalHumanoidActor>>,
+    mut actors: Query<(Entity, Ref<Shown<IlTeatrinoWardrobe>>, &mut Transform, Option<&BaseActorScale>), With<CanonicalHumanoidActor>>,
 ) {
     for (e, wardrobe, mut tf, base_scale) in &mut actors {
         if !wardrobe.is_changed() {
@@ -566,7 +567,7 @@ pub fn apply_proportions(
 /// Applies `body_slim`, `body_heavy`, and `muscularity` morph weights to both base body
 /// and rebound garment meshes under each `CanonicalHumanoidActor`.
 pub fn apply_morph_weights(
-    actors: Query<(Entity, &IlTeatrinoWardrobe), With<CanonicalHumanoidActor>>,
+    actors: Query<(Entity, &Shown<IlTeatrinoWardrobe>), With<CanonicalHumanoidActor>>,
     children: Query<&Children>,
     meshes: Res<Assets<Mesh>>,
     mesh_handles: Query<&Mesh3d>,
@@ -655,7 +656,24 @@ pub fn vrm_to_crosswalk(name: &str) -> &str {
     }
 }
 
-fn canonical_character(world: &mut World, params: &OperatorParameters) -> Option<Entity> {
+/// The mannequin that a command is for, or tell the caller why there is none.
+pub(crate) fn canonical_character(world: &mut World, params: &OperatorParameters) -> Option<Entity> {
+    cuts::aim(world, params);
+    let found = find_character(world, params);
+    if found.is_none() {
+        refuse(world, "canonical", "there is no single canonical actor with this name, or none is selected");
+    }
+    found
+}
+/// What a mannequin wears in the cut that the command is for.
+pub(crate) fn dressed(world: &mut World, root: Entity) -> Option<IlTeatrinoWardrobe> {
+    let found = cuts::read(world, root);
+    if found.is_none() {
+        refuse(world, "canonical", "the actor has no wardrobe yet. Try again when its model has loaded");
+    }
+    found
+}
+fn find_character(world: &mut World, params: &OperatorParameters) -> Option<Entity> {
     let target = params.as_str("entity");
     let mut chars = world.query_filtered::<(Entity, Option<&Name>, Has<Selected>), With<CanonicalHumanoidActor>>();
     let mut found = chars.iter(world).filter(|(_, n, selected)| target.map_or(*selected, |v| n.is_some_and(|name| v == name.as_str())));
@@ -665,6 +683,7 @@ fn canonical_character(world: &mut World, params: &OperatorParameters) -> Option
     if target.is_none() { chars.single(world).ok().map(|v| v.0) } else { None }
 }
 
+pub(crate) const NO_PACKAGE: &str = "the model of this actor is not from a generated package. Set the path yourself with canonical.set_slot or set_prop";
 pub(crate) fn commit_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
     set_component(world, root, w)
 }
@@ -690,7 +709,7 @@ pub fn quality_midground(In(p): In<OperatorParameters>, w: &mut World) -> Operat
 
 fn set_has_fingers(world: &mut World, params: &OperatorParameters, has_fingers: bool) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.has_fingers = has_fingers;
     commit_wardrobe(world, root, &w)
 }
@@ -735,7 +754,7 @@ pub fn hands_fingers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
 )]
 pub fn toggle_fingers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let cur = w.get::<IlTeatrinoWardrobe>(root).is_some_and(|wr| wr.has_fingers);
+    let cur = dressed(w, root).is_some_and(|wr| wr.has_fingers);
     set_has_fingers(w, &p, !cur)
 }
 
@@ -778,12 +797,17 @@ pub fn canonical_set_base_mesh(In(params): In<OperatorParameters>, world: &mut W
     id = "il_teatrino.canonical.apply_pose",
     allows_undo = false,
     label = "Canonical Pose",
-    params(entity(String, doc = "Target name. Omit to use selection."), preset(String, doc = "Preset name")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        preset(String, doc = "Preset name")
+    ),
     description = "Apply a canonical pose preset to a CanonicalHumanoidActor"
 )]
 pub fn canonical_apply_pose(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let (Some(root), Some(preset)) = (canonical_character(world, &params), params.as_str("preset")) else { return OperatorResult::Cancelled };
-    let Some(spec) = canonical_pose_spec(preset) else { return OperatorResult::Cancelled };
+    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
+    let Some(preset) = params.as_str("preset") else { return refused(world, "pose", "preset is missing") };
+    let Some(spec) = canonical_pose_spec(preset) else { return refused(world, "pose", &format!("there is no preset {preset}")) };
     commit_pose(world, root, preset, spec)
 }
 
@@ -791,29 +815,34 @@ pub fn canonical_apply_pose(In(params): In<OperatorParameters>, world: &mut Worl
     id = "il_teatrino.canonical.set_slot",
     allows_undo = false,
     label = "Set Garment Slot",
-    params(entity(String, doc = "Target name. Omit to use selection."), slot(String, doc = "Garment slot"), path(String, doc = "Asset path")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        slot(String, doc = "Garment slot"),
+        path(String, doc = "Asset path")
+    ),
     description = "Set top or bottom garment GLB path on a CanonicalHumanoidActor"
 )]
 pub fn canonical_set_slot(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let (Some(root), Some(slot), Some(path)) = (canonical_character(world, &params), params.as_str("slot"), params.as_str("path")) else {
-        return OperatorResult::Cancelled;
-    };
-    if !matches!(slot, "top" | "bottom") {
-        return OperatorResult::Cancelled;
-    }
+    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
+    let Some(path) = params.as_str("path") else { return refused(world, "slot", "path is missing. Leave it empty to clear the slot") };
+    let Some(slot) = params.as_str("slot").filter(|s| matches!(*s, "top" | "bottom")) else { return refused(world, "slot", "slot must be top or bottom") };
     set_slot_path(world, root, slot, path)
 }
 
 fn set_slot_path(world: &mut World, root: Entity, slot: &str, path: &str) -> OperatorResult {
-    if !path.is_empty() && (!project_model(path) || !world.get::<CanonicalHumanoidActor>(root).is_some_and(|a| a.supports(slot))) {
-        return OperatorResult::Cancelled;
+    if !path.is_empty() && !project_model(path) {
+        return refused(world, "slot", "path must be a .glb or .gltf model in the project");
     }
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    if !path.is_empty() && !world.get::<CanonicalHumanoidActor>(root).is_some_and(|a| a.supports(slot)) {
+        return refused(world, "slot", &format!("the model of this actor has no {slot}"));
+    }
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     match slot {
         "top" => w.top = path.to_string(),
         "bottom" => w.bottom = path.to_string(),
         "hand_r" => w.prop_hand_r = path.to_string(),
-        _ => return OperatorResult::Cancelled,
+        _ => return refused(world, "slot", &format!("there is no slot {slot}")),
     }
     commit_wardrobe(world, root, &w)
 }
@@ -822,16 +851,18 @@ fn set_slot_path(world: &mut World, root: Entity, slot: &str, path: &str) -> Ope
     id = "il_teatrino.canonical.set_prop",
     allows_undo = false,
     label = "Set Socket Prop",
-    params(entity(String, doc = "Target name. Omit to use selection."), socket(String, doc = "Prop socket"), path(String, doc = "Asset path")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        socket(String, doc = "Prop socket"),
+        path(String, doc = "Asset path")
+    ),
     description = "Attach or clear a rigid prop on a CanonicalHumanoidActor socket"
 )]
 pub fn canonical_set_prop(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let (Some(root), Some(socket), Some(path)) = (canonical_character(world, &params), params.as_str("socket"), params.as_str("path")) else {
-        return OperatorResult::Cancelled;
-    };
-    if socket != "hand_r" {
-        return OperatorResult::Cancelled;
-    }
+    let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
+    let Some(path) = params.as_str("path") else { return refused(world, "prop", "path is missing. Leave it empty to clear the socket") };
+    let Some(socket) = params.as_str("socket").filter(|s| *s == "hand_r") else { return refused(world, "prop", "socket must be hand_r") };
     set_slot_path(world, root, socket, path)
 }
 
@@ -849,7 +880,7 @@ pub fn canonical_set_prop(In(params): In<OperatorParameters>, world: &mut World)
 )]
 pub fn canonical_set_proportions(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     if let Some(h) = params.as_float("height") {
         w.height_scale = h as f32;
     }
@@ -867,7 +898,10 @@ pub fn canonical_set_proportions(In(params): In<OperatorParameters>, world: &mut
     id = "il_teatrino.canonical.pose_tpose",
     allows_undo = false,
     label = "T-Pose",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Reset canonical character to T-Pose"
 )]
 pub fn pose_tpose(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
@@ -879,7 +913,10 @@ pub fn pose_tpose(In(params): In<OperatorParameters>, world: &mut World) -> Oper
     id = "il_teatrino.canonical.pose_idle",
     allows_undo = false,
     label = "Idle",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Apply canonical stand_idle pose"
 )]
 pub fn pose_idle(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
@@ -891,7 +928,10 @@ pub fn pose_idle(In(params): In<OperatorParameters>, world: &mut World) -> Opera
     id = "il_teatrino.canonical.pose_seated",
     allows_undo = false,
     label = "Seated",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Apply canonical seated pose"
 )]
 pub fn pose_seated(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
@@ -903,7 +943,10 @@ pub fn pose_seated(In(params): In<OperatorParameters>, world: &mut World) -> Ope
     id = "il_teatrino.canonical.pose_aim",
     allows_undo = false,
     label = "Aim",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Apply canonical aim_pistol pose"
 )]
 pub fn pose_aim(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
@@ -918,8 +961,8 @@ fn set_slot_btn(world: &mut World, params: &OperatorParameters, slot: &str, path
 
 fn equip_variant(world: &mut World, params: &OperatorParameters, slot: &str, variant: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(w) = world.get::<IlTeatrinoWardrobe>(root) else { return OperatorResult::Cancelled };
-    let Some(package) = Package::from_actor(w) else { return OperatorResult::Cancelled };
+    let Some(w) = dressed(world, root) else { return OperatorResult::Cancelled };
+    let Some(package) = Package::from_actor(&w) else { return refused(world, "slot", NO_PACKAGE) };
     set_slot_path(world, root, slot, &package.garment(slot, variant))
 }
 
@@ -927,7 +970,10 @@ fn equip_variant(world: &mut World, params: &OperatorParameters, slot: &str, var
     id = "il_teatrino.canonical.top_none",
     allows_undo = false,
     label = "None",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Remove top garment"
 )]
 pub fn top_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -937,7 +983,10 @@ pub fn top_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult 
     id = "il_teatrino.canonical.top_tunic",
     allows_undo = false,
     label = "Tunic",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Equip tunic top"
 )]
 pub fn top_tunic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -947,7 +996,10 @@ pub fn top_tunic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
     id = "il_teatrino.canonical.top_jacket",
     allows_undo = false,
     label = "Jacket",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Equip jacket top"
 )]
 pub fn top_jacket(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -958,7 +1010,10 @@ pub fn top_jacket(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
     id = "il_teatrino.canonical.bottom_none",
     allows_undo = false,
     label = "None",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Remove bottom garment"
 )]
 pub fn bottom_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -968,7 +1023,10 @@ pub fn bottom_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
     id = "il_teatrino.canonical.bottom_trousers",
     allows_undo = false,
     label = "Trousers",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Equip trousers"
 )]
 pub fn bottom_trousers(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -978,7 +1036,10 @@ pub fn bottom_trousers(In(p): In<OperatorParameters>, w: &mut World) -> Operator
     id = "il_teatrino.canonical.bottom_shorts",
     allows_undo = false,
     label = "Shorts",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Equip shorts"
 )]
 pub fn bottom_shorts(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -989,7 +1050,10 @@ pub fn bottom_shorts(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
     id = "il_teatrino.canonical.prop_none",
     allows_undo = false,
     label = "None",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Clear hand_r prop"
 )]
 pub fn prop_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -999,18 +1063,22 @@ pub fn prop_none(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
     id = "il_teatrino.canonical.prop_baton",
     allows_undo = false,
     label = "Baton",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Attach baton to hand_r"
 )]
 pub fn prop_baton(In(p): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(world, &p) else { return OperatorResult::Cancelled };
-    let Some(package) = world.get::<IlTeatrinoWardrobe>(root).and_then(Package::from_actor) else { return OperatorResult::Cancelled };
+    let Some(w) = dressed(world, root) else { return OperatorResult::Cancelled };
+    let Some(package) = Package::from_actor(&w) else { return refused(world, "slot", NO_PACKAGE) };
     set_slot_path(world, root, "hand_r", &package.baton())
 }
 
 fn set_height_btn(world: &mut World, params: &OperatorParameters, h: f32) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.height_scale = h;
     commit_wardrobe(world, root, &w)
 }
@@ -1057,8 +1125,8 @@ pub fn weight_preset_values(preset: &str) -> Option<(f32, f32, f32)> {
 
 fn set_weight_preset(world: &mut World, params: &OperatorParameters, preset: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some((slim, heavy, musc)) = weight_preset_values(preset) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some((slim, heavy, musc)) = weight_preset_values(preset) else { return refused(world, "canonical", &format!("there is no preset {preset}")) };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.weight_preset = preset.to_string();
     w.body_slim = slim;
     w.body_heavy = heavy;
@@ -1084,7 +1152,7 @@ pub fn canonical_set_weight(In(params): In<OperatorParameters>, world: &mut Worl
         return set_weight_preset(world, &params, preset);
     }
     let Some(root) = canonical_character(world, &params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.weight_preset = "custom".to_string();
     if let Some(v) = params.as_float("slim") {
         w.body_slim = v as f32;
@@ -1151,7 +1219,7 @@ pub fn hair_preset_value(preset: &str) -> Option<f32> {
 
 fn set_bust_val(world: &mut World, params: &OperatorParameters, v: f32) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.bust = v.clamp(0.0, 1.0);
     commit_wardrobe(world, root, &w)
 }
@@ -1199,7 +1267,7 @@ pub fn bust_l(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 
 fn set_waist_val(world: &mut World, params: &OperatorParameters, v: f32) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.waist_narrow = v.clamp(0.0, 1.0);
     commit_wardrobe(world, root, &w)
 }
@@ -1237,7 +1305,7 @@ pub fn waist_cinch(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 
 fn set_hair_val(world: &mut World, params: &OperatorParameters, v: f32) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.hair_length = v.clamp(-1.0, 1.0);
     commit_wardrobe(world, root, &w)
 }
@@ -1255,7 +1323,7 @@ fn set_hair_val(world: &mut World, params: &OperatorParameters, v: f32) -> Opera
 )]
 pub fn canonical_set_hair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     if let Some(preset) = p.as_str("preset") {
-        let Some(v) = hair_preset_value(preset) else { return OperatorResult::Cancelled };
+        let Some(v) = hair_preset_value(preset) else { return refused(w, "canonical", &format!("there is no preset {preset}")) };
         return set_hair_val(w, &p, v);
     }
     set_hair_val(w, &p, p.as_float("length").unwrap_or(0.0) as f32)
@@ -1303,7 +1371,7 @@ pub fn hair_long(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 
 fn set_hair_style_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.hair_style = if style == "bald" || style == "none" { String::new() } else { style.to_string() };
     commit_wardrobe(world, root, &w)
 }
@@ -1391,7 +1459,7 @@ pub fn hstyle_curly(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
 
 fn set_facial_hair_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.facial_hair = if style == "none" { String::new() } else { style.to_string() };
     commit_wardrobe(world, root, &w)
 }
@@ -1459,7 +1527,7 @@ pub fn fhair_chin(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 
 fn set_face_shape_val(world: &mut World, params: &OperatorParameters, shape: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.face_shape = shape.to_string();
     commit_wardrobe(world, root, &w)
 }
@@ -1537,7 +1605,7 @@ pub fn face_square(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
 
 fn set_nose_style_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.nose_style = if style == "none" { String::new() } else { style.to_string() };
     commit_wardrobe(world, root, &w)
 }
@@ -1625,8 +1693,10 @@ pub fn nose_flat(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 
 fn set_expr_preset(world: &mut World, params: &OperatorParameters, preset: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some((eye, mouth, brow, blush, tears, sweat)) = expression_preset_values(preset) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some((eye, mouth, brow, blush, tears, sweat)) = expression_preset_values(preset) else {
+        return refused(world, "canonical", &format!("there is no preset {preset}"));
+    };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.eye_expr = eye.to_string();
     w.mouth_expr = mouth.to_string();
     w.brow_expr = brow.to_string();
@@ -1640,7 +1710,11 @@ fn set_expr_preset(world: &mut World, params: &OperatorParameters, preset: &str)
     id = "il_teatrino.canonical.set_expression",
     allows_undo = false,
     label = "Set Expression",
-    params(entity(String, doc = "Target name. Omit to use selection."), preset(String, default = "neutral", doc = "Preset name")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        preset(String, default = "neutral", doc = "Preset name")
+    ),
     description = "Set linked eye/mouth/eyebrow/FX expression preset"
 )]
 pub fn canonical_set_expression(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1650,7 +1724,10 @@ pub fn canonical_set_expression(In(p): In<OperatorParameters>, w: &mut World) ->
     id = "il_teatrino.canonical.expr_neutral",
     allows_undo = false,
     label = "Neutral",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Neutral expression"
 )]
 pub fn expr_neutral(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1660,7 +1737,10 @@ pub fn expr_neutral(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
     id = "il_teatrino.canonical.expr_happy",
     allows_undo = false,
     label = "Happy",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Happy expression"
 )]
 pub fn expr_happy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1670,7 +1750,10 @@ pub fn expr_happy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
     id = "il_teatrino.canonical.expr_sad",
     allows_undo = false,
     label = "Sad",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Sad expression"
 )]
 pub fn expr_sad(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1680,7 +1763,10 @@ pub fn expr_sad(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult 
     id = "il_teatrino.canonical.expr_angry",
     allows_undo = false,
     label = "Angry",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Angry expression"
 )]
 pub fn expr_angry(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1690,7 +1776,10 @@ pub fn expr_angry(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
     id = "il_teatrino.canonical.expr_sleepy",
     allows_undo = false,
     label = "Sleepy",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Sleepy expression"
 )]
 pub fn expr_sleepy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1700,7 +1789,10 @@ pub fn expr_sleepy(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
     id = "il_teatrino.canonical.expr_crying",
     allows_undo = false,
     label = "Crying",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Crying expression with tears"
 )]
 pub fn expr_crying(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1710,7 +1802,10 @@ pub fn expr_crying(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
     id = "il_teatrino.canonical.expr_embarrassed",
     allows_undo = false,
     label = "Embarrassed",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Embarrassed expression with blush and sweat"
 )]
 pub fn expr_embarrassed(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1719,7 +1814,7 @@ pub fn expr_embarrassed(In(p): In<OperatorParameters>, w: &mut World) -> Operato
 
 fn set_eye_style_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.eye_style = style.to_string();
     commit_wardrobe(world, root, &w)
 }
@@ -1796,7 +1891,7 @@ pub fn eye_round(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
 
 fn set_mouth_style_val(world: &mut World, params: &OperatorParameters, style: &str) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut w) = dressed(world, root) else { return OperatorResult::Cancelled };
     w.mouth_style = style.to_string();
     commit_wardrobe(world, root, &w)
 }
@@ -1865,12 +1960,18 @@ pub fn mouth_comic(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResu
     id = "il_teatrino.canonical.set_face_fx",
     allows_undo = false,
     label = "Set Face FX",
-    params(entity(String, doc = "Target name. Omit to use selection."), blush(bool, doc = "Blush"), tears(bool, doc = "Tears"), sweat(bool, doc = "Sweat")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        blush(bool, doc = "Blush"),
+        tears(bool, doc = "Tears"),
+        sweat(bool, doc = "Sweat")
+    ),
     description = "Set blush/tears/sweat FX toggles"
 )]
 pub fn canonical_set_face_fx(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let Some(mut wr) = w.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut wr) = dressed(w, root) else { return OperatorResult::Cancelled };
     if let Some(b) = p.as_bool("blush") {
         wr.fx_blush = b;
     }
@@ -1886,12 +1987,15 @@ pub fn canonical_set_face_fx(In(p): In<OperatorParameters>, w: &mut World) -> Op
     id = "il_teatrino.canonical.fx_toggle_blush",
     allows_undo = false,
     label = "Blush",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Toggle blush FX"
 )]
 pub fn fx_toggle_blush(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let Some(mut wr) = w.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut wr) = dressed(w, root) else { return OperatorResult::Cancelled };
     wr.fx_blush = !wr.fx_blush;
     commit_wardrobe(w, root, &wr)
 }
@@ -1899,12 +2003,15 @@ pub fn fx_toggle_blush(In(p): In<OperatorParameters>, w: &mut World) -> Operator
     id = "il_teatrino.canonical.fx_toggle_tears",
     allows_undo = false,
     label = "Tears",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Toggle tears FX"
 )]
 pub fn fx_toggle_tears(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let Some(mut wr) = w.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut wr) = dressed(w, root) else { return OperatorResult::Cancelled };
     wr.fx_tears = !wr.fx_tears;
     commit_wardrobe(w, root, &wr)
 }
@@ -1912,23 +2019,28 @@ pub fn fx_toggle_tears(In(p): In<OperatorParameters>, w: &mut World) -> Operator
     id = "il_teatrino.canonical.fx_toggle_sweat",
     allows_undo = false,
     label = "Sweat",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Toggle sweat FX"
 )]
 pub fn fx_toggle_sweat(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let Some(mut wr) = w.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut wr) = dressed(w, root) else { return OperatorResult::Cancelled };
     wr.fx_sweat = !wr.fx_sweat;
     commit_wardrobe(w, root, &wr)
 }
 
 fn set_skin_tex(world: &mut World, params: &OperatorParameters, preset: Option<&str>) -> OperatorResult {
     let Some(root) = canonical_character(world, params) else { return OperatorResult::Cancelled };
-    let Some(mut wr) = world.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut wr) = dressed(world, root) else { return OperatorResult::Cancelled };
     wr.skin_texture = if let Some(path) = params.as_str("path") {
         path.to_owned()
     } else if let Some(name) = preset {
-        let Some(path) = Package::from_actor(&wr).and_then(|p| p.skin(name)) else { return OperatorResult::Cancelled };
+        let Some(path) = Package::from_actor(&wr).and_then(|p| p.skin(name)) else {
+            return refused(world, "canonical", &format!("the package of this actor has no skin {name}"));
+        };
         path
     } else {
         String::new()
@@ -1941,7 +2053,12 @@ fn set_skin_tex(world: &mut World, params: &OperatorParameters, preset: Option<&
     id = "il_teatrino.canonical.set_skin_texture",
     allows_undo = false,
     label = "Set Skin Texture",
-    params(entity(String, doc = "Target name. Omit to use selection."), preset(String, doc = "Preset name"), path(String, doc = "Asset path")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        preset(String, doc = "Preset name"),
+        path(String, doc = "Asset path")
+    ),
     description = "Set PNG skin texture by preset or asset path"
 )]
 pub fn canonical_set_skin_texture(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1951,7 +2068,10 @@ pub fn canonical_set_skin_texture(In(p): In<OperatorParameters>, w: &mut World) 
     id = "il_teatrino.canonical.skin_default",
     allows_undo = false,
     label = "Default",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Default skin PNG"
 )]
 pub fn skin_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1961,7 +2081,10 @@ pub fn skin_default(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
     id = "il_teatrino.canonical.skin_fair",
     allows_undo = false,
     label = "Fair",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Fair skin PNG"
 )]
 pub fn skin_fair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1971,7 +2094,10 @@ pub fn skin_fair(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
     id = "il_teatrino.canonical.skin_tan",
     allows_undo = false,
     label = "Tan",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Tan skin PNG"
 )]
 pub fn skin_tan(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1981,7 +2107,10 @@ pub fn skin_tan(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult 
     id = "il_teatrino.canonical.skin_dark",
     allows_undo = false,
     label = "Dark",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Dark skin PNG"
 )]
 pub fn skin_dark(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -1991,7 +2120,10 @@ pub fn skin_dark(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
     id = "il_teatrino.canonical.skin_freckles",
     allows_undo = false,
     label = "Freckles",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Freckles skin PNG"
 )]
 pub fn skin_freckles(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -2001,7 +2133,10 @@ pub fn skin_freckles(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRe
     id = "il_teatrino.canonical.skin_tattoos",
     allows_undo = false,
     label = "Tattoos",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Tattoos skin PNG"
 )]
 pub fn skin_tattoos(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -2011,7 +2146,10 @@ pub fn skin_tattoos(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
     id = "il_teatrino.canonical.skin_cyber",
     allows_undo = false,
     label = "Cyber",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Cyber skin PNG"
 )]
 pub fn skin_cyber(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -2024,6 +2162,7 @@ pub fn skin_cyber(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
     label = "Set Colors",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         skin(String, doc = "Skin hex colour"),
         hair(String, doc = "Hair hex colour"),
         eyes(String, doc = "Eyes hex colour"),
@@ -2035,7 +2174,7 @@ pub fn skin_cyber(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResul
 )]
 pub fn canonical_set_colors(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = canonical_character(w, &p) else { return OperatorResult::Cancelled };
-    let Some(mut wr) = w.get::<IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(mut wr) = dressed(w, root) else { return OperatorResult::Cancelled };
     if let Some(v) = p.as_str("skin") {
         wr.skin_color = v.to_string();
     }
@@ -2057,8 +2196,9 @@ pub fn canonical_set_colors(In(p): In<OperatorParameters>, w: &mut World) -> Ope
     commit_wardrobe(w, root, &wr)
 }
 
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn update_canonical_panel(
-    selected: Query<(Option<&CanonicalHumanoidActor>, Option<&IlTeatrinoWardrobe>), With<Selected>>,
+    selected: Query<(Option<&CanonicalHumanoidActor>, Option<&Shown<IlTeatrinoWardrobe>>), With<Selected>>,
     mut sections: Query<&mut Node, With<CanonicalControlsSection>>,
     mut controls: Query<(&CanonicalControl, &mut Node), Without<CanonicalControlsSection>>,
     mut texts: Query<&mut Text, With<CanonicalStatusText>>,
@@ -2073,7 +2213,7 @@ pub fn update_canonical_panel(
     if let Some((actor, wardrobe)) = found {
         for (control, mut node) in &mut controls {
             let shown = match control {
-                CanonicalControl::Package => wardrobe.and_then(Package::from_actor).is_some(),
+                CanonicalControl::Package => wardrobe.and_then(|w| Package::from_actor(w)).is_some(),
                 CanonicalControl::Slot(slot) => actor.supports(slot),
             };
             let display = if shown { Display::Flex } else { Display::None };

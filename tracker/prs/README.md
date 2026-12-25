@@ -9,25 +9,24 @@ No release version is assigned yet.
 
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Both spikes passed. The plan waits for approval | T-011, T-097-T-102 | M-032, M-003 |
+| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Three pull requests. The first is in review | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
 | [PR-015](./PR-015.md) | Jackdaw Update | Not estimated | Not Started; port waits for a stable release | T-103-T-105 | M-033 |
 | [PR-016](./PR-016.md) | Compare and Video | Not estimated | Not Started | T-106-T-109 | M-034 |
 
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 59 in the first part | First part merged as [#20](https://github.com/Israel-Laguan/il_teatrino/pull/20). Open: settings per cut wait for PR-014, videos for PR-016 | T-079-T-082 | M-023, M-025 |
+| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 59 in the first part | First part merged as [#20](https://github.com/Israel-Laguan/il_teatrino/pull/20). Open: settings per cut are in review in PR-014, videos wait for PR-016 | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-062, T-083, T-084, and T-110 to T-125. T-038 waits for PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
+**Open tasks without a plan:** T-005, T-014, T-062, T-083, T-084, and T-110 to T-125. T-038 and T-122 are now in PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
 
 ## PR Dependencies
 
 ```
 T-095 + T-096 (spikes, both passed)
     └── PR-014 (Cuts and Takes)
-        ├── T-038, which has no plan yet
         └── PR-016 (Compare and Video)
 
 PR-014 + PR-016

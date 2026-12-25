@@ -9,7 +9,7 @@ Select an actor that is in the current cut, and open **Acting** from Jackdaw's W
 | Hands | Key a gesture for one hand or both. Bend single fingers and the wrist |
 | Grips | Pick up, hold, move, release or hand over a prop. The performance needs a [grip](#grips) first |
 
-Sliders of the actor save when you let them go. The other settings wait for their button. Each change is one undo step, and the same commands are in [MCP](MCP_TOOLS.md). If a command cannot be done, the window says why. Eye limits apply to the whole performance, and finger and wrist angles to the actor in every cut. Everything else applies to the current frame.
+Sliders of the actor save when you let them go. The other settings wait for their button. Each change is one undo step, and the same commands are in [MCP](MCP_TOOLS.md). If a command cannot be done, the window says why. Everything changes only the [active cut](CUTS.md). Eye limits and the angles of fingers and wrist apply to that whole cut, and everything else to the current frame.
 
 In the **Il Teatrino** panel, the **Performance** buttons key the current frame, and **Clear tracks** removes the actor's score. Use the Inspector performance field or MCP for precise edits.
 
@@ -17,7 +17,7 @@ Ten [example scenes](#example-scenes) show what is possible. The other scenes an
 
 ## Authoring
 
-The optional performance string on IlTeatrinoCharacter stores version 1, 2 or 3 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. The performance belongs to the actor's cut track. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
+The optional performance string on IlTeatrinoCharacter stores version 1, 2 or 3 JSON. Empty preserves existing controls. Bindings, cached joint rotations and evaluated weights stay outside the document. A [cut](CUTS.md) can have a performance of its own for an actor. Otherwise the one of the actor plays. Copy between compatible named actors with performance.copy using source and entity. Inspect the destination first. Unsupported names have no effect. Existing pose offsets are applied last.
 
 Version 2 supports grips with a project-relative GLB or glTF path such as `props/mug.glb`. Playback reads version 1 and unversioned scores, normalizing redundant slashes and `.` segments in grip paths in memory. Loading, editing, copying or exporting such a score with a grip writes version 2, and version 3 stays version 3. The operators start a new score at version 3 with `faceLimits`. They never add that field to an existing score. Adding one of the new [gestures](#gestures) raises a score to version 3, so keep the original for older builds. Keep the original score for older builds, because they reject versions that they do not know. Other edits of scores without grips retain their version.
 

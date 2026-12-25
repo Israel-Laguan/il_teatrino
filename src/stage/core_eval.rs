@@ -63,8 +63,9 @@ impl Default for IlTeatrinoLightKey {
 }
 
 /// Deterministic seeded pose variation attached to a character root.
-#[derive(Component, Reflect, Default, Clone, Debug)]
+#[derive(Component, Reflect, Default, Clone, Debug, PartialEq)]
 #[reflect(Component, Default)]
+#[component(on_insert = crate::cuts::show::<Self>, on_remove = crate::cuts::hide::<Self>)]
 pub struct IlTeatrinoPoseVariation {
     pub seed: u64,
     pub max_deg: f32,
@@ -153,6 +154,7 @@ pub fn sync_core_placements(
     mut commands: Commands,
     core_frame: Res<CoreFrameState>,
     active: Res<ActiveCutState>,
+    on_stage: Option<Res<cuts::OnStage>>,
     bindings: Query<(Entity, &CorePlacementBinding, Option<&jackdaw_extension::scene::SceneNodeId>, Has<CorePreview>)>,
 ) {
     let scene = core_frame.state.as_ref().and_then(AppState::active_scene);
@@ -174,13 +176,17 @@ pub fn sync_core_placements(
         };
         let tf = scene.world_transform(&p.id).unwrap_or_else(|| p.transform.clone());
         let rot = Quat::from_euler(EulerRot::XYZ, tf.rot[0], tf.rot[1], tf.rot[2]).normalize();
+        // What the cut in the document sets wins, field by field.
+        let set = on_stage.as_ref().and_then(|s| s.values(node_id)).filter(|v| v.keys().any(|k| k.starts_with("track.")));
+        let place = Vec3::from_array(tf.pos);
+        let place = set.map_or(place, |set| cuts::over(&IlTeatrinoTrack { start: place, end: place, ..default() }, Some(set)).sample(active.t));
         commands.entity(entity).insert((
             CorePreview,
             super::preview::PreviewPose {
                 node_id: node_id.copied(),
                 cut: cut_name.to_owned(),
                 t: active.t,
-                translation: Some(Vec3::from_array(tf.pos)),
+                translation: Some(place),
                 rotation: Some(rot),
                 scale: Some(Vec3::from_array(tf.scale)),
                 visible: Some(if p.visible { Visibility::Inherited } else { Visibility::Hidden }),
@@ -225,6 +231,22 @@ pub fn apply_keyed_lights(
             continue;
         }
         let (intensity, color) = evaluate_light_key(key, active.t);
+        write_light(intensity, color, dir, point, spot);
+    }
+}
+/// Lights that the active cut sets itself.
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+pub fn apply_cut_lights(
+    on_stage: Res<cuts::OnStage>,
+    active: Res<ActiveCutState>,
+    mut lights: Query<
+        (&SceneNodeId, Option<&IlTeatrinoLightKey>, Option<&mut DirectionalLight>, Option<&mut PointLight>, Option<&mut SpotLight>),
+        Or<(With<DirectionalLight>, With<PointLight>, With<SpotLight>)>,
+    >,
+) {
+    for (id, own, dir, point, spot) in &mut lights {
+        let Some(values) = on_stage.values(Some(id)).filter(|v| v.keys().any(|k| k.starts_with("light."))) else { continue };
+        let (intensity, color) = evaluate_light_key(&cuts::over(&own.cloned().unwrap_or_default(), Some(values)), active.t);
         write_light(intensity, color, dir, point, spot);
     }
 }
@@ -319,14 +341,17 @@ pub fn load_core_scene(
     cuts: Query<(Entity, &IlTeatrinoCut, Has<ImportedCut>)>,
     pending: Query<Entity, With<capture::Still>>,
 ) -> OperatorResult {
-    let Some(path) = params.as_str("path") else { return OperatorResult::Cancelled };
-    let Ok(scene) = il_teatrino_core::load_scene_file(std::path::Path::new(path)) else {
-        return OperatorResult::Cancelled;
+    let Some(path) = params.as_str("path") else { return cannot(&mut commands, "core scene", "path is missing") };
+    let scene = match il_teatrino_core::load_scene_file(std::path::Path::new(path)) {
+        Ok(scene) => scene,
+        Err(e) => return cannot(&mut commands, "core scene", &format!("{path} cannot be loaded: {e}")),
     };
     let scene_id = scene.id.clone();
     let first_cut = match params.as_str("cut") {
         Some(name) => {
-            let Some(cut) = scene.cuts.iter().find(|c| c.id == name || c.name == name) else { return OperatorResult::Cancelled };
+            let Some(cut) = scene.cuts.iter().find(|c| c.id == name || c.name == name) else {
+                return cannot(&mut commands, "core scene", &format!("the manifest has no cut {name}"));
+            };
             Some(cut.id.clone())
         }
         None => scene.cuts.first().map(|c| c.id.clone()),
@@ -371,12 +396,26 @@ pub fn load_core_scene(
     description = "Attach or update a per-cut keyed light intensity and color ramp on a light entity."
 )]
 pub fn set_light_key(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(entity) = light_target(world, params.as_str("entity")) else { return OperatorResult::Cancelled };
-    let Some(cut) = params.as_str("cut").map(str::to_owned).or_else(|| world.resource::<ActiveCutState>().cut_name.clone()) else {
-        return OperatorResult::Cancelled;
+    let Some(entity) = light_target(world, params.as_str("entity")) else {
+        return refused(world, "light", "there is no single light with this name, or none is selected");
     };
-    let mut key = world.get::<IlTeatrinoLightKey>(entity).cloned().unwrap_or_default();
-    key.cut = cut;
+    cuts::aim(world, &params);
+    if world.resource::<ActiveCutState>().cut_name.is_none() && params.as_str("cut").is_none() {
+        return refused(world, "light", NO_CUT);
+    }
+    for name in ["start_color", "end_color"] {
+        if params.as_str(name).is_some_and(|v| Srgba::hex(v).is_err()) {
+            return refused(world, "light", &format!("{name} must be a colour as #RRGGBB"));
+        }
+    }
+    // What a cut does not say comes from the light, and that starts with the defaults.
+    let mut key = match cuts::target(world, entity) {
+        Ok(cuts::Target::Cut(cut)) => {
+            cuts::over(&world.get::<IlTeatrinoLightKey>(entity).cloned().unwrap_or_default(), cuts::values(world, cut, entity).as_ref())
+        }
+        Ok(cuts::Target::Scene) => return refused(world, "light", "a light follows a cut. Change the light itself for all other cuts"),
+        Err(reason) => return refused(world, "light", &reason),
+    };
     if let Some(id) = params.as_str("light_id") {
         key.light_id = id.to_owned();
     }
@@ -392,7 +431,7 @@ pub fn set_light_key(In(params): In<OperatorParameters>, world: &mut World) -> O
     if let Some(v) = params.as_str("end_color") {
         key.end_color = v.to_owned();
     }
-    set_component(world, entity, &key)
+    cuts::write_all(world, entity, &key)
 }
 
 /// The light with this name, or the selected one. None if several match.
@@ -409,6 +448,7 @@ fn light_target(world: &mut World, target: Option<&str>) -> Option<Entity> {
     label = "Set Pose Variation",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         seed(i64, default = 0, doc = "Deterministic seed"),
         max_deg(f64, default = 0.0, doc = "Maximum joint offset in degrees"),
         joints(String, default = "neck,head", doc = "Comma-separated joint names"),
@@ -418,15 +458,12 @@ fn light_target(world: &mut World, target: Option<&str>) -> Option<Entity> {
     description = "Attach deterministic seeded joint offsets to a character root."
 )]
 pub fn set_variation(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let target = params.as_str("entity");
-    let mut actors = world.query_filtered::<(Entity, Option<&Name>, Has<Selected>), With<IlTeatrinoPose>>();
-    let Some((entity, name, _)) = actors.iter(world).find(|(_, n, sel)| target.map_or(*sel, |t| n.is_some_and(|n| n.as_str() == t))) else {
-        return OperatorResult::Cancelled;
-    };
+    let Some(entity) = one_actor(world, &params, "variation") else { return OperatorResult::Cancelled };
+    let name = world.get::<Name>(entity).cloned();
     let max_deg = param_f32(&params, "max_deg", 0.0);
     let group_max_deg = param_f32(&params, "group_max_deg", 0.0);
-    if !max_deg.is_finite() || !(0.0..=il_teatrino_core::pose::MAX_VARIATION_DEG).contains(&max_deg) {
-        return OperatorResult::Cancelled;
+    if !(0.0..=il_teatrino_core::pose::MAX_VARIATION_DEG).contains(&max_deg) {
+        return refused(world, "variation", &format!("max_deg must be from 0 to {}", il_teatrino_core::pose::MAX_VARIATION_DEG));
     }
     let var = IlTeatrinoPoseVariation {
         seed: params.as_int("seed").unwrap_or(0) as u64,
@@ -523,6 +560,41 @@ mod tests {
         // Without a core scene, nothing is touched.
         app.world_mut().resource_mut::<CoreSceneSource>().state = None;
         assert_eq!(seen(&mut app), imported);
+    }
+
+    #[test]
+    fn a_cut_wins_over_the_manifest_field_by_field() {
+        let anchor = |x: f32| json!({"camera":CameraDef::default(),"placements":{"hero":{"transform":{"pos":[x,0,0],"rot":[0,1,0],"scale":[2,2,2]}}},"lights":{"key":{"intensity":100.0}}});
+        let doc = json!({"schemaVersion":1,"id":"s","name":"s","placements":{"hero":{"id":"hero","assetId":"a","transform":{"pos":[0,0,0],"rot":[0,0,0],"scale":[1,1,1]}}},
+            "lights":{"key":{"id":"key","kind":"point","colorHex":"#ffffff","intensity":1.0,"pos":[0,0,0]}},
+            "cuts":[{"id":"c1","name":"c1","durationFrames":5,"order":0,"deterministicSeed":0,"start":anchor(0.),"end":anchor(4.)}]});
+        let mut state = AppState { active_scene_id: Some("s".into()), ..default() };
+        state.scenes.insert("s".into(), serde_json::from_value(doc).unwrap());
+        let mut app = App::new();
+        app.insert_resource(CoreSceneSource { state: Some(state) })
+            .init_resource::<CoreFrameState>()
+            .insert_resource(ActiveCutState { cut_name: Some("c1".into()), t: 0.5 });
+        cuts::resolve_in(&mut app, PreUpdate);
+        app.add_systems(Update, (evaluate_active_cut, sync_core_placements, apply_keyed_lights, apply_cut_lights).chain());
+        let hero = app.world_mut().spawn((SceneNodeId(9), CorePlacementBinding { placement_id: "hero".into() }, Transform::IDENTITY)).id();
+        let light = app.world_mut().spawn((SceneNodeId(10), CoreLightBinding { light_id: "key".into() }, PointLight::default())).id();
+        let cut = app.world_mut().spawn(IlTeatrinoCut { name: "c1".into(), duration_frames: 5, ..default() }).id();
+        app.update();
+        let seen =
+            |app: &App| (app.world().get::<super::super::preview::PreviewPose>(hero).unwrap().clone(), app.world().get::<PointLight>(light).unwrap().intensity);
+        let (from_manifest, lit) = seen(&app);
+        assert_eq!((from_manifest.translation, lit), (Some(Vec3::X * 2.), 100.));
+        let values = |all: &[(&str, &str)]| all.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let nodes = [
+            ("9".to_owned(), values(&[("track.end", "[0.0,6.0,0.0]"), ("track.start", "[0.0,2.0,0.0]")])),
+            ("10".to_owned(), values(&[("light.start_intensity", "5.0"), ("light.end_intensity", "7.0")])),
+        ];
+        app.world_mut().entity_mut(cut).insert(cuts::CutSettings { nodes: nodes.into() });
+        app.update();
+        let (own, lit) = seen(&app);
+        assert_eq!((own.translation, lit), (Some(Vec3::Y * 4.), 6.));
+        // Turn and size still come from the manifest.
+        assert_eq!((own.rotation, own.scale), (from_manifest.rotation, Some(Vec3::splat(2.))));
     }
 
     #[test]

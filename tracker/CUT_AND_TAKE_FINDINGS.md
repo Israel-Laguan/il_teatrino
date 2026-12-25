@@ -1,6 +1,6 @@
 # Scene, cut and take findings
 
-Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. **Nothing here is decided or built.** The open choices are under [Decisions](#decisions). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. Facts that PR-013 changed are updated. The work is planned in [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md).
+Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. The [decisions](#decisions) are approved. What is built is in [PR-014](prs/PR-014.md). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. Facts that PR-013 changed are updated. The work is planned in [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md).
 
 **[C]** means confirmed in documentation or source, **[I]** inferred, **[U]** unknown and **[R]** seen in the running editor. No tool was run for the research, so [C] means that a source says so, not that it was seen working.
 
@@ -155,7 +155,7 @@ Jackdaw had no release after 0.20.2, and `main` showed no sequencer work as of 2
 
 ## Decisions
 
-All are open. The recommendation comes first.
+**Approved on 2026-12-25 as recommended.** The recommendation comes first.
 
 1. **Where do per-cut settings live?** On the cut. The alternative is a map on every actor, which makes clone and erase touch every actor. T-095 informs this.
 2. **Is one scene one `.bsn` file?** Yes. Searching labels across scenes then needs extra work.
@@ -204,7 +204,7 @@ All are open. The recommendation comes first.
 
 What was learned:
 
-- **`set_component` cannot write an empty value yet.** It takes the `null` of an empty `Option` for a number that is not finite and cancels, without a reason ([has_null](../src/lib.rs#L888)). With Jackdaw's `component.set` alone, the same value is written, saved and undone correctly. PR-014 has to fix this first.
+- **`set_component` cannot write an empty value yet.** It takes the `null` of an empty `Option` for a number that is not finite and cancels, without a reason ([has_null](../src/lib.rs#L888)). With Jackdaw's `component.set` alone, the same value is written, saved and undone correctly. PR-014 stores plain text instead, so it needs no empty values.
 - The file writes an empty value as `core::option::Option::None` and reads it back.
 - A node id stays the same after undoing a delete. The entry of a deleted actor stays on the cut meanwhile. A scene that has no ids yet gets new ones at each opening, until it is saved.
 - **Old scenes can be moved over when they open.** Writing the settings from the `SceneOpened` event works, and is one undo step. The scene then counts as changed. `component.remove` refuses if nothing is selected, so an old track has to be emptied instead of removed.

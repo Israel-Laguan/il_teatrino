@@ -395,7 +395,7 @@ fn turn(cmds: &mut Commands, e: Entity, by: Quat, parents: &Query<&ChildOf>, bon
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply(
     mut cmds: Commands,
-    actors: Query<(Entity, &Score, &Character, &IlTeatrinoTrack, &RigBindings, Option<&RigProfile>), Without<stage::suspend::Suspended>>,
+    actors: Query<(Entity, &Score, &Shown<Character>, &Shown<IlTeatrinoTrack>, &RigBindings, Option<&RigProfile>), Without<stage::suspend::Suspended>>,
     scene: Scene,
     offsets: Query<&RestBoneRotation>,
     cuts: Query<&IlTeatrinoCut>,
@@ -501,7 +501,7 @@ fn lower_lids(names: &[String], weights: &mut [f32], lower: [f32; 2], limits: bo
 
 /// Targets of the current performance that no single object has, for the report and the window.
 pub fn lost(w: &mut World, root: Entity) -> Vec<String> {
-    let score = w.get::<Character>(root).and_then(|c| read_score(&c.performance, RigProfile::or_empty(w.get(root))));
+    let score = w.get::<Shown<Character>>(root).and_then(|c| read_score(&c.performance, RigProfile::or_empty(w.get(root))));
     let names: std::collections::BTreeSet<_> = score.iter().flat_map(|(_, s)| s.gaze_names()).map(str::to_owned).collect();
     let mut query = w.query::<&Name>();
     let mut count = |name: &str| query.iter(w).filter(|n| n.as_str() == name).count();
@@ -522,6 +522,7 @@ pub fn lost(w: &mut World, root: Entity) -> Vec<String> {
     label = "Look",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         target(String, default = "camera", doc = "camera, eyes (of an actor), prop (that an actor holds), object, point or none"),
         name(String, doc = "The actor or object to look at. Omit it with prop for the actor's own prop"),
         x(f64, doc = "A point in the scene in metres"),
@@ -554,7 +555,7 @@ pub fn look(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
         }
         Ok(entry)
     };
-    let found = entry().and_then(|e| Ok((e, cursor(w).ok_or("no cut is active")?)));
+    let found = entry().and_then(|e| Ok((e, cursor_for(w, &a)?)));
     humanoid::edit_performance(w, &a, "look", |performance, profile| {
         let (mut entry, frame) = found?;
         entry["frame"] = json!(frame);
@@ -567,6 +568,7 @@ pub fn look(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     label = "Eye limits",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         inward(f64, doc = "Most degrees towards the nose, 0 to 60. 35 at first"),
         outward(f64, doc = "Most degrees away from the nose. 35 at first"),
         up(f64, doc = "Most degrees up. 20 at first"),

@@ -2,8 +2,9 @@
 use super::*;
 use std::collections::HashMap;
 
-#[derive(Component, Reflect, Clone)]
+#[derive(Component, Reflect, Clone, PartialEq)]
 #[reflect(Component, Default)]
+#[component(on_insert = crate::cuts::show::<Self>, on_remove = crate::cuts::hide::<Self>)]
 pub struct IlTeatrinoCharacter {
     pub avatar: String,
     pub family: String,
@@ -118,10 +119,13 @@ pub struct RigBindings {
     pub rest: HashMap<Entity, Quat>,
     pub cache_builds: u64,
 }
+/// The joints that clips move, as the model has them. It stays while the actor is in no cut on stage, when its bindings go.
+#[derive(Component, Clone, Default)]
+pub struct AtRest(pub HashMap<Entity, Transform>);
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn index_rigs(
     mut commands: Commands,
-    roots: Query<(Entity, Option<&RigBindings>, &IlTeatrinoCharacter, Option<&IlTeatrinoTrack>, Has<Selected>)>,
+    roots: Query<(Entity, Option<&RigBindings>, &Shown<IlTeatrinoCharacter>, Option<&Shown<IlTeatrinoTrack>>, Has<Selected>, Option<&AtRest>)>,
     state: Option<Res<ActiveCutState>>,
     children: Query<&Children>,
     sources: Query<&WorldAssetRoot>,
@@ -136,7 +140,7 @@ pub fn index_rigs(
     others: Query<(), Or<(With<canonical::PropSocketRoot>, With<canonical::GarmentSlotRoot>, With<IlTeatrinoCharacter>)>>,
 ) {
     let cut = state.as_ref().and_then(|s| s.cut_name.as_deref());
-    for (root, old, c, track, selected) in &roots {
+    for (root, old, c, track, selected, at_rest) in &roots {
         // `stage::suspend::release_inactive` drops the bindings of cuts that are not on stage.
         if !selected && cut.is_some() && track.is_some_and(|t| Some(t.cut.as_str()) != cut) {
             continue;
@@ -160,6 +164,7 @@ pub fn index_rigs(
         }) {
             continue;
         }
+        let mut at_rest_now = AtRest::default();
         let mut rig = RigBindings { cache_builds: old.map_or(1, |o| o.cache_builds + 1), ..default() };
         let mut stack = vec![(root, true)];
         let mut source = None;
@@ -204,7 +209,13 @@ pub fn index_rigs(
                     // in an opened scene the saved pose offsets are applied even before that.
                     let known = old.filter(|_| e != root).and_then(|o| o.rest.get(&e));
                     let rest = posed.filter(|p| p.active).map_or(t.rotation, |p| p.base);
-                    rig.rest.insert(e, known.copied().unwrap_or(rest));
+                    let rest = known.copied().unwrap_or(rest);
+                    rig.rest.insert(e, rest);
+                    if e != root && targets.contains(e) {
+                        // Joints of a new model are new entities, and an earlier clip may have moved the others.
+                        let place = at_rest.and_then(|r| r.0.get(&e)).copied();
+                        at_rest_now.0.insert(e, place.unwrap_or(Transform { rotation: rest, ..*t }));
+                    }
                 }
                 if let Ok(id) = targets.get(e) {
                     rig.targets.push((name.to_string(), *id));
@@ -220,7 +231,7 @@ pub fn index_rigs(
             if let Some(path) = source {
                 rig.asset_dir = asset_paths::directory(&path.without_label().to_string()).to_owned();
             }
-            commands.entity(root).insert(rig);
+            commands.entity(root).insert((rig, at_rest_now));
         } else if old.is_some() {
             commands.entity(root).remove::<RigBindings>();
         }
@@ -324,7 +335,7 @@ pub fn advance(time: Res<Time>, transport: Res<Transport>, mut state: ResMut<Act
         && still.is_empty()
         && let Some(cut) = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref())
     {
-        state.t = (state.t + time.delta_secs() * 30. / cut.duration_frames.saturating_sub(1).max(1) as f32).min(1.);
+        state.t = sequence::advance(state.t, time.delta_secs(), cut.duration_frames);
     }
 }
 
@@ -358,7 +369,7 @@ pub(crate) fn edit_with_profile(
     change: impl FnOnce(&mut IlTeatrinoCharacter, &RigProfile) -> Result<(), String>,
 ) -> OperatorResult {
     let Some(root) = one_actor(world, args, what) else { return OperatorResult::Cancelled };
-    let Some(mut c) = world.get::<IlTeatrinoCharacter>(root).cloned() else { return refused(world, what, NO_ACTOR) };
+    let Some(mut c) = cuts::read::<IlTeatrinoCharacter>(world, root) else { return refused(world, what, NO_ACTOR) };
     if let Err(reason) = change(&mut c, RigProfile::or_empty(world.get(root))) {
         return refused(world, what, &reason);
     }
@@ -425,6 +436,7 @@ fn an_invalid_seed_is_refused_and_a_missing_one_changes_nothing() {
     allows_undo = false,
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         clip(String, doc = "Animation clip path"),
         previous(String, doc = "Previous clip path"),
         transition(f64, doc = "Transition start in seconds"),
@@ -463,6 +475,7 @@ pub fn set_animation(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRe
     allows_undo = false,
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         clip(String, default = "", doc = "Animation clip path"),
         mask(String, default = "", doc = "Bone mask"),
         weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
@@ -483,6 +496,7 @@ pub fn layer(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     allows_undo = false,
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         weights(String, doc = "Morph target weights. A name without a side sets both sides"),
         limits(bool, doc = "Keep the weights from working against each other, as faceLimits does in a performance. A performance decides for itself"),
         gaze_x(f64, doc = "Gaze x"),
@@ -514,6 +528,9 @@ pub fn face(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 }
 /// Check the weights of a face, and write a name without a side as both sides if the face only has those. Playback takes names as
 /// they are, so faces that are already saved stay the same.
+pub fn check_weights(weights: &str) -> Result<(), String> {
+    sided(weights, &[], &RigProfile::default()).map(|_| ())
+}
 fn sided(weights: &str, morphs: &[String], profile: &RigProfile) -> Result<String, String> {
     let has = |k: &str| morphs.iter().any(|n| n == k || profile.channel(n).eq_ignore_ascii_case(k));
     let mut out = vec![];
@@ -535,22 +552,29 @@ fn sided(weights: &str, morphs: &[String], profile: &RigProfile) -> Result<Strin
 #[operator(
     id = "il_teatrino.contact.set",
     allows_undo = false,
-    params(entity(String, doc = "Target name. Omit to use selection."), targets(String, doc = "Contact target bindings")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        targets(String, doc = "Contact target bindings")
+    ),
     label = "Contacts",
     description = "Set targets as foot.L=x,y,z;hand.R=x,y,z in actor-local metres. elbow.L and elbow.R set where an elbow points. Empty releases."
 )]
 pub fn contact(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     edit(w, &a, "contacts", |c| {
         c.contacts = a.as_str("targets").unwrap_or("").into();
-        let parsed = parse_bone_overrides(&c.contacts);
-        if parsed.len() != c.contacts.split(';').filter(|s| !s.is_empty()).count() || parsed.iter().any(|(_, p)| p.iter().any(|v| !v.is_finite())) {
-            return Err("write each target as hand.L=x,y,z or hand.L@0.2:0.8=x,y,z, separated by semicolons".into());
-        }
-        match parsed.iter().find(|(name, _)| constraints::window(name).is_none()) {
-            Some((name, _)) => Err(format!("{name} is not foot, hand, elbow with .L or .R, or pelvis, or its window is not from 0 to 1")),
-            None => Ok(()),
-        }
+        check_contacts(&c.contacts)
     })
+}
+pub fn check_contacts(contacts: &str) -> Result<(), String> {
+    let parsed = parse_bone_overrides(contacts);
+    if parsed.len() != contacts.split(';').filter(|s| !s.is_empty()).count() || parsed.iter().any(|(_, p)| p.iter().any(|v| !v.is_finite())) {
+        return Err("write each target as hand.L=x,y,z or hand.L@0.2:0.8=x,y,z, separated by semicolons".into());
+    }
+    match parsed.iter().find(|(name, _)| constraints::window(name).is_none()) {
+        Some((name, _)) => Err(format!("{name} is not foot, hand, elbow with .L or .R, or pelvis, or its window is not from 0 to 1")),
+        None => Ok(()),
+    }
 }
 #[operator(
     id = "il_teatrino.contact.inspect",
@@ -564,7 +588,7 @@ pub fn inspect_contacts(In(a): In<OperatorParameters>, w: &mut World) -> Operato
     let Some(root) = one_actor(w, &a, "contacts") else { return OperatorResult::Cancelled };
     let Some(frame) = performance::cursor(w) else { return refused(w, "contacts", NO_CUT) };
     let t = w.resource::<ActiveCutState>().t;
-    let Some(c) = w.get::<IlTeatrinoCharacter>(root) else { return refused(w, "contacts", NO_ACTOR) };
+    let Some(c) = w.get::<Shown<IlTeatrinoCharacter>>(root) else { return refused(w, "contacts", NO_ACTOR) };
     let targets: Vec<_> = parse_bone_overrides(&c.contacts)
         .into_iter()
         .filter_map(|(key, at)| {
@@ -573,7 +597,7 @@ pub fn inspect_contacts(In(a): In<OperatorParameters>, w: &mut World) -> Operato
         })
         .collect();
     let found = w.get::<constraints::ConstraintDiagnostics>(root).cloned().unwrap_or_default();
-    let data = json!({"frame": frame, "t": t, "targets": targets, "residuals": found.contact_residuals, "problems": found.contact_problems});
+    let data = json!({"cut": cuts::origin(w, root), "frame": frame, "t": t, "targets": targets, "residuals": found.contact_residuals, "problems": found.contact_problems});
     write_json(w, &a, "contacts", &data)
 }
 #[operator(id = "il_teatrino.animation.play", allows_undo = false, label = "Play", params(), description = "Play active cut at 30 authored frames per second.")]
@@ -594,7 +618,10 @@ pub fn pause(_: In<OperatorParameters>, mut t: ResMut<Transport>) -> OperatorRes
     id = "il_teatrino.face.blink",
     allows_undo = false,
     label = "Blink",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Toggle deterministic blinking on the selected actor."
 )]
 pub fn blink(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -607,7 +634,10 @@ pub fn blink(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     id = "il_teatrino.animation.travel",
     allows_undo = false,
     label = "Travel",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Toggle root motion for locomotion clips."
 )]
 pub fn travel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -626,19 +656,19 @@ pub fn travel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
 )]
 pub fn select(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let cut = w.resource::<ActiveCutState>().cut_name.clone();
-    let mut q = w.query_filtered::<(Entity, &Name, Has<Selected>, Option<&IlTeatrinoTrack>), With<IlTeatrinoPose>>();
+    let mut q = w.query_filtered::<(Entity, &Name, Has<Selected>, Option<&Shown<IlTeatrinoTrack>>), With<IlTeatrinoPose>>();
     let mut cast: Vec<_> = q.iter(w).filter(|(_, _, _, t)| t.is_none_or(|t| Some(&t.cut) == cut.as_ref())).map(|(e, n, s, _)| (e, n.to_string(), s)).collect();
     if cast.is_empty() {
-        return OperatorResult::Cancelled;
+        return refused(w, "select", "no actor is in the active cut");
     }
     cast.sort_by(|a, b| a.1.cmp(&b.1));
     let index = if let Some(name) = a.as_str("entity") {
         let mut found = cast.iter().enumerate().filter(|(_, v)| v.1 == name);
-        let Some((i, _)) = found.next() else { return OperatorResult::Cancelled };
-        if found.next().is_some() {
-            return OperatorResult::Cancelled;
+        match (found.next(), found.next()) {
+            (Some((i, _)), None) => i,
+            (None, _) => return refused(w, "select", &format!("no actor {name} is in the active cut")),
+            _ => return refused(w, "select", &format!("several actors are named {name}")),
         }
-        i
     } else {
         cast.iter().position(|v| v.2).map_or(0, |i| (i + 1) % cast.len())
     };
@@ -649,13 +679,19 @@ pub fn select(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     id = "il_teatrino.animation.wave",
     allows_undo = false,
     label = "Wave",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Crossfade from the current motion to wave at the cut cursor."
 )]
 pub fn wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(root) = one_actor(w, &a, "wave") else { return OperatorResult::Cancelled };
-    let Some(track) = w.get::<IlTeatrinoTrack>(root) else { return refused(w, "wave", "the actor has no track") };
+    let Some(track) = w.get::<Shown<IlTeatrinoTrack>>(root) else { return refused(w, "wave", "the actor has no track") };
     let start = track.seconds(w.resource::<ActiveCutState>().t);
+    if let Err(reason) = performance::cursor_for(w, &a) {
+        return refused(w, "wave", &reason);
+    }
     edit(w, &a, "wave", |c| {
         c.previous = c.clip.clone();
         c.clip = "wave".into();
@@ -668,7 +704,10 @@ pub fn wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     id = "il_teatrino.face.smile",
     allows_undo = false,
     label = "Smile",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Toggle a bilateral smile."
 )]
 pub fn smile(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -681,7 +720,10 @@ pub fn smile(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     id = "il_teatrino.animation.upper_wave",
     allows_undo = false,
     label = "Arm layer",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Toggle a wave on the right arm."
 )]
 pub fn upper_wave(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {

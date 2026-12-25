@@ -10,8 +10,9 @@ use bevy::{
 };
 use jackdaw_extension::scene::SceneNodeId;
 
-#[derive(Component, Reflect, Default, Clone)]
+#[derive(Component, Reflect, Default, Clone, Debug, PartialEq)]
 #[reflect(Component, Default)]
+#[component(on_insert = crate::cuts::show::<Self>, on_remove = crate::cuts::hide::<Self>)]
 pub struct IlTeatrinoTrack {
     pub cut: String,
     pub start: Vec3,
@@ -26,13 +27,7 @@ pub struct IlTeatrinoTrack {
 
 impl IlTeatrinoTrack {
     pub fn sample(&self, t: f32) -> Vec3 {
-        if self.via_t <= 0. || self.via_t >= 1. {
-            self.start.lerp(self.end, t)
-        } else if t <= self.via_t {
-            self.start.lerp(self.via, t / self.via_t)
-        } else {
-            self.via.lerp(self.end, (t - self.via_t) / (1. - self.via_t))
-        }
+        sequence::way(self.start, self.via, self.via_t, self.end, t)
     }
     pub fn seconds(&self, t: f32) -> f32 {
         self.start_sec + (self.end_sec - self.start_sec) * t
@@ -49,19 +44,17 @@ pub struct BoundTrack {
     samples: Vec<(bevy::animation::graph::AnimationNodeIndex, f32)>,
 }
 
+#[cfg(test)]
+impl BoundTrack {
+    pub fn test(players: Vec<Entity>) -> Self {
+        Self { players, slots: vec![], seconds: 0., clip: String::new(), graph: None, samples: vec![] }
+    }
+}
+
 type GraphKey = (Vec<AssetId<AnimationClip>>, Vec<bevy::animation::AnimationTargetId>, bool);
 #[derive(Resource, Default)]
 pub struct GraphCache(std::collections::HashMap<GraphKey, (AssetId<AnimationGraph>, Vec<bevy::animation::graph::AnimationNodeIndex>)>);
-fn blend(t: f32, duration: f32) -> f32 {
-    if duration <= 0. {
-        return if t >= 0. { 1. } else { 0. };
-    }
-    let x = (t / duration).clamp(0., 1.);
-    x * x * (3. - 2. * x)
-}
-fn seconds(t: f32, d: f32, once: bool) -> f32 {
-    if once { t.clamp(0., d) } else { t.rem_euclid(d) }
-}
+use sequence::{fade as blend, wrap as seconds};
 
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn stage_tracks(
@@ -69,10 +62,10 @@ pub fn stage_tracks(
     state: Res<ActiveCutState>,
     mut roots: Query<(
         Entity,
-        Ref<IlTeatrinoTrack>,
+        Ref<Shown<IlTeatrinoTrack>>,
         Option<&SceneNodeId>,
         Option<&mut BoundTrack>,
-        Option<Ref<humanoid::IlTeatrinoCharacter>>,
+        Option<Ref<Shown<humanoid::IlTeatrinoCharacter>>>,
         Option<Ref<humanoid::RigBindings>>,
         Option<&detail::Detail>,
         Option<Ref<RigProfile>>,
@@ -149,7 +142,7 @@ pub fn stage_tracks(
             let skip = transport.0 && !capturing && detail.is_some_and(|d| d.skip);
             for &e in &b.players {
                 if let Ok(mut p) = players.get_mut(e) {
-                    seek(&mut p, &b.samples, elapsed, character.as_deref(), skip);
+                    seek(&mut p, &b.samples, elapsed, character.as_deref().map(|c| &c.0), skip);
                 }
             }
             if let Some(&(node, _)) = b.samples.first()
@@ -163,7 +156,7 @@ pub fn stage_tracks(
         if bound.is_some() {
             commands.entity(root).remove::<BoundTrack>();
         }
-        let controls = character.as_deref();
+        let controls = character.as_deref().map(|c| &c.0);
         let profile = RigProfile::or_empty(profile.as_deref());
         let asset_dir = rig.as_ref().map_or("", |r| r.asset_dir.as_str());
         let key = controls.filter(|c| !c.clip.is_empty()).map(|c| c.path(asset_dir, profile, &c.clip)).unwrap_or_else(|| track.clip.clone());
@@ -325,11 +318,11 @@ pub fn pose(
     roots: Query<
         (
             Entity,
-            Ref<IlTeatrinoPose>,
+            Ref<Shown<IlTeatrinoPose>>,
             Option<Ref<Name>>,
-            Option<&IlTeatrinoTrack>,
+            Option<&Shown<IlTeatrinoTrack>>,
             Option<Ref<humanoid::RigBindings>>,
-            Option<Ref<core_eval::IlTeatrinoPoseVariation>>,
+            Option<Ref<Shown<core_eval::IlTeatrinoPoseVariation>>>,
         ),
         Without<suspend::Suspended>,
     >,
@@ -372,7 +365,7 @@ pub fn pose(
             || variation.as_ref().map_or(resolved.varied, |v| v.is_changed())
             || rig.as_ref().map_or(resolved.indexed, |r| r.is_changed() || !resolved.indexed);
         if stale {
-            resolved.joints = resolve_pose(&pose, name.as_deref(), variation.as_deref());
+            resolved.joints = resolve_pose(&pose, name.as_deref(), variation.as_deref().map(|v| &v.0));
             resolved.varied = variation.is_some();
             resolved.indexed = rig.is_some();
             resolved.bones.clear();
@@ -444,6 +437,7 @@ mod rig_cache_tests {
     #[test]
     fn poses_authored_while_their_cut_is_inactive_apply_when_it_starts() {
         let mut app = App::new();
+        cuts::resolve_in(&mut app, PreUpdate);
         app.init_resource::<ActiveCutState>().add_systems(Update, (restore, pose).chain());
         let track = IlTeatrinoTrack { cut: "night".into(), ..default() };
         let actor = app.world_mut().spawn((IlTeatrinoPose { bone_overrides: "head=0,90,0".into(), ..default() }, track)).id();
@@ -469,6 +463,7 @@ mod rig_cache_tests {
         #[derive(Resource, Default)]
         struct Written(usize);
         let mut app = App::new();
+        cuts::resolve_in(&mut app, PreUpdate);
         app.init_resource::<ActiveCutState>()
             .init_resource::<Written>()
             .add_systems(Update, (restore, pose).chain())

@@ -99,8 +99,8 @@ pub fn reset(old: &Character, profile: &RigProfile, region: Region) -> Result<Ch
 /// Clear a region as one undo step.
 pub fn clear(w: &mut World, a: &OperatorParameters, region: Region) -> OperatorResult {
     let Some(root) = one_actor(w, a, "reset") else { return OperatorResult::Cancelled };
-    let Some(c) = w.get::<Character>(root) else { return refused(w, "reset", NO_ACTOR) };
-    let c = match reset(c, RigProfile::or_empty(w.get(root)), region) {
+    let Some(c) = cuts::read::<Character>(w, root) else { return refused(w, "reset", NO_ACTOR) };
+    let c = match reset(&c, RigProfile::or_empty(w.get(root)), region) {
         Ok(c) => c,
         Err(reason) => return refused(w, "reset", &reason),
     };

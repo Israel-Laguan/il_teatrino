@@ -290,13 +290,11 @@ fn lerp_camera(state: &AppState, cut_name: &str, t: f32) -> CameraDef {
     description = "Configure optical focal length, sensor height, roll, follow target, and deterministic shake on a cut."
 )]
 pub fn set_lens(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let lookup = params.as_str("name").map(str::to_owned).or_else(|| world.resource::<ActiveCutState>().cut_name.clone());
-    let mut cuts = world.query::<(Entity, &IlTeatrinoCut, Option<&IlTeatrinoLens>)>();
-    let Some((entity, mut lens)) =
-        cuts.iter(world).find(|(_, c, _)| lookup.as_ref().is_none_or(|n| c.name == *n)).map(|(e, _, lens)| (e, lens.cloned().unwrap_or_default()))
-    else {
-        return OperatorResult::Cancelled;
+    let entity = match wanted_cut(world, params.as_str("name")) {
+        Ok(entity) => entity,
+        Err(reason) => return refused(world, "lens", &reason),
     };
+    let mut lens = world.get::<IlTeatrinoLens>(entity).cloned().unwrap_or_default();
     if let Some(v) = params.as_float("start_focal_mm") {
         lens.start_focal_length_mm = v as f32;
     }
@@ -328,10 +326,14 @@ pub fn set_lens(In(params): In<OperatorParameters>, world: &mut World) -> Operat
     if let Some(v) = params.as_int("seed") {
         lens.seed = v as u64;
     }
-    if lens.start_focal_length_mm <= 0.0 || lens.end_focal_length_mm <= 0.0 || lens.start_sensor_height_mm <= 0.0 || lens.end_sensor_height_mm <= 0.0 {
-        return OperatorResult::Cancelled;
+    if let Err(reason) = check_lens(&lens) {
+        return refused(world, "lens", &reason);
     }
     set_component(world, entity, &lens)
+}
+pub fn check_lens(lens: &IlTeatrinoLens) -> Result<(), String> {
+    let sizes = [lens.start_focal_length_mm, lens.end_focal_length_mm, lens.start_sensor_height_mm, lens.end_sensor_height_mm];
+    sizes.iter().all(|v| *v > 0.).then_some(()).ok_or_else(|| "focal length and sensor height must be above 0".into())
 }
 
 #[cfg(test)]

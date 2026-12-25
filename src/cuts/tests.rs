@@ -1,0 +1,465 @@
+use super::*;
+use humanoid::Transport;
+
+fn stage() -> App {
+    let mut app = App::new();
+    app.init_resource::<ActiveCutState>();
+    resolve_in(&mut app, Update);
+    app
+}
+fn cut(app: &mut App, id: u64, name: &str) -> Entity {
+    app.world_mut().spawn((SceneNodeId(id), Name::new(name.to_owned()), IlTeatrinoCut { name: name.into(), duration_frames: 61, ..default() })).id()
+}
+fn values(pairs: &[(&str, Value)]) -> Values {
+    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+fn set_on(app: &mut App, cut: Entity, node: u64, pairs: &[(&str, Value)]) {
+    let mut settings = app.world().get::<CutSettings>(cut).cloned().unwrap_or_default();
+    settings.nodes.insert(node.to_string(), values(pairs));
+    app.world_mut().entity_mut(cut).insert(settings);
+}
+fn go(app: &mut App, cut: &str) {
+    app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some(cut.into());
+    app.update();
+}
+fn character(performance: &str) -> IlTeatrinoCharacter {
+    IlTeatrinoCharacter { avatar: "A".into(), clip: "idle".into(), performance: performance.into(), ..default() }
+}
+
+#[test]
+fn every_field_of_an_actor_belongs_to_the_cut_or_to_the_actor() {
+    // A new field has to be put on one of the two sides. Most belong to the cut, so those are the ones listed here.
+    let free = |value: &dyn PartialReflect, group: &Group| -> Vec<String> {
+        for name in group.fixed {
+            assert!(fields(value).iter().any(|(n, _)| n == name), "{} has no field {name}", group.name);
+        }
+        for (name, field) in fields(value) {
+            assert!(text(field).is_some(), "{}.{name} cannot be written", group.name);
+        }
+        fields(value).into_iter().map(|(n, _)| n).filter(|n| !group.is_fixed(n)).collect()
+    };
+    assert_eq!(free(&IlTeatrinoTrack::default(), &TRACK), ["start", "via", "via_t", "end", "clip", "start_sec", "end_sec", "clothing"]);
+    assert_eq!(free(&IlTeatrinoPose::default(), &POSE), ["preset", "bone_overrides"]);
+    assert_eq!(free(&IlTeatrinoPoseVariation::default(), &VARIATION), ["seed", "max_deg", "joints", "group_seed", "group_max_deg"]);
+    assert_eq!(
+        free(&IlTeatrinoCharacter::default(), &CHARACTER).join(" "),
+        "clip previous transition fade speed once in_place layer mask weight face face_limits performance blink gaze_x gaze_y tint contacts"
+    );
+    assert_eq!(
+        free(&IlTeatrinoWardrobe::default(), &WARDROBE).join(" "),
+        "top bottom prop_hand_r eye_expr mouth_expr brow_expr fx_blush fx_tears fx_sweat skin_texture skin_color hair_color eye_color lip_color top_color bottom_color sheen_preset"
+    );
+    assert_eq!(free(&IlTeatrinoLightKey::default(), &LIGHT), ["start_intensity", "end_intensity", "start_color", "end_color"]);
+}
+
+#[test]
+fn values_come_back_exactly() {
+    let own = IlTeatrinoTrack { start: Vec3::new(0.1, -2.7182817, 1e-7), end_sec: 0.3, clip: "a \"b\"\\ null".into(), ..default() };
+    let back = over(&IlTeatrinoTrack::default(), Some(&all(&own, &TRACK)));
+    assert_eq!(back, own);
+    let v = IlTeatrinoPoseVariation { seed: u64::MAX, max_deg: 1. / 3., ..default() };
+    assert_eq!(over(&IlTeatrinoPoseVariation::default(), Some(&all(&v, &VARIATION))), v);
+    assert_eq!(text(&f32::NAN), None);
+    assert_eq!(text(&Vec3::new(0., f32::INFINITY, 0.)), None);
+}
+
+#[test]
+fn two_cuts_show_one_actor_in_their_own_way() {
+    let mut app = stage();
+    let (a, b) = (cut(&mut app, 1, "a"), cut(&mut app, 2, "b"));
+    cut(&mut app, 3, "c");
+    let actor = (
+        SceneNodeId(9),
+        Transform::from_xyz(5., 0., 0.),
+        IlTeatrinoTrack::default(),
+        IlTeatrinoPose::default(),
+        character("{}"),
+        IlTeatrinoWardrobe::default(),
+    );
+    let e = app.world_mut().spawn(actor).id();
+    let holds = r#"{"version":3,"look":[{"frame":0,"at":"camera"}]}"#;
+    set_on(
+        &mut app,
+        a,
+        9,
+        &[
+            ("shown", json!(true)),
+            ("track.start", json!([1, 0, 0])),
+            ("track.end", json!([2, 0, 0])),
+            ("pose.bone_overrides", json!("head=0,40,0")),
+            ("wardrobe.top", json!("coat.glb")),
+        ],
+    );
+    set_on(
+        &mut app,
+        b,
+        9,
+        &[("shown", json!(true)), ("character.performance", json!(holds)), ("character.clip", json!("walk")), ("character.avatar", json!("Someone"))],
+    );
+    let seen = |app: &App| {
+        let w = app.world();
+        let (t, c) = (w.get::<Shown<IlTeatrinoTrack>>(e).unwrap(), w.get::<Shown<IlTeatrinoCharacter>>(e).unwrap());
+        let shown = Some(&t.cut) == w.resource::<ActiveCutState>().cut_name.as_ref();
+        (
+            shown,
+            t.start.x,
+            w.get::<Shown<IlTeatrinoPose>>(e).unwrap().bone_overrides.clone(),
+            c.clip.clone(),
+            c.performance.clone(),
+            w.get::<Shown<IlTeatrinoWardrobe>>(e).unwrap().top.clone(),
+        )
+    };
+    let in_a = (true, 1., "head=0,40,0".into(), "idle".into(), "{}".into(), "coat.glb".into());
+    let in_b = (true, 5., String::new(), "walk".into(), holds.into(), String::new());
+    for _ in 0..2 {
+        go(&mut app, "a");
+        assert_eq!(seen(&app), in_a);
+        go(&mut app, "b");
+        assert_eq!(seen(&app), in_b);
+        // Who the actor is does not follow the cut, and without a clip time the clip plays from its start.
+        assert_eq!(app.world().get::<Shown<IlTeatrinoCharacter>>(e).unwrap().avatar, "A");
+        assert_eq!(app.world().get::<Shown<IlTeatrinoTrack>>(e).unwrap().end_sec, 2.);
+        go(&mut app, "c");
+        assert!(!seen(&app).0);
+    }
+    // The scene reaches the cut that sets nothing, and not the one that does.
+    app.world_mut().get_mut::<IlTeatrinoCharacter>(e).unwrap().clip = "run".into();
+    go(&mut app, "a");
+    assert_eq!(seen(&app).3, "run");
+    go(&mut app, "b");
+    assert_eq!(seen(&app).3, "walk");
+    // Clearing a value goes back to the actor.
+    set_on(&mut app, b, 9, &[("shown", json!(true))]);
+    app.update();
+    assert_eq!(seen(&app).3, "run");
+    // The actor itself is never touched.
+    assert_eq!(app.world().get::<IlTeatrinoPose>(e).unwrap().bone_overrides, "");
+}
+
+#[test]
+fn unchanged_settings_wake_nothing() {
+    #[derive(Resource, Default)]
+    struct Changed(usize);
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    app.world_mut().spawn((SceneNodeId(9), Transform::IDENTITY, IlTeatrinoTrack::default(), IlTeatrinoPose::default(), character("")));
+    set_on(&mut app, a, 9, &[("shown", json!(true)), ("character.clip", json!("walk"))]);
+    app.init_resource::<Changed>().add_systems(
+        Last,
+        |c: Query<(), bevy::prelude::Changed<Shown<IlTeatrinoCharacter>>>,
+         t: Query<(), bevy::prelude::Changed<Shown<IlTeatrinoTrack>>>,
+         mut n: ResMut<Changed>| {
+            n.0 = c.iter().count() + t.iter().count();
+        },
+    );
+    go(&mut app, "a");
+    assert_eq!(app.world().resource::<Changed>().0, 2);
+    for t in [0.2, 0.4] {
+        app.world_mut().resource_mut::<ActiveCutState>().t = t;
+        app.update();
+        assert_eq!(app.world().resource::<Changed>().0, 0);
+    }
+}
+
+#[test]
+fn an_old_scene_plays_the_same_after_it_moved() {
+    let mut app = stage();
+    let old = |cut: &str, clip: &str| IlTeatrinoTrack {
+        cut: cut.into(),
+        start: Vec3::X,
+        via: Vec3::Y,
+        via_t: 0.3,
+        end: Vec3::Z,
+        clip: clip.into(),
+        start_sec: 0.,
+        end_sec: 0.,
+        clothing: "#ff0000".into(),
+    };
+    cut(&mut app, 1, "a");
+    // Jackdaw's Duplicate leaves two cuts with one name inside, and both showed the actor.
+    cut(&mut app, 2, "b");
+    cut(&mut app, 3, "b");
+    let actors: Vec<_> = [("a", 9), ("b", 10), ("imported", 11)]
+        .map(|(cut, id)| app.world_mut().spawn((SceneNodeId(id), Transform::from_xyz(7., 7., 7.), old(cut, cut), character("{}"))).id())
+        .into();
+    let light = app.world_mut().spawn((SceneNodeId(12), PointLight::default(), IlTeatrinoLightKey { cut: "b".into(), end_intensity: 5., ..default() })).id();
+    let slots = |v: &str| [("Paint".to_owned(), v.to_owned())].into();
+    let car = material_slots::MaterialSlots { slots: slots("#111111"), cuts: [("a".into(), slots("#222222")), ("gone".into(), slots("#333333"))].into() };
+    let car = app.world_mut().spawn((SceneNodeId(13), car)).id();
+    let look = |app: &mut App| -> Vec<Vec<IlTeatrinoTrack>> {
+        ["a", "b", "imported"]
+            .map(|c| {
+                go(app, c);
+                actors.iter().map(|e| app.world().get::<Shown<IlTeatrinoTrack>>(*e).unwrap().0.clone()).filter(|t| t.cut == c).collect()
+            })
+            .into()
+    };
+    let before = look(&mut app);
+    assert_eq!(before.iter().map(Vec::len).collect::<Vec<_>>(), [1, 1, 1]);
+    let moves = migration(app.world_mut());
+    // Two actors, a light and the car, and all three cuts.
+    assert_eq!(moves.len(), 7);
+    assert!(moves[..3].iter().all(|m| matches!(m, Move::Settings(..))));
+    for m in moves {
+        apply(app.world_mut(), m);
+    }
+    assert_eq!(look(&mut app), before);
+    let w = app.world();
+    assert!(w.get::<IlTeatrinoTrack>(actors[0]).unwrap() == &IlTeatrinoTrack::default());
+    // Its cut may still come with a core scene.
+    assert_eq!(w.get::<IlTeatrinoTrack>(actors[2]).unwrap().cut, "imported");
+    assert!(w.get::<IlTeatrinoLightKey>(light).unwrap().cut.is_empty());
+    assert_eq!(w.get::<material_slots::MaterialSlots>(car).unwrap().cuts.keys().collect::<Vec<_>>(), ["gone"]);
+    let b = find(app.world_mut(), "3").unwrap();
+    let settings = app.world().get::<CutSettings>(b).unwrap();
+    assert_eq!(settings.nodes["12"]["light.end_intensity"], "5.0");
+    assert_eq!(settings.nodes["12"].len(), 4);
+    let a = find(app.world_mut(), "a").unwrap();
+    assert_eq!(app.world().get::<CutSettings>(a).unwrap().nodes["13"]["material.Paint"], "\"#222222\"");
+    // Nothing is left to move.
+    assert!(migration(app.world_mut()).is_empty());
+}
+/// What the editor does through its document.
+pub(crate) fn apply(w: &mut World, m: Move) {
+    match m {
+        Move::Settings(e, v) => _ = w.entity_mut(e).insert(v),
+        Move::Track(e) => _ = w.entity_mut(e).insert(IlTeatrinoTrack::default()),
+        Move::Light(e, v) => _ = w.entity_mut(e).insert(v),
+        Move::Materials(e, v) => _ = w.entity_mut(e).insert(v),
+    }
+}
+
+#[test]
+fn a_command_finds_the_cut_it_is_for() {
+    let mut app = stage();
+    let (a, b) = (cut(&mut app, 1, "a"), cut(&mut app, 2, "b"));
+    let plain = app.world_mut().spawn((SceneNodeId(8), IlTeatrinoPose::default())).id();
+    let actor = app.world_mut().spawn((SceneNodeId(9), IlTeatrinoTrack::default(), character(""))).id();
+    set_on(&mut app, a, 9, &[("shown", json!(true)), ("character.clip", json!("walk"))]);
+    let w = app.world_mut();
+    let aimed = |w: &mut World, active: Option<&str>, name: Option<&str>, node| {
+        w.resource_mut::<ActiveCutState>().cut_name = active.map(str::to_owned);
+        w.insert_resource(EditCut(name.map(str::to_owned)));
+        target(w, node)
+    };
+    assert_eq!(aimed(w, None, None, actor), Ok(Target::Scene));
+    assert_eq!(aimed(w, Some("a"), None, actor), Ok(Target::Cut(a)));
+    assert_eq!(read::<IlTeatrinoCharacter>(w, actor).unwrap().clip, "walk");
+    assert_eq!(aimed(w, Some("a"), Some("scene"), actor), Ok(Target::Scene));
+    assert_eq!(read::<IlTeatrinoCharacter>(w, actor).unwrap().clip, "idle");
+    // An actor that this cut does not show would change unseen.
+    assert!(aimed(w, Some("b"), None, actor).unwrap_err().contains("not in the active cut b"));
+    assert_eq!(aimed(w, Some("a"), Some("b"), actor), Ok(Target::Cut(b)));
+    assert_eq!(aimed(w, Some("b"), None, plain), Ok(Target::Cut(b)));
+    assert_eq!(find(w, "2"), Ok(b));
+    assert!(find(w, "x").unwrap_err().contains("no cut x"));
+    w.spawn((SceneNodeId(3), IlTeatrinoCut { name: "a".into(), ..default() }));
+    assert!(find(w, "a").unwrap_err().contains("2 cuts are named a"));
+    assert_eq!(find(w, "1"), Ok(a));
+}
+
+#[test]
+fn a_node_without_a_track_can_be_out_of_shot() {
+    let mut app = stage();
+    app.add_systems(PostUpdate, hide_nodes);
+    let (a, _) = (cut(&mut app, 1, "a"), cut(&mut app, 2, "b"));
+    let lamp = app.world_mut().spawn((SceneNodeId(9), Visibility::Inherited)).id();
+    set_on(&mut app, a, 9, &[("shown", json!(false))]);
+    let visible = |app: &App| app.world().get::<stage::preview::PreviewPose>(lamp).map(|p| p.visible);
+    go(&mut app, "a");
+    assert_eq!(visible(&app), Some(Some(Visibility::Hidden)));
+    go(&mut app, "b");
+    assert_eq!(visible(&app), None);
+}
+
+#[test]
+fn wrong_values_are_named_before_anything_is_written() {
+    let mut app = stage();
+    let e = app.world_mut().spawn((SceneNodeId(9), IlTeatrinoPose::default(), character(""))).id();
+    let sun = app.world_mut().spawn((SceneNodeId(10), DirectionalLight::default())).id();
+    let w = app.world();
+    let no = |e, k: &str, v: Value, why: &str| {
+        let found = change::check(w, e, k, &v).unwrap_err();
+        assert!(found.contains(why), "{k}: {found}");
+    };
+    no(e, "shown", json!("yes"), "true or false");
+    no(e, "clip", json!("walk"), "a group and a field");
+    no(e, "character.avatar", json!("B"), "same in every cut");
+    no(e, "character.speed", json!("fast"), "speed must be a number");
+    no(e, "character.shoes", json!(1), "no field shoes");
+    no(e, "character.performance", json!(r#"{"version":9}"#), "version must be");
+    no(e, "character.contacts", json!("hand.L=1"), "write each target");
+    no(e, "character.face", json!("JawOpen=2"), "from 0 to 1");
+    no(e, "character.weight", json!(2), "from 0 to 1");
+    no(e, "wardrobe.top", json!("a.glb"), "no IlTeatrinoWardrobe");
+    no(e, "light.start_intensity", json!(1), "no light");
+    no(e, "track.start", json!([1, 2]), "three numbers");
+    no(e, "pose.bone_overrides", json!("head=1"), "write each joint");
+    no(e, "shoes.size", json!(1), "no group shoes");
+    no(e, "material.Paint", json!("../x"), "a colour");
+    no(sun, "light.end_color", json!("blue"), "#RRGGBB");
+    for (e, k, v) in [
+        (e, "shown", json!(false)),
+        (e, "character.clip", json!("walk")),
+        (e, "track.end", json!([1, 2, 3.5])),
+        (sun, "light.end_color", json!("#ff0000")),
+        (e, "material.Paint", json!("#ff0000")),
+    ] {
+        assert_eq!(change::check(w, e, k, &v), Ok(()), "{k}");
+    }
+}
+
+#[test]
+fn a_fingerprint_follows_the_picture() {
+    let mut app = stage();
+    let (a, b) = (cut(&mut app, 1, "a"), cut(&mut app, 2, "b"));
+    let e = app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), Transform::IDENTITY, IlTeatrinoTrack::default(), character(""))).id();
+    set_on(&mut app, a, 9, &[("shown", json!(true))]);
+    let print = |app: &mut App, cut| state::read(app.world_mut(), cut)["fingerprint"].as_str().unwrap().to_owned();
+    let (one, other) = (print(&mut app, a), print(&mut app, b));
+    app.world_mut().get_mut::<IlTeatrinoCut>(a).unwrap().notes = "warmer".into();
+    app.world_mut().entity_mut(e).insert(Name::new("Smith"));
+    assert_eq!(print(&mut app, a), one);
+    // The scene reaches this cut, but not the one without the actor.
+    app.world_mut().get_mut::<IlTeatrinoCharacter>(e).unwrap().clip = "run".into();
+    assert_ne!(print(&mut app, a), one);
+    assert_eq!(print(&mut app, b), other);
+    let state = state::read(app.world_mut(), a);
+    assert_eq!((&state["nodes"][0]["now"]["character"]["clip"], &state["nodes"][0]["set_here"]), (&json!("run"), &json!({"shown": true})));
+    set_on(&mut app, a, 77, &[("character.clip", json!("walk"))]);
+    assert!(state::read(app.world_mut(), a)["problems"][0].as_str().unwrap().contains("no node 77"));
+}
+
+#[test]
+fn clips_are_read_by_the_names_of_their_types() {
+    // The types of the editor are not linked, so an app without them has no clip, and says so.
+    let mut app = stage();
+    app.init_resource::<AppTypeRegistry>().init_resource::<Transport>();
+    let e = app.world_mut().spawn((SceneNodeId(9), Visibility::default())).id();
+    assert!(clips::read(app.world(), e, "Door").unwrap_err().contains("no clip Door"));
+}
+
+/// An actor with one joint, as `index_rigs` leaves it.
+fn rigged(app: &mut App, track: IlTeatrinoTrack) -> (Entity, Entity, Entity) {
+    let e = app.world_mut().spawn((SceneNodeId(9), Transform::from_xyz(3., 0., 0.), Visibility::Inherited, track, character(""))).id();
+    let place = Transform::from_xyz(0., 1., 0.);
+    let joint = app.world_mut().spawn((place, ChildOf(e))).id();
+    let player = app.world_mut().spawn((AnimationPlayer::default(), AnimationGraphHandle::default(), ChildOf(e))).id();
+    let rest = humanoid::AtRest([(joint, place)].into_iter().collect());
+    app.world_mut().entity_mut(e).insert((humanoid::RigBindings { players: vec![player], ..default() }, rest));
+    (e, joint, player)
+}
+#[test]
+fn an_actor_with_a_way_in_one_cut_stands_still_in_the_others() {
+    let mut app = stage();
+    app.add_systems(PostUpdate, (constraints::restore, hide_nodes));
+    let (a, b) = (cut(&mut app, 1, "a"), cut(&mut app, 2, "b"));
+    let (e, joint, player) = rigged(&mut app, IlTeatrinoTrack { cut: EVERYWHERE.into(), ..default() });
+    set_on(&mut app, a, 9, &[("track.end", json!([1, 0, 0]))]);
+    for _ in 0..2 {
+        go(&mut app, "b");
+        let w = app.world();
+        assert!(w.get::<Shown<IlTeatrinoTrack>>(e).is_none() && w.get::<BoundTrack>(e).is_none() && w.get::<stage::suspend::Suspended>(e).is_none());
+        assert_eq!(w.get::<Transform>(joint).unwrap().translation, Vec3::Y);
+        go(&mut app, "a");
+        // The start is where the scene has the actor. From here on, the clip and a contact move it, and then it leaves the view.
+        assert_eq!(app.world().get::<Shown<IlTeatrinoTrack>>(e).unwrap().start, Vec3::X * 3.);
+        app.world_mut().entity_mut(e).insert((BoundTrack::test(vec![player]), stage::suspend::Suspended));
+        app.world_mut().entity_mut(player).insert(AnimationGraphHandle::default());
+        app.world_mut().entity_mut(joint).insert((Transform::from_xyz(0., 0., 9.), constraints::BeforeContact(Transform::from_xyz(0., 0., 5.))));
+    }
+    go(&mut app, "b");
+    assert!(app.world().get::<AnimationGraphHandle>(player).is_none());
+    // It can still be out of shot there.
+    set_on(&mut app, b, 9, &[("shown", json!(false))]);
+    app.update();
+    assert_eq!(app.world().get::<stage::preview::PreviewPose>(e).unwrap().visible, Some(Visibility::Hidden));
+}
+#[test]
+fn a_clip_leaves_nothing_behind_for_the_next_cut() {
+    let mut app = stage();
+    let (a, b) = (cut(&mut app, 1, "a"), cut(&mut app, 2, "b"));
+    let (_, joint, _) = rigged(&mut app, IlTeatrinoTrack::default());
+    for cut in [a, b] {
+        set_on(&mut app, cut, 9, &[("shown", json!(true))]);
+    }
+    go(&mut app, "a");
+    // The clip of the second cut does not move this joint.
+    app.world_mut().get_mut::<Transform>(joint).unwrap().translation = Vec3::Z;
+    app.update();
+    assert_eq!(app.world().get::<Transform>(joint).unwrap().translation, Vec3::Z);
+    go(&mut app, "b");
+    assert_eq!(app.world().get::<Transform>(joint).unwrap().translation, Vec3::Y);
+}
+#[test]
+fn a_cut_of_the_document_wins_over_the_imported_one() {
+    let mut app = stage();
+    app.world_mut().spawn((ImportedCut, IlTeatrinoCut { name: "a".into(), ..default() }));
+    let mine = cut(&mut app, 1, "a");
+    assert_eq!(find(app.world_mut(), "a"), Ok(mine));
+}
+
+/// Types with the names that Jackdaw gives its own.
+mod editor {
+    use super::*;
+    macro_rules! part {
+        ($name:ident { $($field:ident: $ty:ty),+ }) => {
+            #[derive(Component, Reflect, Default, Clone)]
+            #[reflect(Component, Default)]
+            #[type_path = "jackdaw_animation::clip"]
+            pub struct $name { $(pub $field: $ty),+ }
+        };
+    }
+    #[derive(Reflect, Default, Clone)]
+    #[type_path = "jackdaw_animation::clip"]
+    pub enum LoopMode {
+        #[default]
+        Clamp,
+        Wrap,
+    }
+    #[derive(Reflect, Default, Clone)]
+    #[type_path = "jackdaw_animation::clip"]
+    pub enum Interpolation {
+        #[default]
+        Linear,
+        Cubic,
+        Step,
+    }
+    part!(Clip { duration: f32, loop_mode: LoopMode, speed: f32 });
+    part!(AnimationTrack { component_type_path: String, field_path: String, interpolation: Interpolation, enabled: bool });
+    part!(Vec3Keyframe { time: f32, value: Vec3 });
+}
+#[test]
+fn a_clip_wins_only_where_it_has_keys() {
+    use editor::*;
+    let mut app = stage();
+    app.register_type::<Clip>().register_type::<AnimationTrack>().register_type::<Vec3Keyframe>().add_systems(PostUpdate, (clips::play, hide_nodes).chain());
+    let (a, _) = (cut(&mut app, 1, "a"), cut(&mut app, 2, "b"));
+    let turn = Some(Quat::from_rotation_y(1.));
+    let placed = |cut: &str| stage::preview::PreviewPose {
+        rotation: turn,
+        visible: Some(Visibility::Hidden),
+        ..stage::preview::PreviewPose::empty(SceneNodeId(9), cut, 0.)
+    };
+    let door = app.world_mut().spawn((SceneNodeId(9), Visibility::default(), stage::core_eval::CorePreview, placed("a"))).id();
+    let clip = app.world_mut().spawn((Name::new("Open"), Clip { duration: 2., speed: 1., ..default() }, ChildOf(door))).id();
+    let track = |field: &str, how| AnimationTrack {
+        component_type_path: "bevy_transform::components::transform::Transform".into(),
+        field_path: field.into(),
+        interpolation: how,
+        enabled: true,
+    };
+    let t = app.world_mut().spawn((track("translation", Interpolation::Linear), ChildOf(clip))).id();
+    for (time, value) in [(2., Vec3::X * 2.), (0., Vec3::ZERO)] {
+        app.world_mut().spawn((Vec3Keyframe { time, value }, ChildOf(t)));
+    }
+    set_on(&mut app, a, 9, &[("clip.name", json!("Open")), ("clip.start_sec", json!(0.5))]);
+    app.world_mut().resource_mut::<ActiveCutState>().t = 0.5;
+    go(&mut app, "a");
+    let pose = app.world().get::<stage::preview::PreviewPose>(door).unwrap();
+    // Half of 61 frames is a second, and the clip starts half a second in.
+    assert_eq!((pose.translation, pose.rotation, pose.visible), (Some(Vec3::X * 1.5), turn, Some(Visibility::Hidden)));
+    assert_eq!(clips::read(app.world(), door, "Shut").unwrap_err(), "the object has no clip Shut");
+    app.world_mut().spawn((track("skew", Interpolation::Step), ChildOf(clip)));
+    assert!(clips::read(app.world(), door, "Open").unwrap_err().contains("Transform.skew"));
+}

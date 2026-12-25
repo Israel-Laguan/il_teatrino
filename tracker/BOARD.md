@@ -72,7 +72,7 @@ T-011 continues in [PR-014](prs/PR-014.md).
 
 - **F-005** `feature` Sparse per-cut overrides (placement, visibility, pose, lights) via `state_at`
 - **F-006** `feature` Optical lens (focal length + sensor height) & full camera motion (roll, paths, follow, shake)
-- **T-011** `task` [M-003] [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at` [PR-014: imported core scenes only, authored tracks still belong to one cut]
+- **T-011** `task` [M-003] [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at` [In review: part 1 of PR-014]
 - **T-012** `task` [M-003] [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake [Done]
 - **T-013** `task` [M-003] [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut [Done]
 - **T-014** `task` [M-003] [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [Open: manual review of the sheets]
@@ -116,7 +116,7 @@ T-011 continues in [PR-014](prs/PR-014.md).
 - **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads [Done]
 - **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog [Done]
 - **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads [Done]
-- **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics [Waits for PR-014]
+- **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics [In review: part 1 of PR-014]
 - **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway
 
 ## v1.0.0 Model Tools
@@ -152,9 +152,9 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 ### M-032: Cuts and Takes
 - **PR:** [PR-014](prs/PR-014.md)
 - **F-041** `feature` Cut settings and takes
-- **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes
-- **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes
-- **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal
+- **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes [In review: part 1 of PR-014]
+- **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes [In review: part 1 of PR-014]
+- **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal [In review: part 1 of PR-014]
 - **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step
 - **T-101** [F-041] [PR-014] Create a take when a photo is taken. Load, choose and retake. Never overwrite a photo
 - **T-102** [F-041] [PR-014] Show cuts, playhead, timeline controls and one note field in the panel
@@ -211,7 +211,7 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 - **T-119** [F-030] Review by a person: the phone, finger and wrist sheets, and the palm-first grip while the hands move [Left open by PR-009]
 - **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set [Left open by PR-009]
 - **T-121** [F-031] Hold a bar with the palms up [Prototype only]
-- **T-122** [F-031] Let a hand reach a prop that the other hand carries with a hanging arm, and a person reviews `props.png` and `sheet.png` [Left open by PR-010. Found in the live check of PR-013]
+- **T-122** [F-031] Let a hand reach a prop that the other hand carries with a hanging arm, and a person reviews `props.png` and `sheet.png` [Left open by PR-010. Found in the live check of PR-013] [Part 3 of PR-014. Cause: `grip.handoff` saves the meeting point where the prop hangs]
 - **T-123** [F-034] A person reviews the gesture sheets and the faces [Left open by PR-011. The live checks were done in PR-013]
 - **T-124** [F-033] Test the face names on a model that was made with only FACS or SRanipal shapes [The other points were fixed in PR-013]
 - **T-125** [F-035] A person reviews eyes, lids and head turns [Left open by PR-012. The live checks were done in PR-013]

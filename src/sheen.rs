@@ -53,7 +53,7 @@ pub fn sheen_preset(name: &str) -> Option<MannequinSheen> {
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn sync_mannequin_sheen(
     mut commands: Commands,
-    actors: Query<(Entity, Ref<canonical::IlTeatrinoWardrobe>), With<canonical::CanonicalHumanoidActor>>,
+    actors: Query<(Entity, Ref<Shown<canonical::IlTeatrinoWardrobe>>), With<canonical::CanonicalHumanoidActor>>,
     children: Query<&Children>,
     mat_names: Query<&GltfMaterialName>,
     std_handles: Query<&MeshMaterial3d<StandardMaterial>>,
@@ -107,15 +107,8 @@ pub fn sync_mannequin_sheen(
 }
 
 fn set_sheen(world: &mut World, params: &OperatorParameters, preset: &str) -> OperatorResult {
-    let target = params.as_str("entity");
-    let mut chars = world.query_filtered::<(Entity, &Name, Has<Selected>), With<canonical::CanonicalHumanoidActor>>();
-    let root = chars
-        .iter(world)
-        .find(|(_, n, sel)| target.map_or(*sel, |v| v == n.as_str()))
-        .map(|v| v.0)
-        .or_else(|| if target.is_none() { chars.single(world).ok().map(|v| v.0) } else { None });
-    let Some(root) = root else { return OperatorResult::Cancelled };
-    let Some(mut w) = world.get::<canonical::IlTeatrinoWardrobe>(root).cloned() else { return OperatorResult::Cancelled };
+    let Some(root) = canonical::canonical_character(world, params) else { return OperatorResult::Cancelled };
+    let Some(mut w) = canonical::dressed(world, root) else { return OperatorResult::Cancelled };
     w.sheen_preset = preset.to_string();
     canonical::commit_wardrobe(world, root, &w)
 }
@@ -124,7 +117,11 @@ fn set_sheen(world: &mut World, params: &OperatorParameters, preset: &str) -> Op
     id = "il_teatrino.canonical.set_sheen",
     allows_undo = false,
     label = "Set Skin Sheen",
-    params(entity(String, doc = "Target name. Omit to use selection."), preset(String, default = "off", doc = "Preset name")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        preset(String, default = "off", doc = "Preset name")
+    ),
     description = "Set rim light / matte subsurface sheen preset (off|studio_matte|warm_sss|rim_hero)"
 )]
 pub fn canonical_set_sheen(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -134,7 +131,10 @@ pub fn canonical_set_sheen(In(p): In<OperatorParameters>, w: &mut World) -> Oper
     id = "il_teatrino.canonical.sheen_off",
     allows_undo = false,
     label = "Off",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Disable skin sheen/rim"
 )]
 pub fn sheen_off(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -144,7 +144,10 @@ pub fn sheen_off(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
     id = "il_teatrino.canonical.sheen_studio",
     allows_undo = false,
     label = "Studio",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Studio matte sheen + subtle rim"
 )]
 pub fn sheen_studio(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -154,7 +157,10 @@ pub fn sheen_studio(In(p): In<OperatorParameters>, w: &mut World) -> OperatorRes
     id = "il_teatrino.canonical.sheen_sss",
     allows_undo = false,
     label = "Warm SSS",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Warm matte subsurface wrap sheen"
 )]
 pub fn sheen_sss(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -164,7 +170,10 @@ pub fn sheen_sss(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult
     id = "il_teatrino.canonical.sheen_rim",
     allows_undo = false,
     label = "Hero Rim",
-    params(entity(String, doc = "Target name. Omit to use selection.")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows")
+    ),
     description = "Strong studio Fresnel rim highlight"
 )]
 pub fn sheen_rim(In(p): In<OperatorParameters>, w: &mut World) -> OperatorResult {

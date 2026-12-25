@@ -28,7 +28,7 @@ The extension does **not** run its own MCP server or register each operation as 
 
 | Need | Operators | Purpose |
 | --- | --- | --- |
-| Frame a shot | `il_teatrino.cut.create_from_camera`, `cut.record_key`, `cut.record_start`, `cut.record_end`, `cut.apply`, `cut.set_lens`, `cut.set_light_key`, `cut.goto_start`, `cut.goto_mid`, `cut.goto_end`, `core.load_scene` | Create a cut from the viewport, configure optical lens/roll/follow/shake and keyed lights, load a core `scene.json` manifest for sparse `state_at` evaluation, and apply a named cut at a specific time or frame. |
+| Frame a shot | `il_teatrino.cut.create_from_camera`, `cut.record_key`, `cut.record_start`, `cut.record_end`, `cut.apply`, `cut.set_lens`, `cut.set_light_key`, `cut.goto_start`, `cut.goto_mid`, `cut.goto_end`, `cut.get`, `cut.change`, `core.load_scene` | Create a cut from the viewport, configure optical lens/roll/follow/shake and keyed lights, load a core `scene.json` manifest for sparse `state_at` evaluation, and apply a named cut at a specific time or frame. |
 | Capture and audit a shot | `il_teatrino.cut.capture`, `cut.readiness`, `cut.write_provenance` | Render an offscreen PNG and sample sidecar, inspect readiness blockers, or write the standalone `<path>.provenance.json` sidecar. The sample is published last, once every asset is hashed and the whole batch is in place. Wait for it before using the PNG. |
 | Pose a named character | `il_teatrino.pose.set_bone`, `pose.apply_preset`, `pose.preset_seated`, `pose.preset_wave`, `pose.reset`, `pose.set_variation`, `canonical.apply_pose_json`, `canonical.play_clip` | Apply joint overrides, deterministic seeded variations, raw-name presets, or absolute-quaternion + hip-unit canonical poses/clips to a particular pose root. |
 | Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set`, `contact.inspect` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. A different `seed` on each actor of a crowd keeps them from moving in step, and always gives the same result. |
@@ -36,11 +36,37 @@ The extension does **not** run its own MCP server or register each operation as 
 | Configure a canonical actor | `il_teatrino.canonical.apply_pose`, `canonical.set_base_mesh`, `canonical.set_slot`, `canonical.set_prop`, `canonical.set_proportions`, `canonical.set_quality`, `canonical.set_lod`, and appearance setters | Pass a project asset `path` to [set_base_mesh](PROJECT_MODELS.md), e.g. `cast/lead.glb`. Matching skeletons, metadata and asset packages are required; see the [canonical contract](CANONICAL_SKELETON_V1.md). |
 | Check a model | `il_teatrino.model.inspect`, `model.capabilities`, `model.validate` | Write what an actor's model contains, can do or needs fixed as JSON. They report the same facts as the [inspect command](MODEL_TOOLS.md#inspect), plus what the scene has bound. |
 | Change a material | `il_teatrino.material.set_slot` | Override a [named material slot](MATERIAL_SLOTS.md) on a placement or cut. |
-| Tune presentation and measure | `il_teatrino.post.set_preset`, `post.set_params`, `lod.set`, `lod.cinematic`, `performance.sample` | Select post-processing, adjust character detail and collect frame timing data for a shot or population. `performance.sample` discards `warmup` frames, then reports p50, p95 and p99 along with actor, graph, clip, mesh, material and image counts. |
+| Tune presentation and measure | `il_teatrino.post.set_preset`, `post.set_params`, `lod.set`, `lod.cinematic`, `performance.sample` | Select post-processing, adjust character detail and collect frame timing data for a shot or population. `performance.memory` writes how many bytes the meshes and textures of each actor take, and how much of that it shares. `performance.sample` discards `warmup` frames, then reports p50, p95 and p99 along with actor, graph, clip, mesh, material and image counts. |
 
 Omitting `entity` in `il_teatrino.character.select` cycles through the active cast. For `il_teatrino.cut.set_light_key`, specify a unique light name or select exactly one light before omitting `entity`. The operator cancels if the target is missing or ambiguous.
 
 In the table, names after the first fully qualified ID in a cell also start with `il_teatrino.`. There are additional convenience operators for the panel's individual presets and appearance choices. Discover them with the prefix search; the registered list is in [src/lib.rs](../src/lib.rs).
+
+## Which cut a command changes
+
+Commands for an actor change the **active cut**, the one that `cut.apply` showed last. That includes `face.*`, `hand.*`, `grip.*`, `gaze.*`, `performance.*`, `pose.*`, `animation.*`, `contact.set`, the clothes and colours of `canonical.*`, and `performance.reset` with a `region`.
+
+| `cut` | Changes |
+| --- | --- |
+| left out | The active cut. Without one, the actor itself. If the active cut does not show the actor, the command is refused and says so |
+| the name or id of a cut | That cut |
+| `scene` | The actor itself. Every cut that sets nothing of its own follows |
+
+- Commands that work at the playhead, such as `face.set_expression` and `grip.pick_up`, need the cut on screen.
+- The model, body shape, detail level and seed of an actor are the same in every cut.
+- `material.set_slot` changes the default without a `cut`, as before.
+- `face.inspect`, `hand.inspect`, `grip.inspect` and `contact.inspect` describe what is on screen. `cut` in their files names the cut, and what it sets itself.
+
+## Example: read and change a cut
+
+`il_teatrino.cut.get` reports a cut as JSON in `reports`, and writes it to `path` if you give one. `cut.change` changes several things as one undo step and reports the cut as it is then. If one value is wrong, nothing is changed. [Settings per cut](CUTS.md) lists what a cut can set.
+
+```text
+call_operator
+{"id":"il_teatrino.cut.change","history":true,"params":{"cut":"shot_02","expect":"8c1f0a52b7d94e36","changes":"{\"cut\":{\"notes\":\"warmer\"},\"nodes\":{\"Actor0\":{\"shown\":true,\"track\":{\"start\":[0,0,0],\"end\":[0.5,0,0]},\"character\":{\"clip\":\"walk\"}},\"Key\":{\"light.start_intensity\":4000}}}"}}
+```
+
+`expect` is the `fingerprint` that `cut.get` gave. If anything in the picture has changed since, the command is refused, so you cannot overwrite newer work.
 
 ## Example: apply and capture a cut
 
@@ -133,7 +159,7 @@ call_operator
 {"id":"il_teatrino.contact.set","history":true,"params":{"entity":"Actor0","targets":"hand.L@0.2:0.8=0.3,1.2,0.4;elbow.L@0.2:0.8=0.8,1.3,0.2"}}
 ```
 
-Finger and wrist offsets save into the actor's pose offsets, so they apply to every cut of that actor. `pose.set_bone` has no limits.
+Finger and wrist offsets save into the actor's pose offsets in the [cut that the command changes](#which-cut-a-command-changes). `pose.set_bone` has no limits.
 
 Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write available joint names, morph targets, optional rig bindings and current performance data; inspect the destination before copying a performance. Unsupported channel names have no effect. Performance keys use absolute zero-based frames at 30 Hz; viseme intervals use seconds. The [silent acting guide](SILENT_ACTING.md) explains the JSON format, gaze, grips, and known limits. See [src/performance.rs](../src/performance.rs) for parameter validation.
 
@@ -216,8 +242,8 @@ Omit `entity` to use the selected actor. The file always has `model` and `loaded
 
 ## Practical limits
 
-- **A refused command says why.** The commands for actors, their performance, face, eyes, hands, grips, contacts, poses and motion return the reason in `warnings`, and the log has it too. For example, `performance.load` names the track or the field that is wrong. Commands for the look of a mannequin (`canonical.*`), materials and lights often return only `cancelled`.
-- The first edit of a cut from `core.load_scene` copies the camera of that cut into the document, as one undo step. From then on it is saved with the scene, and wins over the cut in the manifest. Everything else in the manifest stays there.
+- **A refused command says why.** The commands for actors, their performance, face, eyes, hands, grips, contacts, poses and motion return the reason in `warnings`, and the log has it too. For example, `performance.load` names the track or the field that is wrong. So do all commands for cuts, capture, core scenes, mannequins (`canonical.*`), models, materials, lights and post-processing.
+- The first edit of a cut from `core.load_scene` copies the camera of that cut into the document, as one undo step. From then on it is saved with the scene, and wins over the cut in the manifest. The cast stays in the manifest. What the cut itself sets for a node wins over it, [field by field](CUTS.md#cuts-of-a-core-scene).
 - Actor-specific operations need a matching character or pose root and appropriate rig, joints, morph targets, or canonical assets. If a target is missing or ambiguous, an operation can cancel. Selection is supported by several operators, but a unique `entity` makes automated calls clearer.
 - The original Matrix, Rocketbox and CMU test scenes and models are external to this repository. The examples above assume you have prepared an equivalent scene; they do not download or create those assets.
 - Preview and capture depend on scene and asset readiness. Save/reopen parity and correctness across arbitrary scenes and hardware have not been established. Verify rendered output and avoid saving unintended preview state.

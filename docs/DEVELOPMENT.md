@@ -2,7 +2,7 @@
 
 Use Rust stable with rustup, Git and the [platform build dependencies](INSTALLATION.md#build-from-source). On Ubuntu install `pkg-config libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`. From the repository root run `bash scripts/setup.sh` to install formatting and lint tools and fetch locked dependencies. On Windows use Git Bash or run the Cargo commands in the script directly.
 
-The root workspace contains the editor extension and the GPU-free [core](../crates/core/) and [model](../crates/model/) crates. The model crate holds the inspection rules that the editor and the [model tools](MODEL_TOOLS.md) share. The extension owns the [capture pipeline](../src/capture.rs) and its [cel compositor](../src/capture/cel.rs). No sibling checkout is required. The [portable tools](../tools/README.md) have their own lockfile. A Jackdaw SDK is needed for [native bundles](BUILDING.md).
+The root workspace contains the editor extension and the GPU-free [core](../crates/core/) and [model](../crates/model/) crates. The model crate holds the inspection rules that the editor and the [model tools](MODEL_TOOLS.md) share. The extension owns the [capture pipeline](../src/capture.rs) and its [cel compositor](../src/capture/cel.rs). The [sequence module](../src/sequence.rs) holds the maths of playhead, ways and keys, and knows only Bevy. `tests/sequence.rs` fails if it imports anything else. No sibling checkout is required. The [portable tools](../tools/README.md) have their own lockfile. A Jackdaw SDK is needed for [native bundles](BUILDING.md).
 
 ```bash
 cargo fmt --all --check

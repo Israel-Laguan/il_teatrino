@@ -25,6 +25,13 @@ pub struct PreviewPose {
     pub visible: Option<Visibility>,
 }
 
+impl PreviewPose {
+    /// A pose that changes nothing yet.
+    pub fn empty(node_id: SceneNodeId, cut: &str, t: f32) -> Self {
+        Self { node_id: Some(node_id), cut: cut.to_owned(), t, translation: None, rotation: None, scale: None, visible: None }
+    }
+}
+
 /// Snapshot of an entity's authored values captured while preview is active.
 #[derive(Clone, Debug)]
 pub struct PreviewRecord {
