@@ -27,6 +27,11 @@ pub(super) fn install(app: &mut App) {
         .add_observer(takes::press);
 }
 
+/// The panel is longer than most windows once an actor is selected.
+pub(super) fn scrolling() -> Node {
+    Node { width: percent(100), overflow: Overflow::scroll_y(), ..default() }
+}
+
 pub(super) fn cuts(col: &mut ChildSpawner) {
     col.spawn((cut_selector::CutList::default(), Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }));
     col.spawn((frame_scrubber::FrameRow, Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }));

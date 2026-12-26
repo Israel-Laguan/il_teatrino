@@ -191,8 +191,9 @@ impl JackdawExtension for MyExtension {
     fn register(&self, registrar: &mut ExtensionRegistrar<'_>) {
         registrar.register_window(WindowDescriptor::new("il_teatrino.acting").with_name("Acting").with_build(ui::acting::window));
         registrar.register_window(WindowDescriptor::new("il_teatrino.panel").with_name("Il Teatrino").with_build(|window| {
-            window.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), padding: UiRect::all(Val::Px(8.0)), ..default() }).with_children(
-                |col| {
+            window
+                .spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), padding: UiRect::all(Val::Px(8.0)), ..ui::scrolling() })
+                .with_children(|col| {
                     col.spawn(Text::new("Il Teatrino — Cuts & Poses"));
                     col.spawn((Text::new("No active cut"), PanelStatusText));
                     col.spawn((Text::new(""), model_report::ModelReportText));
@@ -442,8 +443,7 @@ impl JackdawExtension for MyExtension {
                             row.spawn(button(ButtonProps::from_operator::<canonical::BustLOp>()));
                         });
                     });
-                },
-            );
+                });
         }));
 
         registrar.register_operator::<CreateCutFromCameraOp>();

@@ -47,7 +47,7 @@ python3 -m tools.verification.session dist/acting
 | Undo and redo of 34 command cases, inspecting, reasons, saving after all of them, memory | `acting dist/acting commands` | `acting/commands/` |
 | One actor in two cuts, and refused commands | `acting dist/acting cuts` | `acting/cuts/`, with a picture of each cut |
 | Photos, takes, clone, erase, and a copy of an actor | `acting dist/acting takes` | `acting/takes/`, with the photos |
-| Cuts, takes, playhead and note in the panel with the mouse | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
+| Cuts, takes, playhead and note in the panel with the mouse, and scrolling in a small window | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
@@ -341,6 +341,26 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 - **Hands:** `hands` gives the same numbers and joints as `1b5cf6a`, and fails in [the same places](#shapes-holds-and-handoffs). In some runs all 105 pictures are equal. In the others, one pixel on an edge of the mannequin differs in three pictures and their sheet. All joints are equal in every run, so it comes from drawing and not from the pose. `hand_controls` is within 0.05° as before. `two_hands` ran for four avatars, and the sheet of Male_Adult_01 was looked at.
 - **Not tested:** other graphics drivers, macOS and Windows, the Matrix scenes, and settings for the cast of a real core scene in the editor. An automated test covers those.
 
+### A scene from start to end
+
+Tried on 2026-12-26 with the packed and signed extension in Jackdaw 0.20.2, on software Vulkan and a virtual display, starting from an empty scene. Two actors, a baton, three cuts, takes, a lifted handoff, saving and a restart. Once with the mouse and the keyboard, in a window of 1500 by 1050, and once through MCP.
+
+Both scenes were finished. After the restart, the cuts, takes and notes were the same in both. The photos were compared only in the MCP scene, where five pictures were equal pixel for pixel. The third cut by hand is a wide shot instead of a close-up, because the camera is hard to place at 5 frames per second.
+
+What got in the way:
+
+| Problem | By hand | Through MCP |
+| --- | --- | --- |
+| **An actor needs a track in the cut to play its clip or take a prop.** No button adds one, and the guides do not say so | Add `IlTeatrinoTrack` in the Inspector and type the name of the cut and the place in metres. Without a cut name, the actor disappears | `cut.change` with a `track`. `grip.pick_up` says that the track is missing, but not how to add it |
+| A new actor needs `IlTeatrinoCharacter`, with the exact names of avatar, family and clip | Typed in the Inspector, without a list | Written as BSN text |
+| A prop starts as a grip in the performance JSON, with its size and grip points | Typed into one line of the Inspector | `performance.load` |
+| The panel did not scroll, so takes and note were out of reach with an actor selected | Fixed | |
+| The model report takes half of the panel while an actor is selected | Deselect the actor to see the takes | |
+| Copies are named `CUT-01-2-2`, and the panel cannot rename a cut | Only in the Inspector (not tried) | `cut.change` (not tried here) |
+| Panel and Acting window open in front of the viewport | Drag them beside it once | |
+| Jackdaw closed twice while a file name was typed into the search of its Assets. It does the same without Il Teatrino, in two of three runs | Scroll to the file. Save often | |
+| Actors cannot pass a prop to each other | [Known limit](SILENT_ACTING.md#limitations) | The same |
+
 ### Demo scenes
 
 Ten [scenes](SILENT_ACTING.md#example-scenes) compare a clip alone with the same clip and acting. The first command downloads about 620 MB, checks it and converts it.
@@ -353,7 +373,7 @@ python3 -m tools.verification.session dist/acting
 python3 -m tools.rendering.demos capture dist/acting
 ```
 
-The sheets are in `dist/demos/`, which stays out of git. [The manifest](../scenes/demos/manifest.json) has the checksums of the scenes, the downloads and the sheets that were looked at. The tool also prints what `contact.inspect` finds:
+Repeated on 2026-12-26 at `07b5d20`: all ten sheets are equal to the ones in the manifest. The sheets are in `dist/demos/`, which stays out of git. [The manifest](../scenes/demos/manifest.json) has the checksums of the scenes, the downloads and the sheets that were looked at. The tool also prints what `contact.inspect` finds:
 
 - `phone-read` needs 83° of twist while she reads, where a wrist has 80°. That comes from the clip. Taking the phone needed 100° until the phone lay turned and tilted.
 - `handoff` bends the wrists up to 2° too far sideways. It was 20° until the baton lay higher, nearer and tilted by 15°. Both stay as they are for now.

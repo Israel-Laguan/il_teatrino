@@ -975,6 +975,20 @@ def panel(stage, port):
     mouse.press('Erase cut')
     editor.client.call('wait', frames=10)
     stage.check('and erased', editor.measure()['cut'] == 'second' and 'acting-2' not in stage.document())
+    # In a window of a usual height, an actor and its model report push the takes out of view.
+    ids = subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', '.'], capture_output=True, text=True).stdout.split()
+    mouse.do('windowsize', '--sync', ids[-1], 1500, 900)
+    editor.client.call('select', names=['Actor0'])
+    editor.client.call('wait', frames=20)
+    x, y = (mouse.left+mouse.right)/2, 600
+    before = mouse.find('Take photo')[2]
+    for _ in range(12):
+        mouse.do('mousemove', round(x), y)
+        mouse.do('click', 5)
+        mouse.settle()
+    after = mouse.find('Take photo')[2]
+    stage.check('the panel scrolls to the takes in a small window', after < before-200, (before, after))
+    picture('small')
 
 
 def window(stage, port):

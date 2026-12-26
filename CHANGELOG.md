@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- The Il Teatrino panel scrolls. Before, takes and the note were out of reach in a window of usual height once an actor was selected.
 - Edits to the cuts of a loaded core scene can be undone and are saved. The first edit copies the camera of the cut into the document.
 - Treat the native right blink of Rocketbox heads as a blink, so that it is not added to other blinks. [Upgrade existing GLBs](docs/ROCKETBOX.md#upgrade-existing-glbs) to get this.
 - Preserve textured clothing during cut staging and rebinding.
