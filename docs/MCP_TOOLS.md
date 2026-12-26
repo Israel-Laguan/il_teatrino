@@ -175,7 +175,7 @@ First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gr
 | Operator | What happens at the playhead |
 | --- | --- |
 | `grip.pick_up` | The hand (`side`) takes the prop. It reaches for it in the `approach` frames before |
-| `grip.hold` | The hand holds on without carrying, for `frames` or until the end. With `lift`, the arm that carries the prop brings it in front of the chest for that time |
+| `grip.hold` | The hand holds on without carrying, for `frames` or until the end. With `lift`, the arm that carries the prop brings it in front of the chest during `approach`, keeps it there while this hand holds on, and lowers it once this hand is off |
 | `grip.reposition` | A prop that no hand carries moves to `x`, `y`, `z` in scene metres within `frames`. `rx`, `ry` and `rz` turn it |
 | `grip.handoff` | The other hand takes the prop, and the first lets go `overlap` frames later. With `lift`, they meet in front of the chest instead of where the prop is |
 | `grip.release` | The hand lets go and moves away within `frames`. A prop that it carried stays where it is |

@@ -530,15 +530,15 @@ fn a_lifted_prop_lies_across_the_chest() {
         join(&mut joined, &now, 0, Some(60.), &json!({})).unwrap();
         assert_eq!((&joined["holds"][1]["meet"], joined["carry"].as_array().unwrap().len()), (meet, 2));
         // Hands that already meet in front hand it over right there, and others come up for it.
-        let before = joined["holds"][1].clone();
         for (mut grip, same) in [(joined, true), (grip.clone(), false)] {
             if !same {
                 hold(&mut grip, &now, 0, None, &json!({})).unwrap();
             }
-            let later = Now { frame: 50., prop: now.prop, front: now.front.clone() };
+            let mut later = Now { frame: 50., prop: now.prop, front: now.front.clone() };
+            // The chest has moved since they met.
+            later.front.as_mut().unwrap().middle.y += if same { 0.1 } else { 0. };
             handoff(&mut grip, &later, 5., true, &json!({})).unwrap();
             assert_eq!((&grip["holds"][1]["meet"], &grip["holds"][1]["start"]), (meet, &json!(40.)));
-            assert!(!same || grip["holds"][1]["meet"] == before["meet"]);
             assert!(handoff(&mut grip.clone(), &later, 5., true, &json!({"strength": 1})).is_err());
         }
         // The hand that carries it cannot join itself, and nobody lifts a prop that lies somewhere.

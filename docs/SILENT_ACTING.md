@@ -244,7 +244,7 @@ An arm that hangs down has the prop beside the hip, where the other hand cannot 
 {"hand": "L", "start": 60, "end": 90, "approach": 20, "meet": {"position": [-0.09, 1.2, 0.26], "rotation": [20, 90, 0]}}
 ```
 
-The arm that carries the prop then brings it to that place while the other hand comes, and goes back to the clip once that hand has left. `position` is in metres **from the actor**, not in the scene, so it also works while the actor walks or turns. X is to the left of the actor and Z to the front. `rotation` is in degrees.
+The arm that carries the prop then brings it to that place while the other hand comes, and goes back to the clip once that hand is off, over 1.5 times its `release` (at least 15 frames). If the next hold comes in that time, the arm moves on to its place. `position` is in metres **from the actor**, not in the scene, so it also works while the actor walks or turns. X is to the left of the actor and Z to the front. `rotation` is in degrees.
 
 After a handoff, the prop stays there until the hand that gave it is off. Write the same place, in scene metres, in the `carry` key of the handoff. The commands `grip.hold` and `grip.handoff` do all of this with `lift`, and choose a place and a turn that suit both wrists on a long prop, if the actor stands. On a small prop such as a phone, or while walking, the wrists can twist too far. `grip.inspect` says so. Then change `meet` by hand. The Acting window has **Hold in front** and **Hand over in front**.
 

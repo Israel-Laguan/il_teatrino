@@ -362,8 +362,12 @@ impl Grip {
     /// there until the hand that gave the prop is off it.
     fn lifted(&self, carrier: usize, frame: f32) -> Option<(Transform, f32)> {
         let holds = &self.timing.as_ref()?.holds;
-        let own = self.place(carrier, frame).and_then(|k| self.places[k].meet);
-        let other = |(p, h): (&Place, &Hold)| Some((p.meet.or(own).filter(|_| p.hand != carrier)?, h.lift(frame)));
+        let own = self.place(carrier, frame).and_then(|k| Some((self.places[k].meet?, holds[k].start)));
+        let other = |(p, h): (&Place, &Hold)| {
+            // Only the hand that gave the prop away. One that comes back later asks for itself.
+            let given = own.filter(|(_, taken)| h.start < *taken).map(|(to, _)| to);
+            Some((p.meet.or(given).filter(|_| p.hand != carrier)?, h.lift(frame)))
+        };
         // Of two holds shortly after each other, the first fades out while the second comes. A place that is reached counts alone.
         let odds = |w: f32| w / (1. - w).max(1e-6);
         let mut sum = 0.;

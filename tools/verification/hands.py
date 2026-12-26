@@ -278,9 +278,9 @@ def props(editor, folder, project, actor, body, spec):
         constraints = matrices(editor, folder, f'{actor}-{label}', name, frame/120)[1]['poses'][0]['constraints'] or {}
         found[label] = {r['limb']: round(r['residual_m']*1000, 1) for r in constraints.get('contact_residuals', [])}, constraints.get('contact_problems', [])
         # The problems also name wrists that need too much twist, so they are only reported. A target that was not solved has no residual.
-        # Without lift, a hand cannot reach a prop beside the other hip. Older scores have to keep that, so it is only reported.
-        hanging = label == 'carried' or label in ('frame 45', 'frame 60')
-        if not hanging and (any(v > .5 for v in found[label][0].values()) or not {f'hand.{side}' for side in hands} <= set(found[label][0])):
+        # Without lift, this hand cannot reach a prop beside the other hip. Older scores have to keep that, so it is only reported.
+        short = {'carried': 'hand.R', 'frame 45': 'hand.L', 'frame 60': 'hand.L'}.get(label)
+        if any(v > .5 for k, v in found[label][0].items() if k != short) or not {f'hand.{side}' for side in hands} <= set(found[label][0]):
             wrong.append(f'{actor} {label}: a hand is not on the prop')
         # Lift chooses the place, so the wrists have to be able to do it.
         if ' up ' in label and hands == 'LR' and found[label][1]:
