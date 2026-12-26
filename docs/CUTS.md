@@ -25,7 +25,7 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 ## Who is in shot
 
 - An actor with a track is in shot where a cut sets `shown`. Without a way of its own it stands where the scene has it, and its clip plays from the start.
-- An actor without a track is in every cut. If a cut gives it a way, it stays in all other cuts, where it was. There it plays only if the cut sets a `clip`, `layer` or `performance` for it.
+- An actor without a track is in every cut. If a cut gives it a way, it stays in all other cuts, where it was. There it plays only if the cut sets a `track`, `clip`, `layer` or `performance` for it.
 
 **A copy of an actor with a track starts out of shot.** Jackdaw's Duplicate gives it a new id, so no cut has settings for it yet. Set `shown` and a `track` for it.
 

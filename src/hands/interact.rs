@@ -251,7 +251,7 @@ pub fn inspect_grip(In(params): In<OperatorParameters>, world: &mut World) -> Op
     label = "Pick up",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        cut(String, doc = "Name or id of the cut to change. It has to be on screen, and scene is refused"),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         side(String, doc = "left or right"),
         approach(f64, doc = "Frames to reach the prop, before this frame. 15 if omitted"),
         strength(f64, doc = "How far the digits close, 0 to 1. 1 if omitted"),
@@ -270,7 +270,7 @@ pub fn pick_up_prop(In(params): In<OperatorParameters>, world: &mut World) -> Op
     label = "Hold",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        cut(String, doc = "Name or id of the cut to change. It has to be on screen, and scene is refused"),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         side(String, doc = "left or right"),
         frames(f64, doc = "How long to hold. Until the end if omitted"),
         approach(f64, doc = "Frames to reach the prop, before this frame. 15 if omitted"),
@@ -291,7 +291,7 @@ pub fn hold_prop(In(params): In<OperatorParameters>, world: &mut World) -> Opera
     label = "Move prop",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        cut(String, doc = "Name or id of the cut to change. It has to be on screen, and scene is refused"),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         x(f64, doc = "Position in the scene in metres"),
         y(f64, doc = "Position Y"),
         z(f64, doc = "Position Z"),
@@ -319,7 +319,7 @@ pub fn reposition_prop(In(params): In<OperatorParameters>, world: &mut World) ->
     label = "Release",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        cut(String, doc = "Name or id of the cut to change. It has to be on screen, and scene is refused"),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         side(String, doc = "left or right"),
         frames(f64, default = 10.0, doc = "Frames to move away")
     ),
@@ -334,7 +334,7 @@ pub fn release_prop(In(params): In<OperatorParameters>, world: &mut World) -> Op
     label = "Hand over",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
-        cut(String, doc = "Name or id of the cut to change. It has to be on screen, and scene is refused"),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         overlap(f64, default = 5.0, doc = "Frames that both hands hold on"),
         approach(f64, doc = "Frames for the other hand to reach the prop, before this frame. 15 if omitted"),
         strength(f64, doc = "How far its digits close, 0 to 1. 1 if omitted"),

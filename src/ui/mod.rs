@@ -63,6 +63,7 @@ mod tests {
             .init_asset::<Image>()
             .init_asset::<Mesh>()
             .init_resource::<humanoid::Transport>()
+            .init_resource::<crate::cuts::OnStage>()
             .insert_resource(ActiveCutState { cut_name: Some("A".into()), t: 1. });
         install(&mut app);
         let world = app.world_mut();

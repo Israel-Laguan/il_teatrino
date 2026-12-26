@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 pub mod change;
 pub mod clips;
-mod state;
+pub(crate) mod state;
 #[cfg(test)]
 mod tests;
 

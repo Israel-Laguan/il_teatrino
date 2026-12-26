@@ -506,8 +506,37 @@ fn a_cut_reports_materials_and_lights_that_only_the_scene_sets() {
     let slots = material_slots::MaterialSlots { slots: [("Paint".to_owned(), "#111111".to_owned())].into(), ..default() };
     let car = app.world_mut().spawn((SceneNodeId(9), slots)).id();
     app.world_mut().spawn((SceneNodeId(10), Name::new("Empty")));
+    let key = stage::core_eval::IlTeatrinoLightKey { cut: "a".into(), end_intensity: 7., ..default() };
+    app.world_mut().spawn((SceneNodeId(11), Name::new("Lamp"), key));
     let before = state::read(app.world_mut(), a);
-    assert_eq!((before["nodes"].as_array().unwrap().len(), &before["nodes"][0]["now"]["material"]["Paint"]), (1, &json!("#111111")));
+    let now = |id: &str| before["nodes"].as_array().unwrap().iter().find(|n| n["id"] == id).map(|n| n["now"].clone());
+    assert_eq!((now("9").unwrap()["material"]["Paint"].clone(), now("10")), (json!("#111111"), None));
+    assert_eq!(now("11").unwrap()["light"]["end_intensity"], 7.);
     app.world_mut().get_mut::<material_slots::MaterialSlots>(car).unwrap().slots.clear();
     assert_ne!(state::read(app.world_mut(), a)["fingerprint"], before["fingerprint"]);
+}
+#[test]
+fn a_record_of_another_cut_needs_it_on_screen_only_if_an_actor_differs() {
+    let mut app = stage();
+    app.init_resource::<jackdaw_extension::op::OperatorWarnings>();
+    let [a, b] = [(1, "a"), (2, "b")].map(|(id, name)| cut(&mut app, id, name));
+    app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), IlTeatrinoPose::default(), Transform::default()));
+    go(&mut app, "a");
+    let write = app.world_mut().register_system(crate::write_provenance);
+    let path = std::env::temp_dir().join(format!("il-teatrino-record-{}", std::process::id()));
+    let mut record = |cut: Entity, node: u64, key: &str| {
+        for c in [a, b] {
+            app.world_mut().entity_mut(c).remove::<CutSettings>();
+        }
+        set_on(&mut app, cut, node, &[(key, json!("x"))]);
+        let mut params = jackdaw_extension::op::OperatorParameters::default();
+        params.insert("cut".into(), "b".into());
+        params.insert("path".into(), path.display().to_string().into());
+        app.world_mut().run_system_with(write, params).unwrap().is_finished()
+    };
+    // A light, and a material, which is not in the record.
+    assert!(record(a, 10, "light.start_color") && record(b, 9, "material.Paint"));
+    // The picture has the pose of a. The one of b would be missing, or the one of a would be in the record of b.
+    assert!(!record(b, 9, "pose.preset") && !record(a, 9, "pose.preset"));
+    std::fs::remove_file(format!("{}.provenance.json", path.display())).unwrap();
 }

@@ -243,6 +243,22 @@ fn unset_light(own: Option<&IlTeatrinoLightKey>, binding: Option<&CoreLightBindi
     }
     key
 }
+/// A light in a cut that sets nothing for it, on screen or not: the manifest at the first and the last frame, or what the light has saved.
+pub fn light_in(world: &World, light: Entity, cut: &str) -> IlTeatrinoLightKey {
+    let ends = || {
+        let id = &world.get::<CoreLightBinding>(light)?.light_id;
+        let source = world.get_resource::<CoreSceneSource>()?.state.as_ref()?;
+        let cut = source.active_scene()?.cuts.iter().find(|c| c.id == cut || c.name == cut)?;
+        let at = |frame| crate::ragatta::evaluate_cut(source, &cut.id, frame).ok()?.active_scene()?.lights.get(id).cloned();
+        Some((at(0)?, at(cut.duration_frames.saturating_sub(1))?))
+    };
+    let mut key = world.get::<IlTeatrinoLightKey>(light).cloned().unwrap_or_default();
+    if let Some((start, end)) = ends() {
+        (key.start_intensity, key.end_intensity) = (start.intensity, end.intensity);
+        (key.start_color, key.end_color) = (start.color_hex, end.color_hex);
+    }
+    key
+}
 /// Lights that the active cut sets itself.
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply_cut_lights(
@@ -423,8 +439,8 @@ pub fn set_light_key(In(params): In<OperatorParameters>, world: &mut World) -> O
     // What a cut does not say comes from the light, and that starts with the defaults.
     let mut key = match cuts::target(world, entity) {
         Ok(cuts::Target::Cut(cut)) => {
-            let scene = world.get_resource::<CoreFrameState>().and_then(|c| c.state.as_ref()?.active_scene());
-            cuts::over(&unset_light(world.get(entity), world.get(entity), scene), cuts::values(world, cut, entity).as_ref())
+            let name = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone()).unwrap_or_default();
+            cuts::over(&light_in(world, entity, &name), cuts::values(world, cut, entity).as_ref())
         }
         Ok(cuts::Target::Scene) => return refused(world, "light", "a light follows a cut. Change the light itself for all other cuts"),
         Err(reason) => return refused(world, "light", &reason),
@@ -580,7 +596,9 @@ mod tests {
         let anchor = |x: f32| json!({"camera":CameraDef::default(),"placements":{"hero":{"transform":{"pos":[x,0,0],"rot":[0,1,0],"scale":[2,2,2]}}},"lights":{"key":{"intensity":100.0}}});
         let doc = json!({"schemaVersion":1,"id":"s","name":"s","placements":{"hero":{"id":"hero","assetId":"a","transform":{"pos":[0,0,0],"rot":[0,0,0],"scale":[1,1,1]}}},
             "lights":{"key":{"id":"key","kind":"point","colorHex":"#ffffff","intensity":1.0,"pos":[0,0,0]}},
-            "cuts":[{"id":"c1","name":"c1","durationFrames":5,"order":0,"deterministicSeed":0,"start":anchor(0.),"end":anchor(4.)}]});
+            "cuts":[{"id":"c1","name":"c1","durationFrames":5,"order":0,"deterministicSeed":0,"start":anchor(0.),"end":anchor(4.)},
+                {"id":"c2","name":"c2","durationFrames":5,"order":1,"deterministicSeed":0,"start":{"camera":CameraDef::default(),"lights":{"key":{"intensity":10.0}}},
+                    "end":{"camera":CameraDef::default(),"lights":{"key":{"intensity":20.0}}}}]});
         let mut state = AppState { active_scene_id: Some("s".into()), ..default() };
         state.scenes.insert("s".into(), serde_json::from_value(doc).unwrap());
         let mut app = App::new();
@@ -610,6 +628,12 @@ mod tests {
         app.world_mut().get_mut::<cuts::CutSettings>(cut).unwrap().nodes.insert("10".into(), values(&[("light.start_color", "\"#ff0000\"")]));
         app.update();
         assert_eq!(seen(&app).1, 100.);
+        // A cut that is not on screen has its own manifest, from its first frame to its last.
+        let other = app.world_mut().spawn((SceneNodeId(2), IlTeatrinoCut { name: "c2".into(), duration_frames: 5, ..default() })).id();
+        app.world_mut().entity_mut(other).insert(cuts::CutSettings { nodes: [("10".to_owned(), values(&[("light.end_color", "\"#ff0000\"")]))].into() });
+        let state = cuts::state::read(app.world_mut(), other);
+        let lit = &state["nodes"].as_array().unwrap().iter().find(|n| n["id"] == "10").unwrap()["now"]["light"];
+        assert_eq!(*lit, json!({"start_intensity":10.0,"end_intensity":20.0,"start_color":"#ffffff","end_color":"#ff0000"}));
         // Turn and size still come from the manifest.
         assert_eq!((own.rotation, own.scale), (from_manifest.rotation, Some(Vec3::splat(2.))));
     }

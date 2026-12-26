@@ -1099,13 +1099,14 @@ fn write_provenance(
         Option<&constraints::ConstraintDiagnostics>,
         Option<&canonical::diagnostics::FkDiagnostics>,
         Entity,
+        Option<&jackdaw_extension::scene::SceneNodeId>,
     )>,
     children: Query<&Children>,
     names: Query<&Name, With<RestBoneRotation>>,
     details: Query<(&Shown<humanoid::IlTeatrinoCharacter>, Option<&detail::Detail>, Option<&humanoid::RigBindings>)>,
     joint_transforms: Query<&GlobalTransform>,
     named: Query<(&Name, &GlobalTransform)>,
-    settings: Query<(), With<cuts::CutSettings>>,
+    settings: Query<(&IlTeatrinoCut, &cuts::CutSettings)>,
     state: Res<ActiveCutState>,
 ) -> OperatorResult {
     let cut_name = params.as_str("cut").or(state.cut_name.as_deref());
@@ -1120,15 +1121,19 @@ fn write_provenance(
     };
 
     let t = param_f32(&params, "t", state.t).clamp(0.0, 1.0);
-    // Everything about an actor is as the picture has it.
-    if (poses.iter().any(|(_, _, tr, ..)| tr.is_some()) || !settings.is_empty()) && (state.cut_name.as_deref() != Some(&cut.name) || (t - state.t).abs() > 1e-5)
-    {
+    // Everything about an actor is as the picture has it. Without a track, that differs only if one of the two cuts changes the actor.
+    let ours = [Some(&cut.name), state.cut_name.as_ref()];
+    let differs = |id: Option<&jackdaw_extension::scene::SceneNodeId>| {
+        let of = |s: &cuts::CutSettings| id.and_then(|id| s.nodes.get(&cuts::key(id))).is_some_and(|v| v.keys().any(|k| !k.starts_with(cuts::MATERIAL)));
+        settings.iter().any(|(c, s)| ours.contains(&Some(&c.name)) && of(s))
+    };
+    if poses.iter().any(|(_, _, tr, .., id)| tr.is_some() || differs(id)) && (state.cut_name.as_deref() != Some(&cut.name) || (t - state.t).abs() > 1e-5) {
         return cannot(&mut commands, "provenance", "show the cut at this time with cut.apply first");
     }
     let cam_sample = camera::sample_cut_camera(cut, lens, t, resolve_follow_pos(lens, &named));
     let frame = (t * cut.duration_frames.saturating_sub(1) as f32).round() as u32;
     let mut actors = vec![];
-    for (p, name, track, bound, preview, tf, c_diag, fk_diag, root) in &poses {
+    for (p, name, track, bound, preview, tf, c_diag, fk_diag, root, _) in &poses {
         if track.is_some_and(|track| track.cut != cut.name) {
             continue;
         }

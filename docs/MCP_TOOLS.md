@@ -52,7 +52,7 @@ Commands for an actor change the **active cut**, the one that `cut.apply` showed
 | the name or id of a cut | That cut |
 | `scene` | The actor itself. Every cut that sets nothing of its own follows |
 
-- Commands that work at the playhead, such as `face.set_expression`, need the cut on screen. The `grip.*` commands do too, and refuse `scene`, because the place of a prop is only known in a cut. `cut.set_light_key` refuses `scene` as well.
+- Commands that work at the playhead, such as `face.set_expression`, need the cut on screen. So do `grip.pick_up`, `grip.hold`, `grip.reposition`, `grip.release` and `grip.handoff`, which also refuse `scene`, because the place of a prop is only known in a cut. `cut.set_light_key` refuses `scene` as well.
 - The model, body shape, detail level and seed of an actor are the same in every cut.
 - `material.set_slot` changes the default without a `cut`, as before.
 - `face.inspect`, `hand.inspect`, `grip.inspect` and `contact.inspect` describe what is on screen. `cut` in their files names the cut, and what it sets itself.

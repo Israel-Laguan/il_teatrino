@@ -90,7 +90,7 @@ fn effective(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrino
     let lit = values.is_some_and(|v| v.keys().any(|k| k.starts_with("light.")));
     let own = world.get::<IlTeatrinoLightKey>(e).cloned();
     if lit || own.as_ref().is_some_and(|l| l.cut == cut.name) {
-        out["light"] = object(&over(&own.unwrap_or_default(), values), &["cut", "light_id"]);
+        out["light"] = object(&over(&stage::core_eval::light_in(world, e, &cut.name), values), &["cut", "light_id"]);
     }
     out[SHOWN] = json!(shown);
     out
