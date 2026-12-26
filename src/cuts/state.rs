@@ -95,7 +95,8 @@ fn effective(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrino
     }
     let lit = values.is_some_and(|v| v.keys().any(|k| k.starts_with("light.")));
     let own = world.get::<IlTeatrinoLightKey>(e).cloned();
-    if lit || own.as_ref().is_some_and(|l| l.cut == cut.name) {
+    // One with a key for another cut has no value of its own here.
+    if lit || own.as_ref().is_some_and(|l| l.cut == cut.name) || stage::core_eval::is_plain(world, e) {
         out["light"] = object(&over(&stage::core_eval::light_in(world, e, &cut.name), values), &["cut", "light_id"]);
     }
     let text = |k: &str| values.and_then(|v| serde_json::from_str::<Value>(v.get(k)?).ok());

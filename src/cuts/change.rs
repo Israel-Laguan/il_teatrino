@@ -169,6 +169,14 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
                     .into(),
             );
         }
+        let old_form = world.query::<&IlTeatrinoTrack>().iter(world).any(|t| t.cut == old)
+            || world.query::<&IlTeatrinoLightKey>().iter(world).any(|l| l.cut == old)
+            || world.query::<&material_slots::MaterialSlots>().iter(world).any(|m| m.cuts.contains_key(&old));
+        if new.name != old && !old.is_empty() && old_form {
+            return Err(format!(
+                "cut: actors, lights or materials still name {old:?}, as in an older scene. Save the scene and open it again, which moves them to the cut, and then rename it"
+            ));
+        }
         out.cut = Some(new);
     }
     if let Some(fields) = all.get("lens") {

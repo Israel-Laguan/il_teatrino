@@ -265,6 +265,10 @@ fn key_of((intensity, color): (f32, Color)) -> IlTeatrinoLightKey {
     let color = Srgba::from(color).to_hex();
     IlTeatrinoLightKey { start_intensity: intensity, end_intensity: intensity, start_color: color.clone(), end_color: color, ..default() }
 }
+/// Whether a node is a light that has no light key of an older scene.
+pub fn is_plain(world: &World, e: Entity) -> bool {
+    world.get::<IlTeatrinoLightKey>(e).is_none() && lit(world.get(e), world.get(e), world.get(e)).is_some()
+}
 fn lit(dir: Option<&DirectionalLight>, point: Option<&PointLight>, spot: Option<&SpotLight>) -> Option<(f32, Color)> {
     let dir = dir.map(|l| (l.illuminance, l.color));
     dir.or(point.map(|l| (l.intensity, l.color))).or(spot.map(|l| (l.intensity, l.color)))
@@ -306,7 +310,7 @@ pub fn apply_cut_lights(
         let values = on_stage.values(id).filter(|v| v.keys().any(|k| k.starts_with("light.")));
         let Some(now) = lit(dir.as_deref(), point.as_deref(), spot.as_deref()) else { continue };
         // Someone who changes the light meanwhile changes the light itself.
-        let own = before.map_or(now, |b| if now == b.written { b.own } else { now });
+        let own = before.map_or(now, |b| (if now.0 == b.written.0 { b.own.0 } else { now.0 }, if now.1 == b.written.1 { b.own.1 } else { now.1 }));
         let Some(values) = values else {
             if before.is_some() {
                 write_light(own.0, Some(own.1), dir, point, spot);

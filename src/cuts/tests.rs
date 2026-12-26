@@ -513,12 +513,16 @@ fn a_cut_reports_materials_and_lights_that_only_the_scene_sets() {
     app.world_mut().spawn((SceneNodeId(10), Name::new("Empty")));
     let key = stage::core_eval::IlTeatrinoLightKey { cut: "a".into(), end_intensity: 7., ..default() };
     app.world_mut().spawn((SceneNodeId(11), Name::new("Lamp"), key));
+    let plain = app.world_mut().spawn((SceneNodeId(12), Name::new("Sun"), DirectionalLight { illuminance: 5., ..default() })).id();
     let before = state::read(app.world_mut(), a);
     let now = |id: &str| before["nodes"].as_array().unwrap().iter().find(|n| n["id"] == id).map(|n| n["now"].clone());
     assert_eq!((now("9").unwrap()["material"]["Paint"].clone(), now("10")), (json!("#111111"), None));
-    assert_eq!(now("11").unwrap()["light"]["end_intensity"], 7.);
+    assert_eq!((&now("11").unwrap()["light"]["end_intensity"], &now("12").unwrap()["light"]["end_intensity"]), (&json!(7.), &json!(5.)));
+    app.world_mut().get_mut::<DirectionalLight>(plain).unwrap().illuminance = 6.;
+    let brighter = state::read(app.world_mut(), a)["fingerprint"].clone();
+    assert_ne!(brighter, before["fingerprint"]);
     app.world_mut().get_mut::<material_slots::MaterialSlots>(car).unwrap().slots.clear();
-    assert_ne!(state::read(app.world_mut(), a)["fingerprint"], before["fingerprint"]);
+    assert_ne!(state::read(app.world_mut(), a)["fingerprint"], brighter);
 }
 #[test]
 fn a_record_of_another_cut_needs_it_on_screen_only_if_an_actor_differs() {
@@ -578,8 +582,9 @@ fn a_light_has_its_own_values_where_a_cut_sets_none() {
     app.update();
     assert_eq!(lit(&app, light), own);
     // Someone changes the light while a cut has its own value.
-    set_on(&mut app, a, 9, &[("light.start_intensity", json!(100.))]);
+    set_on(&mut app, a, 9, &[("light.start_intensity", json!(100.)), ("light.start_color", json!("#ff0000"))]);
     app.update();
+    assert_ne!(lit(&app, light).1, own.1);
     app.world_mut().get_mut::<PointLight>(light).unwrap().intensity = 900.;
     app.update();
     go(&mut app, "b");
@@ -619,4 +624,21 @@ fn a_cut_is_not_renamed_while_its_manifest_may_be_missing() {
     let reason = change::plan(app.world_mut(), a, &rename).err().unwrap();
     assert!(reason.contains("core.load_scene"), "{reason}");
     assert!(change::plan(app.world_mut(), a, &json!({"cut": {"name": "a", "beat": "x"}})).is_ok());
+}
+#[test]
+fn a_cut_is_not_renamed_while_an_older_scene_names_it() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let may = |app: &mut App| change::plan(app.world_mut(), a, &json!({"cut": {"name": "z"}})).err();
+    let slots = |cut: &str| material_slots::MaterialSlots { cuts: [(cut.to_owned(), default())].into(), ..default() };
+    app.world_mut().spawn((IlTeatrinoTrack::default(), IlTeatrinoLightKey { cut: "b".into(), ..default() }, slots("b")));
+    assert_eq!(may(&mut app), None);
+    let track = app.world_mut().spawn(IlTeatrinoTrack { cut: "a".into(), ..default() }).id();
+    assert!(may(&mut app).unwrap().contains("open it again"));
+    app.world_mut().despawn(track);
+    let light = app.world_mut().spawn(IlTeatrinoLightKey { cut: "a".into(), ..default() }).id();
+    assert!(may(&mut app).is_some());
+    app.world_mut().despawn(light);
+    app.world_mut().spawn(slots("a"));
+    assert!(may(&mut app).is_some());
 }
