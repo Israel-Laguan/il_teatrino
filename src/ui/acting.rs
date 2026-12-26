@@ -218,6 +218,8 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
         range(c, body, "Strength", [0., 1.], Number("strength"));
         numbers(c, body, "Approach, leave", &["approach", "release"], &form);
         buttons(c, body, &[("Pick up", Action::PickUp), ("Hold", Action::Hold), ("Release", Action::Release), ("Hand over", Action::HandOver)]);
+        text(c, body, "Lift the prop in front of the chest for the other hand");
+        buttons(c, body, &[("Hold in front", Action::HoldUp), ("Hand over in front", Action::HandOverUp)]);
         numbers(c, body, "Move to", &["prop x", "prop y", "prop z"], &form);
         numbers(c, body, "Frames", &["frames"], &form);
         buttons(c, body, &[("Move prop", Action::Move)]);

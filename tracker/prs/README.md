@@ -9,7 +9,7 @@ No release version is assigned yet.
 
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Three pull requests. The first is merged, the second in review | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
+| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Three pull requests. Two are merged, the third is in review | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
 | [PR-015](./PR-015.md) | Jackdaw Update | Not estimated | Not Started; port waits for a stable release | T-103-T-105 | M-033 |
 | [PR-016](./PR-016.md) | Compare and Video | Not estimated | Not Started | T-106-T-109 | M-034 |
 

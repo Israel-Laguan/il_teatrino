@@ -508,3 +508,57 @@ fn a_prop_that_a_hand_cannot_reach_does_not_jump() {
     let bent = at(&mut app, 52., &[right, prop]);
     assert!(bent[0].rotation.angle_between(frames[52 * 8][0].rotation) > 0.6 && inside(&bent).distance(held) < 1e-3);
 }
+
+#[test]
+fn an_arm_lifts_the_prop_for_the_other_hand() {
+    // The arms hang down, so the prop is beside the right hip once the hand has settled.
+    let grip = |meet: serde_json::Value| {
+        let mut left = json!({"hand":"L","start":80,"end":100,"approach":20});
+        left.as_object_mut().unwrap().extend(meet.as_object().unwrap().clone());
+        json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0.1],"R":[0,0,-0.1],"holds":[{"hand":"R","start":20},left],
+            "carry":[{"frame":0,"by":"world","position":[3,1.1,-1.7],"rotation":[0,90,0]},{"frame":20,"by":"R"}]})
+    };
+    let place = json!({"meet":{"position":[0,1.2,0.3],"rotation":[0,90,0]}});
+    let actor = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
+    let to = actor.transform_point(Vec3::new(0., 1.2, 0.3));
+    let play = |meet| {
+        let (mut app, root, [left, right], prop) = two_arms(grip(meet));
+        let frames: Vec<_> = (0..=400).map(|f| at(&mut app, f as f32 / 2., &[left, right, prop])).collect();
+        let gap = |app: &App| app.world().get::<ConstraintDiagnostics>(root).unwrap().contact_residuals.iter().map(|r| r.residual_m).fold(0., f32::max);
+        at(&mut app, 80., &[prop]);
+        (frames, gap(&app))
+    };
+    let ((up, near), (plain, far)) = (play(place), play(json!({})));
+    assert!(near < 1e-3 && far > 0.02, "{near} {far}");
+    for f in [160, 180, 200] {
+        assert!(up[f][2].translation.distance(to) < 2e-3, "frame {}", f as f32 / 2.);
+    }
+    // Before the other hand comes and long after it left, nothing is different.
+    for f in (0..=120).chain(260..=400) {
+        assert!(up[f][2].translation.distance(plain[f][2].translation) < 1e-5, "frame {}", f as f32 / 2.);
+    }
+    // And no jump on the way, seen from the hand that has it.
+    for w in up.windows(2).skip(80) {
+        assert!(w[0][2].translation.distance(w[1][2].translation) < 0.06);
+    }
+}
+
+#[test]
+fn a_lifted_prop_stays_up_until_the_first_hand_is_off() {
+    let [actor, turn] = [
+        Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.)),
+        Transform::from_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
+    ];
+    let to = actor.transform_point(Vec3::new(0., 1.2, 0.3));
+    let [x, y, z] = <[f32; 3]>::from((actor.rotation * turn.rotation).to_euler(EulerRot::XYZ)).map(f32::to_degrees);
+    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0.1],"R":[0,0,-0.1],
+        "holds":[{"hand":"R","start":20,"end":85},{"hand":"L","start":80,"approach":20,"meet":{"position":[0,1.2,0.3],"rotation":[0,90,0]}}],
+        "carry":[{"frame":0,"by":"world","position":[3,1.1,-1.7],"rotation":[0,90,0]},{"frame":20,"by":"R"},
+            {"frame":80,"by":"L","position":to.to_array(),"rotation":[x,y,z],"settle":10}]});
+    let (mut app, _, _, prop) = two_arms(grip);
+    let mut off = |f: f32| at(&mut app, f, &[prop])[0].translation.distance(to);
+    for f in [75., 80., 82., 85., 90.] {
+        assert!(off(f) < 2e-3, "frame {f}: {}", off(f));
+    }
+    assert!(off(120.) > 0.2);
+}

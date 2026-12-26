@@ -49,6 +49,16 @@ impl Hold {
         (self.start - self.approach, self.end + self.release)
     }
 
+    /// How far the arm that carries the prop has moved to where the hands meet. It is there before this hand is, and goes back
+    /// slowly once this hand is off the prop.
+    pub fn lift(&self, frame: f32) -> f32 {
+        if frame < self.start {
+            return if self.approach > 0. { smooth((frame - self.start + self.approach) / (self.approach * 0.5)) } else { 0. };
+        }
+        let off = self.end + self.release * 0.55;
+        if frame <= off { 1. } else { 1. - smooth((frame - off) / (self.release.max(10.) * 1.5)) }
+    }
+
     /// The first frame of the approach and the last of the release have no effect yet.
     pub fn phase(&self, frame: f32) -> Phase {
         let done = |from: f32, frames: f32| if frames > 0. { ((frame - from) / frames).clamp(0., 1.) } else { f32::from(frame > from) };
@@ -231,6 +241,20 @@ mod tests {
         // Without an approach, the hand is there at once.
         let h = Hold { approach: 0., release: 0., ..h };
         assert_eq!([29.9, 30., 60., 60.1].map(|f| h.phase(f).reach), [0., 1., 1., 0.]);
+    }
+
+    #[test]
+    fn a_carried_prop_is_up_before_the_other_hand_comes_and_until_it_is_off() {
+        let h = hold(0, 30., 60.);
+        for f in 0..1000 {
+            let (f, lift) = (f as f32 / 10., h.lift(f as f32 / 10.));
+            let phase = h.phase(f);
+            assert!((10. ..80.5).contains(&f) || lift == 0., "{f}");
+            // The palm only touches a prop that is there.
+            assert!(phase.away > 0. || (f < 10. || f > 70.) || lift == 1., "{f}: {lift}");
+            assert!((h.lift(f + 0.1) - lift).abs() < 0.02, "a jump at {f}");
+        }
+        assert_eq!([29.9, 30.].map(|f| Hold { approach: 0., ..h }.lift(f)), [0., 1.]);
     }
 
     fn default() -> Phase {

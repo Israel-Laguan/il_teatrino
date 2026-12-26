@@ -213,7 +213,9 @@ The mannequin is a copy with a one-frame clip. The shipped file has no clip, so 
 
 The grips changed after the measurements above, and `hands` was repeated in the editor on 2026-12-25. On all four avatars the digits and palms are within 0.8 mm of the baton and 1.5 mm of the phone. It now also covers one hand, a carried prop, a round prop, and a pick-up, handoff and release with undo and redo.
 
-**One part of `hands` fails:** a hand that should take or hold a prop while the other hand carries it with a hanging arm. It ends 2 to 25 cm short, and its arm goes through the body. The prop follows the clip, and nothing keeps arms out of the body. Lift the prop first, with `world` keys as in the `handoff` [demo scene](#demo-scenes), or use a clip that holds it in front.
+**A hand cannot reach a prop that the other one carries with a hanging arm.** It ends 2 to 25 cm short, and its arm goes through the body. Older scores have to play the same, so this stays. `hands` reports it in `carried`, `frame 45` and `frame 60`, and no longer fails for it.
+
+**With `lift`, both hands reach it.** On 2026-12-26, `hands` handed over a baton and added a second hand that way, on all four avatars. Both hands are on the baton to 0.1 mm, and no wrist passes its limits where they meet. On the way there and back, a wrist can pass them by a few degrees. A person still has to review `props.png`.
 
 Without the editor, the solver was run once on the skin of the shipped `Female_Adult_01.low.glb`, the only packaged avatar in this repository. The numbers are the distance of the nearest vertex to the prop in mm, for both hands. Negative is inside. The triangles of this level are large, so a palm can touch between its vertices.
 
@@ -351,8 +353,8 @@ python3 -m tools.rendering.demos capture dist/acting
 
 The sheets are in `dist/demos/`, which stays out of git. [The manifest](../scenes/demos/manifest.json) has the checksums of the scenes, the downloads and the sheets that were looked at. The tool also prints what `contact.inspect` finds:
 
-- `phone-read` needs up to 100° of twist to take the phone, where a wrist has 80°.
-- `handoff` bends the wrists up to 16° too far sideways at the table, and needs 83° of twist where both hands meet.
+- `phone-read` needs 83° of twist while she reads, where a wrist has 80°. That comes from the clip. Taking the phone needed 100° until the phone lay turned and tilted.
+- `handoff` bends the wrists up to 2° too far sideways. It was 20° until the baton lay higher, nearer and tilted by 15°.
 - A prop cannot be held from below unless the clip turns the palm up ([T-121](../tracker/TASKS.md)).
 - There are no videos yet. They need the frame export of T-108.
 

@@ -120,7 +120,7 @@ def commands(stage, project):
         ('gaze.look', dict(me, target='eyes', name='Actor1', head=.6), [], 20), ('gaze.limits', dict(me, up=12.), [], 0),
         ('hand.gesture', dict(me, side='both', gesture='point', ease=8.), [], 20), ('hand.finger', dict(me, side='right', finger='thumb', base=10., oppose=20.), [], 0),
         ('hand.wrist', dict(me, side='left', flexion=20., twist=30.), [], 0), ('grip.pick_up', dict(me, side='right'), [plain], 40), ('grip.hold', dict(me, side='left', frames=20.), [plain], 40),
-        ('grip.reposition', dict(me, x=-.4, y=1., z=.5), [plain], 20), ('grip.handoff', me, carried, 60), ('grip.release', dict(me, side='right'), carried, 60),
+        ('grip.reposition', dict(me, x=-.4, y=1., z=.5), [plain], 20), ('grip.handoff', me, carried, 60), ('grip.handoff', dict(me, lift=True), carried, 60), ('grip.hold', dict(me, side='left', lift=True), carried, 60), ('grip.release', dict(me, side='right'), carried, 60),
         ('contact.set', dict(me, targets='hand.L=0.3,1.2,0.4;elbow.L=0.8,1.3,0.2'), [], 0), ('pose.set_bone', dict(me, bone='head', rx=20.), [], 0), ('pose.reset', me, [('hand.wrist', dict(me, side='left', twist=30.))], 0),
         ('animation.set', dict(me, clip='wave', speed=1.5), [], 0), ('lod.set', dict(me, mode='mid'), [], 0), ('cut.set_lens', dict(name='acting', start_focal_mm=85.), [], 0),
         ('cut.record_key', dict(name='acting', which='end'), [], 0),
@@ -129,7 +129,7 @@ def commands(stage, project):
     live = lambda: {k: v['settings'] for k, v in stage.joints('acting', 20).items()}
     base = (stage.document(), live())
     for op, params, setup, frame in cases:
-        name = op+(f' {params["region"]}' if 'region' in params else '')
+        name = op+(f' {params["region"]}' if 'region' in params else ' lift' if 'lift' in params else '')
         for i, (before, more) in enumerate(setup):
             stage.show('acting', 40 if before.startswith('grip') else frame)
             editor.op(before, history=True, **more)
@@ -473,7 +473,7 @@ def cuts(out, folder, project, port):
                 ('hand.finger', dict(side='right', finger='index', base=30.), 0), ('hand.wrist', dict(side='left', twist=40.), 0), ('contact.set', dict(targets='hand.L=0.3,1.2,0.4'), 0),
                 ('pose.set_bone', dict(bone='head', rx=20.), 0), ('pose.set_variation', dict(max_deg=5., seed=4), 0), ('animation.set', dict(clip='talk', speed=1.5), 0), ('animation.layer', dict(clip='wave', mask='hand.R'), 0),
                 ('performance.reset', dict(region='face'), 0), ('performance.reset', dict(region='left_hand'), 0), ('pose.reset', {}, 0), ('performance.reset', {}, 0)]:
-            name = op+(f' {params["region"]}' if 'region' in params else '')
+            name = op+(f' {params["region"]}' if 'region' in params else ' lift' if 'lift' in params else '')
             for here, other in (both, both[::-1]):
                 stage.show(here, frame)
                 # Something to reset.
@@ -1066,7 +1066,13 @@ def window(stage, port):
     use('Pick up', lambda: mouse.press('Pick up'), lambda: grip()['carry'][-1]['by'] == 'R' and near(grip()['holds'][-1]['strength'], .9) and grip()['holds'][-1]['approach'] == 12)
     stage.show('acting', 60)
     use('Hand over', lambda: mouse.press('Hand over'), lambda: grip()['carry'][-1]['by'] == 'L')
+    stage.history('undo')
+    use('Hand over in front', lambda: mouse.press('Hand over in front'), lambda: grip()['carry'][-1]['by'] == 'L' and 'meet' in grip()['holds'][-1])
+    stage.history('undo')
     mouse.choose('Hand', 'left', grips)
+    use('Hold in front', lambda: mouse.press('Hold in front'), lambda: grip()['carry'][-1]['by'] == 'R' and 'meet' in grip()['holds'][-1])
+    stage.history('undo')
+    use('Hand over again', lambda: mouse.press('Hand over'), lambda: grip()['carry'][-1]['by'] == 'L')
     stage.show('acting', 80)
     use('Release', lambda: mouse.press('Release'), lambda: grip()['carry'][-1]['by'] == 'world')
     for i, v in enumerate(['-0.4', '1', '0.5']):

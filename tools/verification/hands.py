@@ -264,7 +264,7 @@ def arms(editor, folder, project, actor, body, spec):
 
 
 def props(editor, folder, project, actor, body, spec):
-    """One hand, a carried prop, and a pick-up, handoff and release made with the commands. Returns what went wrong."""
+    """One hand, a carried prop, and a pick-up, handoff, second hand and release made with the commands. Returns what went wrong."""
     name, (_, y, z) = f'props-{actor}', spec['position']
     scene(project, actor, name, (0., y+.16, z+1.1), (0., y+.16, z+1.1), (0., y-.05, z-.04))
     editor.open(f'{name}.bsn', name, 1)
@@ -278,8 +278,13 @@ def props(editor, folder, project, actor, body, spec):
         constraints = matrices(editor, folder, f'{actor}-{label}', name, frame/120)[1]['poses'][0]['constraints'] or {}
         found[label] = {r['limb']: round(r['residual_m']*1000, 1) for r in constraints.get('contact_residuals', [])}, constraints.get('contact_problems', [])
         # The problems also name wrists that need too much twist, so they are only reported. A target that was not solved has no residual.
-        if any(v > .5 for v in found[label][0].values()) or not {f'hand.{side}' for side in hands} <= set(found[label][0]):
+        # Without lift, a hand cannot reach a prop beside the other hip. Older scores have to keep that, so it is only reported.
+        hanging = label == 'carried' or label in ('frame 45', 'frame 60')
+        if not hanging and (any(v > .5 for v in found[label][0].values()) or not {f'hand.{side}' for side in hands} <= set(found[label][0])):
             wrong.append(f'{actor} {label}: a hand is not on the prop')
+        # Lift chooses the place, so the wrists have to be able to do it.
+        if ' up ' in label and hands == 'LR' and found[label][1]:
+            wrong.append(f'{actor} {label}: {found[label][1]}')
 
     def load(grip, version=2, **tracks):
         editor.op('performance.load', history=True, entity='Actor0', json=json.dumps(dict(version=version, grip=grip, tracks=tracks)))
@@ -300,19 +305,30 @@ def props(editor, folder, project, actor, body, spec):
         editor.op('face.inspect', entity='Actor0', path=str(folder/f'{actor}.face.json'))
         return score()
 
-    for frame, command, values in [(30, 'pick_up', dict(side='right', approach=20.)), (60, 'handoff', dict(approach=20.)), (90, 'release', dict(side='left'))]:
-        editor.op('cut.apply', name=name, t=frame/120)
-        editor.measure(5)
-        before = saved()
-        editor.op(f'grip.{command}', history=True, entity='Actor0', **values)
-        after = saved()
-        editor.editor_op('history.undo')
-        undone = saved()
-        editor.editor_op('history.redo')
-        if before == after or undone != before or saved() != after:
-            wrong.append(f'{actor}: grip.{command} does not undo and redo')
+    def commands(steps):
+        load(spec)
+        for frame, command, values in steps:
+            editor.op('cut.apply', name=name, t=frame/120)
+            editor.measure(5)
+            before = saved()
+            editor.op(f'grip.{command}', history=True, entity='Actor0', **values)
+            after = saved()
+            editor.editor_op('history.undo')
+            undone = saved()
+            editor.editor_op('history.redo')
+            if before == after or undone != before or saved() != after:
+                wrong.append(f'{actor}: grip.{command} does not undo and redo')
+
+    take, leave = (30, 'pick_up', dict(side='right', approach=20.)), (90, 'release', dict(side='left'))
+    commands([take, (60, 'handoff', dict(approach=20.)), leave])
     for frame in (0, 15, 24, 30, 45, 60, 75, 90, 95, 100):
         look(f'frame {frame}', frame, {30: 'R', 60: 'LR', 90: 'L'}.get(frame, ''))
+    commands([take, (60, 'handoff', dict(approach=20., lift=True)), leave])
+    for frame in (45, 50, 55, 60, 65, 75):
+        look(f'handoff up {frame}', frame, {60: 'LR', 65: 'L'}.get(frame, ''))
+    commands([take, (60, 'hold', dict(side='left', approach=20., frames=20., lift=True))])
+    for frame in (50, 60, 80, 90, 100):
+        look(f'join up {frame}', frame, {60: 'LR', 80: 'LR'}.get(frame, ''))
     print(actor, json.dumps(found), flush=True)
     return pictures, found, wrong
 

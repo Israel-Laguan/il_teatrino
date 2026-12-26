@@ -175,12 +175,14 @@ First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gr
 | Operator | What happens at the playhead |
 | --- | --- |
 | `grip.pick_up` | The hand (`side`) takes the prop. It reaches for it in the `approach` frames before |
-| `grip.hold` | The hand holds on without carrying, for `frames` or until the end |
+| `grip.hold` | The hand holds on without carrying, for `frames` or until the end. With `lift`, the arm that carries the prop brings it in front of the chest for that time |
 | `grip.reposition` | A prop that no hand carries moves to `x`, `y`, `z` in scene metres within `frames`. `rx`, `ry` and `rz` turn it |
-| `grip.handoff` | The other hand takes the prop, and the first lets go `overlap` frames later |
+| `grip.handoff` | The other hand takes the prop, and the first lets go `overlap` frames later. With `lift`, they meet in front of the chest instead of where the prop is |
 | `grip.release` | The hand lets go and moves away within `frames`. A prop that it carried stays where it is |
 
-`pick_up`, `hold` and `handoff` also take `strength`, and a grip point as `x`, `y` and `z` in prop metres. If the hand already holds the prop, `hold` is refused. `pick_up` and `handoff` then keep that hold, and are refused only if you also give `approach`, `strength` or a grip point. A refused command changes nothing. The caller and the log get the reason. An actor that is out of view must be selected first. Commands right after `cut.apply` are refused until the editor has shown that frame.
+**Use `lift` if the arm hangs down.** Otherwise the other hand ends up short of the prop, with its arm through the body.
+
+`pick_up`, `hold` and `handoff` also take `strength`, and a grip point as `x`, `y` and `z` in prop metres. If the hand already holds the prop, `hold` is refused. `pick_up` and `handoff` then keep that hold, and are refused only if you also give `approach`, `strength`, `lift` or a grip point. A refused command changes nothing. The caller and the log get the reason. An actor that is out of view must be selected first. Commands right after `cut.apply` are refused until the editor has shown that frame.
 
 The first command turns a grip that follows the actor into one that stays in the scene, where the prop is at the playhead. It waits there from frame 0 on, also if the actor walks up to it.
 

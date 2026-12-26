@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - An **Acting** window with the face, eyes, hands and grips of the selected actor. See [Silent acting](docs/SILENT_ACTING.md).
 - [Grips](docs/SILENT_ACTING.md#grips) with contact shapes (boxes, cylinders, capsules, spheres and several of them together), a separate `closeL` and `closeR` strength, and timed holds in version 3 of the performance JSON.
 - `il_teatrino.grip.pick_up`, `grip.hold`, `grip.reposition`, `grip.release` and `grip.handoff`. See [Pick up a prop](docs/MCP_TOOLS.md#example-pick-up-a-prop).
+- `lift` for `il_teatrino.grip.hold` and `grip.handoff`, and `meet` for a hold: an arm that hangs down [lifts its prop](docs/SILENT_ACTING.md#lift-a-prop-for-the-other-hand) for the other hand.
 - A report when two hands on a prop overlap, also from opposite sides.
 - 13 hand [gestures](docs/SILENT_ACTING.md#gestures) with intensity, blending, corrections for single fingers, mirroring and timing. Those in which the hand touches something are fitted to the skin. New are `present`, `cylinder`, `precision`, `phone` and `write`.
 - [Face limits](docs/SILENT_ACTING.md#face-limits), which reduce how far lips, lids and tongue go through each other, and make expressions more symmetric. See the [measurements](docs/VERIFICATION.md#faces).
