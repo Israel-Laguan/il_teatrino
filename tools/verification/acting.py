@@ -378,7 +378,8 @@ def state(stage, cut):
 def changed_lines(a, b):
     """The lines that differ between two documents."""
     a, b = (json.loads(d).get('source', d) if d.startswith('{') else d for d in (a, b))
-    return [line[:300] for line in difflib.unified_diff(a.replace('\\n', '\n').splitlines(), b.replace('\\n', '\n').splitlines(), lineterm='', n=0)]
+    lines = difflib.unified_diff(a.replace('\\n', '\n').splitlines(), b.replace('\\n', '\n').splitlines(), lineterm='', n=0)
+    return [line[:300] for line in list(lines)[2:] if line[0] in '+-']
 
 
 def report(said):
@@ -716,7 +717,7 @@ def takes(out, folder, project, port):
         editor.open('two.bsn', 'acting', 2)
         editor.measure(10)
         # Jackdaw leaves the default visibility out of a file.
-        other = [line for line in changed_lines(document, stage.document()) if line[0] in '+-' and line.strip('+-') and 'Visibility::Inherited' not in line]
+        other = [line for line in changed_lines(document, stage.document()) if 'Visibility::Inherited' not in line]
         stage.check('everything is there after a restart', not other, other)
         op('take.load', take=2)
         stage.check('a take can be loaded after a restart', same(second, film(stage, 'acting')))

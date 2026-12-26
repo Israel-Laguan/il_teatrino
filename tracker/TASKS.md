@@ -25,9 +25,9 @@
 - [x] **T-026** `[F-013]` Expose slot picker & proportion controls in the `"Il Teatrino"` dock window only when a `CanonicalHumanoidActor` is selected
 
 ### M-003: Shared `core` Cut Evaluation
-> T-011 continues in [PR-014](prs/PR-014.md).
+> T-011 was finished in [PR-014](prs/PR-014.md).
 
-- [ ] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at` [In review: part 1 of PR-014]
+- [x] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at` [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
 - [x] **T-012** `[F-006]` [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
 - [x] **T-013** `[F-005]` [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
 - [ ] **T-014** `[F-005]` [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [Open: a person has to review the Matrix and CelOutline sheets, `sheet-*.png` in `dist/matrix/`, see [Verification](../docs/VERIFICATION.md#matrix-and-celoutline)]
@@ -76,7 +76,7 @@
 - [x] **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads. [0.5.0: p95 was 35.8 ms at 25 actors and 33.5 ms at 50, and RSS rose from 901 to 1059 MiB over 20 unloads. Now measured on another scene, and the growth is free memory kept by glibc, see [Verification](../docs/VERIFICATION.md#memory-over-repeated-loads)]
 - [x] **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog, including the 53- and 64-joint variants. See [Verification](../docs/VERIFICATION.md#rocketbox-catalog).
 - [x] **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads. See [Verification](../docs/VERIFICATION.md#rocketbox-heads).
-- [ ] **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics. [In review: part 1 of PR-014]
+- [x] **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics. [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
 - [ ] **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway, because the seed shifts it like a loop. A change affects saved scenes
 
 ### M-026: Shared model inspection
@@ -124,12 +124,12 @@
 > **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. The spikes T-095 and T-096 under M-003 have passed.
 
 ### M-032: Cuts and Takes
-- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes [In review: part 1 of PR-014]
-- [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, with Jackdaw clips for objects [In review: part 1 of PR-014]
-- [ ] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal [In review: part 1 of PR-014]
-- [ ] **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step
-- [ ] **T-101** [F-041] [PR-014] Create a take when a photo is taken. Load, choose and retake. Never overwrite a photo
-- [ ] **T-102** [F-041] [PR-014] Show cuts, playhead, timeline controls and one note field in the panel
+- [x] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
+- [x] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, with Jackdaw clips for objects [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
+- [x] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
+- [ ] **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step [In review: part 2 of PR-014]
+- [ ] **T-101** [F-041] [PR-014] Create a take when a photo is taken. Load, choose and retake. Never overwrite a photo [In review: part 2 of PR-014]
+- [ ] **T-102** [F-041] [PR-014] Show cuts, playhead, timeline controls and one note field in the panel [In review: part 2 of PR-014]
 
 ### M-033: Jackdaw Updates
 - [ ] **T-103** [F-042] [PR-015] Add a regular trial build against Jackdaw `main` that reports breakage and may fail
@@ -199,7 +199,7 @@ No plan or release version is assigned yet.
 - [x] **T-077** [F-037] [PR-012] Edit an actor's face, eyes and gaze, hands and grips in a docked window. Jackdaw 0.20.2 has no popover that an extension can extend [Live check: T-125]
 - [x] **T-078** [F-037] [PR-012] Add the controls for them: expression presets, sliders, gaze picker, gesture presets, grip controls [Live check: T-125]
 - [x] **T-079** [F-038] [Files: 10] [PR-013] Expose equivalent MCP operators for all authoring functionality: facial inspection, hand inspection, grip profile inspection, contact diagnostics, regional resets, expression blending, gesture selection, individual finger articulation, grip assignment, grip release, gaze target assignment, performance import/export/copy. Cut and timeline commands are in PR-014
-- [ ] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering. [Done, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor), except for different settings per cut, which need PR-014]
+- [x] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering. [Done, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor). Settings per cut came with PR-014]
 
 ### M-025: Extended shapes, evidence and benchmarks
 - [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [The [scenes](../docs/SILENT_ACTING.md#example-scenes) are there. Open: a person reviews them]

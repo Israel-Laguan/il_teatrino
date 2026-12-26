@@ -46,6 +46,8 @@ python3 -m tools.verification.session dist/acting
 | --- | --- | --- |
 | Undo and redo of 34 command cases, inspecting, reasons, saving after all of them, memory | `acting dist/acting commands` | `acting/commands/` |
 | One actor in two cuts, and refused commands | `acting dist/acting cuts` | `acting/cuts/`, with a picture of each cut |
+| Photos, takes, clone, erase, and a copy of an actor | `acting dist/acting takes` | `acting/takes/`, with the photos |
+| Cuts, takes, playhead and note in the panel with the mouse | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |

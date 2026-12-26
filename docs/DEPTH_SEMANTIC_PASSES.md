@@ -18,7 +18,7 @@ The default remains PBR only. The optional batch uses one camera pose, projectio
 
 Use `CorePlacementBinding.placement_id` for stable colours across applications. Without a binding the extension uses the scene node ID, falling back to the runtime root entity for anonymous meshes. Jackdaw stores node IDs when it saves a scene. A hand-written `.bsn` without them gets new IDs, and new mask colours, each time it opens. Runtime IDs can change on reload. A mask colour collision cancels the batch. Changing the frame, successfully loading a core scene or reaching the readiness timeout also cancels pending capture. This applies even if a reloaded scene has the same cut name and frame.
 
-You can repeat a capture at the same base path. A batch cannot replace an auxiliary PNG with its own independent sample record. A standalone capture also cannot overwrite an auxiliary PNG listed in a batch record. Use separate paths for concurrent editor instances. Wait for the new sample record and check the hashes before consuming the files.
+You can repeat a capture at the same base path if both have `"preview": true`. A [photo](CUTS.md#takes) needs a free path. A batch cannot replace an auxiliary PNG with its own independent sample record. A standalone capture also cannot overwrite an auxiliary PNG listed in a batch record. Use separate paths for concurrent editor instances. Wait for the new sample record and check the hashes before consuming the files.
 
 ## What a sample record guarantees
 
