@@ -20,6 +20,8 @@ pub struct CoreFrameState {
     pub cut_id: Option<String>,
     pub frame: u32,
     pub state: Option<AppState>,
+    /// The same cut at its first and last frame. It stays while the cut plays.
+    pub ends: Option<[AppState; 2]>,
     pub error: Option<String>,
 }
 
@@ -139,6 +141,9 @@ pub fn evaluate_active_cut(source: Res<CoreSceneSource>, active: Res<ActiveCutSt
     if !source.is_changed() && out.cut_id.as_deref() == Some(cut.id.as_str()) && out.frame == frame && out.state.is_some() {
         return;
     }
+    if source.is_changed() || out.ends.is_none() || out.cut_id.as_deref() != Some(cut.id.as_str()) {
+        out.ends = cut_ends(app_state, &cut.id);
+    }
     match crate::ragatta::evaluate_cut(app_state, &cut.id, frame) {
         Ok(evaluated) => {
             out.cut_id = Some(cut.id.clone());
@@ -164,7 +169,6 @@ pub fn sync_core_placements(
     core_frame: Res<CoreFrameState>,
     active: Res<ActiveCutState>,
     on_stage: Option<Res<cuts::OnStage>>,
-    source: Option<Res<CoreSceneSource>>,
     bindings: Query<(Entity, &CorePlacementBinding, Option<&jackdaw_extension::scene::SceneNodeId>, Has<CorePreview>)>,
 ) {
     let scene = core_frame.state.as_ref().and_then(AppState::active_scene);
@@ -176,7 +180,6 @@ pub fn sync_core_placements(
         }
         return;
     };
-    let mut ends = None;
     let placements: BTreeMap<&str, &Placement> = scene.placements.iter().map(|(k, v)| (k.as_str(), v)).collect();
     for (entity, binding, node_id, owned) in &bindings {
         let Some(p) = placements.get(binding.placement_id.as_str()) else {
@@ -193,7 +196,7 @@ pub fn sync_core_placements(
         if let Some(set) = on_stage.as_ref().and_then(|s| s.values(node_id)).filter(on_the_way) {
             // The manifest at this frame can have any course. An end that the cut leaves out is that of the manifest.
             let (mut start, mut end) = (place, place);
-            if let Some(both) = ends.get_or_insert_with(|| cut_ends(source.as_deref(), cut_name)) {
+            if let Some(both) = &core_frame.ends {
                 let at = |state: &AppState| Some(Vec3::from_array(state.active_scene()?.world_transform(&p.id)?.pos));
                 (start, end) = (at(&both[0]).unwrap_or(place), at(&both[1]).unwrap_or(place));
             }
@@ -254,17 +257,14 @@ pub fn apply_keyed_lights(
     }
 }
 /// The manifest at the first and the last frame of a cut.
-fn cut_ends(source: Option<&CoreSceneSource>, cut: &str) -> Option<[AppState; 2]> {
-    let source = source?.state.as_ref()?;
+fn cut_ends(source: &AppState, cut: &str) -> Option<[AppState; 2]> {
     let cut = source.active_scene()?.cuts.iter().find(|c| c.id == cut || c.name == cut)?;
     let at = |frame| crate::ragatta::evaluate_cut(source, &cut.id, frame).ok();
     Some([at(0)?, at(cut.duration_frames.saturating_sub(1))?])
 }
-fn manifest_ends(source: Option<&CoreSceneSource>, light: Option<&CoreLightBinding>, cut: &str) -> Option<[IlTeatrinoLightKey; 2]> {
-    let id = &light?.light_id;
-    let [start, end] = cut_ends(source, cut)?;
-    let at = |state: &AppState| state.active_scene()?.lights.get(id).map(steady);
-    Some([at(&start)?, at(&end)?])
+fn light_ends(ends: &[AppState; 2], light: &CoreLightBinding) -> Option<[IlTeatrinoLightKey; 2]> {
+    let at = |state: &AppState| state.active_scene()?.lights.get(&light.light_id).map(steady);
+    Some([at(&ends[0])?, at(&ends[1])?])
 }
 /// A light that stays as it is.
 fn steady(light: &LightDef) -> IlTeatrinoLightKey {
@@ -292,7 +292,8 @@ fn lit(dir: Option<&DirectionalLight>, point: Option<&PointLight>, spot: Option<
 /// A light in a cut that sets nothing for it, on screen or not: the manifest at the first and the last frame, or what the light has.
 pub fn light_in(world: &World, light: Entity, cut: &str) -> IlTeatrinoLightKey {
     let (own, binding) = (world.get::<IlTeatrinoLightKey>(light), world.get::<CoreLightBinding>(light));
-    if let Some([start, end]) = manifest_ends(world.get_resource(), binding, cut) {
+    let ends = binding.and_then(|b| light_ends(&cut_ends(world.get_resource::<CoreSceneSource>()?.state.as_ref()?, cut)?, b));
+    if let Some([start, end]) = ends {
         let (end_intensity, end_color) = (end.end_intensity, end.end_color);
         return IlTeatrinoLightKey { end_intensity, end_color, ..start };
     }
@@ -305,7 +306,6 @@ pub fn apply_cut_lights(
     mut commands: Commands,
     on_stage: Res<cuts::OnStage>,
     active: Res<ActiveCutState>,
-    source: Option<Res<CoreSceneSource>>,
     core: Option<Res<CoreFrameState>>,
     mut lights: Query<
         (
@@ -341,7 +341,7 @@ pub fn apply_cut_lights(
             rest = steady(light);
             let (intensity, color) = (set("start_intensity") != set("end_intensity"), set("start_color") != set("end_color"));
             if (intensity || color)
-                && let Some([start, end]) = manifest_ends(source.as_deref(), binding, active.cut_name.as_deref().unwrap_or_default())
+                && let Some([start, end]) = core.as_ref().and_then(|c| light_ends(c.ends.as_ref()?, binding?))
             {
                 if intensity {
                     (rest.start_intensity, rest.end_intensity) = (start.start_intensity, end.end_intensity);
@@ -736,6 +736,12 @@ mod tests {
         let mut source = app.world_mut().resource_mut::<CoreSceneSource>();
         source.state.as_mut().unwrap().scenes.get_mut("s").unwrap().placements.get_mut("hero").unwrap().transform.pos[0] = 9.;
         assert_ne!(cuts::state::read(app.world_mut(), other)["fingerprint"], before);
+        // Another manifest with the same cut and frame has other ends.
+        let mut source = app.world_mut().resource_mut::<CoreSceneSource>();
+        let cuts = &mut source.state.as_mut().unwrap().scenes.get_mut("s").unwrap().cuts;
+        cuts[1].end.lights.get_mut("key").unwrap().intensity = Some(40.);
+        app.update();
+        assert_eq!(app.world().get::<PointLight>(light).unwrap().intensity, 20.);
         // Turn and size still come from the manifest.
         assert_eq!((own.rotation, own.scale), (from_manifest.rotation, Some(Vec3::splat(2.))));
     }
