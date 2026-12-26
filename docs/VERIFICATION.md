@@ -332,7 +332,7 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 - **Objects:** a clip with curved keys moves an object within 0.1 mm of Jackdaw's own playback, at six times.
 - **Refused commands:** 33 cases of commands for actors, cuts, capture, core scenes, materials, models and mannequins say why.
 - **Saving after many commands:** 26 different commands were applied to one scene, which was the same after saving and opening.
-- **Hands:** `hands` gives the same numbers and joints as `1b5cf6a`, and fails in [the same places](#shapes-holds-and-handoffs). Of 105 pictures, 101 are equal. In the others, one pixel on an edge of the mannequin differs. It was the same pixel in two runs, and an earlier build of this change had none. All joints are equal, so the order in which its parts are drawn is a likely cause, but that is not proven. `hand_controls` is within 0.05° as before. `two_hands` ran for four avatars, and the sheet of Male_Adult_01 was looked at.
+- **Hands:** `hands` gives the same numbers and joints as `1b5cf6a`, and fails in [the same places](#shapes-holds-and-handoffs). Of 105 pictures, 101 are equal. In the others, one pixel on an edge of the mannequin differs. It was the same pixel in two runs, and the first and the last run had none. All joints are equal in all of them, so it comes from drawing and not from the pose. `hand_controls` is within 0.05° as before. `two_hands` ran for four avatars, and the sheet of Male_Adult_01 was looked at.
 - **Not tested:** other graphics drivers, macOS and Windows, the Matrix scenes, and settings for the cast of a real core scene in the editor. An automated test covers those.
 
 ### Demo scenes
