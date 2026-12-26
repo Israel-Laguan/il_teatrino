@@ -164,6 +164,7 @@ pub fn sync_core_placements(
     core_frame: Res<CoreFrameState>,
     active: Res<ActiveCutState>,
     on_stage: Option<Res<cuts::OnStage>>,
+    source: Option<Res<CoreSceneSource>>,
     bindings: Query<(Entity, &CorePlacementBinding, Option<&jackdaw_extension::scene::SceneNodeId>, Has<CorePreview>)>,
 ) {
     let scene = core_frame.state.as_ref().and_then(AppState::active_scene);
@@ -175,6 +176,7 @@ pub fn sync_core_placements(
         }
         return;
     };
+    let mut ends = None;
     let placements: BTreeMap<&str, &Placement> = scene.placements.iter().map(|(k, v)| (k.as_str(), v)).collect();
     for (entity, binding, node_id, owned) in &bindings {
         let Some(p) = placements.get(binding.placement_id.as_str()) else {
@@ -186,9 +188,17 @@ pub fn sync_core_placements(
         let tf = scene.world_transform(&p.id).unwrap_or_else(|| p.transform.clone());
         let rot = Quat::from_euler(EulerRot::XYZ, tf.rot[0], tf.rot[1], tf.rot[2]).normalize();
         // What the cut in the document sets wins, field by field.
-        let set = on_stage.as_ref().and_then(|s| s.values(node_id)).filter(|v| v.keys().any(|k| k.starts_with("track.")));
-        let place = Vec3::from_array(tf.pos);
-        let place = set.map_or(place, |set| cuts::over(&IlTeatrinoTrack { start: place, end: place, ..default() }, Some(set)).sample(active.t));
+        let mut place = Vec3::from_array(tf.pos);
+        let on_the_way = |v: &&cuts::Values| ["track.start", "track.via", "track.end"].iter().any(|k| v.contains_key(*k));
+        if let Some(set) = on_stage.as_ref().and_then(|s| s.values(node_id)).filter(on_the_way) {
+            // The manifest at this frame can have any course. An end that the cut leaves out is that of the manifest.
+            let (mut start, mut end) = (place, place);
+            if let Some(both) = ends.get_or_insert_with(|| cut_ends(source.as_deref(), cut_name)) {
+                let at = |state: &AppState| Some(Vec3::from_array(state.active_scene()?.world_transform(&p.id)?.pos));
+                (start, end) = (at(&both[0]).unwrap_or(place), at(&both[1]).unwrap_or(place));
+            }
+            place = cuts::over(&IlTeatrinoTrack { start, end, ..default() }, Some(set)).sample(active.t);
+        }
         commands.entity(entity).insert((
             CorePreview,
             super::preview::PreviewPose {
@@ -243,12 +253,18 @@ pub fn apply_keyed_lights(
         write_light(intensity, color, dir, point, spot);
     }
 }
-/// The light of the manifest at the first and the last frame of a cut.
-fn manifest_ends(source: Option<&CoreSceneSource>, light: Option<&CoreLightBinding>, cut: &str) -> Option<[IlTeatrinoLightKey; 2]> {
-    let (source, id) = (source?.state.as_ref()?, &light?.light_id);
+/// The manifest at the first and the last frame of a cut.
+fn cut_ends(source: Option<&CoreSceneSource>, cut: &str) -> Option<[AppState; 2]> {
+    let source = source?.state.as_ref()?;
     let cut = source.active_scene()?.cuts.iter().find(|c| c.id == cut || c.name == cut)?;
-    let at = |frame| crate::ragatta::evaluate_cut(source, &cut.id, frame).ok()?.active_scene()?.lights.get(id).map(steady);
+    let at = |frame| crate::ragatta::evaluate_cut(source, &cut.id, frame).ok();
     Some([at(0)?, at(cut.duration_frames.saturating_sub(1))?])
+}
+fn manifest_ends(source: Option<&CoreSceneSource>, light: Option<&CoreLightBinding>, cut: &str) -> Option<[IlTeatrinoLightKey; 2]> {
+    let id = &light?.light_id;
+    let [start, end] = cut_ends(source, cut)?;
+    let at = |state: &AppState| state.active_scene()?.lights.get(id).map(steady);
+    Some([at(&start)?, at(&end)?])
 }
 /// A light that stays as it is.
 fn steady(light: &LightDef) -> IlTeatrinoLightKey {
@@ -692,6 +708,14 @@ mod tests {
         app.update();
         let (own, lit) = seen(&app);
         assert_eq!((own.translation, lit), (Some(Vec3::Y * 4.), 6.));
+        // With one end of its own, the other is the end of the manifest: from 0 to 6, and not from 2, which it is now.
+        app.world_mut().get_mut::<cuts::CutSettings>(cut).unwrap().nodes.insert("9".into(), values(&[("track.end", "[6.0,0.0,0.0]")]));
+        app.update();
+        assert_eq!(seen(&app).0.translation, Some(Vec3::X * 3.));
+        // A clip is no way, so the manifest still leads.
+        app.world_mut().get_mut::<cuts::CutSettings>(cut).unwrap().nodes.insert("9".into(), values(&[("track.clip", "\"walk\"")]));
+        app.update();
+        assert_eq!(seen(&app).0.translation, Some(Vec3::X * 2.));
         // Only the colour is set, so the brightness is the one of the manifest.
         app.world_mut().get_mut::<cuts::CutSettings>(cut).unwrap().nodes.insert("10".into(), values(&[("light.start_color", "\"#ff0000\"")]));
         app.update();

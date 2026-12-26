@@ -41,7 +41,7 @@ Before, the track of an actor named its one cut, and so did light keys and the `
 
 ## Cuts of a core scene
 
-The cast of a cut from `core.load_scene` stays in its manifest. What the cut sets in the document wins over it, field by field. The first change copies the camera of the cut to the document. Such a cut keeps its name, because the manifest finds its cast by it. In a scene with nodes from a manifest, load it before you rename any cut.
+The cast of a cut from `core.load_scene` stays in its manifest. What the cut sets in the document wins over it, field by field. If it sets only the start or the end of a way or of a light, the other one is that of the manifest at the first or last frame. The first change copies the camera of the cut to the document. Such a cut keeps its name, because the manifest finds its cast by it. In a scene with nodes from a manifest, load it before you rename any cut.
 
 ## Objects with a Jackdaw clip
 

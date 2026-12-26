@@ -467,6 +467,8 @@ def cuts(out, folder, project, port):
         editor.op('cut.change', history=True, cut='acting', changes='{"nodes":{"Key":{"light.start_intensity":123,"light.start_color":"#ff0000"}}}')
         changed = lamp('acting')
         stage.check('a cut changes a light, and not the one in the document', changed['illuminance'] == 123. and changed['color'] != own['color'] and 'illuminance: 8000' in stage.document(), changed)
+        editor.client.call('save_scene')
+        stage.check('and saving now does not put it in the file', 'illuminance: 8000' in (project/'assets/scenes/two.bsn').read_text())
         stage.check('and the next cut has it as it was', lamp('second') == own, own)
         stage.show('acting', 0)
         stage.history('undo')
