@@ -9,7 +9,7 @@ A cut stores what differs from the scene. One actor can stand elsewhere, wear so
 | Group | Fields |
 | --- | --- |
 | `shown` | Whether the node is in shot. Works for props and lights too |
-| `track` | `start`, `via`, `via_t` and `end` in metres, `start_sec` and `end_sec` of the clip, `clip` for actors without a character, `clothing` tint |
+| `track` | `start`, `via` and `end` in metres, `via_t` for when the way bends at `via` (0 to 1), `start_sec` and `end_sec` of the clip, `clip` for actors without a character, `clothing` tint |
 | `pose` | `preset`, and `bone_overrides` with the offsets of joints, fingers and wrists |
 | `variation` | `seed`, `max_deg`, `joints`, `group_seed`, `group_max_deg` |
 | `character` | `clip`, `previous`, `transition`, `fade`, `speed`, `once`, `in_place`, `layer`, `mask`, `weight`, `face`, `face_limits`, `blink`, `gaze_x`, `gaze_y`, `tint`, `contacts`, and the whole `performance` with holds, carry, gestures, look and eyes |

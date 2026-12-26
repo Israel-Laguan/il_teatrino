@@ -204,6 +204,7 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
             }
             let id = key(world.get(e).expect("found by its id"));
             let values = settings.nodes.entry(id).or_default();
+            let bends = changes.iter().any(|(k, _)| k == "track.via" || k == "track.via_t");
             let mut old = world.get::<material_slots::MaterialSlots>(e).cloned().unwrap_or_default();
             for (k, value) in changes {
                 if value.is_null() {
@@ -216,6 +217,11 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
                 }
                 check(world, e, &k, &value).map_err(|e| format!("{name} {k}: {e}"))?;
                 values.insert(k, value.to_string());
+            }
+            // Without a point, the way would bend to the middle of the scene. A track that bends on its own has one.
+            let when = values.get("track.via_t").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.);
+            if bends && when != 0. && !values.contains_key("track.via") && world.get::<IlTeatrinoTrack>(e).is_none_or(|t| t.via_t == 0.) {
+                return Err(format!("{name} track.via_t: set track.via too, the point where the way bends"));
             }
             old.cuts.retain(|_, slots| !slots.is_empty());
             if world.get::<material_slots::MaterialSlots>(e).is_some_and(|m| m.cuts != old.cuts) {

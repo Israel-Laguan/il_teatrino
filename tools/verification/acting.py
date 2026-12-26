@@ -469,7 +469,7 @@ def cuts(out, folder, project, port):
         stage.check('a cut changes a light, and not the one in the document', changed['illuminance'] == 123. and changed['color'] != own['color'] and 'illuminance: 8000' in stage.document(), changed)
         editor.client.call('save_scene')
         saved = (project/'assets/scenes/two.bsn').read_text()
-        stage.check('and saving now keeps both apart', 'illuminance: 8000' in saved and 'light.start_intensity' in saved)
+        stage.check('and saving now keeps both apart', 'illuminance: 8000' in saved and re.search(r'light\.start_intensity\W+123\b', saved) and re.search(r'light\.start_color\W+ff0000', saved))
         stage.check('and the next cut has it as it was', lamp('second') == own, own)
         stage.show('acting', 0)
         stage.history('undo')

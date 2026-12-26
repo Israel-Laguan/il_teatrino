@@ -642,3 +642,18 @@ fn a_cut_is_not_renamed_while_an_older_scene_names_it() {
     app.world_mut().spawn(slots("a"));
     assert!(may(&mut app).is_some());
 }
+#[test]
+fn a_way_bends_only_at_a_point() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    app.world_mut().spawn((SceneNodeId(9), stage::core_eval::CorePlacementBinding { placement_id: "hero".into() }));
+    app.world_mut().spawn((SceneNodeId(10), IlTeatrinoTrack { via_t: 0.5, via: Vec3::X, ..default() }));
+    let no = |app: &mut App, node: &str, changes: Value| change::plan(app.world_mut(), a, &json!({"nodes": {node: changes}})).err();
+    assert!(no(&mut app, "9", json!({"track.via_t": 0.5})).unwrap().contains("set track.via too"));
+    assert_eq!(no(&mut app, "9", json!({"track.via_t": 0.5, "track.via": [1, 0, 0]})), None);
+    // The track of the actor has a point.
+    assert_eq!(no(&mut app, "10", json!({"track.via_t": 0.3})), None);
+    // An older track can bend at zero, which is left out when it moves to the cut. Other changes stay possible.
+    set_on(&mut app, a, 9, &[("track.via_t", json!(0.5))]);
+    assert_eq!(no(&mut app, "9", json!({"shown": false})), None);
+}
