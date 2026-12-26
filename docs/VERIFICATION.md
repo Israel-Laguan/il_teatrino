@@ -351,7 +351,7 @@ What got in the way:
 
 | Problem | By hand | Through MCP |
 | --- | --- | --- |
-| **An actor needs a track in the cut to play its clip or take a prop.** No button adds one, and the guides do not say so | Add `IlTeatrinoTrack` in the Inspector and type the name of the cut and the place in metres. Without a cut name, the actor disappears | `cut.change` with a `track`. `grip.pick_up` says that the track is missing, but not how to add it |
+| **An actor needs a track in the cut to play or take a prop.** A `clip`, `layer` or `performance` of the cut is not enough for an actor that never had a track. No button adds one, and the guides do not say so | Add `IlTeatrinoTrack` in the Inspector and type the name of the cut and the place in metres. Without a cut name, the actor disappears | `cut.change` with a `track`. `grip.pick_up` says that the track is missing, but not how to add it |
 | A new actor needs `IlTeatrinoCharacter`, with the exact names of avatar, family and clip | Typed in the Inspector, without a list | Written as BSN text |
 | A prop starts as a grip in the performance JSON, with its size and grip points | Typed into one line of the Inspector | `performance.load` |
 | The panel did not scroll, so takes and note were out of reach with an actor selected | Fixed | |
