@@ -31,7 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials their own values.
+- [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials can have their own values.
 - `il_teatrino.cut.get` and `il_teatrino.cut.change`: read a cut with a fingerprint, and change several things as one undo step.
 - [Takes](docs/CUTS.md#takes): a photo keeps everything the cut shows. Load, choose, hide or start again from one.
 - `il_teatrino.cut.clone`, `il_teatrino.cut.erase` and `il_teatrino.character.duplicate`, each as one undo step.
