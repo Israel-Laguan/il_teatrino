@@ -466,7 +466,7 @@ def cuts(out, folder, project, port):
         own = lamp('second')
         editor.op('cut.change', history=True, cut='acting', changes='{"nodes":{"Key":{"light.start_intensity":123,"light.start_color":"#ff0000"}}}')
         changed = lamp('acting')
-        stage.check('a cut changes a light, and not the one in the document', changed != own and 123. in changed.values() and 'illuminance: 8000' in stage.document(), changed)
+        stage.check('a cut changes a light, and not the one in the document', changed['illuminance'] == 123. and changed['color'] != own['color'] and 'illuminance: 8000' in stage.document(), changed)
         stage.check('and the next cut has it as it was', lamp('second') == own, own)
         stage.show('acting', 0)
         stage.history('undo')
