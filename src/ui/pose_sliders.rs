@@ -31,7 +31,7 @@ fn angles(pose: &IlTeatrinoPose, name: &str) -> [f32; 3] {
 pub(super) fn refresh(
     mut commands: Commands,
     mut selection: ResMut<JointSelection>,
-    poses: Query<(Entity, &IlTeatrinoPose, Option<Ref<humanoid::RigBindings>>), With<Selected>>,
+    poses: Query<(Entity, &Shown<IlTeatrinoPose>, Option<Ref<humanoid::RigBindings>>), With<Selected>>,
     bones: Query<&Name, With<Transform>>,
     children: Query<&Children>,
     boundaries: Query<(), Or<(With<IlTeatrinoPose>, With<canonical::GarmentSlotRoot>, With<canonical::PropSocketRoot>)>>,
@@ -108,7 +108,7 @@ pub(super) fn edit(
     event: On<ValueChange<f32>>,
     axes: Query<&Axis>,
     selection: Res<JointSelection>,
-    poses: Query<&IlTeatrinoPose, With<Selected>>,
+    poses: Query<&Shown<IlTeatrinoPose>, With<Selected>>,
     mut commands: Commands,
 ) {
     let Ok(axis) = axes.get(event.source) else { return };
@@ -122,6 +122,9 @@ pub(super) fn edit(
     }
     let mut values = angles(pose, name);
     values[axis.0] = value;
-    let pose = IlTeatrinoPose { bone_overrides: crate::replace_joint(&pose.bone_overrides, name, values), ..pose.clone() };
-    commands.queue(move |world: &mut World| _ = set_component(world, root, &pose));
+    let pose = IlTeatrinoPose { bone_overrides: crate::replace_joint(&pose.bone_overrides, name, values), ..pose.0.clone() };
+    commands.queue(move |world: &mut World| {
+        cuts::aim(world, &OperatorParameters::default());
+        _ = set_component(world, root, &pose);
+    });
 }

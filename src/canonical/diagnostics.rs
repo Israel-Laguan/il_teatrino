@@ -93,7 +93,7 @@ pub fn update(
     actors: Query<(
         Entity,
         &humanoid::RigBindings,
-        Option<&IlTeatrinoPose>,
+        Option<&Shown<IlTeatrinoPose>>,
         Option<&playback::CanonicalPlayback>,
         Option<&playback::CanonicalRigProfile>,
         Option<&FkDiagnostics>,

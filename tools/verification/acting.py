@@ -3,6 +3,7 @@
 python3 -m tools.verification.acting OUT commands     Each command is one undo step, undo and redo bring everything back, and inspecting changes nothing
 python3 -m tools.verification.acting OUT scenes       The same for creating a cut, changing a model and editing the cut of a core scene
 python3 -m tools.verification.acting OUT replay       Save, close, open again, restart and change the detail level, with two actors
+python3 -m tools.verification.acting OUT cuts         One actor with different settings in two cuts: every command, undo, redo, save, close, open and restart
 python3 -m tools.verification.acting OUT window       Use every control of the Acting window with the mouse. Needs X11 and xdotool
 
 It looks at the document, at the joints that the editor shows and at its answers. A person has to judge the pictures.
@@ -161,6 +162,27 @@ def commands(stage, project):
             said = str(e)
         stage.check(f'{op} says why it refuses', reason in said, said[:300])
     stage.check('a refused command changes nothing', stage.document() == base[0])
+    # Everything at once, saved and opened again.
+    done = []
+    for op, params, _, frame in cases:
+        if op.startswith(('grip', 'performance.re', 'pose.reset')):
+            continue
+        stage.show('acting', frame)
+        editor.op(op, history=True, **params)
+        done.append(op)
+    for op, params, frame in [('performance.load', plain[1], 0), ('grip.pick_up', dict(me, side='right'), 40), ('grip.release', dict(me, side='right'), 60), ('pose.set_variation', dict(me, max_deg=4., seed=2), 0),
+                              ('animation.layer', dict(me, clip='wave', mask='hand.L'), 0), ('cut.set_light_key', dict(entity='Key', start_intensity=4000., end_color='#ffddaa'), 0)]:
+        stage.show('acting', frame)
+        editor.op(op, history=True, **params)
+        done.append(op)
+    new = (stage.document(), live())
+    editor.client.call('save_scene')
+    editor.client.call('open_scene', path='scenes/empty.bsn')
+    editor.open('acting.bsn', 'acting', 2)
+    editor.measure(10)
+    stage.check(f'{len(set(done))} commands together are the same after saving and opening', (stage.document(), live()) == new)
+    memory = {a['name']: a for a in stage.read('performance.memory')['actors']}
+    stage.check('every actor has its memory', set(memory) == {'Actor0', 'Actor1'} and all(a['mesh_bytes'] > 1e5 and a['texture_bytes'] > 1e5 and a['clip_curves'] > 50 for a in memory.values()), memory)
 
 
 def scenes(stage, project):
@@ -202,6 +224,11 @@ def scenes(stage, project):
         said = str(e)
     call('wait', frames=5)
     stage.check('a refused edit does not copy the cut', 'not finite' in said and stage.document() == old, said[:300])
+    try:
+        said = editor.op('cut.change', cut='second', changes='{"cut":{"name":"other"}}')
+    except RuntimeError as e:
+        said = str(e)
+    stage.check('a cut of a core scene keeps its name', 'keeps its name' in said and stage.document() == old, said[:300])
     editor.op('cut.set_lens', history=True, name='second', start_focal_mm=85.)
     call('wait', frames=5)
     new = stage.document()
@@ -272,6 +299,236 @@ def replay(out, folder, project, port):
         editor.open('acting.bsn', 'acting', 2)
         editor.measure(10)
         compare(stage, 'the scene is the same after a restart', first, look(stage))
+        checks.update(stage.checks)
+    return checks
+
+
+def place(port, name):
+    """Where the running scene has an object."""
+    parts = ['bevy_ecs::name::Name', 'bevy_transform::components::global_transform::GlobalTransform', 'jackdaw_scene_types::node_id::SceneNodeId']
+    body = json.dumps(dict(jsonrpc='2.0', id=1, method='world.query', params=dict(data=dict(components=parts)))).encode()
+    request = urllib.request.Request(f'http://127.0.0.1:{port}/', body, {'Content-Type': 'application/json'})
+    found, = [r['components'][parts[1]] for r in json.loads(urllib.request.urlopen(request, timeout=20).read())['result'] if r['components'][parts[0]] == name]
+    return found[9:12]
+
+
+def light(port, name):
+    """The values that a directional light has now."""
+    parts = ['bevy_ecs::name::Name', 'bevy_light::directional_light::DirectionalLight']
+    body = json.dumps(dict(jsonrpc='2.0', id=1, method='world.query', params=dict(data=dict(components=parts)))).encode()
+    request = urllib.request.Request(f'http://127.0.0.1:{port}/', body, {'Content-Type': 'application/json'})
+    found, = [r['components'][parts[1]] for r in json.loads(urllib.request.urlopen(request, timeout=20).read())['result'] if r['components'][parts[0]] == name]
+    return found
+
+
+def two_cuts(project):
+    """The scene of the other checks in its old form, whose tracks name their cut, with a second cut and an object with a clip."""
+    text = (project/'assets/scenes/acting.bsn').read_text()
+    start = text.index('#', text.rindex('--'))
+    cut = text[start:text.rindex(']')].strip()
+    assert 'IlTeatrinoCut' in cut and 'name: "acting"' in cut, cut
+    second = cut.replace(cut.split()[0], '#Second', 1).replace('name: "acting"', 'name: "second"')
+    keys = lambda kind, all: ' [\n'+'\n--\n'.join(f'jackdaw_animation::clip::{kind} {{ time: {t}, value: {v} }}' for t, v in all)+'\n]'
+    vec = lambda x: f'glam::Vec3 {{ x: {x}, y: 0.5, z: 0.0 }}'
+    transform, children = 'bevy_transform::components::transform::Transform', 'bevy_ecs::hierarchy::Children'
+    track = lambda how, all: f'jackdaw_animation::clip::AnimationTrack {{ component_type_path: "{transform}", field_path: "translation", interpolation: jackdaw_animation::clip::Interpolation::{how} }}\n{children}{keys("Vec3Keyframe", all)}'
+    # An actor without a track stands in every cut as its model is.
+    third = f'''#Actor2
+jackdaw_scene_types::types::GltfSource {{ path: "models/rocketbox/v2/Female_Child_01.mid.glb", scene_index: 0 }}
+{transform} {{ translation: glam::Vec3 {{ x: 0.0, y: 0.0, z: -0.8 }} }}
+bevy_camera::visibility::Visibility::Inherited
+il_teatrino::IlTeatrinoPose
+il_teatrino::humanoid::IlTeatrinoCharacter {{ avatar: "Female_Child_01", family: "female_child", clip: "walk", lod: "mid" }}'''
+    cube = f'''#Cube
+{transform} {{ translation: {vec(1.5)} }}
+bevy_camera::visibility::Visibility::Inherited
+{children} [
+#Slide
+jackdaw_animation::clip::Clip {{ duration: 2.0 }}
+{children} [
+#Way
+{track('Cubic', [(0.0, vec(1.5)), (0.5, vec(2.5)), (2.0, vec(1.0))])}
+]
+]'''
+    (project/'assets/scenes/two.bsn').write_text(text[:text.rindex(']')].rstrip()+'\n--\n'+second+'\n--\n'+third+'\n--\n'+cube+'\n]\n')
+
+
+ELSEWHERE = dict(version=3, faceLimits=True, look=[dict(frame=0, at='camera')], tracks=dict(sad=[[0, 1]]), gestures=dict(R=[dict(frame=0, pose='victory')]),
+                 grip={**BATON, 'position': [-.1, 1.0, .4]} | dict(holds=[dict(hand='L', start=20)]))
+
+
+def cuts(out, folder, project, port):
+    """What one cut changes must not reach the other one, whatever changes it."""
+    checks = {}
+    two_cuts(project)
+    me = dict(entity='Actor0')
+    # The document comes inside JSON.
+    names_cut = r'cut: \\*"\w'
+    both = ('acting', 'second')
+
+    def film(stage, cut):
+        return [stage.joints(cut, f) for f in (0, 30, 60, 100)], [(stage.show(cut, f), stage.weights('Actor0'))[1] for f in (0, 60)]
+
+    def same(a, b, actors=('Actor0', 'Actor1', 'Actor2')):
+        return a[1] == b[1] and all(apart(x[n], y[n]) == 0. and x[n]['settings'] == y[n]['settings'] for x, y in zip(a[0], b[0], strict=True) for n in actors if n in x or n in y)
+
+    def state(stage, cut):
+        return stage.read('cut.get', cut=cut)
+
+    def refused(stage, op, why, /, **params):
+        try:
+            said = stage.editor.op(op, **params)
+        except RuntimeError as e:
+            said = str(e)
+        stage.check(f'{op} says: {why}', why in said, said[:300])
+
+    def start(log):
+        editor = Session(out/'profile', 'empty.bsn', log=log, port=port, size=SMALL)
+        return editor, Stage(editor, folder)
+
+    editor, stage = start('cuts.log')
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        document = stage.document()
+        # Undo comes one step before the first edit, so the scene that was opened is there.
+        stage.check('no track names a cut after opening an old scene', 'CutSettings' in document and not re.search(names_cut, document))
+        before = film(stage, 'acting')
+        stage.history('undo')
+        old = stage.document()
+        stage.check('the move is one undo step', 'CutSettings' not in old and re.search(names_cut, old))
+        stage.check('and changes nothing that is seen', same(before, film(stage, 'acting')))
+        stage.history('redo')
+        stage.check('and can be redone', stage.document() == document and same(before, film(stage, 'acting')))
+        stage.show('second', 0)
+        stage.check('nobody is in the second cut', not any(n['shown'] for n in state(stage, 'second')['nodes'] if n['name'] in ('Actor0', 'Actor1')))
+        refused(stage, 'face.set', 'not in the active cut second', **me, weights='JawOpen=0.5')
+        changes = {'nodes': {'Actor0': {'shown': True, 'track': dict(start=[0, 0, 0], end=[.3, 0, .3], start_sec=0, end_sec=4),
+                                        'character': dict(clip='wave', performance=ELSEWHERE, contacts='foot.L=0.1,0.1,0'), 'pose.bone_overrides': 'head=0,25,0'},
+                             'Actor2': {'track': dict(start=[-.5, 0, 0], end=[-.5, 0, .4], end_sec=2), 'character.contacts': 'hand.L=0.2,0.9,0.3'}, 'Cube': {'clip.name': 'Slide'}}, 'cut': dict(notes='the other one')}
+        print_of = state(stage, 'second')['fingerprint']
+        first = film(stage, 'acting')
+        old = stage.document()
+        refused(stage, 'cut.change', 'has changed since', cut='second', changes=json.dumps(changes), expect='0'*16)
+        refused(stage, 'cut.change', 'there is no field shoes', cut='second', changes=json.dumps({'nodes': {'Actor0': {'shown': False, 'character.shoes': 1}}}))
+        stage.check('a refused change writes nothing', stage.document() == old)
+        editor.op('cut.change', history=True, cut='second', changes=json.dumps(changes), expect=print_of)
+        new = stage.document()
+        there = film(stage, 'second')
+        stage.check('one actor differs between two cuts', max(apart(x['Actor0'], y['Actor0']) for x, y in zip(first[0], there[0], strict=True)) > .3)
+        stage.check('an actor without a track moves in the cut that gives it one', apart(there[0][1]['Actor2'], there[0][2]['Actor2']) > .1)
+        stage.check('and the first cut is as before', same(first, film(stage, 'acting')))
+        stage.history('undo')
+        stage.check('a change of many things is one undo step', stage.document() == old)
+        stage.history('redo')
+        stage.check('and is redone', stage.document() == new and same(there, film(stage, 'second')))
+        # The same commands as in the other checks, each in one of the two cuts.
+        for op, params, frame in [
+                ('performance.load', dict(json=json.dumps(SCORE)), 0), ('performance.set_keyframe', dict(channel='JawOpen', frame=12., weight=.4), 0), ('face.set', dict(weights='BrowDown=0.4', blink=True), 0),
+                ('face.set_channel', dict(channel='JawOpen', weight=.5), 20), ('face.set_expression', dict(preset='sad'), 20), ('face.set_viseme', dict(viseme='aa'), 20), ('face.blend', dict(mix='happy=0.6'), 60),
+                ('face.smile', {}, 0), ('gaze.look', dict(target='point', x=1., y=1., z=2.), 20), ('gaze.limits', dict(up=9.), 0), ('hand.gesture', dict(side='left', gesture='fist'), 20),
+                ('hand.finger', dict(side='right', finger='index', base=30.), 0), ('hand.wrist', dict(side='left', twist=40.), 0), ('contact.set', dict(targets='hand.L=0.3,1.2,0.4'), 0),
+                ('pose.set_bone', dict(bone='head', rx=20.), 0), ('pose.set_variation', dict(max_deg=5., seed=4), 0), ('animation.set', dict(clip='talk', speed=1.5), 0), ('animation.layer', dict(clip='wave', mask='hand.R'), 0),
+                ('performance.reset', dict(region='face'), 0), ('performance.reset', dict(region='left_hand'), 0), ('pose.reset', {}, 0), ('performance.reset', {}, 0)]:
+            name = op+(f' {params["region"]}' if 'region' in params else '')
+            for here, other in (both, both[::-1]):
+                stage.show(here, frame)
+                # Something to reset.
+                before = [('performance.load', dict(json=json.dumps(SCORE))), ('face.set', dict(weights='BrowDown=0.4')), ('hand.wrist', dict(side='left', twist=40.))] if 'reset' in op else []
+                for step, more in before:
+                    editor.op(step, history=True, **me, **more)
+                fixed, was = state(stage, other)['fingerprint'], stage.document()
+                editor.op(op, history=True, **me, **params)
+                stage.check(f'{name} in {here} leaves {other} alone', state(stage, other)['fingerprint'] == fixed)
+                now = stage.document()
+                stage.history('undo')
+                stage.check(f'{name} in {here} is one undo step', stage.document() == was)
+                stage.history('redo')
+                stage.check(f'{name} in {here} is redone', stage.document() == now)
+                for _ in range(len(before)+1):
+                    stage.history('undo')
+        stage.show('acting', 0)
+        for target, change in (('second', dict(cut='second')), ('scene', dict(cut='scene'))):
+            prints = [state(stage, c)['fingerprint'] for c in both]
+            editor.op('hand.wrist', history=True, **me, side='right', flexion=12., **change)
+            changed = [a != state(stage, c)['fingerprint'] for a, c in zip(prints, both, strict=True)]
+            # The second cut has a pose of its own, so the scene does not reach it.
+            stage.check(f'cut={target} changes only that', changed == dict(second=[False, True], scene=[True, False])[target], changed)
+            stage.history('undo')
+        # The head is turned by 25 degrees on screen, and only the scene is meant.
+        stage.show('second', 0)
+        editor.op('pose.set_bone', history=True, **me, bone='head', rx=10., cut='scene')
+        saved = [n for n in state(stage, 'acting')['nodes'] if n['name'] == 'Actor0'][0]['now']['pose']['bone_overrides']
+        stage.check('an edit of the scene takes nothing from the cut on screen', np.allclose([float(v) for v in saved.removeprefix('head=').split(',')], [10, 0, 0], atol=1e-3), saved)
+        stage.history('undo')
+        stage.show('acting', 0)
+        # A light without a key goes back to its own values, whichever way its cut is left.
+        lamp = lambda cut: (stage.show(cut, 0), light(port, 'Key'))[1]
+        own = lamp('second')
+        editor.op('cut.change', history=True, cut='acting', changes='{"nodes":{"Key":{"light.start_intensity":123,"light.start_color":"#ff0000"}}}')
+        changed = lamp('acting')
+        stage.check('a cut changes a light, and not the one in the document', changed['illuminance'] == 123. and changed['color'] != own['color'] and 'illuminance: 8000' in stage.document(), changed)
+        stage.check('and the next cut has it as it was', lamp('second') == own, own)
+        stage.show('acting', 0)
+        stage.history('undo')
+        stage.check('and so has the cut without the change', lamp('acting') == own)
+        # Both cuts hold a prop in their own way, and an object follows its clip in one of them.
+        editor.op('performance.load', history=True, **me, json=json.dumps(SCORE))
+        at = lambda cut, frame: (stage.show(cut, frame), stage.read('grip.inspect', **me))[1]
+        a, b = at('acting', 58), at('second', 58)
+        stage.check('the prop and its hand differ between the cuts', a['carried_by'] == 'R' and b['carried_by'] != 'R' and b['hands']['L']['touches'] and not a['hands']['L']['touches'], [a['carried_by'], b['carried_by']])
+        cut_state = state(stage, 'second')
+        cube = [n for n in cut_state['nodes'] if n['name'] == 'Cube']
+        stage.check('a cut plays the clip of an object', cube and not cut_state['problems'], cut_state['problems'])
+        # Jackdaw plays the clip itself when it is asked to, so both can be compared.
+        ours = []
+        for t in (0., .3, .5, 1.1, 1.7, 2.):
+            stage.show('second', t*30)
+            ours.append(place(port, 'Cube'))
+        stage.show('acting', 0)
+        editor.client.call('select', names=['Cube'])
+        for op in ('clip.select', 'clip.play', 'clip.pause'):
+            editor.editor_op(op)
+            editor.client.call('wait', frames=6)
+        theirs = []
+        for t in (0., .3, .5, 1.1, 1.7, 2.):
+            editor.editor_op('clip.seek', time=t)
+            editor.client.call('wait', frames=6)
+            theirs.append(place(port, 'Cube'))
+        editor.editor_op('clip.stop')
+        off = float(np.abs(np.array(ours)-theirs).max())
+        stage.check('a curved clip plays as in the timeline', off < 1e-4 and np.ptp(ours, axis=0).max() > 1, (off, ours, theirs))
+        for op, why, params in [
+                ('cut.apply', 'there is no cut x', dict(name='x')), ('cut.apply', 'which must be', dict(which='middle')), ('cut.record_key', 'there is no cut x', dict(name='x')), ('cut.set_lens', 'there is no cut x', dict(name='x')),
+                ('cut.set_lens', 'above 0', dict(start_focal_mm=-1.)), ('cut.set_light_key', 'no single light', dict(entity='x')), ('cut.get', 'there is no cut x', dict(cut='x')), ('cut.change', 'not JSON', dict(changes='{')),
+                ('cut.change', 'must be 1 or more', dict(changes='{"cut":{"duration_frames":0}}')), ('cut.change', 'taken', dict(changes='{"cut":{"name":"acting"}}')), ('cut.capture', 'end in .png', dict(path='/tmp/a.jpg')),
+                ('cut.capture', 'from 1 to 4096', dict(path='/tmp/a.png', width=0)), ('cut.write_provenance', 'path is missing', {}), ('core.load_scene', 'cannot be loaded', dict(path='/nowhere.json')),
+                ('material.set_slot', 'no single node', dict(entity='x', slot='a', value='')), ('pose.set_variation', 'from 0 to', dict(**me, max_deg=500.)), ('character.select', 'no actor x', dict(entity='x')),
+                ('canonical.set_slot', 'no single canonical actor', dict(entity='x')), ('canonical.sheen_off', 'no single canonical actor', dict(entity='x')), ('post.set_preset', 'no preset x', dict(preset='x')),
+                ('model.inspect', 'end in .json', dict(path='x')), ('performance.sample', 'end in .json', dict(path='x')), ('face.set', 'no cut x', dict(**me, cut='x', weights='JawOpen=1')),
+                ('face.set_channel', 'works at the playhead', dict(**me, cut='acting')), ('grip.pick_up', 'works at the playhead', dict(**me, side='right', cut='acting')),
+                ('grip.pick_up', 'only known in a cut', dict(**me, side='right', cut='scene')), ('animation.wave', 'works at the playhead', dict(**me, cut='acting')),
+                ('pose.set_bone', 'needs the cut on screen', dict(**me, bone='head', relative=False, cut='acting')), ('cut.set_light_key', 'a light follows a cut', dict(entity='Key', cut='scene')),
+                ('cut.change', 'as head=x,y,z', dict(changes='{"nodes":{"Actor0":{"pose.bone_overrides":"head=1"}}}'))]:
+            stage.show('second', 0)
+            refused(stage, op, why, **params)
+        films = {c: film(stage, c) for c in both}
+        prints = {c: state(stage, c)['fingerprint'] for c in both}
+        document = stage.document()
+        editor.client.call('save_scene')
+        editor.client.call('open_scene', path='scenes/empty.bsn')
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
+        stage.check('nothing is moved again after saving', stage.document() == document)
+        stage.check('both cuts are the same after closing and opening', all(same(films[c], film(stage, c)) and state(stage, c)['fingerprint'] == prints[c] for c in both))
+        for c in both:
+            stage.show(c, 58)
+            editor.capture(folder/f'{c}.png', 600, 600)
+        checks.update(stage.checks)
+    editor, stage = start('cuts2.log')
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
+        stage.check('both cuts are the same after a restart', all(same(films[c], film(stage, c)) and state(stage, c)['fingerprint'] == prints[c] for c in both))
         checks.update(stage.checks)
     return checks
 
@@ -457,7 +714,7 @@ def window(stage, port):
     mouse.number('Frames', 0, 1, 7, hands)
     use('Key gesture', lambda: mouse.press('Key gesture'), lambda: all(near(k['weight'], .8) and k['ease'] == 7 and k['pose'] == 'point' for k in (score()['gestures'][h][-1] for h in 'LR')))
     use('Remove gesture key', lambda: mouse.press('Remove gesture key'), lambda: 'gestures' not in score() or not any(score()['gestures'].values()))
-    mouse.press('Single fingers and wrist, for every cut')
+    mouse.press('Single fingers and wrist')
     mouse.choose('Finger', 'index', hands)
     for i, v in enumerate([20, 30, 10]):
         mouse.number('Bend', i, 3, v, hands)
@@ -499,15 +756,15 @@ def window(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
     folder = out/'acting'/args.part
     folder.mkdir(parents=True, exist_ok=True)
     project = prepare(out)
-    if args.part == 'replay':
-        checks = replay(out, folder, project, args.port)
+    if args.part in ('replay', 'cuts'):
+        checks = dict(replay=replay, cuts=cuts)[args.part](out, folder, project, args.port)
     else:
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
         source = Path(__file__).resolve().parents[2]/'tests/assets'/MANNEQUIN

@@ -409,18 +409,20 @@ pub fn capture(
     pipelines: Res<PipelineStatus>,
 ) -> OperatorResult {
     let Some((cut, lens)) = cuts.iter().find(|(c, _)| Some(c.name.as_str()) == state.cut_name.as_deref()) else {
-        return OperatorResult::Cancelled;
+        return cannot(&mut commands, "capture", NO_CUT);
     };
-    let Some(path) = params.as_str("path") else { return OperatorResult::Cancelled };
+    let Some(path) = params.as_str("path").filter(|p| p.ends_with(".png")) else { return cannot(&mut commands, "capture", "path must end in .png") };
     let w = params.as_int("width").unwrap_or(960);
     let h = params.as_int("height").unwrap_or(402);
-    if !pending.is_empty() || !(1..=4096).contains(&w) || !(1..=4096).contains(&h) || !path.ends_with(".png") {
-        return OperatorResult::Cancelled;
+    if !pending.is_empty() {
+        return cannot(&mut commands, "capture", "another capture is still running");
+    }
+    if !(1..=4096).contains(&w) || !(1..=4096).contains(&h) {
+        return cannot(&mut commands, "capture", "width and height must be from 1 to 4096");
     }
     let cel = param_bool(&params, "cel", false);
     if let Err(err) = publish::recover(path).and_then(|()| publish::check_output_ownership(path, cel)) {
-        error!("Cannot capture {path}: {err}");
-        return OperatorResult::Cancelled;
+        return cannot(&mut commands, "capture", &format!("{path} cannot be used: {err}"));
     }
     let target = images.add(Image::new_target_texture(w as u32, h as u32, TextureFormat::Rgba8UnormSrgb, None));
     let follow_pos = resolve_follow_pos(lens, &named);
@@ -469,9 +471,9 @@ pub fn capture(
     params(),
     description = "Report observable asset, digest, and GPU pipeline readiness status."
 )]
-pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>) -> OperatorResult {
+pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>, mut commands: Commands) -> OperatorResult {
     let summary = serde_json::to_string(&*readiness).unwrap_or_default();
-    info!("il-teatrino readiness: {summary}");
+    commands.queue(move |world: &mut World| jackdaw_extension::op::report_to_caller(world, summary));
     OperatorResult::Finished
 }
 
@@ -480,7 +482,8 @@ pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct CaptureScope<'w, 's> {
     parents: Query<'w, 's, &'static ChildOf>,
-    visibility: Query<'w, 's, (Option<&'static Visibility>, Option<&'static stage::preview::PreviewPose>, Option<&'static IlTeatrinoTrack>)>,
+    #[expect(clippy::type_complexity, reason = "Bevy query")]
+    visibility: Query<'w, 's, (Option<&'static Visibility>, Option<&'static stage::preview::PreviewPose>, Option<&'static Shown<IlTeatrinoTrack>>)>,
     layers: Query<'w, 's, &'static RenderLayers>,
     garments: Query<'w, 's, Entity, With<canonical::PendingGarmentRebind>>,
 }
@@ -536,12 +539,18 @@ pub fn readback(
     sources: Query<(Entity, &jackdaw_extension::scene::GltfSource)>,
     garments: Query<(Entity, &canonical::GarmentSlotRoot)>,
     props: Query<(Entity, &canonical::PropSocketRoot)>,
-    pending_clips: Query<&IlTeatrinoTrack, With<stage::PendingClip>>,
-    resolved_actors: Query<(&IlTeatrinoTrack, &humanoid::IlTeatrinoCharacter, &humanoid::RigBindings, Option<&RigProfile>, Option<&detail::Detail>)>,
+    pending_clips: Query<&Shown<IlTeatrinoTrack>, With<stage::PendingClip>>,
+    resolved_actors: Query<(
+        &Shown<IlTeatrinoTrack>,
+        &Shown<humanoid::IlTeatrinoCharacter>,
+        &humanoid::RigBindings,
+        Option<&RigProfile>,
+        Option<&detail::Detail>,
+    )>,
     actors: Query<(
-        &IlTeatrinoTrack,
+        &Shown<IlTeatrinoTrack>,
         Option<&BoundTrack>,
-        Option<&humanoid::IlTeatrinoCharacter>,
+        Option<&Shown<humanoid::IlTeatrinoCharacter>>,
         Option<&detail::Detail>,
         Option<&performance::Score>,
         Option<&constraints::ConstraintDiagnostics>,

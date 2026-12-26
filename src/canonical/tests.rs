@@ -81,6 +81,7 @@ fn weight_presets_resolve() {
 #[test]
 fn body_region_masks_hide_covered_regions() {
     let mut app = App::new();
+    cuts::resolve_in(&mut app, PreUpdate);
     app.add_systems(Update, sync_body_region_masks);
 
     let base = app.world_mut().spawn(CanonicalHumanoidActor::default()).id();
@@ -183,6 +184,7 @@ fn relinking_a_package_keeps_explicit_paths_and_moves_generated_assets() {
 #[test]
 fn standalone_actors_keep_the_slot_row_without_package_presets() {
     let mut app = App::new();
+    cuts::resolve_in(&mut app, PreUpdate);
     app.add_systems(Update, update_canonical_panel);
     let actor = app
         .world_mut()

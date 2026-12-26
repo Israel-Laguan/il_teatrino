@@ -149,12 +149,16 @@ fn apply(performance: &str, profile: &RigProfile, change: impl FnOnce(&mut Value
     Ok(v)
 }
 fn now(world: &mut World, params: &OperatorParameters) -> Result<Now, String> {
+    if params.as_str("cut") == Some("scene") {
+        return Err("the place of the prop is only known in a cut. Leave cut out to change the one on screen".into());
+    }
+    performance::cursor_for(world, params)?;
     let root = character(world, params).ok_or("no actor is selected")?;
     let state = world.resource::<ActiveCutState>();
     let (name, t) = (state.cut_name.clone(), state.t);
     let cut = world.query::<&IlTeatrinoCut>().iter(world).find(|c| Some(&c.name) == name.as_ref()).ok_or("no cut is active")?;
     let frame = (t * cut.duration_frames.saturating_sub(1) as f32).round();
-    if world.get::<IlTeatrinoTrack>(root).is_none_or(|track| Some(&track.cut) != name.as_ref()) {
+    if world.get::<Shown<IlTeatrinoTrack>>(root).is_none_or(|track| Some(&track.cut) != name.as_ref()) {
         return Err("the actor has no track in the active cut".into());
     }
     // After a jump to another frame, the prop is still where it was until the next update.
@@ -220,7 +224,7 @@ pub fn inspect_grip(In(params): In<OperatorParameters>, world: &mut World) -> Op
         Ok(now) => now,
         Err(reason) => return refused(world, "grip", &reason),
     };
-    let raw = world.get::<humanoid::IlTeatrinoCharacter>(root).map(|c| c.performance.clone()).unwrap_or_default();
+    let raw = world.get::<Shown<humanoid::IlTeatrinoCharacter>>(root).map(|c| c.performance.clone()).unwrap_or_default();
     let grip = match performance::check_score(&raw, RigProfile::or_empty(world.get(root))) {
         Ok((v, _)) => v["grip"].clone(),
         Err(reason) => return refused(world, "grip", &reason),
@@ -237,7 +241,7 @@ pub fn inspect_grip(In(params): In<OperatorParameters>, world: &mut World) -> Op
     let residuals: Vec<_> = found.contact_residuals.iter().filter(|r| r.limb.starts_with("hand.")).collect();
     // Those of the legs are in `contact.inspect`.
     let problems: Vec<_> = found.contact_problems.iter().filter(|p| !p.starts_with("foot.") && !p.starts_with("pelvis")).collect();
-    let data = json!({"frame": now.frame, "carried_by": by, "prop": {"position": now.prop[0], "rotation": now.prop[1]}, "hands": hands,
+    let data = json!({"cut": cuts::origin(world, root), "frame": now.frame, "carried_by": by, "prop": {"position": now.prop[0], "rotation": now.prop[1]}, "hands": hands,
         "residuals": residuals, "problems": problems, "grip": grip});
     write_json(world, &params, "grip", &data)
 }
@@ -247,6 +251,7 @@ pub fn inspect_grip(In(params): In<OperatorParameters>, world: &mut World) -> Op
     label = "Pick up",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         side(String, doc = "left or right"),
         approach(f64, doc = "Frames to reach the prop, before this frame. 15 if omitted"),
         strength(f64, doc = "How far the digits close, 0 to 1. 1 if omitted"),
@@ -265,6 +270,7 @@ pub fn pick_up_prop(In(params): In<OperatorParameters>, world: &mut World) -> Op
     label = "Hold",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         side(String, doc = "left or right"),
         frames(f64, doc = "How long to hold. Until the end if omitted"),
         approach(f64, doc = "Frames to reach the prop, before this frame. 15 if omitted"),
@@ -285,6 +291,7 @@ pub fn hold_prop(In(params): In<OperatorParameters>, world: &mut World) -> Opera
     label = "Move prop",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         x(f64, doc = "Position in the scene in metres"),
         y(f64, doc = "Position Y"),
         z(f64, doc = "Position Z"),
@@ -312,6 +319,7 @@ pub fn reposition_prop(In(params): In<OperatorParameters>, world: &mut World) ->
     label = "Release",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         side(String, doc = "left or right"),
         frames(f64, default = 10.0, doc = "Frames to move away")
     ),
@@ -326,6 +334,7 @@ pub fn release_prop(In(params): In<OperatorParameters>, world: &mut World) -> Op
     label = "Hand over",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted. It has to be on screen, and scene is refused"),
         overlap(f64, default = 5.0, doc = "Frames that both hands hold on"),
         approach(f64, doc = "Frames for the other hand to reach the prop, before this frame. 15 if omitted"),
         strength(f64, doc = "How far its digits close, 0 to 1. 1 if omitted"),

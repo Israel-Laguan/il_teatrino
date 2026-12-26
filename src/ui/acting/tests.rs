@@ -85,6 +85,7 @@ fn window_app() -> App {
         .init_resource::<bevy::feathers::theme::UiTheme>()
         .init_resource::<bevy::input_focus::InputFocus>()
         .init_resource::<humanoid::Transport>()
+        .init_resource::<cuts::OnStage>()
         .insert_resource(ActiveCutState { cut_name: Some("A".into()), t: 0.5 });
     install(&mut app);
     app.world_mut().spawn(IlTeatrinoCut { name: "A".into(), duration_frames: 41, ..default() });
@@ -94,6 +95,22 @@ fn window_app() -> App {
 fn line(app: &mut App, wanted: fn(&Line) -> bool) -> String {
     let world = app.world_mut();
     world.query::<(&Line, &Text)>().iter(world).find(|(l, _)| wanted(l)).unwrap().1.0.clone()
+}
+
+#[test]
+fn the_window_tells_a_still_actor_from_one_out_of_shot() {
+    let mut app = window_app();
+    cuts::resolve_in(&mut app, PreUpdate);
+    let track = IlTeatrinoTrack { cut: cuts::EVERYWHERE.into(), ..default() };
+    app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), Selected, IlTeatrinoCharacter::default(), track, Transform::default()));
+    let mut now = |shown: &str| {
+        let nodes = [("9".to_owned(), [("shown".to_owned(), shown.to_owned())].into())].into();
+        let cut = app.world_mut().query_filtered::<Entity, With<IlTeatrinoCut>>().single(app.world()).unwrap();
+        app.world_mut().entity_mut(cut).insert(cuts::CutSettings { nodes });
+        (0..3).for_each(|_| app.update());
+        line(&mut app, |l| matches!(l, Line::Actor))
+    };
+    assert_eq!([now("true"), now("false")], ["Neo stands still in this cut", "Neo is not in this cut"]);
 }
 
 #[test]

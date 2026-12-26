@@ -172,7 +172,7 @@ pub(crate) fn sync_viewport_post_process(
 
 fn set_preset(world: &mut World, preset: &str) -> OperatorResult {
     let Some(cfg) = post_process_preset(preset) else {
-        return OperatorResult::Cancelled;
+        return refused(world, "post", &format!("there is no preset {preset}. Use none, studio_portrait, cinematic, action or stylized"));
     };
     world.resource_mut::<ActivePostProcess>().0 = cfg;
     OperatorResult::Finished

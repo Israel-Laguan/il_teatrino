@@ -1,7 +1,7 @@
 //! Inspect only the scene Jackdaw is using, or the one requested by an operator.
 use super::*;
 use bevy::world_serialization::WorldInstanceReady;
-use jackdaw_extension::scene::GltfSource;
+use jackdaw_extension::scene::{GltfSource, SceneNodeId};
 
 fn inspect(scene: &WorldAsset) -> Option<(IlTeatrinoTag, &'static str, serde_json::Value)> {
     let scenes = scene.world.iter_entities().filter_map(|e| Some(e.get::<GltfSceneExtras>()?.value.as_str()));
@@ -162,31 +162,64 @@ pub(super) fn switch_model(world: &mut World, params: &OperatorParameters, targe
 
 /// Jackdaw saves, undoes and reloads the model from the source on imported roots. `WorldAssetRoot` changes only the live instance.
 /// The wardrobe goes with it, as one undo step.
-fn commit_model(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
+fn commit_model(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe, clear: bool) -> OperatorResult {
+    let cuts = clothes_in_cuts(world, root, w, clear);
     jackdaw_extension::op::with_history_span(world, "Change model", |world| {
-        let result = commit_wardrobe(world, root, w);
+        let result = write_document(world, root, w);
+        for (cut, settings) in cuts {
+            if !write_document(world, cut, &settings).is_finished() {
+                return OperatorResult::Cancelled;
+            }
+        }
         if !result.is_finished() || !world.entity(root).contains::<GltfSource>() {
             return result;
         }
-        set_component(world, root, &GltfSource { path: w.base_mesh.clone(), scene_index: 0 })
+        write_document(world, root, &GltfSource { path: w.base_mesh.clone(), scene_index: 0 })
     })
+}
+
+/// The settings of all cuts that dress this actor, for its new model: clothes of the package follow it, and others go with the old body.
+fn clothes_in_cuts(world: &mut World, root: Entity, new: &IlTeatrinoWardrobe, clear: bool) -> Vec<(Entity, cuts::CutSettings)> {
+    let (Some(own), Some(id)) = (world.get::<IlTeatrinoWardrobe>(root).cloned(), world.get::<SceneNodeId>(root).map(cuts::key)) else { return vec![] };
+    let mut out = vec![];
+    for (cut, settings) in world.query::<(Entity, &cuts::CutSettings)>().iter(world) {
+        let mut settings = settings.clone();
+        let Some(values) = settings.nodes.get_mut(&id) else { continue };
+        let before = values.clone();
+        let mut there = cuts::over(&own, Some(values));
+        follow_model(&mut there, new.base_mesh.clone(), new.quality.clone(), new.lod);
+        for (key, now) in [("top", &there.top), ("bottom", &there.bottom), ("prop_hand_r", &there.prop_hand_r), ("skin_texture", &there.skin_texture)] {
+            let key = format!("wardrobe.{key}");
+            if clear && key != "wardrobe.skin_texture" {
+                values.remove(&key);
+            } else if let Some(value) = values.get_mut(&key) {
+                *value = json!(now).to_string();
+            }
+        }
+        if *values != before {
+            settings.nodes.retain(|_, v| !v.is_empty());
+            out.push((cut, settings));
+        }
+    }
+    out
 }
 
 fn switch_with_commit(
     world: &mut World,
     params: &OperatorParameters,
     target: Target,
-    commit: impl FnOnce(&mut World, Entity, &IlTeatrinoWardrobe) -> OperatorResult,
+    commit: impl FnOnce(&mut World, Entity, &IlTeatrinoWardrobe, bool) -> OperatorResult,
 ) -> OperatorResult {
     if !world.contains_resource::<PendingSwitch>() {
         let Some(root) = canonical_character(world, params) else {
             return OperatorResult::Cancelled;
         };
         let Some(original) = world.get::<WorldAssetRoot>(root).cloned() else {
-            return OperatorResult::Cancelled;
+            return refused(world, "model", "the actor has no model");
         };
+        // A model is the same in every cut.
         let Some(w) = world.get::<IlTeatrinoWardrobe>(root) else {
-            return OperatorResult::Cancelled;
+            return refused(world, "model", "the actor has no wardrobe yet. Try again when its model has loaded");
         };
         let variant_request = |q: &str, lod| Package::from_actor(w)?.variant(q, lod).map(|path| (path, Some((q.to_owned(), lod))));
         let request = match target {
@@ -195,11 +228,10 @@ fn switch_with_commit(
             Target::Lod(lod) => variant_request(&w.quality, lod),
         };
         let Some((path, variant)) = request else {
-            return OperatorResult::Cancelled;
+            return refused(world, "model", "the model of this actor is not from a generated package, or the package has no such variant");
         };
         if !project_model(&path) {
-            warn!("Set Base Mesh requires a project-relative .glb or .gltf path");
-            return OperatorResult::Cancelled;
+            return refused(world, "model", "path must be a .glb or .gltf model in the project");
         }
         let handle = world.resource::<AssetServer>().load(format!("{path}#Scene0"));
         world.insert_resource(PendingSwitch { root, original, path, handle, variant });
@@ -210,29 +242,28 @@ fn switch_with_commit(
     let id = pending.handle.id();
     if world.get::<WorldAssetRoot>(pending.root) != Some(&pending.original) {
         cancel_switch(world);
-        return OperatorResult::Cancelled;
+        return refused(world, "model", "the actor changed while its model was loading");
     }
     if server.load_state(id).is_failed() || server.recursive_dependency_load_state(id).is_failed() {
-        warn!("Unable to load {} or its dependencies", pending.path);
+        let path = pending.path.clone();
         cancel_switch(world);
-        return OperatorResult::Cancelled;
+        return refused(world, "model", &format!("{path} or a file that it needs cannot be loaded"));
     }
     if !server.is_loaded_with_dependencies(id) {
         return OperatorResult::Running;
     }
     let pending = world.remove_resource::<PendingSwitch>().unwrap();
     let Some(scene) = world.resource::<Assets<WorldAsset>>().get(id) else {
-        return OperatorResult::Cancelled;
+        return refused(world, "model", "the model is gone");
     };
     let Some(actor) = world.get::<CanonicalHumanoidActor>(pending.root) else {
-        return OperatorResult::Cancelled;
+        return refused(world, "model", "the actor is gone");
     };
     let Some(mut w) = world.get::<IlTeatrinoWardrobe>(pending.root).cloned() else {
-        return OperatorResult::Cancelled;
+        return refused(world, "model", "the actor is gone");
     };
     let Some((quality, lod)) = compatible_target(inspect(scene).map(|(tag, ..)| tag), &actor.archetype, pending.variant.as_ref()) else {
-        warn!("{} has no compatible Il Teatrino humanoid for this operation", pending.path);
-        return OperatorResult::Cancelled;
+        return refused(world, "model", &format!("{} has no compatible Il Teatrino humanoid", pending.path));
     };
     if pending.original.0 == pending.handle {
         return OperatorResult::Finished;
@@ -243,7 +274,7 @@ fn switch_with_commit(
         w.prop_hand_r.clear();
     }
     follow_model(&mut w, pending.path, quality, lod);
-    if !commit(world, pending.root, &w).is_finished() {
+    if !commit(world, pending.root, &w, pending.variant.is_none()).is_finished() {
         return OperatorResult::Cancelled;
     }
     world.entity_mut(pending.root).insert(WorldAssetRoot(pending.handle));
@@ -361,9 +392,39 @@ mod tests {
     }
 
     // The headless Bevy app has no editor operator registry.
-    fn apply_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe) -> OperatorResult {
+    fn apply_wardrobe(world: &mut World, root: Entity, w: &IlTeatrinoWardrobe, _: bool) -> OperatorResult {
         world.entity_mut(root).insert((w.clone(), GltfSource { path: w.base_mesh.clone(), scene_index: 0 }));
         OperatorResult::Finished
+    }
+
+    #[test]
+    fn clothes_that_a_cut_sets_follow_the_model_or_go() {
+        let mut world = World::new();
+        let own = IlTeatrinoWardrobe { base_mesh: "p/il_teatrino_humanoid_v1.glb".into(), quality: "lowpoly".into(), ..default() };
+        let old = Package::from_actor(&own).unwrap();
+        let (jacket, skin) = (old.garment("top", "jacket"), old.skin("tan").unwrap());
+        let root = world.spawn((SceneNodeId(9), own.clone())).id();
+        let nodes = |top: &str| {
+            [(
+                "9".to_owned(),
+                [("wardrobe.top", json!(top)), ("wardrobe.skin_texture", json!(skin)), ("wardrobe.top_color", json!("#ffffff"))]
+                    .map(|(k, v)| (k.to_owned(), v.to_string()))
+                    .into(),
+            )]
+            .into()
+        };
+        world.spawn(cuts::CutSettings { nodes: nodes(&jacket) });
+        world.spawn(cuts::CutSettings { nodes: [("8".to_owned(), default())].into() });
+        let mut new = own.clone();
+        let path = old.variant("highpoly", 0).unwrap();
+        follow_model(&mut new, path, "highpoly".into(), 0);
+        let found = clothes_in_cuts(&mut world, root, &new, false);
+        let wanted = Package::from_actor(&new).unwrap().garment("top", "jacket");
+        assert_ne!(wanted, jacket);
+        assert_eq!((found.len(), &found[0].1.nodes["9"]["wardrobe.top"]), (1, &json!(wanted).to_string()));
+        // Another body takes nothing of the old one, but keeps its colours.
+        let found = clothes_in_cuts(&mut world, root, &new, true);
+        assert_eq!(found[0].1.nodes["9"].keys().collect::<Vec<_>>(), ["wardrobe.skin_texture", "wardrobe.top_color"]);
     }
 
     #[test]
@@ -400,7 +461,7 @@ mod tests {
         app.world_mut().get_mut::<IlTeatrinoWardrobe>(root).unwrap().top = "custom/shirt.glb".into();
         let params = OperatorParameters::default();
         assert!(switch_model(app.world_mut(), &params, Target::Path("a/actor.gltf")).is_finished());
-        until(&mut app, |world| match switch_with_commit(world, &params, Target::Path("b/actor.gltf"), |_, _, _| OperatorResult::Cancelled) {
+        until(&mut app, |world| match switch_with_commit(world, &params, Target::Path("b/actor.gltf"), |_, _, _, _| OperatorResult::Cancelled) {
             OperatorResult::Running => false,
             OperatorResult::Cancelled => true,
             _ => panic!("a refused document edit must cancel the switch"),

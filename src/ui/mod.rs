@@ -18,7 +18,7 @@ pub(super) fn install(app: &mut App) {
         .add_observer(pose_sliders::step)
         .add_observer(pose_sliders::edit)
         .init_resource::<acting::Form>()
-        .add_systems(Update, (acting::build, acting::arrange, acting::refresh, acting::missing).chain())
+        .add_systems(Update, (acting::build, acting::arrange, acting::refresh, acting::missing).chain().after(cuts::Resolve))
         .add_observer(acting::moved)
         .add_observer(acting::chosen)
         .add_observer(acting::press);
@@ -63,6 +63,7 @@ mod tests {
             .init_asset::<Image>()
             .init_asset::<Mesh>()
             .init_resource::<humanoid::Transport>()
+            .init_resource::<crate::cuts::OnStage>()
             .insert_resource(ActiveCutState { cut_name: Some("A".into()), t: 1. });
         install(&mut app);
         let world = app.world_mut();

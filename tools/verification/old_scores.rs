@@ -1,9 +1,13 @@
 //! Plays scores on a model and writes every joint, face weight and prop of every frame. `old_scores.py` copies this file into two
-//! versions of the extension, so it may only use what both have. It is a test, because the systems that play a score are private.
+//! versions of the extension, so it may only use what both have. `moved` is the part that differs: it brings the scene to the newest form
+//! that the version knows, as opening it in the editor does. It is a test, because the systems that play a score are private.
 use super::*;
+use jackdaw_extension::scene::SceneNodeId;
 use std::path::{Path, PathBuf};
 
 const FRAMES: u32 = 121;
+/// The length of the second cut, which has an actor of its own.
+const SECOND: u32 = 61;
 
 /// The systems that move an actor, in the order of the editor.
 fn stage(assets: &str) -> App {
@@ -33,21 +37,18 @@ fn stage(assets: &str) -> App {
             .after(bevy::app::AnimationSystems)
             .before(TransformSystems::Propagate),
     );
+    moved::install(&mut app);
     app.finish();
     app.cleanup();
-    app.world_mut().spawn(IlTeatrinoCut {
-        name: "c".into(),
-        duration_frames: FRAMES,
-        start_eye: Vec3::new(1., 1.7, 3.),
-        end_eye: Vec3::new(-2., 1.2, 3.),
-        ..default()
-    });
+    for (id, name, duration_frames, end) in [(1, "c", FRAMES, Vec3::new(-2., 1.2, 3.)), (2, "d", SECOND, Vec3::new(0.4, 1.5, 2.))] {
+        app.world_mut().spawn((SceneNodeId(id), IlTeatrinoCut { name: name.into(), duration_frames, start_eye: Vec3::new(1., 1.7, 3.), end_eye: end, ..default() }));
+    }
     app.world_mut().spawn((Name::new("Lamp"), Transform::from_xyz(-1.5, 2., 1.), Visibility::default()));
     app
 }
 
 /// `entry` is a performance, or `{"actor": {...}}` with fields of the character as well.
-fn actor(app: &mut App, name: &str, file: &str, entry: &Value, [from, to]: [Vec3; 2], turn: f32) -> Entity {
+fn actor(app: &mut App, (id, cut, name): (u64, &str, &str), file: &str, entry: &Value, [from, to]: [Vec3; 2], turn: f32) -> Entity {
     let own = &entry["actor"];
     let performance = if own.is_null() { Some(entry) } else { own.get("performance") };
     let text = |key: &str| own[key].as_str().unwrap_or_default().to_owned();
@@ -61,11 +62,11 @@ fn actor(app: &mut App, name: &str, file: &str, entry: &Value, [from, to]: [Vec3
         seed: 7,
         ..default()
     };
-    let track = IlTeatrinoTrack { cut: "c".into(), start: from, end: to, end_sec: 4., clip: format!("{file}#Animation0"), ..default() };
+    let track = IlTeatrinoTrack { cut: cut.into(), start: from, end: to, end_sec: 4., clip: format!("{file}#Animation0"), ..default() };
     let scene = WorldAssetRoot(app.world().resource::<AssetServer>().load(format!("{file}#Scene0")));
     let pose = IlTeatrinoPose { bone_overrides: text("pose"), ..default() };
     app.world_mut()
-        .spawn((scene, Name::new(name.to_owned()), Transform::from_rotation(Quat::from_rotation_y(turn)), Visibility::default(), character, track, pose))
+        .spawn((SceneNodeId(id), scene, Name::new(name.to_owned()), Transform::from_rotation(Quat::from_rotation_y(turn)), Visibility::default(), character, track, pose))
         .id()
 }
 
@@ -88,20 +89,40 @@ fn ready(app: &mut App, actor: Entity, needs_score: bool, grips: bool) -> bool {
 /// The names of all values, and the values of each frame.
 fn play(assets: &str, file: &str, entry: &Value) -> (Vec<String>, Vec<f32>) {
     let mut app = stage(assets);
-    let main = actor(&mut app, "Actor0", file, entry, [Vec3::new(0.2, 0., 0.), Vec3::new(-0.2, 0., 0.3)], 0.4);
-    let other = actor(&mut app, "Actor1", file, &json!({}), [Vec3::new(0.3, 0., 1.6); 2], std::f32::consts::PI);
+    let main = actor(&mut app, (10, "c", "Actor0"), file, entry, [Vec3::new(0.2, 0., 0.), Vec3::new(-0.2, 0., 0.3)], 0.4);
+    let other = actor(&mut app, (11, "c", "Actor1"), file, &json!({}), [Vec3::new(0.3, 0., 1.6); 2], std::f32::consts::PI);
+    let later = actor(&mut app, (12, "d", "Actor2"), file, entry, [Vec3::new(0.1, 0., 0.5), Vec3::new(0.6, 0., 0.2)], -0.7);
+    moved::migrate(app.world_mut());
     let score = if entry["actor"].is_null() { Some(entry) } else { entry["actor"].get("performance") };
-    let start = std::time::Instant::now();
-    while !(ready(&mut app, main, score.is_some(), score.is_some_and(|s| s.get("grip").is_some())) && ready(&mut app, other, true, false)) {
-        assert!(start.elapsed().as_secs() < 60, "{file} does not load or this score does not bind: {entry}");
+    let grips = score.is_some_and(|s| s.get("grip").is_some());
+    let show = |app: &mut App, cut: &str, frame: u32| {
+        let last = if cut == "c" { FRAMES } else { SECOND } - 1;
+        *app.world_mut().resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some(cut.into()), t: frame as f32 / last as f32 };
+    };
+    // An actor of another cut is let go, so each change of the cut has to wait for the cast.
+    let settle = |app: &mut App, cut: &str| {
+        let start = std::time::Instant::now();
+        show(app, cut, 0);
         app.update();
-        std::thread::yield_now();
-    }
-    // Grips are fitted in the frames after.
-    (0..5).for_each(|_| app.update());
+        while !(if cut == "c" { ready(app, main, score.is_some(), grips) && ready(app, other, true, false) } else { ready(app, later, score.is_some(), grips) }) {
+            assert!(start.elapsed().as_secs() < 60, "{file} does not load or this score does not bind: {entry}");
+            app.update();
+            std::thread::yield_now();
+        }
+        // Grips are fitted in the frames after.
+        (0..5).for_each(|_| app.update());
+    };
     let (mut names, mut values) = (vec![], vec![]);
-    for frame in 0..FRAMES {
-        app.world_mut().resource_mut::<ActiveCutState>().t = frame as f32 / (FRAMES - 1) as f32;
+    // The first cut, the second, and the first again.
+    let plan = (0..FRAMES).map(|f| ("c", f)).chain((0..SECOND).step_by(2).map(|f| ("d", f))).chain((0..FRAMES).step_by(10).map(|f| ("c", f)));
+    let mut cut = "";
+    for (next, frame) in plan {
+        if next != cut {
+            settle(&mut app, next);
+            cut = next;
+        }
+        let main = if cut == "c" { main } else { later };
+        show(&mut app, cut, frame);
         app.update();
         let mut now: Vec<(String, f32)> = vec![];
         let mut place = |name: &str, t: Transform| {
@@ -114,6 +135,8 @@ fn play(assets: &str, file: &str, entry: &Value) -> (Vec<String>, Vec<f32>) {
         bones.sort();
         for (name, e) in bones {
             if app.world().get::<Transform>(*e).is_some() {
+                // The root has the name of the actor, which is another one in the second cut.
+                let name = if *e == main { "root" } else { name.as_str() };
                 place(&format!("joint {name}"), world(&app, *e));
             }
         }
@@ -128,7 +151,7 @@ fn play(assets: &str, file: &str, entry: &Value) -> (Vec<String>, Vec<f32>) {
             let morphs = mesh.try_morph_target_names().ok().flatten().unwrap();
             now.extend(morphs.iter().zip(weights.weights()).map(|(n, w)| (format!("face{i} {n}"), *w)));
         }
-        if frame == 0 {
+        if names.is_empty() {
             names = now.iter().map(|(n, _)| n.clone()).collect();
         }
         assert!(names.iter().eq(now.iter().map(|(n, _)| n)), "the values change their names at frame {frame}");

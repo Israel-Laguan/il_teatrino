@@ -203,7 +203,7 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
         range(c, body, "Strength", [0., 1.], Number("gesture weight"));
         numbers(c, body, "Frames", &["gesture ease"], &form);
         buttons(c, body, &[("Key gesture", Action::Gesture), ("Remove gesture key", Action::NoGesture)]);
-        let fingers = card(c, body, "Single fingers and wrist, for every cut", true);
+        let fingers = card(c, body, "Single fingers and wrist", true);
         list(c, fingers, "Finger", "finger", &il_teatrino_model::rig::DIGITS, &form);
         numbers(c, fingers, "Bend", &["base", "middle", "tip"], &form);
         numbers(c, fingers, "Spread, oppose", &["spread", "oppose"], &form);
@@ -313,9 +313,13 @@ pub(super) fn arrange(
 pub(super) fn refresh(
     mut commands: Commands,
     form: Res<Form>,
-    actor: Query<(&Name, Option<&performance::Score>, Option<&IlTeatrinoTrack>), (With<Selected>, With<IlTeatrinoCharacter>)>,
+    actor: Query<
+        (&Name, Option<&performance::Score>, Option<&Shown<IlTeatrinoTrack>>, Option<&IlTeatrinoTrack>, Option<&SceneNodeId>),
+        (With<Selected>, With<IlTeatrinoCharacter>),
+    >,
     cuts: Query<&IlTeatrinoCut>,
     state: Res<ActiveCutState>,
+    stage: Res<cuts::OnStage>,
     mut lines: Query<(&Line, &mut Text)>,
     waiting: Query<(Entity, &Number, &SliderValue, &SliderDragState)>,
     live: Query<(Entity, &Live, &SliderValue, &SliderDragState)>,
@@ -333,7 +337,10 @@ pub(super) fn refresh(
             Line::Actor => match (actor, last) {
                 (None, _) => "Select an actor".into(),
                 (Some(_), None) => "Choose a cut".into(),
-                (Some((name, _, track)), Some(_)) if track.is_none_or(|t| Some(&t.cut) != state.cut_name.as_ref()) => format!("{name} is not in this cut"),
+                (Some((name, _, None, Some(own), id)), Some(_)) if own.cut == cuts::EVERYWHERE && stage.value(id, cuts::SHOWN) != Some(false.into()) => {
+                    format!("{name} stands still in this cut")
+                }
+                (Some((name, _, track, ..)), Some(_)) if track.is_none_or(|t| Some(&t.cut) != state.cut_name.as_ref()) => format!("{name} is not in this cut"),
                 (Some((name, ..)), Some(last)) => format!("{name}, frame {frame} of {last}"),
             },
             Line::Note => form.note.clone(),
@@ -366,7 +373,7 @@ pub(super) fn refresh(
 pub(super) fn missing(w: &mut World, mut shown: Local<Option<Entity>>) {
     let mut lines = w.query::<(&Line, Entity)>();
     let Some(line) = lines.iter(w).find(|(l, _)| matches!(l, Line::Missing)).map(|l| l.1) else { return };
-    let mut actors = w.query_filtered::<(Entity, Ref<IlTeatrinoCharacter>, Ref<RigBindings>, Option<Ref<performance::Score>>), With<Selected>>();
+    let mut actors = w.query_filtered::<(Entity, Ref<Shown<IlTeatrinoCharacter>>, Ref<RigBindings>, Option<Ref<performance::Score>>), With<Selected>>();
     let found = actors.single(w).ok().map(|(e, c, rig, score)| (e, c.is_changed() || rig.is_changed() || score.is_some_and(|s| s.is_changed())));
     let now = found.map(|f| f.0);
     let same = std::mem::replace(&mut *shown, now) == now;

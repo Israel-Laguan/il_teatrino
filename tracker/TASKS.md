@@ -27,12 +27,12 @@
 ### M-003: Shared `core` Cut Evaluation
 > T-011 continues in [PR-014](prs/PR-014.md).
 
-- [ ] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at` [PR-014: imported core scenes only, authored tracks still belong to one cut]
+- [ ] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at` [In review: part 1 of PR-014]
 - [x] **T-012** `[F-006]` [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
 - [x] **T-013** `[F-005]` [Files: 3] [PR-004] Support keyed lights and seeded pose variations per cut
 - [ ] **T-014** `[F-005]` [Files: 4] [PR-004] Validate intermediate frame parity across all 12 Matrix cuts [Open: a person has to review the Matrix and CelOutline sheets, `sheet-*.png` in `dist/matrix/`, see [Verification](../docs/VERIFICATION.md#matrix-and-celoutline)]
-- [ ] **T-095** `[F-005]` [Spike] Test per-cut pose and outfit stored on the cut: one actor in two cuts through undo, redo, save and restart. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-095)
-- [ ] **T-096** `[F-005]` [Spike] Play two objects' Jackdaw clips together on our playhead, read through reflection. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-096)
+- [x] **T-095** `[F-005]` [Spike] Test per-cut pose and outfit stored on the cut: one actor in two cuts through undo, redo, save and restart. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-095) [Passed: [settings go on the cut](CUT_AND_TAKE_FINDINGS.md#spike-t-095)]
+- [x] **T-096** `[F-005]` [Spike] Play two objects' Jackdaw clips together on our playhead, read through reflection. Steps and pass criteria are in [cut and take findings](CUT_AND_TAKE_FINDINGS.md#spike-t-096) [Passed: [cuts can refer to Jackdaw clips](CUT_AND_TAKE_FINDINGS.md#spike-t-096)]
 
 ### M-004: Crowd Scale & Performance
 - [x] **T-015** `[F-007]` [Files: 6] [PR-006] Share immutable animation graphs and material variants across crowd actors
@@ -76,7 +76,7 @@
 - [x] **T-035** [F-020] [Files: 3] [PR-008] Profile 25/50-actor mixed-tier tail latency and RSS retention over 20+ unloads. [0.5.0: p95 was 35.8 ms at 25 actors and 33.5 ms at 50, and RSS rose from 901 to 1059 MiB over 20 unloads. Now measured on another scene, and the growth is free memory kept by glibc, see [Verification](../docs/VERIFICATION.md#memory-over-repeated-loads)]
 - [x] **T-036** [F-018] [Files: 4] [PR-008] Measure stride sliding, interpolated FK, seated surface contact and hand residuals across the complete catalog, including the 53- and 64-joint variants. See [Verification](../docs/VERIFICATION.md#rocketbox-catalog).
 - [x] **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads. See [Verification](../docs/VERIFICATION.md#rocketbox-heads).
-- [ ] **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics. [Waits for PR-014, which changes what a scene saves]
+- [ ] **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics. [In review: part 1 of PR-014]
 - [ ] **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway, because the seed shifts it like a loop. A change affects saved scenes
 
 ### M-026: Shared model inspection
@@ -121,12 +121,12 @@
 
 ## Cuts, Takes and Jackdaw Updates
 
-> **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. T-095 and T-096 under M-003 come first.
+> **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. The spikes T-095 and T-096 under M-003 have passed.
 
 ### M-032: Cuts and Takes
-- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes
-- [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, using Jackdaw clips if T-096 passes
-- [ ] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal
+- [ ] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes [In review: part 1 of PR-014]
+- [ ] **T-098** [F-041] [PR-014] Play the whole cast from one playhead, with Jackdaw clips for objects [In review: part 1 of PR-014]
+- [ ] **T-099** [F-041] [PR-014] Add `cut.get` and `cut.change`, with a reason on every refusal [In review: part 1 of PR-014]
 - [ ] **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step
 - [ ] **T-101** [F-041] [PR-014] Create a take when a photo is taken. Load, choose and retake. Never overwrite a photo
 - [ ] **T-102** [F-041] [PR-014] Show cuts, playhead, timeline controls and one note field in the panel
@@ -180,7 +180,7 @@ No plan or release version is assigned yet.
 - [ ] **T-119** [F-030] A person reviews the phone, finger and wrist sheets from `hands` and `hand_controls`, and the palm-first grip while the hands move. [Left open by PR-009. PR-013 ran both in the editor, see [Verification](../docs/VERIFICATION.md#hands). Open: the review]
 - [ ] **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set. [Left open by PR-009: an older local model file has no rig data. Without the variable the test is skipped]
 - [ ] **T-121** [F-031] Hold a bar with the palms up. [Only a prototype in `tools/verification/two_hands.py` and `palm_grip.py`]
-- [ ] **T-122** [F-031] Let a hand reach a prop that the other hand carries with a hanging arm. Now it ends 2 to 25 cm short and its arm goes through the body, so `hands` fails for all four avatars. Then a person reviews `props.png` and `sheet.png`. [Left open by PR-010. PR-013 ran `hands` and `two_hands` in the editor, with undo and redo of the `grip.*` commands, see [Verification](../docs/VERIFICATION.md#shapes-holds-and-handoffs)]
+- [ ] **T-122** [F-031] Let a hand reach a prop that the other hand carries with a hanging arm. Now it ends 2 to 25 cm short and its arm goes through the body, so `hands` fails for all four avatars. Then a person reviews `props.png` and `sheet.png`. [Left open by PR-010. PR-013 ran `hands` and `two_hands` in the editor, with undo and redo of the `grip.*` commands, see [Verification](../docs/VERIFICATION.md#shapes-holds-and-handoffs)] [Part 3 of PR-014. Cause: `grip.handoff` saves the meeting point where the prop hangs]
 - [ ] **T-123** [F-034] A person reviews the gesture sheets and the faces. [Left open by PR-011. PR-013 ran the gestures of `hand_controls` in the editor, undo and redo of `hand.gesture`, and scores with and without `faceLimits`. Open: the review]
 - [ ] **T-124** [F-033] Test the face names on a model that was made with only FACS or SRanipal shapes. [Left open by PR-011. PR-013 fixed the other points: limits and names without a side in `face.set`, and lips in `PP`. Three ARKit heads were also played through only their FACS or SRanipal names, which is no replacement for such a model]
 - [ ] **T-125** [F-035] A person reviews eyes, lids and head turns. [Left open by PR-012. PR-013 used every control of the Acting window with the packed extension, and saved, closed and opened a scene with `look` and `eyes`, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor). Open: the review]
