@@ -312,6 +312,15 @@ def place(port, name):
     return found[9:12]
 
 
+def light(port, name):
+    """The values that a directional light has now."""
+    parts = ['bevy_ecs::name::Name', 'bevy_light::directional_light::DirectionalLight']
+    body = json.dumps(dict(jsonrpc='2.0', id=1, method='world.query', params=dict(data=dict(components=parts)))).encode()
+    request = urllib.request.Request(f'http://127.0.0.1:{port}/', body, {'Content-Type': 'application/json'})
+    found, = [r['components'][parts[1]] for r in json.loads(urllib.request.urlopen(request, timeout=20).read())['result'] if r['components'][parts[0]] == name]
+    return found
+
+
 def two_cuts(project):
     """The scene of the other checks in its old form, whose tracks name their cut, with a second cut and an object with a clip."""
     text = (project/'assets/scenes/acting.bsn').read_text()
@@ -452,6 +461,16 @@ def cuts(out, folder, project, port):
         stage.check('an edit of the scene takes nothing from the cut on screen', np.allclose([float(v) for v in saved.removeprefix('head=').split(',')], [10, 0, 0], atol=1e-3), saved)
         stage.history('undo')
         stage.show('acting', 0)
+        # A light without a key goes back to its own values, whichever way its cut is left.
+        lamp = lambda cut: (stage.show(cut, 0), light(port, 'Key'))[1]
+        own = lamp('second')
+        editor.op('cut.change', history=True, cut='acting', changes='{"nodes":{"Key":{"light.start_intensity":123,"light.start_color":"#ff0000"}}}')
+        changed = lamp('acting')
+        stage.check('a cut changes a light, and not the one in the document', changed != own and 123. in changed.values() and 'illuminance: 8000' in stage.document(), changed)
+        stage.check('and the next cut has it as it was', lamp('second') == own, own)
+        stage.show('acting', 0)
+        stage.history('undo')
+        stage.check('and so has the cut without the change', lamp('acting') == own)
         # Both cuts hold a prop in their own way, and an object follows its clip in one of them.
         editor.op('performance.load', history=True, **me, json=json.dumps(SCORE))
         at = lambda cut, frame: (stage.show(cut, frame), stage.read('grip.inspect', **me))[1]
