@@ -41,6 +41,9 @@ pub fn read(world: &mut World, cut: Entity) -> Value {
     if imported {
         state["cast_from"] = json!("the manifest of core.load_scene, wherever the cut sets nothing");
     }
+    if let Some(print) = world.get_resource::<stage::core_eval::CoreSceneSource>().and_then(|s| s.print(&own.name)) {
+        state["manifest"] = json!(print);
+    }
     state["fingerprint"] = json!(fingerprint(&state));
     state
 }
@@ -52,7 +55,10 @@ pub fn fingerprint(state: &Value) -> String {
     let mut nodes: Vec<_> = state["nodes"].as_array().into_iter().flatten().map(|n| json!([n["id"], n["shown"], n["now"], n["set_here"]])).collect();
     // The report is in the order of the names, which do not count.
     nodes.sort_by_key(|n| n[0].to_string());
-    let all = json!([cut, state["lens"], nodes]).to_string();
+    let all = json!([cut, state["lens"], nodes, state["manifest"]]).to_string();
+    short(&all)
+}
+pub fn short(all: &str) -> String {
     blake3::hash(all.as_bytes()).to_hex()[..16].to_owned()
 }
 fn effective(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrinoCut) -> Value {
@@ -91,6 +97,11 @@ fn effective(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrino
     let own = world.get::<IlTeatrinoLightKey>(e).cloned();
     if lit || own.as_ref().is_some_and(|l| l.cut == cut.name) {
         out["light"] = object(&over(&stage::core_eval::light_in(world, e, &cut.name), values), &["cut", "light_id"]);
+    }
+    let text = |k: &str| values.and_then(|v| serde_json::from_str::<Value>(v.get(k)?).ok());
+    if let Some(Ok(clip)) = text(clips::CLIP).and_then(|v| Some(clips::read(world, e, v.as_str()?))) {
+        // The keys are Jackdaw's. This only tells whether they are still the same.
+        out["clip"] = json!({"name": text(clips::CLIP), "start_sec": text(clips::START).unwrap_or(json!(0.)), "content": short(&format!("{clip:?}"))});
     }
     out[SHOWN] = json!(shown);
     out

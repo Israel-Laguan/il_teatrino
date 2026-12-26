@@ -18,6 +18,8 @@ A cut stores what differs from the scene. One actor can stand elsewhere, wear so
 | `light` | `start_intensity`, `end_intensity`, `start_color`, `end_color` |
 | `clip` | `name` and `start_sec` of a [clip of the object](#objects-with-a-jackdaw-clip) |
 
+A light goes back to its own values in a cut that sets none. One with a light key from an older scene keeps the last values, as before.
+
 Camera, lens, length and notes are on the cut itself. The model, body shape, detail level and `seed` of an actor are the same everywhere. The seed of its `variation` is another one.
 
 Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while the cut is active, or [`cut.change`](MCP_TOOLS.md#example-read-and-change-a-cut) for several things at once.
@@ -39,7 +41,7 @@ Before, the track of an actor named its one cut, and so did light keys and the `
 
 ## Cuts of a core scene
 
-The cast of a cut from `core.load_scene` stays in its manifest. What the cut sets in the document wins over it, field by field. The first change copies the camera of the cut to the document. Such a cut keeps its name, because the manifest finds its cast by it.
+The cast of a cut from `core.load_scene` stays in its manifest. What the cut sets in the document wins over it, field by field. The first change copies the camera of the cut to the document. Such a cut keeps its name, because the manifest finds its cast by it. In a scene with nodes from a manifest, load it before you rename any cut.
 
 ## Objects with a Jackdaw clip
 

@@ -126,19 +126,22 @@ fn node(world: &mut World, name: &str) -> Result<Entity, String> {
     }
 }
 /// Everything that a call changes, checked before anything is written.
-struct Changes {
+pub(super) struct Changes {
     cut: Option<IlTeatrinoCut>,
     lens: Option<camera::IlTeatrinoLens>,
     settings: Option<CutSettings>,
     /// Nodes that stood in every cut and get a way in this one.
     placed: Vec<Entity>,
+    /// What a material said about a cut before settings per cut, without what is cleared.
+    pub(super) materials: Vec<(Entity, material_slots::MaterialSlots)>,
 }
-fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Changes, String> {
+pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Changes, String> {
     let all = changes.as_object().filter(|c| !c.is_empty()).ok_or("changes must be a JSON object with cut, lens or nodes")?;
     if let Some(other) = all.keys().find(|k| !["cut", "lens", "nodes"].contains(&k.as_str())) {
         return Err(format!("{other} is not cut, lens or nodes"));
     }
-    let mut out = Changes { cut: None, lens: None, settings: None, placed: vec![] };
+    let mut out = Changes { cut: None, lens: None, settings: None, placed: vec![], materials: vec![] };
+    let before = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone()).unwrap_or_default();
     if let Some(fields) = all.get("cut") {
         let mut new = world.get::<IlTeatrinoCut>(cut).cloned().ok_or("the cut is gone")?;
         let old = new.name.clone();
@@ -154,8 +157,17 @@ fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Changes, Stri
             return Err(format!("cut: {:?} cannot be its name. It is empty, taken, or means the scene", new.name));
         }
         let core = world.get_resource::<stage::core_eval::CoreSceneSource>().and_then(|s| s.state.as_ref()?.active_scene());
+        let has_core = core.is_some();
         if new.name != old && core.is_some_and(|s| s.cuts.iter().any(|c| c.id == old)) {
             return Err("cut: a cut of a core scene keeps its name, because the manifest finds its cast by it".into());
+        }
+        // The copy of an imported cut does not say that it is one.
+        let mut bound = world.query_filtered::<(), Or<(With<stage::core_eval::CorePlacementBinding>, With<stage::core_eval::CoreLightBinding>)>>();
+        if new.name != old && !has_core && bound.iter(world).next().is_some() {
+            return Err(
+                "cut: this scene takes nodes from a manifest. Load it with core.load_scene before you rename a cut, because it finds its cast by the name"
+                    .into(),
+            );
         }
         out.cut = Some(new);
     }
@@ -180,16 +192,22 @@ fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Changes, Stri
             };
             let id = key(world.get(e).expect("found by its id"));
             let values = settings.nodes.entry(id).or_default();
+            let mut old = world.get::<material_slots::MaterialSlots>(e).cloned().unwrap_or_default();
             for (k, value) in changes {
                 if value.is_null() {
+                    let slot = k.strip_prefix(MATERIAL).and_then(|slot| old.cuts.get_mut(&before)?.remove(slot));
                     // Back to what the scene says.
-                    if values.remove(&k).is_none() && !exists(&k) {
+                    if values.remove(&k).is_none() && slot.is_none() && !exists(&k) {
                         return Err(format!("{name} {k}: a cut has no such setting"));
                     }
                     continue;
                 }
                 check(world, e, &k, &value).map_err(|e| format!("{name} {k}: {e}"))?;
                 values.insert(k, value.to_string());
+            }
+            old.cuts.retain(|_, slots| !slots.is_empty());
+            if world.get::<material_slots::MaterialSlots>(e).is_some_and(|m| m.cuts != old.cuts) {
+                out.materials.push((e, old));
             }
             let moves = values.keys().any(|k| k.starts_with("track."));
             let bound = world.get::<stage::core_eval::CorePlacementBinding>(e).is_some();
@@ -270,7 +288,9 @@ pub fn cut_change(In(params): In<OperatorParameters>, world: &mut World) -> Oper
             // It stays where it is in all other cuts.
             write_document(world, e, &IlTeatrinoTrack { cut: EVERYWHERE.into(), ..default() }).is_finished()
         });
+        let cleared = changes.materials.into_iter().all(|(e, v)| material_slots::write_map(world, e, "cuts", json!(v.cuts)).is_finished());
         let written = placed
+            && cleared
             && changes.settings.is_none_or(|v| set_component(world, cut, &v).is_finished())
             && changes.lens.is_none_or(|v| set_component(world, cut, &v).is_finished())
             && changes.cut.is_none_or(|v| set_component(world, cut, &v).is_finished());

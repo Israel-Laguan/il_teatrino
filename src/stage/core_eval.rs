@@ -23,6 +23,15 @@ pub struct CoreFrameState {
     pub error: Option<String>,
 }
 
+impl CoreSceneSource {
+    /// All that the manifest says about a cut, as a short text that changes with it.
+    pub fn print(&self, cut: &str) -> Option<String> {
+        let mut scene = self.state.as_ref()?.active_scene()?.clone();
+        scene.cuts.retain(|c| c.id == cut || c.name == cut);
+        (!scene.cuts.is_empty()).then(|| cuts::state::short(&serde_json::to_string(&scene).unwrap_or_default()))
+    }
+}
+
 /// Binds an editor entity to a placement id inside [`CoreSceneSource`].
 #[derive(Component, Reflect, Default, Clone)]
 #[reflect(Component, Default)]
@@ -234,47 +243,100 @@ pub fn apply_keyed_lights(
         write_light(intensity, color, dir, point, spot);
     }
 }
-/// What a cut leaves out of a light: the manifest at this frame, or what the light has saved.
-fn unset_light(own: Option<&IlTeatrinoLightKey>, binding: Option<&CoreLightBinding>, scene: Option<&il_teatrino_core::SceneDoc>) -> IlTeatrinoLightKey {
-    let mut key = own.cloned().unwrap_or_default();
-    if let Some(light) = binding.and_then(|b| scene?.lights.get(&b.light_id)) {
-        (key.start_intensity, key.end_intensity) = (light.intensity, light.intensity);
-        (key.start_color, key.end_color) = (light.color_hex.clone(), light.color_hex.clone());
-    }
-    key
+/// The light of the manifest at the first and the last frame of a cut.
+fn manifest_ends(source: Option<&CoreSceneSource>, light: Option<&CoreLightBinding>, cut: &str) -> Option<[IlTeatrinoLightKey; 2]> {
+    let (source, id) = (source?.state.as_ref()?, &light?.light_id);
+    let cut = source.active_scene()?.cuts.iter().find(|c| c.id == cut || c.name == cut)?;
+    let at = |frame| crate::ragatta::evaluate_cut(source, &cut.id, frame).ok()?.active_scene()?.lights.get(id).map(steady);
+    Some([at(0)?, at(cut.duration_frames.saturating_sub(1))?])
 }
-/// A light in a cut that sets nothing for it, on screen or not: the manifest at the first and the last frame, or what the light has saved.
+/// A light that stays as it is.
+fn steady(light: &LightDef) -> IlTeatrinoLightKey {
+    let color = || light.color_hex.clone();
+    IlTeatrinoLightKey { start_intensity: light.intensity, end_intensity: light.intensity, start_color: color(), end_color: color(), ..default() }
+}
+/// What a light has itself while a cut changes it. Only for a light without a key or a manifest, which no cut could change before.
+#[derive(Component, Clone, Copy)]
+pub struct OwnLight {
+    own: (f32, Color),
+    written: (f32, Color),
+}
+fn key_of((intensity, color): (f32, Color)) -> IlTeatrinoLightKey {
+    let color = Srgba::from(color).to_hex();
+    IlTeatrinoLightKey { start_intensity: intensity, end_intensity: intensity, start_color: color.clone(), end_color: color, ..default() }
+}
+fn lit(dir: Option<&DirectionalLight>, point: Option<&PointLight>, spot: Option<&SpotLight>) -> Option<(f32, Color)> {
+    let dir = dir.map(|l| (l.illuminance, l.color));
+    dir.or(point.map(|l| (l.intensity, l.color))).or(spot.map(|l| (l.intensity, l.color)))
+}
+/// A light in a cut that sets nothing for it, on screen or not: the manifest at the first and the last frame, or what the light has.
 pub fn light_in(world: &World, light: Entity, cut: &str) -> IlTeatrinoLightKey {
-    let ends = || {
-        let id = &world.get::<CoreLightBinding>(light)?.light_id;
-        let source = world.get_resource::<CoreSceneSource>()?.state.as_ref()?;
-        let cut = source.active_scene()?.cuts.iter().find(|c| c.id == cut || c.name == cut)?;
-        let at = |frame| crate::ragatta::evaluate_cut(source, &cut.id, frame).ok()?.active_scene()?.lights.get(id).cloned();
-        Some((at(0)?, at(cut.duration_frames.saturating_sub(1))?))
-    };
-    let mut key = world.get::<IlTeatrinoLightKey>(light).cloned().unwrap_or_default();
-    if let Some((start, end)) = ends() {
-        (key.start_intensity, key.end_intensity) = (start.intensity, end.intensity);
-        (key.start_color, key.end_color) = (start.color_hex, end.color_hex);
+    let (own, binding) = (world.get::<IlTeatrinoLightKey>(light), world.get::<CoreLightBinding>(light));
+    if let Some([start, end]) = manifest_ends(world.get_resource(), binding, cut) {
+        let (end_intensity, end_color) = (end.end_intensity, end.end_color);
+        return IlTeatrinoLightKey { end_intensity, end_color, ..start };
     }
-    key
+    let now = || world.get::<OwnLight>(light).map(|l| l.own).or_else(|| lit(world.get(light), world.get(light), world.get(light)));
+    own.cloned().or_else(|| now().map(key_of)).unwrap_or_default()
 }
 /// Lights that the active cut sets itself.
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply_cut_lights(
+    mut commands: Commands,
     on_stage: Res<cuts::OnStage>,
     active: Res<ActiveCutState>,
+    source: Option<Res<CoreSceneSource>>,
     core: Option<Res<CoreFrameState>>,
     mut lights: Query<
-        (&SceneNodeId, Option<&IlTeatrinoLightKey>, Option<&CoreLightBinding>, Option<&mut DirectionalLight>, Option<&mut PointLight>, Option<&mut SpotLight>),
+        (
+            Entity,
+            Option<&SceneNodeId>,
+            Option<&IlTeatrinoLightKey>,
+            Option<&CoreLightBinding>,
+            Option<&OwnLight>,
+            Option<&mut DirectionalLight>,
+            Option<&mut PointLight>,
+            Option<&mut SpotLight>,
+        ),
         Or<(With<DirectionalLight>, With<PointLight>, With<SpotLight>)>,
     >,
 ) {
     let scene = core.as_ref().and_then(|c| c.state.as_ref()?.active_scene());
-    for (id, own, binding, dir, point, spot) in &mut lights {
-        let Some(values) = on_stage.values(Some(id)).filter(|v| v.keys().any(|k| k.starts_with("light."))) else { continue };
-        let key = unset_light(own, binding, scene);
-        let (intensity, color) = evaluate_light_key(&cuts::over(&key, Some(values)), active.t);
+    for (e, id, key, binding, before, dir, point, spot) in &mut lights {
+        let values = on_stage.values(id).filter(|v| v.keys().any(|k| k.starts_with("light.")));
+        let Some(now) = lit(dir.as_deref(), point.as_deref(), spot.as_deref()) else { continue };
+        // Someone who changes the light meanwhile changes the light itself.
+        let own = before.map_or(now, |b| if now == b.written { b.own } else { now });
+        let Some(values) = values else {
+            if before.is_some() {
+                write_light(own.0, Some(own.1), dir, point, spot);
+                commands.entity(e).remove::<OwnLight>();
+            }
+            continue;
+        };
+        let set = |name: &str| values.contains_key(&format!("light.{name}"));
+        let mut rest = key.cloned().unwrap_or_else(|| key_of(own));
+        if let Some(light) = binding.and_then(|b| scene?.lights.get(&b.light_id)) {
+            // The manifest at this frame can have any course. If the cut sets one end, the other is that of the manifest.
+            rest = steady(light);
+            let (intensity, color) = (set("start_intensity") != set("end_intensity"), set("start_color") != set("end_color"));
+            if (intensity || color)
+                && let Some([start, end]) = manifest_ends(source.as_deref(), binding, active.cut_name.as_deref().unwrap_or_default())
+            {
+                if intensity {
+                    (rest.start_intensity, rest.end_intensity) = (start.start_intensity, end.end_intensity);
+                }
+                if color {
+                    (rest.start_color, rest.end_color) = (start.start_color, end.end_color);
+                }
+            }
+        }
+        let (intensity, mut color) = evaluate_light_key(&cuts::over(&rest, Some(values)), active.t);
+        if key.is_none() && binding.is_none() {
+            // As text, a colour is rounded.
+            color = color.filter(|_| set("start_color") || set("end_color")).or(Some(own.1));
+            commands.entity(e).insert(OwnLight { own, written: (intensity, color.unwrap_or(own.1)) });
+        }
         write_light(intensity, color, dir, point, spot);
     }
 }
@@ -436,11 +498,13 @@ pub fn set_light_key(In(params): In<OperatorParameters>, world: &mut World) -> O
             return refused(world, "light", &format!("{name} must be a colour as #RRGGBB"));
         }
     }
-    // What a cut does not say comes from the light, and that starts with the defaults.
+    // What a cut does not say comes from the light. One without a key starts with the defaults, as it always did.
     let mut key = match cuts::target(world, entity) {
         Ok(cuts::Target::Cut(cut)) => {
             let name = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone()).unwrap_or_default();
-            cuts::over(&light_in(world, entity, &name), cuts::values(world, cut, entity).as_ref())
+            let plain = world.get::<IlTeatrinoLightKey>(entity).is_none() && world.get::<CoreLightBinding>(entity).is_none();
+            let rest = if plain { default() } else { light_in(world, entity, &name) };
+            cuts::over(&rest, cuts::values(world, cut, entity).as_ref())
         }
         Ok(cuts::Target::Scene) => return refused(world, "light", "a light follows a cut. Change the light itself for all other cuts"),
         Err(reason) => return refused(world, "light", &reason),
@@ -634,6 +698,16 @@ mod tests {
         let state = cuts::state::read(app.world_mut(), other);
         let lit = &state["nodes"].as_array().unwrap().iter().find(|n| n["id"] == "10").unwrap()["now"]["light"];
         assert_eq!(*lit, json!({"start_intensity":10.0,"end_intensity":20.0,"start_color":"#ffffff","end_color":"#ff0000"}));
+        // With one end of its own, the other is the end of the manifest, and not its value at this frame.
+        app.world_mut().get_mut::<cuts::CutSettings>(other).unwrap().nodes.insert("10".into(), values(&[("light.start_intensity", "0.0")]));
+        app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some("c2".into());
+        app.update();
+        assert_eq!(app.world().get::<PointLight>(light).unwrap().intensity, 10.);
+        // The cast of the manifest is part of the picture.
+        let before = cuts::state::read(app.world_mut(), other)["fingerprint"].clone();
+        let mut source = app.world_mut().resource_mut::<CoreSceneSource>();
+        source.state.as_mut().unwrap().scenes.get_mut("s").unwrap().placements.get_mut("hero").unwrap().transform.pos[0] = 9.;
+        assert_ne!(cuts::state::read(app.world_mut(), other)["fingerprint"], before);
         // Turn and size still come from the manifest.
         assert_eq!((own.rotation, own.scale), (from_manifest.rotation, Some(Vec3::splat(2.))));
     }

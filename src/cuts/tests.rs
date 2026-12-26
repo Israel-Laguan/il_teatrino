@@ -474,6 +474,11 @@ fn a_clip_wins_only_where_it_has_keys() {
     app.world_mut().resource_mut::<ActiveCutState>().t = 0.;
     app.update();
     assert_eq!(app.world().get::<stage::preview::PreviewPose>(door).unwrap().translation, Some(Vec3::X * 0.5));
+    // Its keys are part of the picture.
+    app.world_mut().get_mut::<CutSettings>(a).unwrap().nodes.values_mut().for_each(|v| _ = v.remove(SHOWN));
+    let before = state::read(app.world_mut(), a)["fingerprint"].clone();
+    app.world_mut().get_mut::<Clip>(clip).unwrap().speed = 3.;
+    assert_ne!(state::read(app.world_mut(), a)["fingerprint"], before);
     // The name of another clip can look like the id of this one.
     app.world_mut().entity_mut(clip).insert(SceneNodeId(77));
     let other = app.world_mut().spawn((Name::new("77"), Clip { duration: 9., ..default() }, ChildOf(door))).id();
@@ -539,4 +544,66 @@ fn a_record_of_another_cut_needs_it_on_screen_only_if_an_actor_differs() {
     // The picture has the pose of a. The one of b would be missing, or the one of a would be in the record of b.
     assert!(!record(b, 9, "pose.preset") && !record(a, 9, "pose.preset"));
     std::fs::remove_file(format!("{}.provenance.json", path.display())).unwrap();
+}
+#[test]
+fn a_light_has_its_own_values_where_a_cut_sets_none() {
+    let mut app = stage();
+    app.add_systems(PostUpdate, stage::core_eval::apply_cut_lights);
+    let [a, _] = [(1, "a"), (2, "b")].map(|(id, name)| cut(&mut app, id, name));
+    let own = (700., Color::linear_rgb(0.123, 0.4, 0.9));
+    let light = app.world_mut().spawn((SceneNodeId(9), PointLight { intensity: own.0, color: own.1, ..default() })).id();
+    let key = stage::core_eval::IlTeatrinoLightKey { cut: "a".into(), ..default() };
+    let old = app.world_mut().spawn((SceneNodeId(10), PointLight { intensity: 3., ..default() }, key)).id();
+    let lit = |app: &App, e| app.world().get::<PointLight>(e).map(|l| (l.intensity, l.color)).unwrap();
+    set_on(&mut app, a, 9, &[("light.start_intensity", json!(100.))]);
+    let mut settings = app.world().get::<CutSettings>(a).cloned().unwrap();
+    settings.nodes.insert("10".into(), values(&[("light.start_intensity", json!(100.))]));
+    app.world_mut().entity_mut(a).insert(settings);
+    go(&mut app, "a");
+    // It ends with its own brightness, and has its own colour.
+    assert_eq!(lit(&app, light), (100., own.1));
+    app.world_mut().resource_mut::<ActiveCutState>().t = 1.;
+    app.update();
+    assert_eq!(lit(&app, light), own);
+    app.world_mut().resource_mut::<ActiveCutState>().t = 0.;
+    app.update();
+    assert_eq!(state::read(app.world_mut(), a)["nodes"][1]["now"]["light"]["end_intensity"], 700.);
+    go(&mut app, "b");
+    assert_eq!(lit(&app, light), own);
+    // A light with a key keeps the last values, as it always did.
+    assert_eq!(lit(&app, old).0, 100.);
+    go(&mut app, "a");
+    app.world_mut().entity_mut(a).remove::<CutSettings>();
+    app.update();
+    assert_eq!(lit(&app, light), own);
+    // Someone changes the light while a cut has its own value.
+    set_on(&mut app, a, 9, &[("light.start_intensity", json!(100.))]);
+    app.update();
+    app.world_mut().get_mut::<PointLight>(light).unwrap().intensity = 900.;
+    app.update();
+    go(&mut app, "b");
+    assert_eq!(lit(&app, light), (900., own.1));
+}
+#[test]
+fn clearing_a_material_clears_what_an_older_scene_says_about_the_cut() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let slots = |v: &str| [("Paint".to_owned(), v.to_owned())].into();
+    let old = material_slots::MaterialSlots { slots: slots("#111111"), cuts: [("a".into(), slots("#222222")), ("b".into(), slots("#333333"))].into() };
+    app.world_mut().spawn((SceneNodeId(9), old));
+    let mut plan = |changes: Value| change::plan(app.world_mut(), a, &json!({"nodes": {"9": changes}})).unwrap().materials;
+    let left = plan(json!({"material.Paint": null}));
+    assert_eq!(left[0].1.cuts.keys().collect::<Vec<_>>(), ["b"]);
+    assert!(plan(json!({"shown": false})).is_empty());
+}
+#[test]
+fn a_cut_is_not_renamed_while_its_manifest_may_be_missing() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let rename = json!({"cut": {"name": "z"}});
+    assert!(change::plan(app.world_mut(), a, &rename).is_ok());
+    app.world_mut().spawn(stage::core_eval::CorePlacementBinding { placement_id: "hero".into() });
+    let reason = change::plan(app.world_mut(), a, &rename).err().unwrap();
+    assert!(reason.contains("core.load_scene"), "{reason}");
+    assert!(change::plan(app.world_mut(), a, &json!({"cut": {"name": "a", "beat": "x"}})).is_ok());
 }
