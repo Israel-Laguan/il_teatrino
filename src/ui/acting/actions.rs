@@ -14,8 +14,11 @@ pub enum Action {
     Wrist,
     PickUp,
     Hold,
+    /// The arm that carries the prop lifts it for this hand.
+    HoldUp,
     Release,
     HandOver,
+    HandOverUp,
     Move,
 }
 /// An operator with its parameters.
@@ -70,9 +73,15 @@ pub fn calls(action: Action, form: &Form, frame: f32) -> Vec<Call> {
         }
         Action::Wrist => sided(hands::WristOp::ID, &["flexion", "deviation", "twist"]),
         Action::PickUp => vec![(hands::interact::PickUpPropOp::ID, [vec![("side", words(grip))], given(&["approach", "strength"])].concat())],
-        Action::Hold => vec![(hands::interact::HoldPropOp::ID, [vec![("side", words(grip))], given(&["approach", "release", "strength"])].concat())],
+        Action::Hold | Action::HoldUp => {
+            let up = PropertyValue::Bool(action == Action::HoldUp);
+            vec![(hands::interact::HoldPropOp::ID, [vec![("side", words(grip)), ("lift", up)], given(&["approach", "release", "strength"])].concat())]
+        }
         Action::Release => vec![(hands::interact::ReleasePropOp::ID, vec![("side", words(grip)), ("frames", number(form.number("release")))])],
-        Action::HandOver => vec![(hands::interact::HandoffPropOp::ID, given(&["overlap", "approach", "strength"]))],
+        Action::HandOver | Action::HandOverUp => {
+            let up = PropertyValue::Bool(action == Action::HandOverUp);
+            vec![(hands::interact::HandoffPropOp::ID, [vec![("lift", up)], given(&["overlap", "approach", "strength"])].concat())]
+        }
         Action::Move => {
             let to = [("x", "prop x"), ("y", "prop y"), ("z", "prop z")].map(|(k, key)| (k, number(form.number(key))));
             vec![(hands::interact::RepositionPropOp::ID, [to.to_vec(), given(&["frames"])].concat())]

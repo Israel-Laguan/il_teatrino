@@ -29,6 +29,8 @@ pub struct Grip {
 struct Place {
     hand: usize,
     point: Vec3,
+    /// Where the arm that carries the prop brings it for this hand, in the actor's frame.
+    meet: Option<Transform>,
 }
 #[derive(Clone)]
 struct Timing {
@@ -106,6 +108,11 @@ fn part(v: &Value) -> Option<Part> {
     };
     Some(Part { solid, at: field(v, "position", Vec3::ZERO, vector).ok()?, turn: field(v, "rotation", Quat::IDENTITY, turn).ok()? })
 }
+/// A place in front of the actor, in the actor's frame.
+pub fn meet(v: &Value) -> Option<Transform> {
+    v.as_object().filter(|v| v.keys().all(|k| k == "position" || k == "rotation"))?;
+    Some(Transform::from_translation(vector(v.get("position")?)?).with_rotation(field(v, "rotation", Quat::IDENTITY, turn).ok()?))
+}
 fn timing(v: &Value, points: [Option<Vec3>; 2]) -> Result<Option<(Timing, Vec<Place>)>, String> {
     let (holds, carry) = (list(v, "holds")?, list(v, "carry")?);
     if holds.is_none() && carry.is_none() {
@@ -128,7 +135,8 @@ fn timing(v: &Value, points: [Option<Vec3>; 2]) -> Result<Option<(Timing, Vec<Pl
             return Err(at("it ends before it starts, or its strength is above 1".into()));
         }
         let point = field(h, "point", points[hand], |v| vector(v).map(Some)).map_err(at)?;
-        read.push((hold, Place { hand, point: point.ok_or_else(|| at("this hand has no grip point".into()))? }));
+        let meet = field(h, "meet", None, |v| meet(v).map(Some)).map_err(at)?;
+        read.push((hold, Place { hand, point: point.ok_or_else(|| at("this hand has no grip point".into()))?, meet }));
     }
     read.sort_by(|a, b| a.0.start.total_cmp(&b.0.start));
     for i in 0..2 {
@@ -169,10 +177,13 @@ pub fn parse(v: &Value) -> Result<Grip, String> {
         }
         _ => return Err("the prop needs either half or shapes".into()),
     };
+    if v.get("meet").is_some() {
+        return Err("meet belongs to a hold".into());
+    }
     let (timing, places) = match timing(v, points)? {
         Some(_) if driver.is_some() => return Err("a prop with holds or carry cannot have a driver".into()),
         Some((timing, places)) => (Some(timing), places),
-        None => (None, points.iter().enumerate().filter_map(|(hand, p)| p.map(|point| Place { hand, point })).collect()),
+        None => (None, points.iter().enumerate().filter_map(|(hand, p)| p.map(|point| Place { hand, point, meet: None })).collect()),
     };
     if places.is_empty() && timing.is_none() {
         return Err("no hand has a grip point".into());
@@ -230,17 +241,17 @@ impl Grip {
     /// The turn of the prop in the actor's frame that a hand takes hold of. `scene` is the turn of the actor outside of any cut,
     /// so this never changes while a cut plays, and a grip never flips.
     fn facing(&self, k: usize, hands: &HandRig, scene: Quat) -> Quat {
+        // The other arm brings it there.
+        if let Some(meet) = self.places[k].meet {
+            return meet.rotation;
+        }
         // The other hand moves a driven prop. Both reach forward, so that is how the driver holds it for this choice.
         if let Some(driver) = self.driver {
             // Its own hand keeps the authored turn.
             if self.places[k].hand == driver {
                 return Quat::IDENTITY;
             }
-            let hand = &hands.hands[driver];
-            let ahead = Vec3::new(if driver == 0 { -0.5 } else { 0.5 }, 0., 1.).normalize();
-            let held = Quat::from_mat3(&Mat3::from_cols(hand.along, hand.normal, hand.along.cross(hand.normal)));
-            let reach = Quat::from_mat3(&Mat3::from_cols(ahead, Vec3::NEG_Y, ahead.cross(Vec3::NEG_Y)));
-            return (reach * held.inverse() * self.local(hands).rotation).normalize();
+            return (forward(driver, &hands.hands[driver]) * self.local(hands).rotation).normalize();
         }
         let meeting = self.timing.as_ref().and_then(|t| t.carry.as_ref()?.meeting(t.holds[k].hand, t.holds[k].start));
         meeting.map_or(self.pose.rotation, |pose| scene.inverse() * pose.turn)
@@ -314,7 +325,7 @@ impl Grip {
     }
     /// The prop in the frame of the hand that holds it, and the digits if the solver has them.
     fn in_hand(&self, k: usize, hands: &HandRig, scene: Quat, facing: Quat) -> (Transform, Option<[[Quat; 3]; 5]>) {
-        let Place { hand: i, point } = self.places[k];
+        let Place { hand: i, point, .. } = self.places[k];
         if let Some(solved) = &hands.solved
             && let Some(Some(grasp)) = solved.grasps.get(k)
             && let Some(Some(bar)) = solved.bars.get(k)
@@ -347,6 +358,26 @@ impl Grip {
         let driven = self.driver.and_then(|i| self.place(i, 0.));
         driven.map_or(self.pose, |k| self.in_hand(k, hands, Quat::IDENTITY, Quat::IDENTITY).0)
     }
+    /// Where the arm that carries the prop brings it for the other hand, and how far it is on the way. After a handoff, it stays
+    /// there until the hand that gave the prop is off it.
+    fn lifted(&self, carrier: usize, frame: f32) -> Option<(Transform, f32)> {
+        let Timing { holds, carry } = self.timing.as_ref()?;
+        let own = self.place(carrier, frame).and_then(|k| Some((self.places[k].meet?, carry.as_ref()?.since(frame))));
+        let other = |(p, h): (&Place, &Hold)| {
+            // Only the hand that gave the prop away. One that comes back later asks for itself.
+            let given = own.filter(|(_, taken)| h.start < *taken).map(|(to, _)| to);
+            Some((p.meet.or(given).filter(|_| p.hand != carrier)?, h.lift(frame)))
+        };
+        // Of two holds shortly after each other, the first fades out while the second comes. A place that is reached counts alone.
+        let odds = |w: f32| w / (1. - w).max(1e-6);
+        let mut sum = 0.;
+        self.places.iter().zip(holds).filter_map(other).filter(|(_, w)| *w > 0.).reduce(|(a, wa), (b, wb)| {
+            sum += if sum == 0. { odds(wa) } else { 0. };
+            let share = odds(wb) / (sum + odds(wb));
+            sum += odds(wb);
+            (Transform::from_translation(a.translation.lerp(b.translation, share)).with_rotation(a.rotation.slerp(b.rotation, share)), wa.max(wb))
+        })
+    }
     /// Fit the hands to the prop at a frame. `scene` is the actor's place in the scene at this frame, `authored` its
     /// turn outside of any cut, and `wrists` are the hands without the grip, in the actor's frame.
     pub fn plan(&self, hands: &mut HandRig, phases: [Phase; 2], frame: f32, scene: Transform, authored: Quat, wrists: [Option<Transform>; 2]) -> Plan {
@@ -374,9 +405,14 @@ impl Grip {
                     self.place(hand, frame).zip(wrists[hand]).map(|(k, base)| {
                         let held = self.fit(k, hands, authored, self.facing(k, hands, authored));
                         let mut wrist = base;
-                        if let Some((pose, weight)) = towards {
-                            wrist = blend(base, inside(pose).mul_transform(inverse(held)), weight, weight);
+                        if let Some((to, weight)) = self.lifted(hand, frame) {
+                            wrist = blend(base, to.mul_transform(inverse(held)), weight, weight);
                             plan.wrists[hand] = Some((wrist, weight));
+                        }
+                        if let Some((pose, weight)) = towards {
+                            wrist = blend(wrist, inside(pose).mul_transform(inverse(held)), weight, weight);
+                            let up = plan.wrists[hand].map_or(0., |(_, up)| up);
+                            plan.wrists[hand] = Some((wrist, up.max(weight)));
                         }
                         plan.prop = Some((wrist.mul_transform(held), Some(Carrier { hand, held, free: 1. - towards.map_or(0., |(_, weight)| weight) })));
                         wrist.mul_transform(held)
@@ -419,6 +455,13 @@ impl Grip {
     }
 }
 
+/// The turn of a wrist that reaches forward and a little inward with the palm down, in the actor's frame.
+pub fn forward(i: usize, hand: &HandProfile) -> Quat {
+    let ahead = Vec3::new(if i == 0 { -0.5 } else { 0.5 }, 0., 1.).normalize();
+    let held = Quat::from_mat3(&Mat3::from_cols(hand.along, hand.normal, hand.along.cross(hand.normal)));
+    let reach = Quat::from_mat3(&Mat3::from_cols(ahead, Vec3::NEG_Y, ahead.cross(Vec3::NEG_Y)));
+    reach * held.inverse()
+}
 fn inverse(t: Transform) -> Transform {
     let turn = t.rotation.inverse();
     Transform::from_translation(turn * -t.translation).with_rotation(turn)

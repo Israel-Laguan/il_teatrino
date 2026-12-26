@@ -175,10 +175,12 @@ First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gr
 | Operator | What happens at the playhead |
 | --- | --- |
 | `grip.pick_up` | The hand (`side`) takes the prop. It reaches for it in the `approach` frames before |
-| `grip.hold` | The hand holds on without carrying, for `frames` or until the end |
+| `grip.hold` | The hand holds on without carrying, for `frames` or until the end. With `lift`, the arm that carries the prop brings it in front of the chest during `approach`, keeps it there while this hand holds on, and lowers it once this hand is off |
 | `grip.reposition` | A prop that no hand carries moves to `x`, `y`, `z` in scene metres within `frames`. `rx`, `ry` and `rz` turn it |
-| `grip.handoff` | The other hand takes the prop, and the first lets go `overlap` frames later |
+| `grip.handoff` | The other hand takes the prop, and the first lets go `overlap` frames later. With `lift`, they meet in front of the chest instead of where the prop is |
 | `grip.release` | The hand lets go and moves away within `frames`. A prop that it carried stays where it is |
+
+**Use `lift` when the arm that carries the prop hangs down.** Without it, the other hand can end up short of the prop, with its arm through the body. If both hands already hold the prop, `grip.handoff` with `lift` brings them to the front, or leaves them there.
 
 `pick_up`, `hold` and `handoff` also take `strength`, and a grip point as `x`, `y` and `z` in prop metres. If the hand already holds the prop, `hold` is refused. `pick_up` and `handoff` then keep that hold, and are refused only if you also give `approach`, `strength` or a grip point. A refused command changes nothing. The caller and the log get the reason. An actor that is out of view must be selected first. Commands right after `cut.apply` are refused until the editor has shown that frame.
 

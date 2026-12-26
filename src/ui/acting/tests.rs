@@ -2,7 +2,7 @@ use super::actions::{any, calls, live, note};
 use super::*;
 use jackdaw_extension::prelude::ParamSpec;
 
-const ALL: [Action; 14] = [
+const ALL: [Action; 16] = [
     Action::Expression,
     Action::NoExpression,
     Action::Viseme,
@@ -14,8 +14,10 @@ const ALL: [Action; 14] = [
     Action::Wrist,
     Action::PickUp,
     Action::Hold,
+    Action::HoldUp,
     Action::Release,
     Action::HandOver,
+    Action::HandOverUp,
     Action::Move,
 ];
 

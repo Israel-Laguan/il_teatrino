@@ -74,7 +74,8 @@ def actor(avatar, clip, performance, at=(0, 0, 0), to=None, turn=0., seconds=(0.
 
 
 # A hand takes a prop from above. So the phone lies on its screen, and the screen is up when the palm turns up.
-LYING = dict(position=[-.2, 1.1, .34], rotation=[0, -60, 180])
+# Turned and tilted so that the wrist can take it.
+LYING = dict(position=[-.12, 1.1, .34], rotation=[-30, -30, 180])
 LINE = 'PP aa nn E FF O DD I PP U SS aa RR E TH O CH I PP aa'
 DEMOS = {
     'wave': dict(
@@ -127,9 +128,9 @@ DEMOS = {
         actors=[actor('Female_Adult_01', 'idle_breathe', score(
             mix((110, dict(subtle_smile=1), 12)), look=look((0, 'prop', dict(head=.8)), (112, 'camera', {})),
             grip=dict(BATON, L=[0, 0, .24], R=[0, 0, .08], holds=[dict(hand='R', start=30, end=68, approach=20), dict(hand='L', start=62, end=98, approach=18, release=14)],
-                      carry=[dict(frame=0, by='world', position=[-.34, 1.08, .42], rotation=[0, 90, 0]), dict(frame=34, by='world', position=[-.34, 1.08, .42], rotation=[0, 90, 0]),
-                             dict(frame=58, by='world', position=[-.16, 1.27, .42], rotation=[0, 90, 0]), dict(frame=70, by='world', position=[-.16, 1.27, .42], rotation=[0, 90, 0]),
-                             dict(frame=94, by='world', position=[.02, 1.08, .42], rotation=[0, 90, 0])])))]),
+                      carry=[dict(frame=0, by='world', position=[-.34, 1.16, .37], rotation=[15, 90, 0]), dict(frame=34, by='world', position=[-.34, 1.16, .37], rotation=[15, 90, 0]),
+                             dict(frame=58, by='world', position=[-.16, 1.35, .37], rotation=[15, 90, 0]), dict(frame=70, by='world', position=[-.16, 1.35, .37], rotation=[15, 90, 0]),
+                             dict(frame=94, by='world', position=[.02, 1.16, .37], rotation=[15, 90, 0])])))]),
     'talk': dict(
         title='Silent talking in close-up', frames=[8, 22, 40, 58, 80, 108], length=121, eye=(.1, 1.56, 1.05), target=(0, 1.48, 0), fov=32,
         actors=[actor('Female_Adult_01', 'talk', score(

@@ -45,8 +45,8 @@
     78,
     116
    ],
-   "scene_sha256": "46988f913d79de169e71ba727531386970c7bd20d97e617850355f1ffd1bd7fb",
-   "sheet_sha256": "0722e3b2d252e0aa65a9930b26a5bb757a4f5ef6d38864c8644b7ef771869b9f"
+   "scene_sha256": "776979327258cf2b1bc213b572a3d8786e7275a57dc3bc5f3c10601e42690be2",
+   "sheet_sha256": "3b98655676be2497455fb41f3c3dd2c05bf76bd5a19e2747c9e615120f7129bc"
   },
   "phone-react": {
    "title": "React to a message",
@@ -110,8 +110,8 @@
     90,
     120
    ],
-   "scene_sha256": "c55a2bcaeec10bb0445421b5ec27a014a70bac6b667b15e0eda72f5af37cfdf6",
-   "sheet_sha256": "2f610fcf9b6503f32b8b3b63ba48b98a44eb6fb94059ef3bac03ac60b946b12b"
+   "scene_sha256": "2ce6ec750f63a4ed5825b3c2dbf2b1f97730ec88c55efd5102345dc61afd77a1",
+   "sheet_sha256": "be46951c253c75c3ad7248b4b6944034c7368901ebbd018cb27f375e489acbd2"
   },
   "talk": {
    "title": "Silent talking in close-up",
