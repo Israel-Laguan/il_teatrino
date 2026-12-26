@@ -46,7 +46,7 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 | Look inside | `take.get` | Everything that was frozen, as JSON |
 
 - **A photo never replaces a file.** `cut.capture` refuses a path that exists. Without a `path`, it uses a new name in `photos/SCENE/` of the project, for which the scene must have been saved once.
-- An edit of the cut while a photo waits cancels the photo, so that photo and take always match.
+- An edit of the cut while a photo waits cancels the photo, unless you undo it in time. So photo and take always match.
 - Numbers of takes are not used again while the editor runs, also after undo. If you undo a photo, the image file stays. The take goes if this photo made it, and otherwise only the photo leaves the take.
 - `cut.get` lists the takes. `saved_as` is the take that has what the cut shows now, or null.
 - After loading, `loaded.problems` says what the take cannot bring back: objects that were added, removed or moved in the scene, or another model or detail level.

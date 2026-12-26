@@ -135,10 +135,15 @@ pub fn install(app: &mut App) {
     }
 }
 
-/// A photo and its take are of the same moment. Runs before [`readback`].
+/// A photo and its take are of the same moment. Runs before [`readback`]. The cut is compared once the picture is rendered and until
+/// it is published. That also finds edits from before, and a large cut costs no time while assets load.
 pub fn compare(world: &mut World) {
-    let waiting: Vec<_> =
-        world.query::<(Entity, &Still)>().iter(world).filter_map(|(e, s)| Some((e, s.cut.clone(), s.frozen.as_ref()?["print"].clone()))).collect();
+    let waiting: Vec<_> = world
+        .query::<(Entity, &Still)>()
+        .iter(world)
+        .filter(|(_, s)| s.dispatched)
+        .filter_map(|(e, s)| Some((e, s.cut.clone(), s.frozen.as_ref()?["print"].clone())))
+        .collect();
     for (e, cut, print) in waiting {
         let now = cuts::find(world, &cut).ok().and_then(|cut| cuts::takes::freeze(world, cut));
         if now.is_none_or(|now| now["print"] != print)
