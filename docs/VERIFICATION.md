@@ -217,7 +217,7 @@ The grips changed after the measurements above, and `hands` was repeated in the 
 
 **With `lift`, both hands reach it.** On 2026-12-26, `hands` handed over a baton and added a second hand that way, on all four avatars. Both hands are on the baton to 0.1 mm, and no wrist passes its limits where they meet. On the way there and back, a wrist can pass them by a few degrees.
 
-One adult also did this with a phone and while walking. Both hands stay on the prop there too, but the wrists have to twist more: up to 21° past their limit with the baton while walking, and up to 54° with the phone, on which the hands also overlap by 12 mm. A person still has to review `props.png`.
+One adult also did this with a phone and while walking. Both hands stay on the prop there too, but the wrists have to twist more: up to 21° past their limit with the baton while walking, and up to 54° with the phone, on which the hands also overlap by 12 mm. The maintainer accepted `props.png` and `sheet.png` on 2026-12-26.
 
 Without the editor, the solver was run once on the skin of the shipped `Female_Adult_01.low.glb`, the only packaged avatar in this repository. The numbers are the distance of the nearest vertex to the prop in mm, for both hands. Negative is inside. The triangles of this level are large, so a palm can touch between its vertices.
 

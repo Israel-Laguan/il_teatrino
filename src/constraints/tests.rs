@@ -551,18 +551,21 @@ fn a_lifted_prop_stays_up_until_the_first_hand_is_off() {
     ];
     let to = actor.transform_point(Vec3::new(0., 1.2, 0.3));
     let [x, y, z] = <[f32; 3]>::from((actor.rotation * turn.rotation).to_euler(EulerRot::XYZ)).map(f32::to_degrees);
-    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0.1],"R":[0,0,-0.1],
-        "holds":[{"hand":"R","start":20,"end":85},{"hand":"R","start":150,"end":160},{"hand":"L","start":80,"approach":20,"meet":{"position":[0,1.2,0.3],"rotation":[0,90,0]}}],
-        "carry":[{"frame":0,"by":"world","position":[3,1.1,-1.7],"rotation":[0,90,0]},{"frame":20,"by":"R"},
-            {"frame":80,"by":"L","position":to.to_array(),"rotation":[x,y,z],"settle":10}]});
-    let (mut app, _, _, prop) = two_arms(grip);
-    let mut off = |f: f32| at(&mut app, f, &[prop])[0].translation.distance(to);
-    for f in [75., 80., 82., 85., 90.] {
-        assert!(off(f) < 2e-3, "frame {f}: {}", off(f));
-    }
-    // Then it goes down, and a plain hold does not bring it up again.
-    for f in [120., 150., 160.] {
-        assert!(off(f) > 0.2, "frame {f}: {}", off(f));
+    // The hand that takes it comes for that, or has held on since before the other one did.
+    for (taken, approach) in [(80, 20), (20, 5), (10, 5)] {
+        let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0.1],"R":[0,0,-0.1],
+            "holds":[{"hand":"R","start":20,"end":85},{"hand":"R","start":150,"end":160},{"hand":"L","start":taken,"approach":approach,"meet":{"position":[0,1.2,0.3],"rotation":[0,90,0]}}],
+            "carry":[{"frame":0,"by":"world","position":[3,1.1,-1.7],"rotation":[0,90,0]},{"frame":20,"by":"R"},
+                {"frame":80,"by":"L","position":to.to_array(),"rotation":[x,y,z],"settle":10}]});
+        let (mut app, _, _, prop) = two_arms(grip);
+        let mut off = |f: f32| at(&mut app, f, &[prop])[0].translation.distance(to);
+        for f in [75., 80., 82., 85., 90.] {
+            assert!(off(f) < 2e-3, "frame {f}: {}", off(f));
+        }
+        // Then it goes down, and a plain hold does not bring it up again.
+        for f in [120., 150., 160.] {
+            assert!(off(f) > 0.2, "frame {f}: {}", off(f));
+        }
     }
 }
 

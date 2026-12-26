@@ -361,8 +361,8 @@ impl Grip {
     /// Where the arm that carries the prop brings it for the other hand, and how far it is on the way. After a handoff, it stays
     /// there until the hand that gave the prop is off it.
     fn lifted(&self, carrier: usize, frame: f32) -> Option<(Transform, f32)> {
-        let holds = &self.timing.as_ref()?.holds;
-        let own = self.place(carrier, frame).and_then(|k| Some((self.places[k].meet?, holds[k].start)));
+        let Timing { holds, carry } = self.timing.as_ref()?;
+        let own = self.place(carrier, frame).and_then(|k| Some((self.places[k].meet?, carry.as_ref()?.since(frame))));
         let other = |(p, h): (&Place, &Hold)| {
             // Only the hand that gave the prop away. One that comes back later asks for itself.
             let given = own.filter(|(_, taken)| h.start < *taken).map(|(to, _)| to);

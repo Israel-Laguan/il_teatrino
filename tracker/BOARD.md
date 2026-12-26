@@ -211,7 +211,7 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 - **T-119** [F-030] Review by a person: the phone, finger and wrist sheets, and the palm-first grip while the hands move [Left open by PR-009]
 - **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set [Left open by PR-009]
 - **T-121** [F-031] Hold a bar with the palms up [Prototype only]
-- **T-122** [F-031] Let a hand reach a prop that the other hand carries with a hanging arm, and a person reviews `props.png` and `sheet.png` [Left open by PR-010. Found in the live check of PR-013] [Part 3 of PR-014 adds `lift`, with which `hands` passes. In review. Waits for a person to look at `props.png` and `sheet.png`]
+- **T-122** [F-031] Let a hand reach a prop that the other hand carries with a hanging arm, and a person reviews `props.png` and `sheet.png` [Left open by PR-010. Found in the live check of PR-013] [Part 3 of PR-014 adds `lift`, with which `hands` passes. Done. The maintainer accepted the pictures on 2026-12-26]
 - **T-123** [F-034] A person reviews the gesture sheets and the faces [Left open by PR-011. The live checks were done in PR-013]
 - **T-124** [F-033] Test the face names on a model that was made with only FACS or SRanipal shapes [The other points were fixed in PR-013]
 - **T-125** [F-035] A person reviews eyes, lids and head turns [Left open by PR-012. The live checks were done in PR-013]

@@ -176,6 +176,11 @@ impl Carry {
         self.0.partition_point(|k| k.frame <= frame).saturating_sub(1)
     }
 
+    /// Since when the prop is with the hand or in the place that has it at a frame.
+    pub fn since(&self, frame: f32) -> f32 {
+        self.0[self.index(frame)].frame
+    }
+
     pub fn at(&self, frame: f32) -> Carried {
         let k = self.index(frame);
         let (key, next) = (&self.0[k], self.0.get(k + 1));
