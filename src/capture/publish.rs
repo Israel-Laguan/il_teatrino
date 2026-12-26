@@ -60,14 +60,21 @@ pub(super) fn check_output_ownership(out: &str, cel: bool) -> std::io::Result<()
 
 /// A photo never replaces a file. A preview may replace only another preview.
 pub(super) fn check_free(out: &str, cel: bool, preview: bool) -> std::io::Result<()> {
-    let record = format!("{out}.sample.json");
-    if preview && fs::read(&record).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|s| s["preview"] == true) {
-        return Ok(());
-    }
-    let more: &[&str] = if cel { &[".depth.png", ".semantic.png", ".cel.png"] } else { &[] };
-    for path in ["", ".sample.json"].iter().chain(more).map(|end| format!("{out}{end}")) {
-        if Path::new(&path).try_exists()? {
-            let who = if preview { "a preview replaces only another preview" } else { "a photo never replaces a file" };
+    let old = fs::read(format!("{out}.sample.json")).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    let old = old.filter(|s| preview && s["preview"] == true);
+    let who = if preview { "a preview replaces only another preview" } else { "a photo never replaces a file" };
+    for (name, end) in [("png", ""), ("png", ".sample.json"), ("depth", ".depth.png"), ("semantic_id", ".semantic.png"), ("cel", ".cel.png")] {
+        let mine = old.as_ref().is_some_and(|s| s.get(name).is_some());
+        let written = cel || name == "png";
+        let path = format!("{out}{end}");
+        if mine && !written {
+            // It would stay, and belong to nothing.
+            return Err(Error::new(
+                ErrorKind::AlreadyExists,
+                format!("the preview at {out} has depth, ID and CelOutline images. Use cel again, or another path"),
+            ));
+        }
+        if written && !mine && Path::new(&path).try_exists()? {
             return Err(Error::new(ErrorKind::AlreadyExists, format!("{path} exists, and {who}")));
         }
     }
@@ -80,9 +87,9 @@ pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {
     let clean = |s: &str| s.chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '_' }).collect::<String>();
     let folder = project.join("photos").join(clean(&scene.file_stem()?.to_string_lossy()));
     fs::create_dir_all(&folder).ok()?;
-    (1..10_000)
-        .map(|i| folder.join(format!("{}-f{frame:03}-{i}.png", clean(cut))).to_string_lossy().into_owned())
-        .find(|p| [p.clone(), format!("{p}.sample.json"), journal_path(p)].iter().all(|p| !Path::new(p).exists()))
+    // Free for all images, so that it does not matter which ones the photo has.
+    let free = |p: &String| check_free(p, true, false).is_ok() && !Path::new(&journal_path(p)).exists();
+    (1..10_000).map(|i| folder.join(format!("{}-f{frame:03}-{i}.png", clean(cut))).to_string_lossy().into_owned()).find(free)
 }
 
 fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {
@@ -262,10 +269,16 @@ mod tests {
         let (dir, out) = folder("free");
         assert!(check_free(&out, true, false).is_ok() && check_free(&out, true, true).is_ok());
         publish(&out, json!({"preview": true}), batch(1)).unwrap();
-        assert!(check_free(&out, false, true).is_ok());
-        assert_eq!(check_free(&out, false, false).unwrap_err().kind(), ErrorKind::AlreadyExists);
+        assert!(check_free(&out, true, true).is_ok());
+        assert_eq!(check_free(&out, true, false).unwrap_err().kind(), ErrorKind::AlreadyExists);
+        // The other images of a preview would be left over.
+        assert!(check_free(&out, false, true).unwrap_err().to_string().contains("Use cel again"));
+        // This preview has only one image, so the others are of someone else.
+        fs::write(format!("{out}.sample.json"), r#"{"preview": true, "png": {}}"#).unwrap();
+        assert!(check_free(&out, false, true).is_ok() && check_free(&out, true, true).is_err());
+        fs::remove_file(format!("{out}.sample.json")).unwrap();
         publish(&out, json!({"preview": false}), batch(1)).unwrap();
-        assert!(check_free(&out, false, true).unwrap_err().to_string().contains("only another preview"));
+        assert!(check_free(&out, true, true).unwrap_err().to_string().contains("only another preview"));
         // A file of someone else, an old capture without the mark, and the other images of a set.
         let other = dir.join("other.png").to_string_lossy().into_owned();
         fs::write(&other, "x").unwrap();
@@ -283,7 +296,10 @@ mod tests {
         let first = free_path(&scene, "shot/1", 7).unwrap();
         assert_eq!(first, dir.join("photos/my_scene/shot_1-f007-1.png").to_string_lossy());
         fs::write(format!("{first}.sample.json"), "{}").unwrap();
-        assert!(free_path(&scene, "shot/1", 7).unwrap().ends_with("shot_1-f007-2.png"));
+        let second = free_path(&scene, "shot/1", 7).unwrap();
+        assert!(second.ends_with("shot_1-f007-2.png"));
+        fs::write(format!("{second}.depth.png"), "x").unwrap();
+        assert!(free_path(&scene, "shot/1", 7).unwrap().ends_with("shot_1-f007-3.png"));
         fs::remove_dir_all(dir).unwrap();
     }
 

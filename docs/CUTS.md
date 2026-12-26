@@ -29,7 +29,7 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 - An actor with a track is in shot where a cut sets `shown`. Without a way of its own it stands where the scene has it, and its clip plays from the start.
 - An actor without a track is in every cut. If a cut gives it a way, it stays in all other cuts, where it was. There it plays only if the cut sets a `track`, `clip`, `layer` or `performance` for it.
 
-**To copy an actor, use `il_teatrino.character.duplicate`.** The copy gets the settings of the first one in every cut, and `offset` also moves its way. Holds, contacts and points to look at stay where they were. With Jackdaw's own Duplicate, the copy of an actor with a track starts out of shot, because no cut has settings for its new id yet.
+**To copy an actor, use `il_teatrino.character.duplicate`.** The copy gets the settings of the first one in every cut, and `offset` also moves its way. Holds, contacts and points to look at stay where they were, and what the cuts set for children of the actor is not copied. With Jackdaw's own Duplicate, the copy of an actor with a track starts out of shot, because no cut has settings for its new id yet.
 
 ## Takes
 
@@ -45,17 +45,20 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 | Tidy up | `take.hide` | Leaves it out of the panel. Nothing is deleted |
 | Look inside | `take.get` | Everything that was frozen, as JSON |
 
-- **A photo never replaces a file.** `cut.capture` refuses a path that exists. Without a `path`, it uses a new name in `photos/SCENE/` of the project.
-- Numbers of takes are not used again. If you undo a photo, its take goes and the image file stays.
+- **A photo never replaces a file.** `cut.capture` refuses a path that exists. Without a `path`, it uses a new name in `photos/SCENE/` of the project, for which the scene must have been saved once.
+- An edit of the cut while a photo waits cancels the photo, so that photo and take always match.
+- Numbers of takes are not used again while the editor runs, also after undo. If you undo a photo, the image file stays. The take goes if this photo made it, and otherwise only the photo leaves the take.
 - `cut.get` lists the takes. `saved_as` is the take that has what the cut shows now, or null.
 - After loading, `loaded.problems` says what the take cannot bring back: objects that were added, removed or moved in the scene, or another model or detail level.
 - Undo does not bring back the post-processing that a take replaced, because it is not in the document.
 - Poses from `canonical.apply_pose_json` and `canonical.play_clip` are not part of a take. The photo command says so when an actor has one.
+- If a photo is published but its take cannot be written, `cut.readiness` says so in `last_error`. The image stays, and `settings` in its `.sample.json` is the print that its take would have.
+- Version 1.0.0 knows nothing about takes and can still replace a photo at the same path. Do not let it write to the same folder.
 - Files such as models, textures and clips are not in a take. The `.sample.json` of a photo has their hashes.
 
 ## Clone and erase
 
-`cut.clone` makes another cut with the same camera, lens, settings and labels. Notes and takes stay with the first. `cut.erase` removes a cut with its settings and takes, and reports the image files that stay. Each is one undo step. A cut of a core scene cannot be cloned, because its cast is found by its name.
+`cut.clone` makes another cut with the same camera, lens, settings and labels. Notes and takes stay with the first. `cut.erase` removes a cut with its settings and takes, and reports the image files that stay. Each is one undo step. A cut of a core scene can be neither cloned nor erased: its cast is found by its name, and the manifest would bring it back.
 
 ## In the panel
 

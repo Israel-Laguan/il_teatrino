@@ -167,7 +167,7 @@ impl JackdawExtension for MyExtension {
                         stage::core_eval::sync_core_placements.after(stage::core_eval::evaluate_active_cut),
                         (stage::core_eval::apply_keyed_lights, stage::core_eval::apply_cut_lights).chain().after(stage::core_eval::evaluate_active_cut),
                         stage::stage_tracks.after(stage::core_eval::sync_core_placements),
-                        capture::readback.after(material_slots::apply),
+                        (capture::compare, capture::readback).chain().after(material_slots::apply),
                         post_process::sync_viewport_post_process,
                         update_panel_status,
                         canonical::sync_garment_slots,

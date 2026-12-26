@@ -187,7 +187,9 @@ pub(super) fn note(
             continue;
         }
         let (name, note) = cut.map_or(("", ""), |c| (&c.name, &c.notes));
-        if (field.cut != name || field.note != note) && !(focused && field.cut == name) {
+        // What is typed stays until it is written, also if another cut comes on screen.
+        let busy = focused && (field.cut == name || typed != field.note);
+        if (field.cut != name || field.note != note) && !busy {
             text.editor_mut().set_text(note);
             field.cut = name.to_owned();
             field.note = note.to_owned();

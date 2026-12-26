@@ -36,7 +36,7 @@ _See [prs/](prs/) for PR groupings with file estimates._
 - **M-013** F-020 / T-033 Resources and crowds
 - **M-014** F-021 / T-034 Editor and evidence
 
-The signed build passed 13 Rust tests, five Python checks and 31 live preview bindings. Benchmarking is complete for paired idle crowds. PR-008 added mixed-tier timing, repeated loads and full-catalog measurements, see [Verification](../docs/VERIFICATION.md). Remaining validation includes continuous contacts and T-038. Only completed acceptance checks are marked in TASKS.
+The signed build passed 13 Rust tests, five Python checks and 31 live preview bindings. Benchmarking is complete for paired idle crowds. PR-008 added mixed-tier timing, repeated loads and full-catalog measurements, see [Verification](../docs/VERIFICATION.md). Remaining validation includes continuous contacts. Only completed acceptance checks are marked in TASKS.
 
 See [Rocketbox packaging](../docs/ROCKETBOX_PIPELINE.md). Related work includes M-001, M-002, M-004, M-005 and M-006.
 

@@ -624,6 +624,12 @@ def takes(out, folder, project, port):
         refused(stage, 'cut.capture', 'a photo never replaces a file', path=str(photos/'trial.png'), width=64, height=64)
         stage.check('previews and refusals change nothing', stage.document() == document)
 
+        for name, params in dict(small=dict(cel=True), large=dict(cel=True)).items():
+            editor.op('cut.capture', path=str(photos/'set.png'), width=64 if name == 'small' else 96, height=64, preview=True, **params)
+            editor.measure(60)
+        stage.check('a preview replaces all images of another one', json.loads((photos/'set.png.sample.json').read_text())['cel']['width'] == 96)
+        refused(stage, 'cut.capture', 'Use cel again', path=str(photos/'set.png'), width=64, height=64, preview=True)
+
         # Change something of every kind.
         op('performance.load', **ME, json=json.dumps(ELSEWHERE))
         op('hand.wrist', **ME, side='left', twist=-20.)
@@ -672,6 +678,23 @@ def takes(out, folder, project, port):
         stage.check('or from the scene, with the same actors in shot', all(set(n['set_here']) <= {'shown'} for n in now['nodes']) and now['lens'] is not None, [n['set_here'] for n in now['nodes']])
         one_step('take.hide', lambda: op('take.hide', take=3))
         op('take.load', take=1)
+
+        # An edit while a photo waits, and the number of a take after undo.
+        stage.show('acting', 45)
+        document = stage.document()
+        editor.op('cut.capture', path=str(photos/'late.png'), width=2048, height=2048)
+        op('hand.wrist', **ME, side='right', flexion=7.)
+        editor.measure(60)
+        said = report(editor.op('cut.readiness'))
+        stage.check('an edit cancels a photo that waits', not (photos/'late.png').exists() and 'late.png' in (said['last_error'] or ''), said)
+        stage.history('undo')
+        stage.check('and leaves nothing behind', stage.document() == document)
+        op('hand.wrist', **ME, side='right', flexion=8.)
+        n, _ = photo('undone', 45)
+        stage.history('undo')
+        stage.check('a number is not given out again after undo', photo('next', 45)[0] == n+1, n)
+        stage.history('undo')
+        stage.history('undo')
 
         # A cut without a lens gets none from a take that had none.
         stage.show('second', 0)
@@ -723,6 +746,25 @@ def takes(out, folder, project, port):
         stage.check('a take can be loaded after a restart', same(second, film(stage, 'acting')))
         op('take.load', take=1)
         stage.check('and so can the first', same(first, film(stage, 'acting')))
+        # A pose that is in no take. The photo says so if the actor is in shot.
+        editor.op('canonical.apply_pose_json', entity='Actor1', json='{"id": "still"}')
+        for n, frame in ((1, 90), (2, 91)):
+            op('take.load', take=n)
+            stage.show('acting', frame)
+            said = editor.op('cut.capture', path=str(photos/f'pose{n}.png'), width=64, height=64)
+            editor.wait_file(photos/f'pose{n}.png.sample.json', 60)
+            editor.measure(5)
+            stage.check('a pose outside of takes is named' if n == 1 else 'but not of someone who is not in shot', ('Actor1' in said) == (n == 1), said[:300])
+        # A way of the actor itself, which the cut does not have.
+        text = (project/'assets/scenes/two.bsn').read_text()
+        old = 'start: glam::Vec3 { x: 0.0, y: 0.0, z: 0.0 }'
+        (project/'assets/scenes/way.bsn').write_text(text.replace(old, old.replace('x: 0.0', 'x: 0.25')))
+        editor.client.call('save_scene')
+        editor.open('way.bsn', 'acting', 2)
+        op('cut.change', cut='acting', changes=json.dumps({'nodes': {'Actor0': {'track.start': None, 'track.end': None}}}))
+        copy = report(op('character.duplicate', entity='Actor0', offset='0,0,-1'))['name']
+        starts = {n['name']: n['now']['track']['start'] for n in state(stage, 'acting')['nodes'] if n['shown'] and 'track' in n['now']}
+        stage.check('a copy moves the way of the actor itself', starts['Actor0'] == [.25, 0, 0] and starts[copy] == [.25, 0, -1], starts)
         checks.update(stage.checks)
     return checks
 

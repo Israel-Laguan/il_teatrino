@@ -16,7 +16,7 @@ No release version is assigned yet.
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 59 in the first part | First part merged as [#20](https://github.com/Israel-Laguan/il_teatrino/pull/20). Open: takes are in review in PR-014, videos wait for PR-016 | T-079-T-082 | M-023, M-025 |
+| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 59 in the first part | First part merged as [#20](https://github.com/Israel-Laguan/il_teatrino/pull/20). Settings per cut came with PR-014. Open: videos wait for PR-016 | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
@@ -30,7 +30,7 @@ T-095 + T-096 (spikes, both passed)
         └── PR-016 (Compare and Video)
 
 PR-014 + PR-016
-    └── Rest of PR-013: settings per cut, and videos. Everything else does not wait
+    └── Rest of PR-013: videos. Everything else does not wait
 
 Stable Jackdaw release
     └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now

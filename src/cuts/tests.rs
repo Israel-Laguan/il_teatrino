@@ -765,3 +765,67 @@ fn a_node_in_the_preview_counts_where_it_belongs() {
     app.world_mut().get_mut::<Transform>(e).unwrap().translation.x = 6.;
     assert_ne!(print_of(&mut app, a), print);
 }
+#[test]
+fn a_copy_takes_the_way_of_the_actor_along() {
+    let way = IlTeatrinoTrack { start: Vec3::X, end: Vec3::NEG_X, ..default() };
+    let moved = copy::along(way.clone(), Vec3::X);
+    assert_eq!((moved.start, moved.via, moved.end), (Vec3::X * 2., Vec3::ZERO, Vec3::ZERO));
+    assert_eq!(copy::along(IlTeatrinoTrack { via_t: 0.5, ..way }, Vec3::X).via, Vec3::X);
+    // It stands at its node, which was moved.
+    assert_eq!(copy::along(default(), Vec3::X), IlTeatrinoTrack::default());
+}
+#[test]
+fn a_take_notices_a_hidden_prop() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let chair = app.world_mut().spawn((SceneNodeId(11), Name::new("Chair"), Transform::IDENTITY, Visibility::Inherited)).id();
+    let take = takes::freeze(app.world_mut(), a).unwrap();
+    app.world_mut().entity_mut(chair).insert(Visibility::Hidden);
+    assert_ne!(print_of(&mut app, a), take["print"]);
+    assert!(takes::thaw(app.world_mut(), a, &take).unwrap().notes[0].contains("other objects"));
+}
+#[test]
+fn a_loaded_take_counts_as_saved_and_sets_no_more_than_it_must() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let e = app
+        .world_mut()
+        .spawn((SceneNodeId(9), Name::new("Neo"), character(""), IlTeatrinoTrack { cut: EVERYWHERE.into(), ..default() }, Transform::from_xyz(1., 0., 0.)))
+        .id();
+    // The clip starts the way of an actor that stands still in other cuts.
+    set_on(&mut app, a, 9, &[("character.clip", json!("walk"))]);
+    let take = takes::freeze(app.world_mut(), a).unwrap();
+    assert_eq!(take["nodes"]["9"]["values"]["track.start"], json!([1., 0., 0.]));
+    let back = takes::thaw(app.world_mut(), a, &take).unwrap();
+    assert_eq!(back.settings, *app.world().get::<CutSettings>(a).unwrap());
+    // It moves in the scene. The take keeps its way, and the picture is the same again.
+    app.world_mut().get_mut::<Transform>(e).unwrap().translation.x = 5.;
+    let back = takes::thaw(app.world_mut(), a, &take).unwrap();
+    assert!(back.notes.is_empty(), "{:?}", back.notes);
+    app.world_mut().entity_mut(a).insert(back.settings);
+    assert_eq!(print_of(&mut app, a), take["print"]);
+    // Turning it is seen, because a way has no turn.
+    app.world_mut().get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(1.);
+    assert!(takes::thaw(app.world_mut(), a, &take).unwrap().notes[0].contains("Neo was moved"));
+}
+#[test]
+fn work_on_an_actor_out_of_shot_is_not_saved_yet() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    app.world_mut().spawn((SceneNodeId(9), character(""), IlTeatrinoTrack::default(), Transform::IDENTITY));
+    let mut all = takes::Takes::default();
+    let before = takes::freeze(app.world_mut(), a).unwrap();
+    all.keep(&before);
+    assert!(all.has(&before));
+    set_on(&mut app, a, 9, &[("character.speed", json!(3.))]);
+    let after = takes::freeze(app.world_mut(), a).unwrap();
+    assert_eq!(after["print"], before["print"]);
+    assert!(!all.has(&after));
+}
+#[test]
+fn undo_gives_no_number_back() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    app.world_mut().get_resource_or_init::<takes::Numbers>().0.insert("1".into(), 4);
+    assert_eq!(takes::open(app.world_mut(), a).keep(&json!({"print": "x"})), 5);
+}

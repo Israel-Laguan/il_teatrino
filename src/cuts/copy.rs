@@ -26,6 +26,18 @@ pub(super) fn remove<T: Component + Reflect>(world: &mut World, e: Entity) -> bo
     done
 }
 
+/// The same way somewhere else. Without a way of its own, an actor stands where its node is, which has moved already.
+pub(super) fn along(mut track: IlTeatrinoTrack, offset: Vec3) -> IlTeatrinoTrack {
+    if [track.start, track.via, track.end] != [Vec3::ZERO; 3] {
+        track.start += offset;
+        track.end += offset;
+        if track.via != Vec3::ZERO || (track.via_t > 0. && track.via_t < 1.) {
+            track.via += offset;
+        }
+    }
+    track
+}
+
 /// A name that no cut and no node has.
 fn free_name(world: &mut World, name: &str) -> String {
     let mut taken: Vec<String> = world.query::<&IlTeatrinoCut>().iter(world).map(|c| c.name.clone()).collect();
@@ -93,8 +105,12 @@ pub fn cut_erase(In(params): In<OperatorParameters>, world: &mut World) -> Opera
         Err(reason) => return refused(world, "cut", &reason),
     };
     let name = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone()).unwrap_or_default();
-    if world.get::<ImportedCut>(cut).is_some() {
-        return refused(world, "cut", "this cut is in the manifest of a core scene, and only there");
+    if change::from_manifest(world, &name) {
+        return refused(
+            world,
+            "cut",
+            "a cut of a core scene cannot be erased, because its manifest brings it back. If the manifest is not loaded, load it with core.load_scene first",
+        );
     }
     if let Some(reason) = change::old_form(world, &name) {
         return refused(world, "cut", &reason);
@@ -138,6 +154,9 @@ pub fn duplicate(In(params): In<OperatorParameters>, world: &mut World) -> Opera
     let [(node, id)] = &found[..] else {
         return refused(world, "duplicate", "name one actor or prop, or select one");
     };
+    if world.get::<stage::core_eval::CorePlacementBinding>(*node).is_some() || world.get::<stage::core_eval::CoreLightBinding>(*node).is_some() {
+        return refused(world, "duplicate", "the manifest of a core scene places this node, and would put the copy at the same place");
+    }
     let before: BTreeSet<Entity> = world.query_filtered::<Entity, With<SceneNodeId>>().iter(world).collect();
     let offset = params.as_vec3("offset").unwrap_or(Vec3::ZERO);
     let mut copy = None;
@@ -148,7 +167,15 @@ pub fn duplicate(In(params): In<OperatorParameters>, world: &mut World) -> Opera
         let parent = world.get::<ChildOf>(*node).map(|p| p.0);
         let mut new = world.query::<(Entity, &SceneNodeId, Option<&ChildOf>)>();
         copy = new.iter(world).find(|(e, _, p)| !before.contains(e) && p.map(|p| p.0) == parent).map(|(e, id, _)| (e, key(id)));
-        let Some((_, to)) = &copy else { return false };
+        let Some((e, to)) = &copy else { return false };
+        // A way of the actor itself, for every cut that sets none.
+        if let Some(track) = world.get::<IlTeatrinoTrack>(*e).cloned()
+            && let moved = along(track.clone(), offset)
+            && moved != track
+            && !write_document(world, *e, &moved).is_finished()
+        {
+            return false;
+        }
         let mut cuts = world.query::<(Entity, &CutSettings)>();
         let cuts: Vec<_> = cuts.iter(world).filter_map(|(e, s)| Some((e, s.clone(), s.nodes.get(id)?.clone()))).collect();
         cuts.into_iter().all(|(e, mut settings, mut values)| {

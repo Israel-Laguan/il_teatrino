@@ -89,7 +89,7 @@ The blocks below are **MCP tool calls**, expressed as a tool name and JSON argum
    {"id":"il_teatrino.cut.capture","history":false,"params":{"path":"/tmp/il-teatrino-shot.png","width":960,"height":402}}
    ```
 
-   This is a photo: it makes a [take](CUTS.md#takes) and refuses a path that exists. Add `"preview":true` for a trial, which makes no take and may replace another preview. Without a `path`, the photo gets a new name in the project, which the command reports.
+   This is a photo: it makes a [take](CUTS.md#takes) and refuses a path that exists. Add `"preview":true` for a trial, which makes no take and may replace another preview. Without a `path`, the photo gets a new name in the project, which the command reports. That needs a saved scene.
 
 3. Wait for `/tmp/il-teatrino-shot.png.sample.json` before changing the active cut or frame. The operator returns when the capture is **queued**, not when the PNG is ready. Only one capture can be pending, and a change to the frame, scene, materials or asset files cancels it, as does the readiness timeout. A successful operator call alone is not proof of a complete image. If the sample does not appear, read `last_error` from `il_teatrino.cut.readiness`. For a provenance sidecar, call `il_teatrino.cut.write_provenance` separately with `{"cut":"CUT-01","path":"/tmp/il-teatrino-shot.png"}` in `params` while the intended cut is active.
 

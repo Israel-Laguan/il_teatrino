@@ -123,6 +123,11 @@ mod tests {
         all.iter_mut(app.world_mut()).find(|c| c.name == "A").unwrap().notes = "other".into();
         app.update();
         assert_eq!(shown(&app), "new");
+        for cut in ["B", "A"] {
+            app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some(cut.into());
+            app.update();
+            assert_eq!(shown(&app), "new");
+        }
         // Nothing was changed, so leaving it writes nothing. A write would need the editor.
         app.world_mut().get_mut::<EditableText>(field).unwrap().editor_mut().set_text("old");
         app.world_mut().resource_mut::<InputFocus>().clear();

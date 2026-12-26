@@ -75,7 +75,7 @@ pub(super) fn effective(world: &World, e: Entity, values: Option<&Values>, cut: 
     let mut out = json!({});
     let mut shown = values.and_then(|v| v.get(SHOWN)).is_none_or(|v| v == "true");
     if let Some(own) = world.get::<IlTeatrinoTrack>(e).filter(|own| !still(own, values)) {
-        let home = stage::preview::authored(world, e).map_or(Vec3::ZERO, |t| t.translation);
+        let home = stage::preview::authored(world, e).map_or(Vec3::ZERO, |(t, _)| t.translation);
         let (track, there) = track(own, home, values, &cut.name, cut.duration_frames);
         shown = there;
         out["track"] = object(&track, &["cut"]);

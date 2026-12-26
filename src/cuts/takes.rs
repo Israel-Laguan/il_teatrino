@@ -40,9 +40,17 @@ impl Takes {
         }
         self.all().into_iter().find(|t| t.1["print"] == *print).map(|t| t.0)
     }
-    /// Keep these settings, in a new take if no take has them.
+    /// Whether a take has all of these settings, also those of nodes that are not in shot.
+    pub fn has(&self, frozen: &Value) -> bool {
+        self.all().iter().any(|t| t.1["all"] == frozen["all"])
+    }
+    /// A photo goes to the take with the same picture, if there is one.
     pub fn keep(&mut self, frozen: &Value) -> u32 {
-        let number = self.with(&frozen["print"]).unwrap_or_else(|| {
+        let same = self.with(&frozen["print"]);
+        self.keep_in(same, frozen)
+    }
+    fn keep_in(&mut self, same: Option<u32>, frozen: &Value) -> u32 {
+        let number = same.unwrap_or_else(|| {
             self.last += 1;
             let mut take = frozen.clone();
             take["photos"] = json!([]);
@@ -81,8 +89,28 @@ fn split(now: &Value) -> (BTreeMap<String, Value>, BTreeMap<String, Value>) {
     free.insert(SHOWN.into(), now[SHOWN].clone());
     (free, fixed)
 }
-fn place(world: &World, e: Entity) -> Value {
-    stage::preview::authored(world, e).map_or(Value::Null, |t| json!([t.translation.to_array(), t.rotation.to_array(), t.scale.to_array()]))
+/// Where a node is in the scene, as far as that counts. A way or `shown` of the cut wins over it.
+fn place(world: &World, e: Entity, on_way: bool, shown: bool) -> Value {
+    stage::preview::authored(world, e).map_or(Value::Null, |(t, seen)| {
+        let seen = if on_way || shown { default() } else { seen };
+        json!([(!on_way).then(|| t.translation.to_array()), t.rotation.to_array(), t.scale.to_array(), format!("{seen:?}")])
+    })
+}
+/// The highest number that each cut gave out since the editor started. Undo takes back the count of the cut itself.
+#[derive(Resource, Default)]
+pub(super) struct Numbers(pub BTreeMap<String, u32>);
+/// The takes of a cut, ready for a new one.
+pub(super) fn open(world: &mut World, cut: Entity) -> Takes {
+    let mut takes = world.get::<Takes>(cut).cloned().unwrap_or_default();
+    let given = world.get::<SceneNodeId>(cut).map(key).and_then(|id| world.get_resource::<Numbers>()?.0.get(&id).copied());
+    takes.last = takes.last.max(given.unwrap_or(0));
+    takes
+}
+fn write(world: &mut World, cut: Entity, takes: &Takes) -> bool {
+    if let Some(id) = world.get::<SceneNodeId>(cut).map(key) {
+        world.get_resource_or_init::<Numbers>().0.insert(id, takes.last);
+    }
+    write_document(world, cut, takes).is_finished()
 }
 
 /// Everything that a cut shows, whether a value comes from the cut or from the scene.
@@ -92,13 +120,13 @@ pub fn freeze(world: &mut World, cut: Entity) -> Option<Value> {
     let mut all = world.query_filtered::<(Entity, &SceneNodeId, Option<&Name>), Without<IlTeatrinoCut>>();
     let mut all: Vec<_> = all.iter(world).map(|(e, id, name)| (key(id), e, name.map(|n| n.to_string()))).collect();
     all.sort();
-    let (mut nodes, mut seen, mut rest) = (serde_json::Map::new(), vec![], vec![]);
+    let (mut nodes, mut seen, mut unseen, mut rest) = (serde_json::Map::new(), vec![], vec![], vec![]);
     for (id, e, name) in all {
         let values = settings.nodes.get(&id);
         let now = state::effective(world, e, values, &own);
         if values.is_none() && now.as_object().is_none_or(|n| n.len() < 2) {
             // A cut cannot change it, but it can be moved.
-            rest.push(json!([id, place(world, e)]));
+            rest.push(json!([id, place(world, e, false, false)]));
             continue;
         }
         let (mut free, fixed) = split(&now);
@@ -113,8 +141,10 @@ pub fn freeze(world: &mut World, cut: Entity) -> Option<Value> {
         let mut node = json!({"name": name, "values": free, "set": keys});
         if shown {
             node["fixed"] = json!(fixed);
-            node["place"] = place(world, e);
+            node["place"] = place(world, e, node["values"].get("track.start").is_some(), values.is_some_and(|v| v.contains_key(SHOWN)));
             seen.push(json!([id, node["values"], node["fixed"], node["place"]]));
+        } else {
+            unseen.push(json!([id, node["values"]]));
         }
         nodes.insert(id, node);
     }
@@ -124,7 +154,9 @@ pub fn freeze(world: &mut World, cut: Entity) -> Option<Value> {
     let manifest = world.get_resource::<stage::core_eval::CoreSceneSource>().and_then(|s| s.print(&own.name));
     let rest = state::short(&json!(rest).to_string());
     let print = state::short(&json!([camera, lens, post, manifest, rest, seen]).to_string());
-    Some(json!({"print": print, "cut": camera, "lens": lens, "post": post, "manifest": manifest, "rest": rest, "nodes": nodes, "hidden": false}))
+    // Work on a node that is not in shot changes no picture, but a retake must not lose it.
+    let all = state::short(&json!([print, unseen]).to_string());
+    Some(json!({"print": print, "all": all, "cut": camera, "lens": lens, "post": post, "manifest": manifest, "rest": rest, "nodes": nodes, "hidden": false}))
 }
 
 /// What a cut gets when it goes back to a take.
@@ -161,21 +193,29 @@ pub(super) fn thaw(world: &mut World, cut: Entity, take: &Value) -> Result<Loade
         let now = state::effective(world, *e, None, &out.cut);
         let Some(node) = nodes.get(id) else {
             if now.as_object().is_none_or(|n| n.len() < 2) {
-                rest.push(json!([id, place(world, *e)]));
+                rest.push(json!([id, place(world, *e, false, false)]));
             } else if now[SHOWN] != false {
                 out.notes.push(format!("{name} is new since the take"));
             }
             continue;
         };
-        let (scene, _) = split(&now);
-        // What the take had from the scene stays that way, as long as the scene still says the same.
+        // What the take had from the scene stays that way, as long as it still comes out the same. One value can bring others: a
+        // clip starts the way of an actor that stood still.
         let set: BTreeSet<_> = node["set"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-        let values = node["values"].as_object().into_iter().flatten().filter(|(k, v)| set.contains(k.as_str()) || scene.get(*k) != Some(*v));
-        let values: Values = values.map(|(k, v)| (k.clone(), v.to_string())).collect();
+        let want = node["values"].as_object().ok_or("the take is damaged")?;
+        let mut values: Values = want.iter().filter(|(k, _)| set.contains(k.as_str())).map(|(k, v)| (k.clone(), v.to_string())).collect();
+        let (free, fixed) = loop {
+            let (free, fixed) = split(&state::effective(world, *e, Some(&values), &out.cut));
+            let before = values.len();
+            values.extend(want.iter().filter(|(k, v)| !set.contains(k.as_str()) && free.get(*k) != Some(*v)).map(|(k, v)| (k.clone(), v.to_string())));
+            if values.len() == before {
+                break (free, fixed);
+            }
+        };
         if values.keys().any(|k| k.starts_with("track.")) && change::needs_track(world, *e) {
             out.placed.push(*e);
         }
-        let (_, fixed) = split(&state::effective(world, *e, Some(&values), &out.cut));
+        let forced = values.contains_key(SHOWN);
         if !values.is_empty() {
             out.settings.nodes.insert(id.clone(), values);
         }
@@ -184,8 +224,12 @@ pub(super) fn thaw(world: &mut World, cut: Entity, take: &Value) -> Result<Loade
             if !other.is_empty() {
                 out.notes.push(format!("{name} has another {} since the take, in every cut", other.join(", ")));
             }
-            if node["place"] != place(world, *e) && node["values"].get("track.start").is_none() {
-                out.notes.push(format!("{name} was moved in the scene since the take"));
+            let more: Vec<_> = free.keys().filter(|k| !want.contains_key(*k)).map(String::as_str).collect();
+            if !more.is_empty() {
+                out.notes.push(format!("{name} now also has {}", more.join(", ")));
+            }
+            if node["place"] != place(world, *e, want.contains_key("track.start"), forced) {
+                out.notes.push(format!("{name} was moved, shown or hidden in the scene since the take"));
             }
         }
     }
@@ -212,10 +256,10 @@ pub fn photographed(world: &mut World, cut: &str, frozen: &Value, photo: Value) 
     let mut number = 0;
     let done = jackdaw_extension::op::with_history_span(world, "Take photo", |world| {
         let Some(cut) = change::in_document(world, cut) else { return false };
-        let mut takes = world.get::<Takes>(cut).cloned().unwrap_or_default();
+        let mut takes = open(world, cut);
         number = takes.keep(frozen);
         takes.add_photo(number, photo);
-        write_document(world, cut, &takes).is_finished()
+        write(world, cut, &takes)
     });
     done.then_some(number).ok_or_else(|| "the editor could not add the take to the cut".into())
 }
@@ -241,9 +285,9 @@ fn wanted(world: &World, cut: Entity, number: Option<i64>) -> Result<(u32, Value
 /// Give the cut the settings of a take, or those of the scene. With `keep`, settings that no take has become one first.
 fn go_back(world: &mut World, cut: Entity, to: Option<(u32, Value)>, keep: bool) -> OperatorResult {
     let Some(before) = freeze(world, cut) else { return refused(world, "take", "the cut is gone") };
-    let mut takes = world.get::<Takes>(cut).cloned().unwrap_or_default();
-    let unsaved = takes.with(&before["print"]).is_none();
-    let kept = (keep && unsaved).then(|| takes.keep(&before));
+    let mut takes = open(world, cut);
+    let unsaved = !takes.has(&before);
+    let kept = (keep && unsaved).then(|| takes.keep_in(None, &before));
     let loaded = match &to {
         Some((number, take)) => {
             takes.current = *number;
@@ -274,7 +318,7 @@ fn go_back(world: &mut World, cut: Entity, to: Option<(u32, Value)>, keep: bool)
             && lens
             && write_document(world, cut, &loaded.settings).is_finished()
             && write_document(world, cut, &loaded.cut).is_finished()
-            && write_document(world, cut, &takes).is_finished();
+            && write(world, cut, &takes);
         written.then_some(cut)
     });
     let Some(cut) = done else {
