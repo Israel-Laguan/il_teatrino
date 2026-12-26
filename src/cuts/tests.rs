@@ -651,6 +651,12 @@ fn a_way_bends_only_at_a_point() {
     let no = |app: &mut App, node: &str, changes: Value| change::plan(app.world_mut(), a, &json!({"nodes": {node: changes}})).err();
     assert!(no(&mut app, "9", json!({"track.via_t": 0.5})).unwrap().contains("set track.via too"));
     assert_eq!(no(&mut app, "9", json!({"track.via_t": 0.5, "track.via": [1, 0, 0]})), None);
+    // Not on the way.
+    assert_eq!(no(&mut app, "9", json!({"track.via_t": 1.})), None);
+    app.world_mut().spawn((SceneNodeId(11), IlTeatrinoTrack { via: Vec3::X, ..default() }));
+    app.world_mut().spawn((SceneNodeId(12), IlTeatrinoTrack::default()));
+    assert_eq!(no(&mut app, "11", json!({"track.via_t": 0.3})), None);
+    assert!(no(&mut app, "12", json!({"track.via_t": 0.3})).is_some());
     // The track of the actor has a point.
     assert_eq!(no(&mut app, "10", json!({"track.via_t": 0.3})), None);
     // An older track can bend at zero, which is left out when it moves to the cut. Other changes stay possible.

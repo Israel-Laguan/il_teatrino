@@ -218,9 +218,11 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
                 check(world, e, &k, &value).map_err(|e| format!("{name} {k}: {e}"))?;
                 values.insert(k, value.to_string());
             }
-            // Without a point, the way would bend to the middle of the scene. A track that bends on its own has one.
+            // Without a point, the way would bend to the middle of the scene. The track of the actor can have one, also if it does not bend yet.
             let when = values.get("track.via_t").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.);
-            if bends && when != 0. && !values.contains_key("track.via") && world.get::<IlTeatrinoTrack>(e).is_none_or(|t| t.via_t == 0.) {
+            let bend = |t: f32| t > 0. && t < 1.;
+            let own = world.get::<IlTeatrinoTrack>(e).is_some_and(|t| t.via != Vec3::ZERO || bend(t.via_t));
+            if bends && bend(when) && !own && !values.contains_key("track.via") {
                 return Err(format!("{name} track.via_t: set track.via too, the point where the way bends"));
             }
             old.cuts.retain(|_, slots| !slots.is_empty());
