@@ -562,3 +562,20 @@ fn a_lifted_prop_stays_up_until_the_first_hand_is_off() {
     }
     assert!(off(120.) > 0.2);
 }
+
+#[test]
+fn two_lifts_in_a_row_do_not_jump() {
+    let meet = |x: f32| json!({"position":[x,1.2,0.3],"rotation":[0,90,0]});
+    let left = |start: i32, x: f32| json!({"hand":"L","start":start,"end":start+10,"approach":10,"meet":meet(x)});
+    let grip = json!({"path":"props/test.glb","half":[0.015,0.015,0.2],"L":[0,0,0.1],"R":[0,0,-0.1],
+        "holds":[{"hand":"R","start":0},left(60,-0.15),left(92,0.15)],"carry":[{"frame":0,"by":"R"}]});
+    let (mut app, _, _, prop) = two_arms(grip);
+    let actor = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
+    let frames: Vec<_> = (0..=1500).map(|f| at(&mut app, f as f32 / 10., &[prop])[0].translation).collect();
+    let step = frames.windows(2).map(|w| w[0].distance(w[1])).fold(0., f32::max);
+    // The arm moves up to 2 cm in a tenth of a frame, as in any lift this short.
+    assert!(step < 0.03, "{step}");
+    for (f, x) in [(650, -0.15), (930, 0.15), (1000, 0.15)] {
+        assert!(frames[f].distance(actor.transform_point(Vec3::new(x, 1.2, 0.3))) < 2e-3, "frame {}", f / 10);
+    }
+}

@@ -109,7 +109,7 @@ fn part(v: &Value) -> Option<Part> {
     Some(Part { solid, at: field(v, "position", Vec3::ZERO, vector).ok()?, turn: field(v, "rotation", Quat::IDENTITY, turn).ok()? })
 }
 /// A place in front of the actor, in the actor's frame.
-fn meet(v: &Value) -> Option<Transform> {
+pub fn meet(v: &Value) -> Option<Transform> {
     v.as_object().filter(|v| v.keys().all(|k| k == "position" || k == "rotation"))?;
     Some(Transform::from_translation(vector(v.get("position")?)?).with_rotation(field(v, "rotation", Quat::IDENTITY, turn).ok()?))
 }
@@ -364,7 +364,15 @@ impl Grip {
         let holds = &self.timing.as_ref()?.holds;
         let own = self.place(carrier, frame).and_then(|k| self.places[k].meet);
         let other = |(p, h): (&Place, &Hold)| Some((p.meet.or(own).filter(|_| p.hand != carrier)?, h.lift(frame)));
-        self.places.iter().zip(holds).filter_map(other).filter(|(_, w)| *w > 0.).max_by(|a, b| a.1.total_cmp(&b.1))
+        // Of two holds shortly after each other, the first fades out while the second comes. A place that is reached counts alone.
+        let odds = |w: f32| w / (1. - w).max(1e-6);
+        let mut sum = 0.;
+        self.places.iter().zip(holds).filter_map(other).filter(|(_, w)| *w > 0.).reduce(|(a, wa), (b, wb)| {
+            sum += if sum == 0. { odds(wa) } else { 0. };
+            let share = odds(wb) / (sum + odds(wb));
+            sum += odds(wb);
+            (Transform::from_translation(a.translation.lerp(b.translation, share)).with_rotation(a.rotation.slerp(b.rotation, share)), wa.max(wb))
+        })
     }
     /// Fit the hands to the prop at a frame. `scene` is the actor's place in the scene at this frame, `authored` its
     /// turn outside of any cut, and `wrists` are the hands without the grip, in the actor's frame.

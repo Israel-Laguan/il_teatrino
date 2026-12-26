@@ -11,6 +11,7 @@ struct Now {
     front: Option<Front>,
 }
 /// What decides where an actor brings a prop for the other hand.
+#[derive(Clone)]
 struct Front {
     /// The actor in the scene.
     actor: Transform,
@@ -69,20 +70,22 @@ fn carry(grip: &mut Value, now: &Now, frame: f32, by: &str, [position, rotation]
     keys.sort_by(|a, b| at(a, "frame", 0.).total_cmp(&at(b, "frame", 0.)));
     Ok(())
 }
-/// Add to the options of a hand where the other arm brings the prop for it, and return that place in the scene.
-fn lift(grip: &Value, now: &Now, giver: usize, options: &mut Value) -> Result<[[f32; 3]; 2], String> {
+/// Where the arm that carries the prop brings it for the other hand, as `meet` of its hold and as the same place in the scene.
+fn lift(grip: &mut Value, now: &Now, giver: usize, options: &Value) -> Result<(Value, [[f32; 3]; 2]), String> {
     let front = now.front.as_ref().ok_or("the actor has no shoulders and arms to lift the prop with")?;
     let read = |v: &Value| serde_json::from_value::<[f32; 3]>(v.clone()).ok().map(Vec3::from_array);
-    let own = holding(&mut grip.clone(), giver, now.frame).and_then(|h| read(&h["point"]));
     let mut points = HANDS.map(|h| read(&grip[h]));
-    points[giver] = own.or(points[giver]);
-    points[1 - giver] = read(&options["point"]).or(points[1 - giver]);
+    for (hand, point) in points.iter_mut().enumerate() {
+        let own = holding(grip, hand, now.frame).and_then(|h| read(&h["point"]));
+        *point = (hand != giver).then(|| read(&options["point"])).flatten().or(own).or(*point);
+    }
     let [Some(left), Some(right)] = points else { return Err("a hand has no grip point".into()) };
-    let to = front.meet(giver, [left, right]);
+    // Hands that already meet in front stay there.
+    let there = holding(grip, 1 - giver, now.frame).and_then(|h| grip::meet(h.get("meet")?));
+    let to = there.unwrap_or_else(|| front.meet(giver, [left, right]));
     let [at, turn] = [to.translation.to_array(), degrees(to.rotation)].map(|v| v.map(|v| (v * 1e4).round() / 1e4));
-    options["meet"] = json!({"position": at, "rotation": turn});
     let scene = front.actor.mul_transform(to);
-    Ok([scene.translation.to_array(), degrees(scene.rotation)])
+    Ok((json!({"position": at, "rotation": turn}), [scene.translation.to_array(), degrees(scene.rotation)]))
 }
 fn holding(grip: &mut Value, hand: usize, frame: f32) -> Option<&mut Value> {
     let covers = |h: &&mut Value| h["hand"] == HANDS[hand] && at(h, "start", 0.) <= frame && at(h, "end", f32::INFINITY) >= frame;
@@ -93,7 +96,7 @@ fn holding(grip: &mut Value, hand: usize, frame: f32) -> Option<&mut Value> {
 fn hold_until(grip: &mut Value, now: &Now, hand: usize, until: f32, options: &Value) -> Result<(), String> {
     let end = until.is_finite().then_some(until);
     if holding(grip, hand, now.frame).is_some() && options.as_object().is_some_and(|o| !o.is_empty()) {
-        return Err("this hand already holds the prop, so its approach, strength, grip point and lift cannot change here".into());
+        return Err("this hand already holds the prop, so its approach, strength and grip point cannot change here".into());
     }
     let Some(found) = holding(grip, hand, now.frame) else { return hold(grip, now, hand, end, options) };
     if at(found, "end", f32::INFINITY) < until {
@@ -143,27 +146,36 @@ fn release(grip: &mut Value, now: &Now, hand: usize, frames: f32) -> Result<(), 
     Ok(())
 }
 /// The other hand holds on too, and the arm that carries the prop brings it there.
-fn join(grip: &mut Value, now: &Now, hand: usize, until: Option<f32>, options: &mut Value) -> Result<(), String> {
+fn join(grip: &mut Value, now: &Now, hand: usize, until: Option<f32>, options: &Value) -> Result<(), String> {
     if !matches!(carrier(grip, now.frame), Some((Some(h), ..)) if h != hand) {
         return Err("the other hand does not carry the prop, so nothing lifts it".into());
     }
-    lift(grip, now, 1 - hand, options)?;
-    hold(grip, now, hand, until, options)
+    let (meet, _) = lift(grip, now, 1 - hand, options)?;
+    let mut options = options.clone();
+    options["meet"] = meet;
+    hold(grip, now, hand, until, &options)
 }
 /// The hand that has the prop lets go `overlap` frames later.
-fn handoff(grip: &mut Value, now: &Now, overlap: f32, up: bool, options: &mut Value) -> Result<(), String> {
+fn handoff(grip: &mut Value, now: &Now, overlap: f32, up: bool, options: &Value) -> Result<(), String> {
     let Some((Some(giver), from, next)) = carrier(grip, now.frame) else { return Err("no hand carries the prop".into()) };
     if from == now.frame {
         return Err("a hand takes the prop at this frame. Move the playhead on first".into());
     }
     let taker = 1 - giver;
-    let place = if up { lift(grip, now, giver, options)? } else { now.prop };
+    let up = up.then(|| lift(grip, now, giver, options)).transpose()?;
     hold_until(grip, now, taker, next, options)?;
+    if let Some((meet, _)) = &up
+        && let Some(hold) = holding(grip, taker, now.frame)
+    {
+        hold["meet"] = meet.clone();
+    }
     if let Some(hold) = holding(grip, giver, now.frame) {
         hold["end"] = json!(now.frame + overlap);
     }
-    carry(grip, now, now.frame, HANDS[taker], place)?;
-    if up && let Some(key) = entries(grip, "carry")?.iter_mut().find(|k| at(k, "frame", 0.) == now.frame) {
+    carry(grip, now, now.frame, HANDS[taker], up.as_ref().map_or(now.prop, |(_, place)| *place))?;
+    if up.is_some()
+        && let Some(key) = entries(grip, "carry")?.iter_mut().find(|k| at(k, "frame", 0.) == now.frame)
+    {
         // The arm that takes it goes down as slowly as the other one came up.
         key["settle"] = json!(at(options, "approach", 15.).max(10.));
     }
@@ -361,8 +373,8 @@ pub fn pick_up_prop(In(params): In<OperatorParameters>, world: &mut World) -> Op
 )]
 pub fn hold_prop(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     edit(world, &params, |grip, now| {
-        let (side, until, mut options) = (hand(&params)?, params.as_float("frames").map(|n| now.frame + n as f32), options(&params)?);
-        if param_bool(&params, "lift", false) { join(grip, now, side, until, &mut options) } else { hold(grip, now, side, until, &options) }
+        let (side, until, options) = (hand(&params)?, params.as_float("frames").map(|n| now.frame + n as f32), options(&params)?);
+        if param_bool(&params, "lift", false) { join(grip, now, side, until, &options) } else { hold(grip, now, side, until, &options) }
     })
 }
 #[operator(
@@ -430,7 +442,7 @@ pub fn release_prop(In(params): In<OperatorParameters>, world: &mut World) -> Op
     description = "The actor's other hand takes the prop at this frame, where it is now or, with lift, in front of the chest."
 )]
 pub fn handoff_prop(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    edit(world, &params, |grip, now| handoff(grip, now, param_f32(&params, "overlap", 5.), param_bool(&params, "lift", false), &mut options(&params)?))
+    edit(world, &params, |grip, now| handoff(grip, now, param_f32(&params, "overlap", 5.), param_bool(&params, "lift", false), &options(&params)?))
 }
 
 #[test]
@@ -452,13 +464,13 @@ fn commands_write_a_grip_that_plays() {
     };
     let none = json!({});
     refused(&mut doc, "does not hold", &|g| release(g, &now(10.), 1, 10.));
-    refused(&mut doc, "no hand carries", &|g| handoff(g, &now(10.), 5., false, &mut none.clone()));
+    refused(&mut doc, "no hand carries", &|g| handoff(g, &now(10.), 5., false, &none));
     run(&mut doc, &|g| reposition(g, &now(5.), 10., [[2., 1., 0.], [0.; 3]])).unwrap();
     run(&mut doc, &|g| pick_up(g, &now(30.), 1, &json!({"approach": 12, "strength": 0.8}))).unwrap();
     refused(&mut doc, "already carries", &|g| pick_up(g, &now(40.), 0, &none));
     refused(&mut doc, "Release it first", &|g| reposition(g, &now(40.), 10., [[0.; 3]; 2]));
     refused(&mut doc, "at this frame", &|g| release(g, &now(30.), 1, 10.));
-    run(&mut doc, &|g| handoff(g, &now(60.), 5., false, &mut none.clone())).unwrap();
+    run(&mut doc, &|g| handoff(g, &now(60.), 5., false, &none)).unwrap();
     run(&mut doc, &|g| release(g, &now(90.), 0, 8.)).unwrap();
     // The right hand is free again after its release.
     run(&mut doc, &|g| hold(g, &now(100.), 1, Some(110.), &json!({"point": [0, 0, 0.15]}))).unwrap();
@@ -478,7 +490,7 @@ fn commands_write_a_grip_that_plays() {
     run(&mut doc, &|g| hold(g, &now(20.), 1, Some(50.), &none)).unwrap();
     run(&mut doc, &|g| pick_up(g, &now(30.), 1, &none)).unwrap();
     run(&mut doc, &|g| hold(g, &now(60.), 0, Some(65.), &none)).unwrap();
-    run(&mut doc, &|g| handoff(g, &now(62.), 5., false, &mut none.clone())).unwrap();
+    run(&mut doc, &|g| handoff(g, &now(62.), 5., false, &none)).unwrap();
     let v: Value = serde_json::from_str(&doc).unwrap();
     assert_eq!(v["grip"]["holds"], json!([{"hand": "R", "start": 20., "end": 67.}, {"hand": "L", "start": 60.}]));
     // Where two holds meet, the second one counts, in any order.
@@ -498,7 +510,7 @@ fn a_lifted_prop_lies_across_the_chest() {
         let turns = [Quat::from_euler(EulerRot::XYZ, prop[0], prop[1], prop[2]); 2];
         let now = Now { frame: 40., prop: [[9.; 3]; 2], front: Some(Front { actor, middle: Vec3::new(0., 1.2, 0.3), turns }) };
         let mut handed = grip.clone();
-        handoff(&mut handed, &now, 5., true, &mut json!({"approach": 20})).unwrap();
+        handoff(&mut handed, &now, 5., true, &json!({"approach": 20})).unwrap();
         let meet = &handed["holds"][1]["meet"];
         let read = |v: &Value| Vec3::from_array(serde_json::from_value(v.clone()).unwrap());
         let turn = |v: &Value| {
@@ -515,12 +527,24 @@ fn a_lifted_prop_lies_across_the_chest() {
         assert!(grip::parse(&handed).is_ok());
 
         let mut joined = grip.clone();
-        join(&mut joined, &now, 0, Some(60.), &mut json!({})).unwrap();
+        join(&mut joined, &now, 0, Some(60.), &json!({})).unwrap();
         assert_eq!((&joined["holds"][1]["meet"], joined["carry"].as_array().unwrap().len()), (meet, 2));
+        // Hands that already meet in front hand it over right there, and others come up for it.
+        let before = joined["holds"][1].clone();
+        for (mut grip, same) in [(joined, true), (grip.clone(), false)] {
+            if !same {
+                hold(&mut grip, &now, 0, None, &json!({})).unwrap();
+            }
+            let later = Now { frame: 50., prop: now.prop, front: now.front.clone() };
+            handoff(&mut grip, &later, 5., true, &json!({})).unwrap();
+            assert_eq!((&grip["holds"][1]["meet"], &grip["holds"][1]["start"]), (meet, &json!(40.)));
+            assert!(!same || grip["holds"][1]["meet"] == before["meet"]);
+            assert!(handoff(&mut grip.clone(), &later, 5., true, &json!({"strength": 1})).is_err());
+        }
         // The hand that carries it cannot join itself, and nobody lifts a prop that lies somewhere.
         for (hand, frame) in [(1, 40.), (0, 5.)] {
             let now = Now { frame, prop: now.prop, front: None };
-            assert!(join(&mut grip.clone(), &now, hand, None, &mut json!({})).unwrap_err().contains("does not carry"));
+            assert!(join(&mut grip.clone(), &now, hand, None, &json!({})).unwrap_err().contains("does not carry"));
         }
     }
 }

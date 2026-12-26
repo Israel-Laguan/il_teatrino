@@ -180,9 +180,9 @@ First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gr
 | `grip.handoff` | The other hand takes the prop, and the first lets go `overlap` frames later. With `lift`, they meet in front of the chest instead of where the prop is |
 | `grip.release` | The hand lets go and moves away within `frames`. A prop that it carried stays where it is |
 
-**Use `lift` if the arm hangs down.** Otherwise the other hand ends up short of the prop, with its arm through the body.
+**Use `lift` when the arm that carries the prop hangs down.** Without it, the other hand can end up short of the prop, with its arm through the body. If both hands already hold the prop, `grip.handoff` with `lift` brings them to the front, or leaves them there.
 
-`pick_up`, `hold` and `handoff` also take `strength`, and a grip point as `x`, `y` and `z` in prop metres. If the hand already holds the prop, `hold` is refused. `pick_up` and `handoff` then keep that hold, and are refused only if you also give `approach`, `strength`, `lift` or a grip point. A refused command changes nothing. The caller and the log get the reason. An actor that is out of view must be selected first. Commands right after `cut.apply` are refused until the editor has shown that frame.
+`pick_up`, `hold` and `handoff` also take `strength`, and a grip point as `x`, `y` and `z` in prop metres. If the hand already holds the prop, `hold` is refused. `pick_up` and `handoff` then keep that hold, and are refused only if you also give `approach`, `strength` or a grip point. A refused command changes nothing. The caller and the log get the reason. An actor that is out of view must be selected first. Commands right after `cut.apply` are refused until the editor has shown that frame.
 
 The first command turns a grip that follows the actor into one that stays in the scene, where the prop is at the playhead. It waits there from frame 0 on, also if the actor walks up to it.
 

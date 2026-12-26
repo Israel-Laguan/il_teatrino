@@ -356,7 +356,7 @@ python3 -m tools.rendering.demos capture dist/acting
 The sheets are in `dist/demos/`, which stays out of git. [The manifest](../scenes/demos/manifest.json) has the checksums of the scenes, the downloads and the sheets that were looked at. The tool also prints what `contact.inspect` finds:
 
 - `phone-read` needs 83° of twist while she reads, where a wrist has 80°. That comes from the clip. Taking the phone needed 100° until the phone lay turned and tilted.
-- `handoff` bends the wrists up to 2° too far sideways. It was 20° until the baton lay higher, nearer and tilted by 15°.
+- `handoff` bends the wrists up to 2° too far sideways. It was 20° until the baton lay higher, nearer and tilted by 15°. Both stay as they are for now.
 - A prop cannot be held from below unless the clip turns the palm up ([T-121](../tracker/TASKS.md)).
 - There are no videos yet. They need the frame export of T-108.
 
