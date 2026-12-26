@@ -248,6 +248,28 @@ def scenes(stage, project):
     editor.op('core.load_scene', path=str(manifest))
     call('wait', frames=5)
     stage.check('the edited cut is saved, and wins over the imported one', fov() == 85.)
+    old = stage.document()
+    for cut in ('first', 'second'):
+        refused(stage, 'cut.erase', 'its manifest brings it back', cut=cut)
+        refused(stage, 'cut.clone', 'finds its cast by its name', cut=cut)
+    stage.check('refusals for cuts of a core scene change nothing', stage.document() == old)
+    # A photo copies the cut to the document and keeps the take there.
+    path = stage.folder/'core.png'
+    for end in ('', '.sample.json'):
+        Path(f'{path}{end}').unlink(missing_ok=True)
+    stage.show('first', 12)
+    editor.op('cut.capture', path=str(path), width=64, height=64)
+    editor.wait_file(Path(f'{path}.sample.json'), 60)
+    call('wait', frames=5)
+    takes = state(stage, 'first')
+    stage.check('a photo of a core cut makes a take', takes['saved_as'] == 1 and len(takes['takes']) == 1, takes)
+    editor.op('cut.set_lens', history=True, name='first', start_focal_mm=35.)
+    editor.op('take.load', history=True, cut='first', take=1)
+    takes = state(stage, 'first')
+    stage.check('and the take can be loaded', takes['saved_as'] == 1, takes['saved_as'])
+    for _ in range(3):
+        stage.history('undo')
+    stage.check('undo takes the cut out of the document again', stage.document() == old)
 
 
 def provenance(stage, cut):
