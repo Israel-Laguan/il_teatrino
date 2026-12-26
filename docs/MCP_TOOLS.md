@@ -52,7 +52,7 @@ Commands for an actor change the **active cut**, the one that `cut.apply` showed
 | the name or id of a cut | That cut |
 | `scene` | The actor itself. Every cut that sets nothing of its own follows |
 
-- Commands that work at the playhead, such as `face.set_expression` and `grip.pick_up`, need the cut on screen.
+- Commands that work at the playhead, such as `face.set_expression`, need the cut on screen. The `grip.*` commands do too, and refuse `scene`, because the place of a prop is only known in a cut. `cut.set_light_key` refuses `scene` as well.
 - The model, body shape, detail level and seed of an actor are the same in every cut.
 - `material.set_slot` changes the default without a `cut`, as before.
 - `face.inspect`, `hand.inspect`, `grip.inspect` and `contact.inspect` describe what is on screen. `cut` in their files names the cut, and what it sets itself.
@@ -66,7 +66,7 @@ call_operator
 {"id":"il_teatrino.cut.change","history":true,"params":{"cut":"shot_02","expect":"8c1f0a52b7d94e36","changes":"{\"cut\":{\"notes\":\"warmer\"},\"nodes\":{\"Actor0\":{\"shown\":true,\"track\":{\"start\":[0,0,0],\"end\":[0.5,0,0]},\"character\":{\"clip\":\"walk\"}},\"Key\":{\"light.start_intensity\":4000}}}"}}
 ```
 
-`expect` is the `fingerprint` that `cut.get` gave. If anything in the picture has changed since, the command is refused, so you cannot overwrite newer work.
+`expect` is the `fingerprint` that `cut.get` gave. If anything in the picture has changed since, the command is refused, so you cannot overwrite newer work. Notes and the beat are not part of the picture, so changes of those do not count.
 
 ## Example: apply and capture a cut
 

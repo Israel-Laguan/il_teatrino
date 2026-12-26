@@ -1105,6 +1105,7 @@ fn write_provenance(
     details: Query<(&Shown<humanoid::IlTeatrinoCharacter>, Option<&detail::Detail>, Option<&humanoid::RigBindings>)>,
     joint_transforms: Query<&GlobalTransform>,
     named: Query<(&Name, &GlobalTransform)>,
+    settings: Query<(), With<cuts::CutSettings>>,
     state: Res<ActiveCutState>,
 ) -> OperatorResult {
     let cut_name = params.as_str("cut").or(state.cut_name.as_deref());
@@ -1119,7 +1120,9 @@ fn write_provenance(
     };
 
     let t = param_f32(&params, "t", state.t).clamp(0.0, 1.0);
-    if poses.iter().any(|(_, _, tr, ..)| tr.is_some()) && (state.cut_name.as_deref() != Some(&cut.name) || (t - state.t).abs() > 1e-5) {
+    // Everything about an actor is as the picture has it.
+    if (poses.iter().any(|(_, _, tr, ..)| tr.is_some()) || !settings.is_empty()) && (state.cut_name.as_deref() != Some(&cut.name) || (t - state.t).abs() > 1e-5)
+    {
         return cannot(&mut commands, "provenance", "show the cut at this time with cut.apply first");
     }
     let cam_sample = camera::sample_cut_camera(cut, lens, t, resolve_follow_pos(lens, &named));

@@ -150,7 +150,7 @@ fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Changes, Stri
         }
         let mut all = world.query::<(Entity, &IlTeatrinoCut)>();
         let taken = all.iter(world).any(|(e, c)| e != cut && c.name == new.name);
-        if new.name != old && (new.name.is_empty() || new.name == "scene" || taken) {
+        if new.name != old && (new.name.is_empty() || new.name.contains(char::is_control) || new.name == "scene" || taken) {
             return Err(format!("cut: {} cannot be its name. It is empty, taken, or means the scene", new.name));
         }
         let core = world.get_resource::<stage::core_eval::CoreSceneSource>().and_then(|s| s.state.as_ref()?.active_scene());

@@ -49,7 +49,9 @@ pub fn fingerprint(state: &Value) -> String {
     let mut cut = state["cut"].clone();
     // Notes are about the cut, and not in it.
     ["notes", "beat"].iter().for_each(|k| _ = cut.as_object_mut().map(|c| c.remove(*k)));
-    let nodes: Vec<_> = state["nodes"].as_array().into_iter().flatten().map(|n| json!([n["id"], n["shown"], n["now"], n["set_here"]])).collect();
+    let mut nodes: Vec<_> = state["nodes"].as_array().into_iter().flatten().map(|n| json!([n["id"], n["shown"], n["now"], n["set_here"]])).collect();
+    // The report is in the order of the names, which do not count.
+    nodes.sort_by_key(|n| n[0].to_string());
     let all = json!([cut, state["lens"], nodes]).to_string();
     blake3::hash(all.as_bytes()).to_hex()[..16].to_owned()
 }

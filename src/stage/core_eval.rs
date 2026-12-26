@@ -234,6 +234,15 @@ pub fn apply_keyed_lights(
         write_light(intensity, color, dir, point, spot);
     }
 }
+/// What a cut leaves out of a light: the manifest at this frame, or what the light has saved.
+fn unset_light(own: Option<&IlTeatrinoLightKey>, binding: Option<&CoreLightBinding>, scene: Option<&il_teatrino_core::SceneDoc>) -> IlTeatrinoLightKey {
+    let mut key = own.cloned().unwrap_or_default();
+    if let Some(light) = binding.and_then(|b| scene?.lights.get(&b.light_id)) {
+        (key.start_intensity, key.end_intensity) = (light.intensity, light.intensity);
+        (key.start_color, key.end_color) = (light.color_hex.clone(), light.color_hex.clone());
+    }
+    key
+}
 /// Lights that the active cut sets itself.
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply_cut_lights(
@@ -248,12 +257,7 @@ pub fn apply_cut_lights(
     let scene = core.as_ref().and_then(|c| c.state.as_ref()?.active_scene());
     for (id, own, binding, dir, point, spot) in &mut lights {
         let Some(values) = on_stage.values(Some(id)).filter(|v| v.keys().any(|k| k.starts_with("light."))) else { continue };
-        let mut key = own.cloned().unwrap_or_default();
-        // What the cut leaves out comes from the manifest, as it is at this frame.
-        if let Some(light) = binding.and_then(|b| scene?.lights.get(&b.light_id)) {
-            (key.start_intensity, key.end_intensity) = (light.intensity, light.intensity);
-            (key.start_color, key.end_color) = (light.color_hex.clone(), light.color_hex.clone());
-        }
+        let key = unset_light(own, binding, scene);
         let (intensity, color) = evaluate_light_key(&cuts::over(&key, Some(values)), active.t);
         write_light(intensity, color, dir, point, spot);
     }
@@ -419,7 +423,8 @@ pub fn set_light_key(In(params): In<OperatorParameters>, world: &mut World) -> O
     // What a cut does not say comes from the light, and that starts with the defaults.
     let mut key = match cuts::target(world, entity) {
         Ok(cuts::Target::Cut(cut)) => {
-            cuts::over(&world.get::<IlTeatrinoLightKey>(entity).cloned().unwrap_or_default(), cuts::values(world, cut, entity).as_ref())
+            let scene = world.get_resource::<CoreFrameState>().and_then(|c| c.state.as_ref()?.active_scene());
+            cuts::over(&unset_light(world.get(entity), world.get(entity), scene), cuts::values(world, cut, entity).as_ref())
         }
         Ok(cuts::Target::Scene) => return refused(world, "light", "a light follows a cut. Change the light itself for all other cuts"),
         Err(reason) => return refused(world, "light", &reason),

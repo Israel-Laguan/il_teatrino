@@ -324,6 +324,12 @@ fn a_fingerprint_follows_the_picture() {
     app.world_mut().get_mut::<IlTeatrinoCharacter>(e).unwrap().clip = "run".into();
     assert_ne!(print(&mut app, a), one);
     assert_eq!(print(&mut app, b), other);
+    // Neither does the order of the names.
+    let second = app.world_mut().spawn((SceneNodeId(8), Name::new("A"), IlTeatrinoPose::default())).id();
+    let with_two = print(&mut app, a);
+    app.world_mut().entity_mut(second).insert(Name::new("Z"));
+    assert_eq!(print(&mut app, a), with_two);
+    app.world_mut().despawn(second);
     let state = state::read(app.world_mut(), a);
     assert_eq!((&state["nodes"][0]["now"]["character"]["clip"], &state["nodes"][0]["set_here"]), (&json!("run"), &json!({"shown": true})));
     set_on(&mut app, a, 77, &[("character.clip", json!("walk"))]);
@@ -370,6 +376,10 @@ fn an_actor_with_a_way_in_one_cut_stands_still_in_the_others() {
     }
     go(&mut app, "b");
     assert!(app.world().get::<AnimationGraphHandle>(player).is_none());
+    // A clip of its own needs no way: the actor plays where it stands.
+    set_on(&mut app, b, 9, &[("character.clip", json!("walk"))]);
+    app.update();
+    assert_eq!(app.world().get::<Shown<IlTeatrinoTrack>>(e).unwrap().end, Vec3::X * 3.);
     // It can still be out of shot there.
     set_on(&mut app, b, 9, &[("shown", json!(false))]);
     app.update();
@@ -459,6 +469,16 @@ fn a_clip_wins_only_where_it_has_keys() {
     let pose = app.world().get::<stage::preview::PreviewPose>(door).unwrap();
     // Half of 61 frames is a second, and the clip starts half a second in.
     assert_eq!((pose.translation, pose.rotation, pose.visible), (Some(Vec3::X * 1.5), turn, Some(Visibility::Hidden)));
+    // Twice as fast, it still starts where the cut says.
+    app.world_mut().get_mut::<Clip>(clip).unwrap().speed = 2.;
+    app.world_mut().resource_mut::<ActiveCutState>().t = 0.;
+    app.update();
+    assert_eq!(app.world().get::<stage::preview::PreviewPose>(door).unwrap().translation, Some(Vec3::X * 0.5));
+    // The name of another clip can look like the id of this one.
+    app.world_mut().entity_mut(clip).insert(SceneNodeId(77));
+    let other = app.world_mut().spawn((Name::new("77"), Clip { duration: 9., ..default() }, ChildOf(door))).id();
+    assert_eq!(clips::read(app.world(), door, "77"), clips::read(app.world(), door, "Open"));
+    app.world_mut().despawn(other);
     assert_eq!(clips::read(app.world(), door, "Shut").unwrap_err(), "the object has no clip Shut");
     app.world_mut().spawn((track("skew", Interpolation::Step), ChildOf(clip)));
     assert!(clips::read(app.world(), door, "Open").unwrap_err().contains("Transform.skew"));

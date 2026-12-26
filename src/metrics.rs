@@ -182,7 +182,12 @@ pub fn memory(In(params): In<OperatorParameters>, world: &mut World) -> Operator
                     }
                 }
             }
-            if let Some(graph) = world.get::<AnimationGraphHandle>(e).and_then(|g| world.resource::<Assets<AnimationGraph>>().get(&g.0)) {
+            if let Some(graph) = world
+                .get::<AnimationGraphHandle>(e)
+                .map(|g| &g.0)
+                .or_else(|| world.get::<BoundTrack>(e)?.graph.as_ref())
+                .and_then(|g| world.resource::<Assets<AnimationGraph>>().get(g))
+            {
                 for node in graph.graph.node_weights() {
                     if let bevy::animation::graph::AnimationNodeType::Clip(clip) = &node.node_type
                         && let Some(clip) = world.resource::<Assets<AnimationClip>>().get(clip).map(|c| (clip.id(), c))

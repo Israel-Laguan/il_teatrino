@@ -268,7 +268,8 @@ fn resolve_tracks(stage: Res<OnStage>, mut all: Query<(Ref<IlTeatrinoTrack>, &mu
 }
 /// Whether an actor that only some cuts move stands still here, as its model is.
 fn still(own: &IlTeatrinoTrack, values: Option<&Values>) -> bool {
-    own.cut == EVERYWHERE && !values.is_some_and(|v| v.keys().any(|k| k.starts_with("track.")))
+    let plays = |k: &String| k.starts_with("track.") || ["character.clip", "character.layer", "character.performance"].contains(&k.as_str());
+    own.cut == EVERYWHERE && !values.is_some_and(|v| v.keys().any(plays))
 }
 /// Every cut starts from the model. A clip leaves joints that the next one does not move where they were, and an actor that stands
 /// still has no clip at all. Such an actor loses its track here, and gets it back where a cut has a way for it.

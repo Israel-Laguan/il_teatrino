@@ -313,7 +313,7 @@ pub(super) fn arrange(
 pub(super) fn refresh(
     mut commands: Commands,
     form: Res<Form>,
-    actor: Query<(&Name, Option<&performance::Score>, Option<&Shown<IlTeatrinoTrack>>), (With<Selected>, With<IlTeatrinoCharacter>)>,
+    actor: Query<(&Name, Option<&performance::Score>, Option<&Shown<IlTeatrinoTrack>>, Option<&IlTeatrinoTrack>), (With<Selected>, With<IlTeatrinoCharacter>)>,
     cuts: Query<&IlTeatrinoCut>,
     state: Res<ActiveCutState>,
     mut lines: Query<(&Line, &mut Text)>,
@@ -333,7 +333,8 @@ pub(super) fn refresh(
             Line::Actor => match (actor, last) {
                 (None, _) => "Select an actor".into(),
                 (Some(_), None) => "Choose a cut".into(),
-                (Some((name, _, track)), Some(_)) if track.is_none_or(|t| Some(&t.cut) != state.cut_name.as_ref()) => format!("{name} is not in this cut"),
+                (Some((name, _, None, Some(own))), Some(_)) if own.cut == cuts::EVERYWHERE => format!("{name} stands still in this cut"),
+                (Some((name, _, track, _)), Some(_)) if track.is_none_or(|t| Some(&t.cut) != state.cut_name.as_ref()) => format!("{name} is not in this cut"),
                 (Some((name, ..)), Some(last)) => format!("{name}, frame {frame} of {last}"),
             },
             Line::Note => form.note.clone(),

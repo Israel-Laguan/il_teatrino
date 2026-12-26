@@ -40,7 +40,8 @@ pub struct BoundTrack {
     pub slots: Vec<Entity>,
     pub seconds: f32,
     pub clip: String,
-    graph: Option<Handle<AnimationGraph>>,
+    /// It keeps the clips, also while the actor is out of view and its player has no graph.
+    pub(crate) graph: Option<Handle<AnimationGraph>>,
     samples: Vec<(bevy::animation::graph::AnimationNodeIndex, f32)>,
 }
 

@@ -28,8 +28,9 @@ pub struct Clip {
     size: Option<(Between, Vec<(f32, Vec3)>)>,
 }
 impl Clip {
-    fn pose(&self, seconds: f32) -> (Option<Vec3>, Option<Quat>, Option<Vec3>) {
-        let time = sequence::wrap(seconds * self.speed, self.duration.max(f32::EPSILON), !self.again);
+    /// `start` is a time in the clip, and only what comes after it is faster or slower.
+    fn pose(&self, start: f32, seconds: f32) -> (Option<Vec3>, Option<Quat>, Option<Vec3>) {
+        let time = sequence::wrap(start + seconds * self.speed, self.duration.max(f32::EPSILON), !self.again);
         let place = self.place.as_ref().and_then(|(how, keys)| sequence::sample(keys, time, *how));
         let turn = self.turn.as_ref().and_then(|(how, keys)| sequence::sample(keys, time, *how));
         (place, turn, self.size.as_ref().and_then(|(how, keys)| sequence::sample(keys, time, *how)))
@@ -61,15 +62,15 @@ fn keys<T: Reflect + Copy>(world: &World, registry: &bevy::reflect::TypeRegistry
 pub fn read(world: &World, node: Entity, name: &str) -> Result<Clip, String> {
     let registry = world.resource::<AppTypeRegistry>().read();
     let [clip, track, vec3, quat] = TYPES;
-    let is = |e: &Entity| {
-        part(world, &registry, *e, clip).is_some()
-            && [world.get::<Name>(*e).map(|n| n.to_string()), world.get::<SceneNodeId>(*e).map(key)].contains(&Some(name.to_owned()))
+    let clips: Vec<_> = children(world, node).filter(|e| part(world, &registry, *e, clip).is_some()).collect();
+    // An id counts before a name, which can look like one.
+    let by_id = clips.iter().find(|e| world.get::<SceneNodeId>(**e).map(key).as_deref() == Some(name));
+    let mut by_name = clips.iter().filter(|e| world.get::<Name>(**e).is_some_and(|n| n.as_str() == name));
+    let e = match (by_id, by_name.next(), by_name.next()) {
+        (Some(e), ..) | (None, Some(e), None) => *e,
+        (None, None, _) => return Err(format!("the object has no clip {name}")),
+        _ => return Err(format!("the object has several clips {name}. Use the id of one")),
     };
-    let mut found = children(world, node).filter(is);
-    let e = found.next().ok_or_else(|| format!("the object has no clip {name}"))?;
-    if found.next().is_some() {
-        return Err(format!("the object has several clips {name}. Use the id of one"));
-    }
     let of = part(world, &registry, e, clip).expect("found above");
     let unknown = "this version of Jackdaw stores clips in another way";
     let mut out = Clip {
@@ -127,7 +128,7 @@ pub fn play(world: &mut World) {
         // What is wrong with a clip is in `cut.get`.
         let Ok(clip) = read(world, e, &name) else { continue };
         let start = read_text(START).and_then(|v| v.as_f64()).unwrap_or(0.) as f32;
-        let (translation, rotation, scale) = clip.pose(start + sequence::frame(t, frames) / sequence::FPS);
+        let (translation, rotation, scale) = clip.pose(start, sequence::frame(t, frames) / sequence::FPS);
         // An actor and a node of a core scene already have a place in this frame. The clip wins only where it has keys.
         let placed = world.get::<Shown<IlTeatrinoTrack>>(e).is_some() || world.get::<stage::core_eval::CorePreview>(e).is_some();
         let before = world.get::<stage::preview::PreviewPose>(e).filter(|p| placed && p.cut == *cut).cloned();
