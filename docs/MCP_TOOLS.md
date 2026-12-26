@@ -66,7 +66,7 @@ call_operator
 {"id":"il_teatrino.cut.change","history":true,"params":{"cut":"shot_02","expect":"8c1f0a52b7d94e36","changes":"{\"cut\":{\"notes\":\"warmer\"},\"nodes\":{\"Actor0\":{\"shown\":true,\"track\":{\"start\":[0,0,0],\"end\":[0.5,0,0]},\"character\":{\"clip\":\"walk\"}},\"Key\":{\"light.start_intensity\":4000}}}"}}
 ```
 
-`expect` is the `fingerprint` that `cut.get` gave. If anything in the picture has changed since, the command is refused, so you cannot overwrite newer work. That includes the keys of a [Jackdaw clip](CUTS.md#objects-with-a-jackdaw-clip) and the manifest of a core scene. Notes and the beat are not part of the picture, so changes of those do not count. Files such as models, textures and the asset library are not checked.
+Name a node by its name or by its id, but only once in a change. `expect` is the `fingerprint` that `cut.get` gave. If anything in the picture has changed since, the command is refused, so you cannot overwrite newer work. That includes the keys of a [Jackdaw clip](CUTS.md#objects-with-a-jackdaw-clip) and the manifest of a core scene. Notes and the beat are not part of the picture, so changes of those do not count. Files such as models, textures and the asset library are not checked.
 
 ## Example: apply and capture a cut
 

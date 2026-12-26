@@ -181,6 +181,7 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
     }
     if let Some(nodes) = all.get("nodes") {
         let mut settings = world.get::<CutSettings>(cut).cloned().unwrap_or_default();
+        let mut seen = bevy::platform::collections::HashSet::new();
         for (name, changes) in nodes.as_object().ok_or("nodes must be an object, by name or id")? {
             let changes = flat(changes).map_err(|e| format!("{name}: {e}"))?;
             // Settings of a node that is gone can still be cleared.
@@ -190,11 +191,12 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
                 changes.iter().for_each(|(k, _)| _ = values.remove(k));
                 continue;
             };
+            if !seen.insert(e) {
+                return Err(format!("{name}: this node is here twice, by its name and by its id. Put all of its changes together"));
+            }
             let id = key(world.get(e).expect("found by its id"));
             let values = settings.nodes.entry(id).or_default();
-            // A node can come twice, by its name and by its id.
-            let done = out.materials.iter().position(|m| m.0 == e).map(|i| out.materials.remove(i).1);
-            let mut old = done.or_else(|| world.get::<material_slots::MaterialSlots>(e).cloned()).unwrap_or_default();
+            let mut old = world.get::<material_slots::MaterialSlots>(e).cloned().unwrap_or_default();
             for (k, value) in changes {
                 if value.is_null() {
                     let slot = k.strip_prefix(MATERIAL).and_then(|slot| old.cuts.get_mut(&before)?.remove(slot));
@@ -213,7 +215,7 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
             }
             let moves = values.keys().any(|k| k.starts_with("track."));
             let bound = world.get::<stage::core_eval::CorePlacementBinding>(e).is_some();
-            if moves && !bound && world.get::<IlTeatrinoTrack>(e).is_none() && !out.placed.contains(&e) {
+            if moves && !bound && world.get::<IlTeatrinoTrack>(e).is_none() {
                 out.placed.push(e);
             }
         }

@@ -596,12 +596,18 @@ fn clearing_a_material_clears_what_an_older_scene_says_about_the_cut() {
     let left = plan(json!({"material.Paint": null}));
     assert_eq!(left[0].1.cuts.keys().collect::<Vec<_>>(), ["b"]);
     assert!(plan(json!({"shown": false})).is_empty());
-    // One node by its id and by its name.
-    let two = [("Paint".to_owned(), "#222222".to_owned()), ("Glass".to_owned(), "#444444".to_owned())].into();
-    let car = app.world_mut().spawn((SceneNodeId(10), Name::new("Car"), material_slots::MaterialSlots { cuts: [("a".into(), two)].into(), ..default() })).id();
-    let changes = json!({"nodes": {"10": {"material.Paint": null, "track.end": [1, 0, 0]}, "Car": {"material.Glass": null}}});
-    let left = change::plan(app.world_mut(), a, &changes).unwrap().materials;
-    assert_eq!((left.len(), left[0].0, left[0].1.cuts.len()), (1, car, 0));
+}
+#[test]
+fn a_change_names_a_node_only_once() {
+    // Which of the two counts would depend on their order.
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    app.world_mut().spawn((SceneNodeId(9), Name::new("Car")));
+    app.world_mut().spawn((SceneNodeId(10), Name::new("Door")));
+    let mut plan = |nodes: Value| change::plan(app.world_mut(), a, &json!({"nodes": nodes})).err();
+    let reason = plan(json!({"9": {"track.end": [1, 0, 0]}, "Car": {"track.end": null}})).unwrap();
+    assert!(reason.contains("twice"), "{reason}");
+    assert_eq!(plan(json!({"9": {"shown": true}, "Door": {"shown": true}})), None);
 }
 #[test]
 fn a_cut_is_not_renamed_while_its_manifest_may_be_missing() {
