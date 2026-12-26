@@ -213,8 +213,6 @@ impl JackdawExtension for MyExtension {
                         row.spawn(button(ButtonProps::from_operator::<humanoid::SmileOp>()));
                     });
                     col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::PlayOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::PauseOp>()));
                         row.spawn(button(ButtonProps::from_operator::<humanoid::TravelOp>()));
                         row.spawn(button(ButtonProps::from_operator::<humanoid::BlinkOp>()));
                     });
@@ -224,16 +222,26 @@ impl JackdawExtension for MyExtension {
                     });
                     col.spawn(Text::new("Cuts"));
                     ui::cuts(col);
-                    col.spawn(button(ButtonProps::from_operator::<CreateCutFromCameraOp>()));
-                    col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<RecordStartOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<RecordEndOp>()));
-                    });
-                    col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<GotoStartOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<GotoMidOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<GotoEndOp>()));
-                    });
+                    col.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), ..default() }).with_children(
+                        |row| {
+                            row.spawn(button(ButtonProps::from_operator::<humanoid::PlayOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<humanoid::PauseOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<GotoStartOp>()));
+                            ui::takes::step(row, "- 1 frame", -1);
+                            ui::takes::step(row, "+ 1 frame", 1);
+                            row.spawn(button(ButtonProps::from_operator::<GotoMidOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<GotoEndOp>()));
+                        },
+                    );
+                    col.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), ..default() }).with_children(
+                        |row| {
+                            row.spawn(button(ButtonProps::from_operator::<CreateCutFromCameraOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<RecordStartOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<RecordEndOp>()));
+                            ui::takes::whole_cuts(row);
+                        },
+                    );
+                    ui::takes::section(col);
 
                     col.spawn(Text::new("Poses"));
                     ui::poses(col);
@@ -445,6 +453,14 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<ApplyCutOp>();
         registrar.register_operator::<cuts::change::CutGetOp>();
         registrar.register_operator::<cuts::change::CutChangeOp>();
+        registrar.register_operator::<cuts::copy::CutCloneOp>();
+        registrar.register_operator::<cuts::copy::CutEraseOp>();
+        registrar.register_operator::<cuts::copy::DuplicateOp>();
+        registrar.register_operator::<cuts::takes::TakeLoadOp>();
+        registrar.register_operator::<cuts::takes::TakeRetakeOp>();
+        registrar.register_operator::<cuts::takes::TakeChooseOp>();
+        registrar.register_operator::<cuts::takes::TakeHideOp>();
+        registrar.register_operator::<cuts::takes::TakeGetOp>();
         registrar.register_operator::<GotoStartOp>();
         registrar.register_operator::<GotoMidOp>();
         registrar.register_operator::<GotoEndOp>();

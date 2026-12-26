@@ -1,0 +1,208 @@
+//! Takes and the note of the active cut, and the buttons for whole cuts. Every button calls an operator, as MCP does.
+use super::*;
+use acting::actions::{Call, run};
+use bevy::feathers::controls::{FeathersTextInput, FeathersTextInputContainer};
+use bevy::input_focus::InputFocus;
+use bevy::text::EditableText;
+use cuts::takes::{self, Takes};
+use jackdaw_extension::scene::PropertyValue;
+
+#[derive(Component, Clone, Copy)]
+pub(super) enum Do {
+    Clone,
+    Erase,
+    Photo,
+    Choose,
+    Hide,
+    Retake,
+    /// Go back to this take.
+    Take(u32),
+    /// Go some frames on.
+    Step(i32),
+}
+/// The buttons of the takes, and what they were made from.
+#[derive(Component, Default)]
+pub(super) struct TakeList(Option<Vec<(u32, String, bool)>>);
+/// Which take has what the cut shows now.
+#[derive(Component)]
+pub(super) struct Now;
+#[derive(Component)]
+pub(super) struct NoteRow;
+/// The note field, with the cut and the note that it shows.
+#[derive(Component, Default)]
+pub(super) struct NoteField {
+    cut: String,
+    note: String,
+    focused: bool,
+}
+
+fn row(col: &mut ChildSpawner, all: &[(&str, Do)]) {
+    col.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }).with_children(|row| {
+        for (label, what) in all {
+            row.spawn((button(ButtonProps::new(*label)), *what));
+        }
+    });
+}
+pub(crate) fn whole_cuts(row: &mut ChildSpawner) {
+    row.spawn((button(ButtonProps::new("Clone cut")), Do::Clone));
+    row.spawn((button(ButtonProps::new("Erase cut")), Do::Erase));
+}
+pub(crate) fn step(row: &mut ChildSpawner, label: &str, frames: i32) {
+    row.spawn((button(ButtonProps::new(label)), Do::Step(frames)));
+}
+pub(crate) fn section(col: &mut ChildSpawner) {
+    col.spawn(Text::new("Takes"));
+    col.spawn((Text::new(""), Now));
+    col.spawn((TakeList::default(), Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }));
+    row(col, &[("Take photo", Do::Photo), ("Choose take", Do::Choose), ("Retake", Do::Retake), ("Hide take", Do::Hide)]);
+    col.spawn((Text::new(""), TextColor(Color::srgb(1., 0.6, 0.4)), acting::Line::Note));
+    col.spawn(Text::new("Note of the cut"));
+    col.spawn((NoteRow, Node { min_width: px(160), ..default() }));
+}
+
+/// What a button says about a take.
+fn label(take: u32, chosen: bool, photos: usize) -> String {
+    let star = if chosen { "Chosen: " } else { "" };
+    match photos {
+        0 => format!("{star}Take {take}, no photo"),
+        1 => format!("{star}Take {take}"),
+        n => format!("{star}Take {take}, {n} photos"),
+    }
+}
+pub(super) fn refresh(
+    mut commands: Commands,
+    mut lists: Query<(Entity, &mut TakeList)>,
+    cuts: Query<(&IlTeatrinoCut, Option<&Takes>)>,
+    active: Res<ActiveCutState>,
+    mut last: Local<(Option<String>, Takes)>,
+) {
+    let now = cuts.iter().find(|(c, _)| Some(&c.name) == active.cut_name.as_ref()).and_then(|(_, t)| t);
+    // Reading the takes of a long cut every frame would be slow.
+    let same = last.0 == active.cut_name && now.map_or(last.1 == Takes::default(), |t| last.1 == *t);
+    if same && lists.iter().all(|(_, l)| l.0.is_some()) {
+        return;
+    }
+    *last = (active.cut_name.clone(), now.cloned().unwrap_or_default());
+    let shown = |(n, t): &(u32, serde_json::Value)| {
+        (t["hidden"] != true).then(|| (*n, label(*n, *n == last.1.chosen, t["photos"].as_array().map_or(0, Vec::len)), *n == last.1.current))
+    };
+    let current: Vec<_> = last.1.all().iter().filter_map(shown).collect();
+    for (entity, mut list) in &mut lists {
+        if list.0.as_ref() == Some(&current) {
+            continue;
+        }
+        commands.entity(entity).despawn_children().with_children(|row| {
+            for (n, words, now) in &current {
+                row.spawn((button(ButtonProps::new(words).with_left_radio(*now)), Do::Take(*n)));
+            }
+        });
+        list.0 = Some(current.clone());
+    }
+}
+/// Say whether the settings are in a take. That looks at the whole cut, so it is done twice a second at most, not while the
+/// cut plays, and less often if it is slow, so that a crowd keeps its frame rate.
+pub(super) fn saved(w: &mut World, mut next: Local<f32>) {
+    let mut lines = w.query_filtered::<Entity, With<Now>>();
+    let Some(line) = lines.iter(w).next() else { return };
+    let now = w.resource::<Time>().elapsed_secs();
+    if now < *next || w.resource::<humanoid::Transport>().0 {
+        return;
+    }
+    let start = std::time::Instant::now();
+    let words = match cuts::active(w) {
+        Ok(Some(cut)) => {
+            let print = takes::freeze(w, cut).map(|f| f["print"].clone()).unwrap_or_default();
+            match w.get::<Takes>(cut).and_then(|t| t.with(&print)) {
+                Some(n) => format!("The cut is as in take {n}"),
+                None => "The settings are in no take yet. A photo keeps them".into(),
+            }
+        }
+        Ok(None) => "Choose a cut".into(),
+        Err(reason) => reason,
+    };
+    *next = now + (start.elapsed().as_secs_f32() * 50.).max(0.5);
+    if let Some(mut text) = w.get_mut::<Text>(line) {
+        text.set_if_neq(Text(words));
+    }
+}
+
+pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Commands, mut transport: ResMut<humanoid::Transport>) {
+    let Ok(what) = buttons.get(event.entity).copied() else { return };
+    if let Do::Step(_) = what {
+        transport.0 = false;
+    }
+    commands.queue(move |w: &mut World| {
+        let int = |n: u32| PropertyValue::Int(n.into());
+        let call: Call = match what {
+            Do::Clone => (cuts::copy::CutCloneOp::ID, vec![]),
+            Do::Erase => (cuts::copy::CutEraseOp::ID, vec![]),
+            Do::Photo => (capture::CaptureOp::ID, vec![]),
+            Do::Choose => (takes::TakeChooseOp::ID, vec![]),
+            Do::Hide => (takes::TakeHideOp::ID, vec![]),
+            Do::Retake => (takes::TakeRetakeOp::ID, vec![]),
+            // The work before is kept, so a wrong click loses nothing.
+            Do::Take(n) => (takes::TakeRetakeOp::ID, vec![("take", int(n))]),
+            Do::Step(by) => {
+                let state = w.resource::<ActiveCutState>();
+                let (name, t) = (state.cut_name.clone(), state.t);
+                let last = w.query::<&IlTeatrinoCut>().iter(w).find(|c| Some(&c.name) == name.as_ref()).map_or(0, |c| c.duration_frames.saturating_sub(1));
+                let frame = ((t * last as f32).round() as i64 + i64::from(by)).clamp(0, last.into());
+                (ApplyCutOp::ID, vec![("frame", PropertyValue::Int(frame))])
+            }
+        };
+        run(w, "Cuts", vec![call]);
+    });
+}
+
+/// Keep the field at the note of the active cut, and write what was typed when the field is left or Enter is pressed.
+pub(super) fn note(
+    mut commands: Commands,
+    rows: Query<Entity, Added<NoteRow>>,
+    mut fields: Query<(Entity, &mut NoteField, &mut EditableText)>,
+    cuts: Query<&IlTeatrinoCut>,
+    active: Res<ActiveCutState>,
+    focus: Option<Res<InputFocus>>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+) {
+    for row in &rows {
+        let frame = commands.spawn_scene(bsn! { @FeathersTextInputContainer }).insert(ChildOf(row)).id();
+        commands.spawn_scene(bsn! { @FeathersTextInput }).insert((NoteField::default(), ChildOf(frame)));
+    }
+    let cut = cuts.iter().find(|c| Some(&c.name) == active.cut_name.as_ref());
+    for (e, mut field, mut text) in &mut fields {
+        let focused = focus.as_ref().is_some_and(|f| f.get() == Some(e));
+        let enter = focused && keys.as_ref().is_some_and(|k| k.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]));
+        let left = field.focused && !focused;
+        if field.focused != focused {
+            field.focused = focused;
+        }
+        let typed = text.value().to_string();
+        if (enter || left) && typed != field.note && !field.cut.is_empty() {
+            // It goes to the cut that it was typed for, also if another one is on screen by now.
+            field.note.clone_from(&typed);
+            let changes = json!({"cut": {"notes": typed}}).to_string();
+            let words = |s: &str| PropertyValue::String(s.to_owned().into());
+            let call: Call = (cuts::change::CutChangeOp::ID, vec![("cut", words(&field.cut)), ("changes", words(&changes))]);
+            commands.queue(move |w: &mut World| run(w, "Edit note", vec![call]));
+            continue;
+        }
+        let (name, note) = cut.map_or(("", ""), |c| (&c.name, &c.notes));
+        if (field.cut != name || field.note != note) && !(focused && field.cut == name) {
+            text.editor_mut().set_text(note);
+            field.cut = name.to_owned();
+            field.note = note.to_owned();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_button_names_its_take() {
+        assert_eq!(label(3, false, 1), "Take 3");
+        assert_eq!(label(3, true, 2), "Chosen: Take 3, 2 photos");
+        assert_eq!(label(4, false, 0), "Take 4, no photo");
+    }
+}

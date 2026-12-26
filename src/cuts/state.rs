@@ -45,6 +45,11 @@ pub fn read(world: &mut World, cut: Entity) -> Value {
         state["manifest"] = json!(print);
     }
     state["fingerprint"] = json!(fingerprint(&state));
+    let takes = world.get::<takes::Takes>(cut).cloned().unwrap_or_default();
+    let frozen = takes::freeze(world, cut).unwrap_or_default();
+    state["takes"] = takes.summary();
+    // Whether a take has what the cut shows now.
+    state["saved_as"] = json!(takes.with(&frozen["print"]));
     state
 }
 /// The same for the same picture settings. Names and what is missing do not count.
@@ -61,7 +66,7 @@ pub fn fingerprint(state: &Value) -> String {
 pub fn short(all: &str) -> String {
     blake3::hash(all.as_bytes()).to_hex()[..16].to_owned()
 }
-fn effective(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrinoCut) -> Value {
+pub(super) fn effective(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrinoCut) -> Value {
     fn part<T: Component + Reflect + Clone>(world: &World, e: Entity, values: Option<&Values>, out: &mut Value) {
         if let (Some(own), Some(group)) = (world.get::<T>(e), Group::of::<T>()) {
             out[group.name] = object(&over(own, values), &[]);
@@ -70,7 +75,7 @@ fn effective(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrino
     let mut out = json!({});
     let mut shown = values.and_then(|v| v.get(SHOWN)).is_none_or(|v| v == "true");
     if let Some(own) = world.get::<IlTeatrinoTrack>(e).filter(|own| !still(own, values)) {
-        let home = world.get::<Transform>(e).map_or(Vec3::ZERO, |t| t.translation);
+        let home = stage::preview::authored(world, e).map_or(Vec3::ZERO, |t| t.translation);
         let (track, there) = track(own, home, values, &cut.name, cut.duration_frames);
         shown = there;
         out["track"] = object(&track, &["cut"]);

@@ -102,6 +102,8 @@ pub struct CaptureReadiness {
     pub rendered_epoch: u64,
     pub missing_assets: Vec<String>,
     pub blockers: Vec<String>,
+    /// The last picture that was published: its path, and the cut and take it belongs to. A preview has no take.
+    pub last_photo: Option<serde_json::Value>,
     /// Why the last request was cancelled or could not be published. Kept until the next request.
     pub last_error: Option<String>,
 }
@@ -198,6 +200,9 @@ pub struct Still {
     pub target: Handle<Image>,
     /// Renderer settings fixed when the request was accepted.
     pub settings: serde_json::Value,
+    /// Everything that the cut shows, for its take. None for a preview.
+    frozen: Option<serde_json::Value>,
+    preview: bool,
     digest_job: Option<PendingDigest>,
     /// Scene inputs drawn by the previous frame.
     seen: Option<String>,
@@ -216,6 +221,8 @@ impl Still {
             required_epoch,
             target: Handle::default(),
             settings,
+            frozen: None,
+            preview: false,
             digest_job: None,
             seen: None,
             request: None,
@@ -387,12 +394,13 @@ fn spawn_digest_job(server: Option<&AssetServer>, roots: Vec<(String, String)>) 
     label = "Capture Active Cut",
     writes_disk,
     params(
-        path(String, doc = "Output PNG path"),
+        path(String, doc = "Output PNG path. A photo never replaces a file. Omit it for a new name in the photos folder of the project"),
         width(i64, default = 960, doc = "Pixels, 1 to 4096"),
         height(i64, default = 402, doc = "Pixels, 1 to 4096"),
-        cel(bool, default = false, doc = "Also write depth, semantic ID and CelOutline PNGs")
+        cel(bool, default = false, doc = "Also write depth, semantic ID and CelOutline PNGs"),
+        preview(bool, default = false, doc = "Only a trial: it makes no take, and may replace another preview")
     ),
-    description = "Capture the active cut offscreen at width x height to path (PNG)"
+    description = "Photograph the active cut offscreen at width x height to path (PNG). Its settings are kept as a take of the cut."
 )]
 #[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn capture(
@@ -407,11 +415,25 @@ pub fn capture(
     pending: Query<&Still>,
     layers: Query<&bevy::camera::visibility::RenderLayers>,
     pipelines: Res<PipelineStatus>,
+    scene: Option<Res<jackdaw_extension::document::SceneFilePath>>,
+    posed: Query<(&Name, &canonical::playback::CanonicalPlayback)>,
 ) -> OperatorResult {
     let Some((cut, lens)) = cuts.iter().find(|(c, _)| Some(c.name.as_str()) == state.cut_name.as_deref()) else {
         return cannot(&mut commands, "capture", NO_CUT);
     };
-    let Some(path) = params.as_str("path").filter(|p| p.ends_with(".png")) else { return cannot(&mut commands, "capture", "path must end in .png") };
+    let preview_only = param_bool(&params, "preview", false);
+    let last = cut.duration_frames.saturating_sub(1);
+    let frame = (state.t.clamp(0., 1.) * last as f32).round() as u32;
+    let path = match params.as_str("path") {
+        Some(path) if path.ends_with(".png") => path.to_owned(),
+        Some(_) => return cannot(&mut commands, "capture", "path must end in .png"),
+        None if preview_only => return cannot(&mut commands, "capture", "a preview needs a path"),
+        None => match scene.and_then(|s| publish::free_path(s.path.as_deref()?, &cut.name, frame)) {
+            Some(path) => path,
+            None => return cannot(&mut commands, "capture", "save the scene first, or give a path"),
+        },
+    };
+    let path = path.as_str();
     let w = params.as_int("width").unwrap_or(960);
     let h = params.as_int("height").unwrap_or(402);
     if !pending.is_empty() {
@@ -421,7 +443,8 @@ pub fn capture(
         return cannot(&mut commands, "capture", "width and height must be from 1 to 4096");
     }
     let cel = param_bool(&params, "cel", false);
-    if let Err(err) = publish::recover(path).and_then(|()| publish::check_output_ownership(path, cel)) {
+    let free = publish::recover(path).and_then(|()| publish::check_output_ownership(path, cel)).and_then(|()| publish::check_free(path, cel, preview_only));
+    if let Err(err) = free {
         return cannot(&mut commands, "capture", &format!("{path} cannot be used: {err}"));
     }
     let target = images.add(Image::new_target_texture(w as u32, h as u32, TextureFormat::Rgba8UnormSrgb, None));
@@ -461,6 +484,28 @@ pub fn capture(
         semantic_id_pass::spawn(&mut commands, cam, &mut images, UVec2::new(w as u32, h as u32), projection, &layers);
     }
     post_process::apply_post_to_camera(&mut commands, cam, &post.0, cam_sample.eye.distance(cam_sample.target));
+    // These poses are not saved anywhere, so a take could not bring them back.
+    let mut posed: Vec<_> = posed.iter().filter(|(_, p)| p.pose.is_some() || p.clip.is_some()).map(|(n, _)| n.to_string()).collect();
+    posed.sort();
+    let (name, path) = (cut.name.clone(), path.to_owned());
+    commands.queue(move |world: &mut World| {
+        if !preview_only {
+            let frozen = cuts::find(world, &name).ok().and_then(|cut| cuts::takes::freeze(world, cut));
+            if let Some(mut still) = world.get_mut::<Still>(cam) {
+                still.frozen = frozen;
+            }
+            if !posed.is_empty() {
+                let who = posed.join(", ");
+                jackdaw_extension::op::warn_caller(
+                    world,
+                    format!("the pose of {who} comes from canonical.apply_pose_json or canonical.play_clip, which is not part of a take"),
+                );
+            }
+        } else if let Some(mut still) = world.get_mut::<Still>(cam) {
+            still.preview = true;
+        }
+        jackdaw_extension::op::report_to_caller(world, json!({"path": path, "cut": name, "frame": frame, "preview": preview_only}).to_string());
+    });
     OperatorResult::Finished
 }
 
@@ -566,6 +611,7 @@ pub fn readback(
             waiting_pipelines: pipelines.waiting_count(),
             rendered_epoch: pipelines.rendered_epoch(),
             last_error: readiness_out.last_error.take(),
+            last_photo: readiness_out.last_photo.take(),
             ..default()
         };
         return;
@@ -601,10 +647,27 @@ pub fn readback(
                 continue;
             }
             let images = request.batch.lock().unwrap().iter_mut().filter_map(Option::take).collect();
-            match publish::publish(&still.path, request.sample.take(), images) {
-                Ok(()) => commands.entity(e).try_despawn(),
-                Err(err) => fail(&mut commands, &still.path, format!("cannot publish: {err}")),
-            }
+            let sample_id = match publish::check_free(&still.path, passes.is_some(), still.preview)
+                .and_then(|()| publish::publish(&still.path, request.sample.take(), images))
+            {
+                Ok(id) => id,
+                Err(err) => {
+                    fail(&mut commands, &still.path, format!("cannot publish: {err}"));
+                    continue;
+                }
+            };
+            commands.entity(e).try_despawn();
+            let (path, cut, t) = (still.path.clone(), still.cut.clone(), still.sample);
+            let frozen = still.frozen.take();
+            commands.queue(move |world: &mut World| {
+                let take = frozen.map(|frozen| cuts::takes::photographed(world, &cut, &frozen, json!({"path": path, "t": t, "sample_id": sample_id})));
+                let mut readiness = world.resource_mut::<CaptureReadiness>();
+                if let Some(Err(reason)) = &take {
+                    error!("{path} was published without a take: {reason}");
+                    readiness.last_error = Some(format!("{path} has no take: {reason}"));
+                }
+                readiness.last_photo = Some(json!({"path": path, "cut": cut, "t": t, "take": take.and_then(Result::ok)}));
+            });
             continue;
         }
 
@@ -725,6 +788,7 @@ pub fn readback(
             missing_assets,
             blockers: blockers.clone(),
             last_error: None,
+            last_photo: None,
         };
 
         if !blockers.is_empty() {
@@ -784,6 +848,9 @@ pub fn readback(
             "materials": inputs.bindings(&still.cut, &scope),
             "assets": digest.assets.clone(),
             "digest_status": "complete",
+            // The print of a take is that of its settings.
+            "settings": still.frozen.as_ref().map(|f| f["print"].clone()),
+            "preview": still.preview,
         });
         let mut targets = vec![still.target.clone()];
         if let Some(passes) = passes {

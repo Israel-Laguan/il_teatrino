@@ -166,11 +166,11 @@ class Session:
             time.sleep(.05)
 
     def capture(self, path, width, height, cel=False):
-        """The manifest is renamed last, so its arrival means the whole batch is in place."""
+        """A preview, which makes no take. The manifest is renamed last, so its arrival means the whole batch is in place."""
         manifest = Path(f'{path}.sample.json')
         for old in [path, manifest]:
             old.unlink(missing_ok=True)
-        self.op('cut.capture', path=str(path), width=width, height=height, cel=cel)
+        self.op('cut.capture', path=str(path), width=width, height=height, cel=cel, preview=True)
         self.wait_file(manifest, 60)
         return json.loads(manifest.read_text())
 

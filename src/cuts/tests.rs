@@ -663,3 +663,105 @@ fn a_way_bends_only_at_a_point() {
     set_on(&mut app, a, 9, &[("track.via_t", json!(0.5))]);
     assert_eq!(no(&mut app, "9", json!({"shown": false})), None);
 }
+
+fn print_of(app: &mut App, cut: Entity) -> Value {
+    takes::freeze(app.world_mut(), cut).unwrap()["print"].clone()
+}
+#[test]
+fn a_take_freezes_what_the_cut_shows() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let e = app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), character(""), IlTeatrinoTrack::default(), Transform::from_xyz(1., 0., 0.))).id();
+    app.world_mut().spawn((SceneNodeId(10), Name::new("Off"), character(""), IlTeatrinoTrack::default(), Transform::IDENTITY));
+    let chair = app.world_mut().spawn((SceneNodeId(11), Name::new("Chair"), Transform::IDENTITY)).id();
+    set_on(&mut app, a, 9, &[("shown", json!(true)), ("character.clip", json!("walk"))]);
+    let frozen = takes::freeze(app.world_mut(), a).unwrap();
+    let neo = &frozen["nodes"]["9"];
+    assert_eq!((&neo["values"]["character.clip"], &neo["values"]["character.fade"]), (&json!("walk"), &json!(0.3)));
+    assert_eq!((&neo["set"], &neo["fixed"]["character.avatar"]), (&json!(["character.clip", "shown"]), &json!("A")));
+    // Who is not in shot has no part in it.
+    assert_eq!(frozen["nodes"]["10"]["values"], json!({"shown": false}));
+    let print = frozen["print"].clone();
+    app.world_mut().get_mut::<IlTeatrinoCut>(a).unwrap().notes = "x".into();
+    assert_eq!(print_of(&mut app, a), print);
+    app.world_mut().get_mut::<Transform>(chair).unwrap().translation.x = 2.;
+    assert_ne!(print_of(&mut app, a), print);
+    app.world_mut().get_mut::<Transform>(chair).unwrap().translation.x = 0.;
+    // The same value counts the same, whether the cut sets it or not.
+    set_on(&mut app, a, 9, &[("shown", json!(true)), ("character.clip", json!("walk")), ("character.fade", json!(character("").fade))]);
+    assert_eq!(print_of(&mut app, a), print);
+    app.world_mut().get_mut::<IlTeatrinoCharacter>(e).unwrap().fade = 0.9;
+    assert_eq!(print_of(&mut app, a), print);
+}
+#[test]
+fn a_take_comes_back_after_the_scene_has_changed() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let e = app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), character(""), IlTeatrinoTrack::default(), Transform::from_xyz(1., 0., 0.))).id();
+    let gone = app.world_mut().spawn((SceneNodeId(10), Name::new("Hat"), IlTeatrinoPose::default(), Transform::IDENTITY)).id();
+    set_on(&mut app, a, 9, &[("shown", json!(true)), ("character.speed", json!(2.))]);
+    let take = takes::freeze(app.world_mut(), a).unwrap();
+    // Nothing has changed, so only what was set is set again, and the rest still follows the scene.
+    let same = takes::thaw(app.world_mut(), a, &take).unwrap();
+    assert_eq!(same.settings, *app.world().get::<CutSettings>(a).unwrap());
+    assert!(same.notes.is_empty() && same.lens.is_none(), "{:?}", same.notes);
+
+    let mut neo = app.world_mut().get_mut::<IlTeatrinoCharacter>(e).unwrap();
+    (neo.clip, neo.avatar) = ("run".into(), "B".into());
+    app.world_mut().get_mut::<Transform>(e).unwrap().translation.x = 5.;
+    app.world_mut().get_mut::<IlTeatrinoCut>(a).unwrap().start_eye = Vec3::splat(9.);
+    app.world_mut().get_mut::<IlTeatrinoCut>(a).unwrap().notes = "mine".into();
+    app.world_mut().despawn(gone);
+    app.world_mut().spawn((SceneNodeId(12), Name::new("Lamp"), PointLight::default(), Transform::IDENTITY));
+    app.world_mut().entity_mut(a).insert(CutSettings::default());
+    let back = takes::thaw(app.world_mut(), a, &take).unwrap();
+    let neo = &back.settings.nodes["9"];
+    assert_eq!((neo["character.clip"].as_str(), neo["character.speed"].as_str(), neo["track.start"].as_str()), ("\"idle\"", "2.0", "[1.0,0.0,0.0]"));
+    assert!(!neo.contains_key("character.fade"));
+    assert_eq!((back.cut.start_eye, back.cut.notes.as_str(), back.cut.name.as_str()), (Vec3::ZERO, "mine", "a"));
+    let notes = back.notes.join("; ");
+    for part in ["Hat is no longer", "Lamp is new", "Neo has another character.avatar"] {
+        assert!(notes.contains(part), "{notes}");
+    }
+}
+#[test]
+fn an_actor_can_lose_its_track_after_a_take() {
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let e = app.world_mut().spawn((SceneNodeId(9), character(""), IlTeatrinoTrack { cut: EVERYWHERE.into(), ..default() }, Transform::IDENTITY)).id();
+    set_on(&mut app, a, 9, &[("track.end", json!([1., 0., 0.]))]);
+    let take = takes::freeze(app.world_mut(), a).unwrap();
+    app.world_mut().entity_mut(e).remove::<IlTeatrinoTrack>();
+    assert_eq!(takes::thaw(app.world_mut(), a, &take).unwrap().placed, [e]);
+}
+#[test]
+fn numbers_of_takes_are_not_used_again() {
+    let mut all = takes::Takes::default();
+    let [one, two] = [json!({"print": "1"}), json!({"print": "2"})];
+    assert_eq!((all.keep(&one), all.keep(&two), all.keep(&one), all.current), (1, 2, 1, 1));
+    all.takes.remove("2");
+    assert_eq!((all.keep(&two), all.last), (3, 3));
+    // The current one counts first if two have the same settings.
+    all.takes.insert("1".into(), two.to_string());
+    all.current = 3;
+    assert_eq!((all.with(&json!("2")), all.with(&json!("9"))), (Some(3), None));
+    all.current = 0;
+    assert_eq!(all.with(&json!("2")), Some(1));
+}
+#[test]
+fn a_node_in_the_preview_counts_where_it_belongs() {
+    use stage::preview::{PreviewLayer, PreviewRecord};
+    let mut app = stage();
+    let a = cut(&mut app, 1, "a");
+    let e = app.world_mut().spawn((SceneNodeId(9), Name::new("Cube"), Transform::from_xyz(1., 0., 0.))).id();
+    let print = print_of(&mut app, a);
+    let [authored, written] = [1., 5.].map(|x| Transform::from_xyz(x, 0., 0.));
+    app.world_mut().entity_mut(e).insert(written);
+    let record =
+        PreviewRecord { entity: e, authored_transform: authored, authored_visibility: default(), written_transform: written, written_visibility: default() };
+    app.world_mut().insert_resource(PreviewLayer { by_node: [(SceneNodeId(9), record)].into_iter().collect(), ..default() });
+    assert_eq!(print_of(&mut app, a), print);
+    // Someone moves it meanwhile.
+    app.world_mut().get_mut::<Transform>(e).unwrap().translation.x = 6.;
+    assert_ne!(print_of(&mut app, a), print);
+}

@@ -125,6 +125,37 @@ fn node(world: &mut World, name: &str) -> Result<Entity, String> {
         _ => Err(format!("several nodes are named {name}. Use the id of one")),
     }
 }
+/// Why a cut cannot have this name.
+pub(super) fn check_name(world: &mut World, cut: Option<Entity>, name: &str) -> Result<(), String> {
+    let taken = world.query::<(Entity, &IlTeatrinoCut)>().iter(world).any(|(e, c)| Some(e) != cut && c.name == name);
+    if name.is_empty() || name.contains(char::is_control) || name == "scene" || taken {
+        return Err(format!("cut: {name:?} cannot be its name. It is empty, taken, or means the scene"));
+    }
+    Ok(())
+}
+/// Whether a manifest finds the cast of this cut by its name. The copy of an imported cut does not say that it is one, so
+/// without its manifest every cut counts in a scene that takes nodes from one.
+pub(super) fn from_manifest(world: &mut World, name: &str) -> bool {
+    let core = world.get_resource::<stage::core_eval::CoreSceneSource>().and_then(|s| s.state.as_ref()?.active_scene());
+    if let Some(scene) = core {
+        return scene.cuts.iter().any(|c| c.id == name);
+    }
+    let mut bound = world.query_filtered::<(), Or<(With<stage::core_eval::CorePlacementBinding>, With<stage::core_eval::CoreLightBinding>)>>();
+    bound.iter(world).next().is_some()
+}
+/// Why a cut has to keep its name for now: something in the scene still names it, as before settings per cut.
+pub(super) fn old_form(world: &mut World, name: &str) -> Option<String> {
+    let found = world.query::<&IlTeatrinoTrack>().iter(world).any(|t| t.cut == name)
+        || world.query::<&IlTeatrinoLightKey>().iter(world).any(|l| l.cut == name)
+        || world.query::<&material_slots::MaterialSlots>().iter(world).any(|m| m.cuts.contains_key(name));
+    (found && !name.is_empty()).then(|| {
+        format!("cut: actors, lights or materials still name {name:?}, as in an older scene. Save the scene and open it again, which moves them to the cut, and then try again")
+    })
+}
+/// Whether a node needs a track before a cut can move it. Without one, it stands in every cut.
+pub(super) fn needs_track(world: &World, e: Entity) -> bool {
+    world.get::<stage::core_eval::CorePlacementBinding>(e).is_none() && world.get::<IlTeatrinoTrack>(e).is_none()
+}
 /// Everything that a call changes, checked before anything is written.
 pub(super) struct Changes {
     cut: Option<IlTeatrinoCut>,
@@ -151,31 +182,14 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
         if new.duration_frames == 0 {
             return Err("cut: duration_frames must be 1 or more".into());
         }
-        let mut all = world.query::<(Entity, &IlTeatrinoCut)>();
-        let taken = all.iter(world).any(|(e, c)| e != cut && c.name == new.name);
-        if new.name != old && (new.name.is_empty() || new.name.contains(char::is_control) || new.name == "scene" || taken) {
-            return Err(format!("cut: {:?} cannot be its name. It is empty, taken, or means the scene", new.name));
-        }
-        let core = world.get_resource::<stage::core_eval::CoreSceneSource>().and_then(|s| s.state.as_ref()?.active_scene());
-        let has_core = core.is_some();
-        if new.name != old && core.is_some_and(|s| s.cuts.iter().any(|c| c.id == old)) {
-            return Err("cut: a cut of a core scene keeps its name, because the manifest finds its cast by it".into());
-        }
-        // The copy of an imported cut does not say that it is one.
-        let mut bound = world.query_filtered::<(), Or<(With<stage::core_eval::CorePlacementBinding>, With<stage::core_eval::CoreLightBinding>)>>();
-        if new.name != old && !has_core && bound.iter(world).next().is_some() {
-            return Err(
-                "cut: this scene takes nodes from a manifest. Load it with core.load_scene before you rename a cut, because it finds its cast by the name"
-                    .into(),
-            );
-        }
-        let old_form = world.query::<&IlTeatrinoTrack>().iter(world).any(|t| t.cut == old)
-            || world.query::<&IlTeatrinoLightKey>().iter(world).any(|l| l.cut == old)
-            || world.query::<&material_slots::MaterialSlots>().iter(world).any(|m| m.cuts.contains_key(&old));
-        if new.name != old && !old.is_empty() && old_form {
-            return Err(format!(
-                "cut: actors, lights or materials still name {old:?}, as in an older scene. Save the scene and open it again, which moves them to the cut, and then rename it"
-            ));
+        if new.name != old {
+            check_name(world, Some(cut), &new.name)?;
+            if from_manifest(world, &old) {
+                return Err("cut: a cut of a core scene keeps its name, because the manifest finds its cast by it. If the manifest is not loaded, load it with core.load_scene first".into());
+            }
+            if let Some(reason) = old_form(world, &old) {
+                return Err(reason);
+            }
         }
         out.cut = Some(new);
     }
@@ -230,8 +244,7 @@ pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Ch
                 out.materials.push((e, old));
             }
             let moves = values.keys().any(|k| k.starts_with("track."));
-            let bound = world.get::<stage::core_eval::CorePlacementBinding>(e).is_some();
-            if moves && !bound && world.get::<IlTeatrinoTrack>(e).is_none() {
+            if moves && needs_track(world, e) {
                 out.placed.push(e);
             }
         }
