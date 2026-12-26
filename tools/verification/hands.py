@@ -301,6 +301,8 @@ def props(editor, folder, project, actor, body, spec):
     score = lambda: json.loads((folder/f'{actor}.face.json').read_text())['performance']
 
     def saved():
+        # The cut shows an edit in the next frame.
+        editor.client.call('wait', frames=2)
         (folder/f'{actor}.face.json').unlink(missing_ok=True)
         editor.op('face.inspect', entity='Actor0', path=str(folder/f'{actor}.face.json'))
         return score()
