@@ -981,13 +981,13 @@ def panel(stage, port):
     editor.client.call('select', names=['Actor0'])
     editor.client.call('wait', frames=20)
     x, y = (mouse.left+mouse.right)/2, 600
-    before = mouse.find('Take photo')[2]
     for _ in range(12):
         mouse.do('mousemove', round(x), y)
         mouse.do('click', 5)
         mouse.settle()
-    after = mouse.find('Take photo')[2]
-    stage.check('the panel scrolls to the takes in a small window', after < before-200, (before, after))
+    # Below the panel, the click would land on another window.
+    mouse.press('Take photo')
+    stage.check('the panel scrolls to the takes in a small window', wait('Take 1') and wait('as in take 1'))
     picture('small')
 
 
