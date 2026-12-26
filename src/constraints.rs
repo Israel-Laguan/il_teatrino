@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_3, PI};
 
 #[derive(Component)]
-pub struct BeforeContact(Transform);
+pub struct BeforeContact(pub Transform);
 
 /// Authored or core-evaluated constraint set for an actor entity (evaluated in `il_teatrino_core::rig::order`).
 #[derive(Component, Clone, Debug, Default)]
@@ -208,10 +208,10 @@ pub fn apply(
         (
             Entity,
             Option<&Name>,
-            Option<&IlTeatrinoCharacter>,
+            Option<&Shown<IlTeatrinoCharacter>>,
             Option<&RigBindings>,
             Option<&performance::Score>,
-            Option<&IlTeatrinoTrack>,
+            Option<&Shown<IlTeatrinoTrack>>,
             Option<&ConstraintRig>,
             Has<stage::suspend::Suspended>,
             Option<&mut hands::HandRig>,

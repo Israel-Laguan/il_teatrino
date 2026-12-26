@@ -3,6 +3,7 @@
 use super::texture_replacement::Replacement;
 use super::*;
 use bevy::gltf::GltfMaterialName;
+use jackdaw_extension::scene::SceneNodeId;
 use stage::core_eval::{CoreFrameState, CorePlacementBinding};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -66,11 +67,18 @@ fn wardrobe_value(w: &canonical::IlTeatrinoWardrobe, slot: &str) -> Option<Repla
 pub fn apply(
     mut commands: Commands,
     active: Res<ActiveCutState>,
+    on_stage: Option<Res<cuts::OnStage>>,
     frame: Res<CoreFrameState>,
     parents: Query<&ChildOf>,
     roots: Query<
-        (Option<&MaterialSlots>, Option<&CorePlacementBinding>, Option<&canonical::IlTeatrinoWardrobe>, Option<&IlTeatrinoTrack>),
-        Or<(With<MaterialSlots>, With<CorePlacementBinding>, With<canonical::IlTeatrinoWardrobe>, With<IlTeatrinoTrack>)>,
+        (
+            Option<&MaterialSlots>,
+            Option<&CorePlacementBinding>,
+            Option<&Shown<canonical::IlTeatrinoWardrobe>>,
+            Option<&Shown<IlTeatrinoTrack>>,
+            Option<&SceneNodeId>,
+        ),
+        Or<(With<MaterialSlots>, With<CorePlacementBinding>, With<canonical::IlTeatrinoWardrobe>, With<IlTeatrinoTrack>, With<SceneNodeId>)>,
     >,
     mut meshes: Query<
         (Entity, Option<&GltfMaterialName>, Option<&mut MeshMaterial3d<StandardMaterial>>, Option<&mut sheen::BaseSkinMaterial>, Option<&AppliedSlot>),
@@ -102,7 +110,11 @@ pub fn apply(
             let slot = name.0.as_str();
             let mut fallback = None;
             for root in std::iter::once(entity).chain(parents.iter_ancestors(entity)) {
-                let Ok((local, binding, wardrobe, track)) = roots.get(root) else { continue };
+                let Ok((local, binding, wardrobe, track, id)) = roots.get(root) else { continue };
+                let set = on_stage.as_ref().and_then(|s| s.material(id, slot));
+                if let Some(value) = set {
+                    return Replacement::parse(&value);
+                }
                 let value = local
                     .and_then(|m| cut.and_then(|c| m.cuts.get(c)?.get(slot)).or_else(|| m.slots.get(slot)))
                     .or_else(|| binding.and_then(|b| core_value(&frame, b, slot)));
@@ -167,42 +179,58 @@ pub fn apply(
     description = "Edit a placement's base colour or texture through document history."
 )]
 pub fn set_slot(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let Some(slot) = params.as_str("slot").filter(|s| !s.trim().is_empty()) else { return OperatorResult::Cancelled };
-    let Some(value) = params.as_str("value") else { return OperatorResult::Cancelled };
-    if !value.is_empty() && Replacement::parse(value).is_none() {
-        return OperatorResult::Cancelled;
+    let Some(slot) = params.as_str("slot").filter(|s| !s.trim().is_empty()) else { return refused(world, "material", "slot must name a material") };
+    let Some(value) = params.as_str("value") else { return refused(world, "material", "value is missing. Leave it empty to remove the entry") };
+    if !value.is_empty() && !is_value(value) {
+        return refused(world, "material", "value must be a colour as #RRGGBB or the path of a texture in the project");
     }
     let target = params.as_str("entity");
     let mut query = world.query::<(Entity, Option<&Name>, Has<Selected>, &MaterialSlots)>();
     let mut matches = query.iter(world).filter(|(_, name, selected, _)| target.map_or(*selected, |t| name.is_some_and(|n| n.as_str() == t)));
-    let Some((root, _, _, current)) = matches.next() else { return OperatorResult::Cancelled };
-    if matches.next().is_some() {
-        return OperatorResult::Cancelled;
-    }
+    let (root, current) = match (matches.next(), matches.next()) {
+        (Some((root, _, _, current)), None) => (root, current.clone()),
+        _ => return refused(world, "material", "there is no single node with MaterialSlots and this name, or none is selected"),
+    };
     let mut next = current.clone();
-    let cut = params.as_str("cut").filter(|name| !name.is_empty());
-    let slots = match cut {
-        Some(cut) => next.cuts.entry(cut.to_owned()).or_default(),
-        None => &mut next.slots,
+    let Some(cut) = params.as_str("cut").filter(|name| !name.is_empty() && *name != "scene") else {
+        if value.is_empty() {
+            next.slots.remove(slot);
+        } else {
+            next.slots.insert(slot.to_owned(), value.to_owned());
+        }
+        return write_map(world, root, "slots", json!(next.slots));
     };
+    let cut = match cuts::find(world, cut) {
+        Ok(cut) => cut,
+        Err(reason) => return refused(world, "material", &reason),
+    };
+    let Some(id) = world.get::<SceneNodeId>(root).map(cuts::key) else { return refused(world, "material", "the node is not part of the scene") };
+    let name = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone()).unwrap_or_default();
+    let mut settings = world.get::<cuts::CutSettings>(cut).cloned().unwrap_or_default();
+    let values = settings.nodes.entry(id).or_default();
+    let key = format!("{}{slot}", cuts::MATERIAL);
     if value.is_empty() {
-        slots.remove(slot);
+        values.remove(&key);
     } else {
-        slots.insert(slot.to_owned(), value.to_owned());
+        values.insert(key, json!(value).to_string());
     }
-    // Jackdaw replaces a map field, while a reflected struct edit can merge old keys.
-    let (field, data) = if cut.is_some() {
-        next.cuts.retain(|_, v| !v.is_empty());
-        ("cuts", json!(next.cuts))
-    } else {
-        ("slots", json!(next.slots))
-    };
-    world
-        .operator("component.set")
-        .param("entity", root)
-        .param("type_path", std::any::type_name::<MaterialSlots>().to_owned())
-        .param("field", field.to_owned())
-        .param("value", data.to_string())
-        .call()
-        .unwrap_or(OperatorResult::Cancelled)
+    settings.nodes.retain(|_, values| !values.is_empty());
+    // A scene whose old form came back with undo still has the entry on the node.
+    let old = next.cuts.get_mut(&name).and_then(|slots| slots.remove(slot)).is_some();
+    next.cuts.retain(|_, v| !v.is_empty());
+    let done = jackdaw_extension::op::with_history_span(world, "Material in cut", |world| {
+        set_component(world, cut, &settings).is_finished() && (!old || write_map(world, root, "cuts", json!(next.cuts)).is_finished())
+    });
+    if done { OperatorResult::Finished } else { OperatorResult::Cancelled }
+}
+pub fn is_value(value: &str) -> bool {
+    Replacement::parse(value).is_some()
+}
+/// Write one of the two maps. Jackdaw replaces a map field, while a write of the whole component can keep old keys.
+pub fn write_map(world: &mut World, root: Entity, field: &str, data: serde_json::Value) -> OperatorResult {
+    let edit = world.operator("component.set").param("entity", root).param("type_path", std::any::type_name::<MaterialSlots>().to_owned());
+    match edit.param("field", field.to_owned()).param("value", data.to_string()).call() {
+        Ok(done) => done,
+        Err(e) => refused(world, "material", &format!("the editor did not accept the change: {e:?}")),
+    }
 }

@@ -86,6 +86,6 @@ These modules start the real editor with its own configuration, project and sign
 | [heads.py](verification/heads.py) | Check tint, full-only expressions and gaze on the packaged Rocketbox heads |
 | [hands.py](verification/hands.py) | Measure the skin of both hands against a held prop, and check elbows and reach |
 | [hand_controls.py](verification/hand_controls.py) | Check every finger and wrist angle and capture the hands |
-| [acting.py](verification/acting.py) | Undo, save, reload and replay acting, and use the whole Acting window with the mouse |
+| [acting.py](verification/acting.py) | Undo, save, reload and replay acting, one actor in two cuts, and use the whole Acting window with the mouse |
 | [mcp.py](verification/mcp.py) | A small client for `jd mcp`, which the other checks use |
 | [crowd.py](verification/crowd.py) | Measure 92 and 336 actors, Rocketbox crowds at mixed detail, and memory over repeated loads |

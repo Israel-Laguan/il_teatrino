@@ -142,7 +142,7 @@ pub(crate) fn refresh(
 
 /// Write one view of the report. Operators cannot return data, so each writes a JSON file.
 fn write(world: &mut World, params: &OperatorParameters, view: impl FnOnce(&ModelReport, Option<&Loaded>) -> Value) -> OperatorResult {
-    let Some(path) = params.as_str("path").filter(|p| p.ends_with(".json")) else { return OperatorResult::Cancelled };
+    let Some(path) = params.as_str("path").filter(|p| p.ends_with(".json")) else { return refused(world, "model", "path must end in .json") };
     let target = params.as_str("entity");
     let mut models = world.query_filtered::<(Entity, Option<&Name>, Has<Selected>), (
         With<WorldAssetRoot>,
@@ -152,16 +152,15 @@ fn write(world: &mut World, params: &OperatorParameters, view: impl FnOnce(&Mode
     let mut found = models.iter(world).filter(|(_, name, selected)| target.map_or(*selected, |t| name.is_some_and(|n| n.as_str() == t)));
     let root = match (found.next(), found.next()) {
         (Some((root, ..)), None) => root,
-        _ => return OperatorResult::Cancelled,
+        _ => return refused(world, "model", "there is no single model with this name, or none is selected"),
     };
     let Some(model) = world.get::<WorldAssetRoot>(root).and_then(|r| r.0.path()).map(|p| p.clone_owned().without_label().clone_owned()) else {
-        return OperatorResult::Cancelled;
+        return refused(world, "model", "the model is not from a file");
     };
     let report = match read(world.resource::<AssetServer>(), &model) {
         Ok(report) => report,
         Err(e) => {
-            warn!("Unable to inspect {model}: {e}");
-            return OperatorResult::Cancelled;
+            return refused(world, "model", &format!("{model} cannot be read: {e}"));
         }
     };
     let loaded = world
@@ -172,7 +171,7 @@ fn write(world: &mut World, params: &OperatorParameters, view: impl FnOnce(&Mode
     data["loaded"] = json!(loaded);
     match jackdaw_extension::document::write_atomic(std::path::Path::new(path), data.to_string().as_bytes()) {
         Ok(()) => OperatorResult::Finished,
-        Err(_) => OperatorResult::Cancelled,
+        Err(e) => refused(world, "model", &format!("{path} cannot be written: {e}")),
     }
 }
 

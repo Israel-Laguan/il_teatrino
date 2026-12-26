@@ -2,14 +2,15 @@
 
 Add the reflected `MaterialSlots` component to a placement root. Give each material a name in the glTF file. The same component works on sets, props and characters. A standalone Bevy mesh can carry `GltfMaterialName` directly. Names are case sensitive.
 
-For example, this component value uses green paint in most shots and a weathered texture for the night cut.
+For example, this component value uses green paint in all shots, and the command below a weathered texture for the night cut.
 
 ```json
 {
-  "slots": {"Paint": "#358252"},
-  "cuts": {"night": {"Paint": "textures/weathered.png"}}
+  "slots": {"Paint": "#358252"}
 }
 ```
+
+The value for the night belongs to the [cut](CUTS.md). Older scenes keep it here, in a map named `cuts`, until the editor opens them.
 
 With the component on the named root, use Jackdaw's `call_operator` to make a history entry.
 

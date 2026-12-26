@@ -378,7 +378,7 @@ pub fn learn(
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn bind(
     mut cmds: Commands,
-    actors: Query<(Entity, Ref<Character>, Ref<RigBindings>, Option<&Score>, Option<&detail::Detail>, Option<Ref<RigProfile>>, Option<&Limited>)>,
+    actors: Query<(Entity, Ref<Shown<Character>>, Ref<RigBindings>, Option<&Score>, Option<&detail::Detail>, Option<Ref<RigProfile>>, Option<&Limited>)>,
     holders: Query<&MorphWeights>,
     meshes: Res<Assets<Mesh>>,
     bones: Query<(&Transform, Option<&Before>)>,
@@ -459,7 +459,10 @@ pub fn restore(mut cmds: Commands, mut bones: Query<(Entity, &Before, &mut Trans
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn apply(
     mut cmds: Commands,
-    actors: Query<(&Score, &Character, &IlTeatrinoTrack, &RigBindings, Option<&RigProfile>, Option<&hands::HandRig>), Without<stage::suspend::Suspended>>,
+    actors: Query<
+        (&Score, &Shown<Character>, &Shown<IlTeatrinoTrack>, &RigBindings, Option<&RigProfile>, Option<&hands::HandRig>),
+        Without<stage::suspend::Suspended>,
+    >,
     targets: Query<(Entity, &Name, Option<&RigBindings>)>,
     parents: Query<&ChildOf>,
     cuts: Query<&IlTeatrinoCut>,
@@ -659,7 +662,11 @@ fn gx_active(s: &Score) -> bool {
     id = "il_teatrino.performance.load",
     allows_undo = false,
     label = "Load performance",
-    params(entity(String, doc = "Target name. Omit to use selection."), json(String, doc = "JSON document as a string")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        json(String, doc = "JSON document as a string")
+    ),
     description = "Replace silent tracks and viseme sequence with version 1, 2 or 3 JSON. Empty object resets."
 )]
 pub fn load(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
@@ -694,6 +701,7 @@ fn key(w: &mut World, a: &OperatorParameters, name: &str, f: f32, x: f32) -> Ope
     label = "Key performance",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         channel(String, doc = "Performance channel name"),
         frame(f64, default = 0.0, doc = "Zero-based frame"),
         weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
@@ -715,7 +723,7 @@ pub fn morphs(w: &World, e: Entity) -> Vec<String> {
 }
 /// What the actor cannot play, from its rig, its face and the names it looks at.
 pub fn missing(w: &mut World, e: Entity) -> Vec<String> {
-    let (Some(r), Some(c)) = (w.get::<RigBindings>(e), w.get::<Character>(e)) else { return vec![] };
+    let (Some(r), Some(c)) = (w.get::<RigBindings>(e), w.get::<Shown<Character>>(e)) else { return vec![] };
     let mut found = channels::missing(c, RigProfile::or_empty(w.get(e)), r, &morphs(w, e));
     found.extend(gaze::lost(w, e));
     found
@@ -730,7 +738,7 @@ pub fn missing(w: &mut World, e: Entity) -> Vec<String> {
 )]
 pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(e) = one_actor(w, &a, "inspect") else { return OperatorResult::Cancelled };
-    let (Some(r), Some(c)) = (w.get::<RigBindings>(e), w.get::<Character>(e)) else { return refused(w, "inspect", NOT_READY) };
+    let (Some(r), Some(c)) = (w.get::<RigBindings>(e), w.get::<Shown<Character>>(e)) else { return refused(w, "inspect", NOT_READY) };
     let profile = RigProfile::or_empty(w.get(e));
     let mut morphs = Vec::new();
     let faces: Vec<_> = r
@@ -745,6 +753,7 @@ pub fn inspect(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
         })
         .collect();
     let mut data = json!({
+        "cut": cuts::origin(w, e),
         "bones": r.bones.keys().collect::<Vec<_>>(),
         "faces": faces,
         "rig": w.get::<RigProfile>(e),
@@ -768,6 +777,16 @@ fn deterministic_cues() {
 fn expressions() -> String {
     EXPRESSIONS.iter().map(|e| e.0).collect::<Vec<_>>().join(", ")
 }
+/// The frame for a command that works at the playhead. A frame of the playhead means nothing in another cut.
+pub(crate) fn cursor_for(w: &mut World, a: &OperatorParameters) -> Result<f32, String> {
+    let frame = cursor(w).ok_or(NO_CUT)?;
+    match a.as_str("cut").filter(|c| !matches!(*c, "" | "scene")) {
+        Some(name) if Some(cuts::find(w, name)?) != cuts::active(w)? => {
+            Err(format!("this command works at the playhead. Show the cut {name} with cut.apply first"))
+        }
+        _ => Ok(frame),
+    }
+}
 /// The frame that the active cut shows.
 pub(crate) fn cursor(w: &mut World) -> Option<f32> {
     let state = w.resource::<ActiveCutState>();
@@ -776,7 +795,10 @@ pub(crate) fn cursor(w: &mut World) -> Option<f32> {
     Some((t * c.duration_frames.saturating_sub(1) as f32).round())
 }
 fn at_cursor(w: &mut World, a: &OperatorParameters, k: &str, x: f32) -> OperatorResult {
-    let Some(frame) = cursor(w) else { return refused(w, "key", NO_CUT) };
+    let frame = match cursor_for(w, a) {
+        Ok(frame) => frame,
+        Err(reason) => return refused(w, "key", &reason),
+    };
     key(w, a, k, frame, x)
 }
 #[operator(
@@ -785,6 +807,7 @@ fn at_cursor(w: &mut World, a: &OperatorParameters, k: &str, x: f32) -> Operator
     label = "Key face",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         channel(String, default = "JawOpen", doc = "Performance channel name"),
         weight(f64, default = 0.3, doc = "Blend weight from 0 to 1")
     ),
@@ -799,6 +822,7 @@ pub fn set_channel(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
     label = "Happy",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         preset(String, default = "happy", doc = "Preset name"),
         weight(f64, default = 1.0, doc = "Blend weight from 0 to 1")
     ),
@@ -817,6 +841,7 @@ pub fn set_expression(In(a): In<OperatorParameters>, w: &mut World) -> OperatorR
     label = "Vowel aa",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         viseme(String, default = "aa", doc = "Oculus viseme name"),
         weight(f64, default = 0.7, doc = "Blend weight from 0 to 1")
     ),
@@ -835,6 +860,7 @@ pub fn set_viseme(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResul
     label = "Point",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         gesture(String, default = "point", doc = "relaxed, open, fist, point, pinch, thumbUp, victory, talk, present, cylinder, precision, phone or write"),
         side(String, default = "right", doc = "left, right or both"),
         weight(f64, default = 1.0, doc = "From the clip (0) to the gesture (1)"),
@@ -849,7 +875,10 @@ pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
         "both" => &[0, 1],
         _ => return refused(w, "gesture", "side must be left, right or both"),
     };
-    let Some(frame) = cursor(w) else { return refused(w, "gesture", NO_CUT) };
+    let frame = match cursor_for(w, &a) {
+        Ok(frame) => frame,
+        Err(reason) => return refused(w, "gesture", &reason),
+    };
     let ease = a.as_float("ease").map(|v| v as f32);
     let name = a.as_str("gesture").unwrap_or("point");
     humanoid::edit_performance(w, &a, "gesture", |old, profile| gestures::key(old, profile, hands, name, frame, param_f32(&a, "weight", 1.), ease))
@@ -860,6 +889,7 @@ pub fn gesture(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     label = "Clear tracks",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         region(String, doc = "face, eyes, left_hand, right_hand or grip. The whole performance if omitted")
     ),
     description = "Clear all performance tracks on this actor, or only one region, with what face.set, hand.finger and hand.wrist saved for it. contact.set and other joints stay."
@@ -882,16 +912,15 @@ pub fn clear_tracks(In(a): In<OperatorParameters>, w: &mut World) -> OperatorRes
     label = "Blend expressions",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         mix(String, doc = "Expressions with weights from 0 to 1, as happy=0.6;surprised=0.3. If they add up to more than 1, they share it"),
         ease(f64, default = 10.0, doc = "Frames to get there, before this frame")
     ),
     description = "Key a mix of expressions at the current frame. Every other expression fades out in the same frames. neutral=1 fades all of them out."
 )]
 pub fn blend_expressions(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
-    let frame = cursor(w);
-    humanoid::edit_performance(w, &a, "blend", |old, profile| {
-        blend(old, profile, a.as_str("mix").ok_or("mix is missing")?, frame.ok_or(NO_CUT)?, param_f32(&a, "ease", 10.))
-    })
+    let frame = cursor_for(w, &a);
+    humanoid::edit_performance(w, &a, "blend", |old, profile| blend(old, profile, a.as_str("mix").ok_or("mix is missing")?, frame?, param_f32(&a, "ease", 10.)))
 }
 /// Key a mix of expressions at a frame, and let the others go.
 fn blend(old: &str, profile: &RigProfile, mix: &str, frame: f32, ease: f32) -> Result<String, String> {
@@ -942,6 +971,7 @@ fn blend(old: &str, profile: &RigProfile, mix: &str, frame: f32, ease: f32) -> R
     label = "Remove key",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         channel(String, doc = "Performance channel name, look, or gestures.L or gestures.R"),
         frame(f64, doc = "Zero-based frame")
     ),
@@ -990,15 +1020,21 @@ fn without_key(performance: &str, profile: &RigProfile, channel: &str, frame: f3
     id = "il_teatrino.performance.copy",
     allows_undo = false,
     label = "Copy acting",
-    params(entity(String, doc = "Target name. Omit to use selection."), source(String, doc = "Source actor name")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        source(String, doc = "Source actor name")
+    ),
     description = "Copy performance from a named character to a compatible actor."
 )]
 pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(name) = a.as_str("source") else { return refused(w, "copy", "source is missing") };
-    let mut query = w.query::<(&Name, &Character)>();
+    cuts::aim(w, &a);
+    let mut query = w.query_filtered::<(&Name, Entity), With<Character>>();
     let mut found = query.iter(w).filter(|(n, _)| n.as_str() == name);
-    let raw = match (found.next(), found.next()) {
-        (Some((_, from)), None) => from.performance.clone(),
+    let found = (found.next(), found.next());
+    let raw = match found {
+        (Some((_, from)), None) => cuts::read::<Character>(w, from).map(|c| c.performance).unwrap_or_default(),
         (None, _) => return refused(w, "copy", &format!("there is no actor {name}")),
         _ => return refused(w, "copy", &format!("several actors are named {name}")),
     };
@@ -1014,13 +1050,17 @@ pub fn copy_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResu
     id = "il_teatrino.performance.export",
     allows_undo = false,
     label = "Export acting",
-    params(entity(String, doc = "Target name. Omit to use selection."), path(String, doc = "Output file path")),
+    params(
+        entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
+        path(String, doc = "Output file path")
+    ),
     writes_disk,
     description = "Export authored silent performance JSON."
 )]
 pub fn export_acting(In(a): In<OperatorParameters>, w: &mut World) -> OperatorResult {
     let Some(e) = one_actor(w, &a, "export") else { return OperatorResult::Cancelled };
-    let raw = w.get::<Character>(e).map(|c| c.performance.clone()).unwrap_or_default();
+    let raw = cuts::read::<Character>(w, e).map(|c| c.performance).unwrap_or_default();
     if raw.is_empty() {
         return refused(w, "export", "the actor has no performance");
     }

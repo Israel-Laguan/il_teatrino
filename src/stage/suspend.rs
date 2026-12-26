@@ -60,8 +60,8 @@ pub fn update(
         Option<&mut Offscreen>,
         Has<Suspended>,
         Has<Selected>,
-        Option<Ref<Character>>,
-        Option<Ref<IlTeatrinoPose>>,
+        Option<Ref<Shown<Character>>>,
+        Option<Ref<Shown<IlTeatrinoPose>>>,
         Option<&Name>,
         Option<&constraints::ConstraintRig>,
     )>,
@@ -138,7 +138,7 @@ pub fn update(
 pub fn release_inactive(
     mut commands: Commands,
     state: Res<ActiveCutState>,
-    actors: Query<(Entity, &IlTeatrinoTrack, &RigBindings), Without<Selected>>,
+    actors: Query<(Entity, &Shown<IlTeatrinoTrack>, &RigBindings), Without<Selected>>,
     mut bones: Query<&mut Transform>,
 ) {
     let Some(cut) = state.cut_name.as_deref() else { return };

@@ -7,6 +7,7 @@ const MODELS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/assets/models/r
 /// The systems that move an actor, in the order of the editor, for a cut of 101 frames. Only `real` ones are indexed and bound.
 pub fn stage(real: bool) -> App {
     let mut app = App::new();
+    cuts::resolve_in(&mut app, PreUpdate);
     app.add_plugins((
         MinimalPlugins,
         AssetPlugin { file_path: MODELS.into(), ..default() },

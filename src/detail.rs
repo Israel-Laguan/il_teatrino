@@ -51,11 +51,11 @@ pub fn update(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut actors: Query<(
         Entity,
-        Ref<Character>,
+        Ref<Shown<Character>>,
         Ref<RigBindings>,
         &GlobalTransform,
         Option<&mut Detail>,
-        Option<&IlTeatrinoTrack>,
+        Option<&Shown<IlTeatrinoTrack>>,
         Has<Selected>,
         Option<Ref<RigProfile>>,
     )>,
@@ -194,7 +194,7 @@ pub fn update(
 
 #[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn expressions(
-    actors: Query<(&Character, &RigBindings, Option<&IlTeatrinoTrack>, Option<&RigProfile>), Without<stage::suspend::Suspended>>,
+    actors: Query<(&Shown<Character>, &RigBindings, Option<&Shown<IlTeatrinoTrack>>, Option<&RigProfile>), Without<stage::suspend::Suspended>>,
     state: Res<ActiveCutState>,
     mut faces: Query<&mut MorphWeights>,
     meshes: Res<Assets<Mesh>>,

@@ -132,7 +132,7 @@ pub struct Held {
 /// Move the props with holds, after everything that turns a hand.
 pub fn place(
     state: Res<ActiveCutState>,
-    mut actors: Query<(Entity, &mut HandRig, &RigBindings, &IlTeatrinoTrack), Without<stage::suspend::Suspended>>,
+    mut actors: Query<(Entity, &mut HandRig, &RigBindings, &Shown<IlTeatrinoTrack>), Without<stage::suspend::Suspended>>,
     props: Query<(Entity, &Held)>,
     parents: Query<&ChildOf>,
     mut transforms: Query<&mut Transform>,
@@ -259,6 +259,7 @@ fn hands_are_measured_at_rest() {
     label = "Finger",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         side(String, doc = "left or right"),
         finger(String, doc = "thumb, index, middle, ring or little"),
         base(f64, default = 0.0, doc = "BASE rotation in degrees"),
@@ -286,7 +287,7 @@ pub fn finger(In(params): In<OperatorParameters>, world: &mut World) -> Operator
     let Some([base, middle, tip, spread, oppose]) = limited(world, "finger", &params, ["base", "middle", "tip", "spread", "oppose"], limits) else {
         return OperatorResult::Cancelled;
     };
-    let Some(pose) = world.get::<IlTeatrinoPose>(root) else { return refused(world, "finger", NO_ACTOR) };
+    let Some(pose) = cuts::read::<IlTeatrinoPose>(world, root) else { return refused(world, "finger", NO_ACTOR) };
     let mut spec = pose.bone_overrides.clone();
     for ((name, curl), splay) in names.iter().zip([base, middle, tip]).zip([spread, 0., 0.]) {
         spec = without_joint(&spec, name);
@@ -329,6 +330,7 @@ fn degrees(q: Quat) -> [f32; 3] {
     label = "Wrist",
     params(
         entity(String, doc = "Target name. Omit to use selection."),
+        cut(String, doc = "Name or id of the cut to change. The active one if omitted, or scene for the value that every other cut follows"),
         side(String, doc = "left or right"),
         flexion(f64, default = 0.0, doc = "Towards the palm, -70 to 80 degrees. Negative extends."),
         deviation(f64, default = 0.0, doc = "Towards the thumb, -30 to 20 degrees. Negative is towards the little finger."),
@@ -349,15 +351,15 @@ pub fn wrist(In(params): In<OperatorParameters>, world: &mut World) -> OperatorR
     let Some(angles) = limited(world, "wrist", &params, ["flexion", "deviation", "twist"], il_teatrino_core::WRIST_LIMITS) else {
         return OperatorResult::Cancelled;
     };
-    let (Some(place), Some(pose)) = (world.get::<Transform>(e), world.get::<IlTeatrinoPose>(root)) else { return refused(world, "wrist", NO_ACTOR) };
+    let (Some(pose), Some(place)) = (cuts::read::<IlTeatrinoPose>(world, root), world.get::<Transform>(e)) else { return refused(world, "wrist", NO_ACTOR) };
     let profile = hand_profile(world, root, left);
     let axis = place.translation.normalize_or(profile.along);
     let (preset, spec) = (pose.preset.clone(), set_wrist(&pose.bone_overrides, [forearm, hand], &profile, axis, angles.map(f32::to_radians)));
     commit_pose(world, root, &preset, &spec)
 }
 /// The pose of an actor without the finger and wrist angles of one hand: its preset and its joints.
-pub fn without_offsets(world: &World, root: Entity, i: usize) -> Option<(String, String)> {
-    let pose = world.get::<IlTeatrinoPose>(root)?;
+pub fn without_offsets(world: &mut World, root: Entity, i: usize) -> Option<(String, String)> {
+    let pose = cuts::read::<IlTeatrinoPose>(world, root)?;
     let (forearm, hand) = [("forearm.L", "hand.L"), ("forearm.R", "hand.R")][i];
     let profile = hand_profile(world, root, i == 0);
     let axis = joint(world, root, hand).and_then(|e| world.get::<Transform>(e)).map_or(profile.along, |t| t.translation.normalize_or(profile.along));
@@ -381,7 +383,7 @@ pub fn inspect_hands(In(params): In<OperatorParameters>, world: &mut World) -> O
     let Some(frame) = performance::cursor(world) else { return refused(world, "hands", NO_CUT) };
     let Some(rig) = world.get::<HandRig>(root) else { return refused(world, "hands", NOT_READY) };
     let measured = rig.report();
-    let saved = world.get::<IlTeatrinoPose>(root).map(|p| parse_bone_overrides(&p.bone_overrides)).unwrap_or_default();
+    let saved = world.get::<Shown<IlTeatrinoPose>>(root).map(|p| parse_bone_overrides(&p.bone_overrides)).unwrap_or_default();
     // Joints as x, y and z in degrees. Fingers curl around z and spread around y.
     let angle = |name: &str| saved.iter().rfind(|(n, _)| *n == name).map(|(_, v)| *v);
     let score = world.get::<Score>(root);
@@ -406,7 +408,7 @@ pub fn inspect_hands(In(params): In<OperatorParameters>, world: &mut World) -> O
             "grip": score.map(|s| interact::phase(s, i, frame))});
         (key.to_owned(), hand)
     });
-    let data = json!({"frame": frame, "hands": hands.collect::<serde_json::Map<_, _>>()});
+    let data = json!({"cut": cuts::origin(world, root), "frame": frame, "hands": hands.collect::<serde_json::Map<_, _>>()});
     write_json(world, &params, "hands", &data)
 }
 /// The rig has no twist joints, so the forearm takes half of the twist. Its own bend stays.

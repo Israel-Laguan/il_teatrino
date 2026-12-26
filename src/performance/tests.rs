@@ -12,6 +12,7 @@ fn performance(path: &str) -> Value {
 #[test]
 fn legacy_grip_binds_without_losing_expression_or_speech() {
     let mut app = App::new();
+    cuts::resolve_in(&mut app, PreUpdate);
     app.init_resource::<Assets<Mesh>>().add_systems(Update, bind);
     let mesh = Mesh::from(Cuboid::default()).with_morph_target_names(vec!["MouthSmileLeft".into()]);
     let handle = app.world_mut().resource_mut::<Assets<Mesh>>().add(mesh);
@@ -70,6 +71,7 @@ fn custom_fingers_and_channels_use_the_actors_profile() {
     assert!(compile(&score, &RigProfile::default()).is_err());
     assert!(compile(&json!({"tracks":{"native_open":[[0,1]],"JawOpen":[[0,0]]}}), &profile).is_err());
     let mut app = App::new();
+    cuts::resolve_in(&mut app, PreUpdate);
     app.init_resource::<Assets<Mesh>>().add_systems(Update, bind);
     let tip = app.world_mut().spawn(Transform::default()).id();
     let mut bindings = RigBindings::default();
@@ -135,6 +137,7 @@ fn missing_channels_are_named_per_control() {
 #[test]
 fn face_playback_depends_only_on_the_sampled_time() {
     let mut app = App::new();
+    cuts::resolve_in(&mut app, PreUpdate);
     app.init_resource::<Assets<Mesh>>().init_resource::<ActiveCutState>();
     app.add_systems(Update, (bind, detail::expressions, apply).chain());
     let names = ["raw_blink", "EyeLookOutLeft", "EyeLookUpLeft", "JawOpen", "MouthSmileLeft", "PP"].map(String::from).to_vec();
@@ -218,6 +221,7 @@ fn versions_guard_the_new_fields() {
 fn stage(performance: Value, sizes: &[(&str, f32)]) -> (App, Entity, Entity) {
     use bevy::mesh::morph::MorphAttributes;
     let mut app = App::new();
+    cuts::resolve_in(&mut app, PreUpdate);
     app.init_resource::<Assets<Mesh>>().init_resource::<ActiveCutState>();
     app.add_systems(Update, (restore, learn, bind, detail::expressions, limit, apply).chain());
     let morphs = sizes.iter().map(|(_, size)| MorphAttributes { position: Vec3::X * *size, ..default() }).collect();

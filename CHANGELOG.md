@@ -22,10 +22,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Creating a cut and changing a model are one undo step each, instead of two.
 - `il_teatrino.cut.create_from_camera` refuses a name that another cut has.
 - `il_teatrino.face.set` saves a name without a side as both sides, if the face only has those. Such names had no effect before. Saved scenes stay as they are.
+- **A command for an actor changes only the active cut.** Before, it changed the actor in every cut. Use `cut=scene` for that, or name another cut. If the active cut does not show the actor, the command is refused.
+- **Older scenes move to [settings per cut](docs/CUTS.md) when they open**, as one undo step, and look the same. The scene then counts as changed. Version 1.0.0 cannot read the new settings, so keep a copy for it.
+- Commands for cuts, capture, core scenes, mannequins, models, materials, lights and post-processing say why they are refused. `cut.apply` and `cut.record_key` refuse a wrong `which` instead of using the start.
+- `il_teatrino.cut.readiness` reports to its caller, not only to the log.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 
 ### Added
 
+- [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials their own values.
+- `il_teatrino.cut.get` and `il_teatrino.cut.change`: read a cut with a fingerprint, and change several things as one undo step.
+- Cuts can play clips from Jackdaw's timeline on their playhead.
+- `il_teatrino.performance.memory`: what the meshes and textures of each actor take, and how much of it is shared.
 - [Eyes and gaze](docs/SILENT_ACTING.md#eyes-and-gaze): `look` aims each eye at the camera, an actor's eyes, a held prop, an object or a point, and the head follows. `eyes` sets how far they turn and converge. The gaze of scores without these fields plays as in 1.0.0. See the [measurements](docs/VERIFICATION.md#eyes).
 - `il_teatrino.gaze.look` and `il_teatrino.gaze.limits`, and tracks for single eyes.
 - `il_teatrino.hand.inspect`, `grip.inspect` and `contact.inspect`, which describe an actor at the current frame. See [Look before you change](docs/MCP_TOOLS.md#example-look-before-you-change).
