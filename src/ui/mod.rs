@@ -9,6 +9,7 @@ pub(crate) mod acting;
 mod cut_selector;
 mod frame_scrubber;
 mod pose_sliders;
+pub(crate) mod takes;
 
 pub(super) fn install(app: &mut App) {
     app.init_resource::<pose_sliders::JointSelection>()
@@ -21,7 +22,9 @@ pub(super) fn install(app: &mut App) {
         .add_systems(Update, (acting::build, acting::arrange, acting::refresh, acting::missing).chain().after(cuts::Resolve))
         .add_observer(acting::moved)
         .add_observer(acting::chosen)
-        .add_observer(acting::press);
+        .add_observer(acting::press)
+        .add_systems(Update, (takes::refresh, takes::note, takes::saved).chain().after(cuts::Resolve))
+        .add_observer(takes::press);
 }
 
 pub(super) fn cuts(col: &mut ChildSpawner) {
@@ -92,10 +95,54 @@ mod tests {
     }
 
     #[test]
+    fn the_note_field_follows_the_cut_but_not_while_someone_types() {
+        use bevy::input_focus::{FocusCause, InputFocus};
+        use bevy::text::EditableText;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::world_serialization::WorldSerializationPlugin, bevy::scene::ScenePlugin))
+            .init_asset::<Font>()
+            .init_asset::<Image>()
+            .init_resource::<InputFocus>()
+            .insert_resource(ActiveCutState { cut_name: Some("A".into()), t: 0. })
+            .add_systems(Update, takes::note);
+        let world = app.world_mut();
+        world.spawn(IlTeatrinoCut { name: "A".into(), notes: "old".into(), ..default() });
+        world.spawn(IlTeatrinoCut { name: "B".into(), notes: "of b".into(), ..default() });
+        world.spawn((takes::NoteRow, Node::default()));
+        (0..3).for_each(|_| app.update());
+        let world = app.world_mut();
+        let field = world.query_filtered::<Entity, With<takes::NoteField>>().single(world).unwrap();
+        let shown = |app: &App| app.world().get::<EditableText>(field).unwrap().value().to_string();
+        assert_eq!(shown(&app), "old");
+        app.world_mut().resource_mut::<InputFocus>().set(field, FocusCause::Navigated);
+        app.update();
+        app.world_mut().get_mut::<EditableText>(field).unwrap().editor_mut().set_text("new");
+        app.update();
+        // What is typed stays while the field has the keyboard, also if the note changes meanwhile.
+        let mut all = app.world_mut().query::<&mut IlTeatrinoCut>();
+        all.iter_mut(app.world_mut()).find(|c| c.name == "A").unwrap().notes = "other".into();
+        app.update();
+        assert_eq!(shown(&app), "new");
+        for cut in ["B", "A"] {
+            app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some(cut.into());
+            app.update();
+            assert_eq!(shown(&app), "new");
+        }
+        // Nothing was changed, so leaving it writes nothing. A write would need the editor.
+        app.world_mut().get_mut::<EditableText>(field).unwrap().editor_mut().set_text("old");
+        app.world_mut().resource_mut::<InputFocus>().clear();
+        app.update();
+        assert_eq!(shown(&app), "other");
+        app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some("B".into());
+        app.update();
+        assert_eq!(shown(&app), "of b");
+    }
+
+    #[test]
     fn operator_metadata_describes_typed_arguments() {
         assert_eq!(
             capture::CaptureOp::PARAMETERS.iter().map(|p| (p.name, p.ty)).collect::<Vec<_>>(),
-            [("path", "String"), ("width", "Int"), ("height", "Int"), ("cel", "Bool")]
+            [("path", "String"), ("width", "Int"), ("height", "Int"), ("cel", "Bool"), ("preview", "Bool")]
         );
         for spec in [
             ApplyCutOp::PARAMETERS,

@@ -13,11 +13,13 @@ use jackdaw_extension::scene::SceneNodeId;
 use serde_json::Value;
 use stage::core_eval::{IlTeatrinoLightKey, IlTeatrinoPoseVariation, ImportedCut};
 use std::any::TypeId;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub mod change;
 pub mod clips;
+pub mod copy;
 pub(crate) mod state;
+pub mod takes;
 #[cfg(test)]
 mod tests;
 
@@ -90,6 +92,9 @@ impl Group {
             (TypeId::of::<IlTeatrinoLightKey>(), &LIGHT),
         ];
         all.into_iter().find(|(t, _)| *t == id).map(|(_, g)| g)
+    }
+    fn by_name(name: &str) -> Option<&'static Self> {
+        [&TRACK, &POSE, &VARIATION, &CHARACTER, &WARDROBE, &LIGHT].into_iter().find(|g| g.name == name)
     }
     fn key(&self, field: &str) -> String {
         format!("{}.{field}", self.name)
@@ -364,7 +369,7 @@ fn hide_nodes(
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Resolve;
 pub fn install(app: &mut App) {
-    app.register_type::<CutSettings>().add_observer(on_opened);
+    app.register_type::<CutSettings>().register_type::<takes::Takes>().add_observer(on_opened);
     resolve_in(app, Update);
     app.add_systems(Update, (clips::play, hide_nodes).chain().after(stage::stage_tracks).after(stage::core_eval::sync_core_placements));
     app.add_systems(First, |mut target: ResMut<EditCut>| {

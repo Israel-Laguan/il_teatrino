@@ -9,14 +9,14 @@ No release version is assigned yet.
 
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Three pull requests. The first is in review | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
+| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Three pull requests. The first is merged, the second in review | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
 | [PR-015](./PR-015.md) | Jackdaw Update | Not estimated | Not Started; port waits for a stable release | T-103-T-105 | M-033 |
 | [PR-016](./PR-016.md) | Compare and Video | Not estimated | Not Started | T-106-T-109 | M-034 |
 
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 59 in the first part | First part merged as [#20](https://github.com/Israel-Laguan/il_teatrino/pull/20). Open: settings per cut are in review in PR-014, videos wait for PR-016 | T-079-T-082 | M-023, M-025 |
+| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 59 in the first part | First part merged as [#20](https://github.com/Israel-Laguan/il_teatrino/pull/20). Settings per cut came with PR-014. Open: videos wait for PR-016 | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
@@ -30,7 +30,7 @@ T-095 + T-096 (spikes, both passed)
         └── PR-016 (Compare and Video)
 
 PR-014 + PR-016
-    └── Rest of PR-013: settings per cut, and videos. Everything else does not wait
+    └── Rest of PR-013: videos. Everything else does not wait
 
 Stable Jackdaw release
     └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now

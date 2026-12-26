@@ -12,7 +12,7 @@ use jackdaw_extension::scene::{PropertyValue, SceneNodeId};
 use jackdaw_extension::ui::{InspectorCardOpts, spawn_inspector_card, spawn_inspector_field_row};
 use std::collections::HashMap;
 
-mod actions;
+pub(super) mod actions;
 use actions::Action;
 pub(super) use actions::press;
 

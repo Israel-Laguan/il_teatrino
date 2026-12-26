@@ -53,7 +53,6 @@ pub struct PreviewLayer {
 }
 
 impl PreviewLayer {
-    #[allow(dead_code)]
     pub fn record_for(&self, entity: Entity, node_id: Option<SceneNodeId>) -> Option<&PreviewRecord> {
         node_id.and_then(|id| self.by_node.get(&id)).or_else(|| self.unkeyed.get(&entity))
     }
@@ -77,6 +76,18 @@ impl PreviewLayer {
         self.sample_epoch = self.sample_epoch.wrapping_add(1);
         self.sample_epoch
     }
+}
+
+/// Where a node is in the document, and whether it is hidden there. While a cut is on screen, both can be those of the preview.
+pub fn authored(world: &World, e: Entity) -> Option<(Transform, Visibility)> {
+    let now = *world.get::<Transform>(e)?;
+    let record = world.get_resource::<PreviewLayer>().and_then(|l| l.record_for(e, world.get(e).copied()));
+    let record = record.filter(|r| r.entity == e);
+    let seen = world.get::<Visibility>(e).copied().unwrap_or_default();
+    Some((
+        record.filter(|r| r.written_transform == now).map_or(now, |r| r.authored_transform),
+        record.filter(|r| r.written_visibility == seen).map_or(seen, |r| r.authored_visibility),
+    ))
 }
 
 /// Restore authored `Transform` and `Visibility` before `Update` / undo / save.

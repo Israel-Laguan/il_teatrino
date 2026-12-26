@@ -58,6 +58,40 @@ pub(super) fn check_output_ownership(out: &str, cel: bool) -> std::io::Result<()
     Ok(())
 }
 
+/// A photo never replaces a file. A preview may replace only another preview.
+pub(super) fn check_free(out: &str, cel: bool, preview: bool) -> std::io::Result<()> {
+    let old = fs::read(format!("{out}.sample.json")).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    let old = old.filter(|s| preview && s["preview"] == true);
+    let who = if preview { "a preview replaces only another preview" } else { "a photo never replaces a file" };
+    for (name, end) in [("png", ""), ("png", ".sample.json"), ("depth", ".depth.png"), ("semantic_id", ".semantic.png"), ("cel", ".cel.png")] {
+        let mine = old.as_ref().is_some_and(|s| s.get(name).is_some());
+        let written = cel || name == "png";
+        let path = format!("{out}{end}");
+        if mine && !written {
+            // It would stay, and belong to nothing.
+            return Err(Error::new(
+                ErrorKind::AlreadyExists,
+                format!("the preview at {out} has depth, ID and CelOutline images. Use cel again, or another path"),
+            ));
+        }
+        if written && !mine && Path::new(&path).try_exists()? {
+            return Err(Error::new(ErrorKind::AlreadyExists, format!("{path} exists, and {who}")));
+        }
+    }
+    Ok(())
+}
+/// A name for the next photo: `photos/SCENE/CUT-fFRAME-NUMBER.png` in the project of the scene.
+pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {
+    let scene = Path::new(scene);
+    let project = scene.ancestors().find(|a| a.file_name().is_some_and(|n| n == "assets")).and_then(Path::parent).or(scene.parent())?;
+    let clean = |s: &str| s.chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '_' }).collect::<String>();
+    let folder = project.join("photos").join(clean(&scene.file_stem()?.to_string_lossy()));
+    fs::create_dir_all(&folder).ok()?;
+    // Free for all images, so that it does not matter which ones the photo has.
+    let free = |p: &String| check_free(p, true, false).is_ok() && check_output_ownership(p, true).is_ok() && !Path::new(&journal_path(p)).exists();
+    (1..10_000).map(|i| folder.join(format!("{}-f{frame:03}-{i}.png", clean(cut))).to_string_lossy().into_owned()).find(free)
+}
+
 fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = fs::File::create(path)?;
     file.write_all(bytes)?;
@@ -117,7 +151,7 @@ pub(super) fn recover(out: &str) -> std::io::Result<()> {
 }
 
 /// Stage and sync the full batch, journal the swap, then replace images and publish the manifest last.
-pub(super) fn publish(out: &str, mut sample: serde_json::Value, images: Vec<image::DynamicImage>) -> std::io::Result<()> {
+pub(super) fn publish(out: &str, mut sample: serde_json::Value, images: Vec<image::DynamicImage>) -> std::io::Result<String> {
     use image::DynamicImage;
     recover(out)?;
     // Before staging, which records the files that exist.
@@ -146,6 +180,7 @@ pub(super) fn publish(out: &str, mut sample: serde_json::Value, images: Vec<imag
         files.push(Swap { part: format!("{path}.{pid}.partial"), backup: format!("{path}.{pid}.backup"), path, existed });
         write_synced(&files.last().unwrap().part, bytes)
     };
+    let mut id = String::new();
     let staged = (|| {
         for (name, path, image) in outputs {
             let mut bytes = std::io::Cursor::new(Vec::new());
@@ -154,7 +189,8 @@ pub(super) fn publish(out: &str, mut sample: serde_json::Value, images: Vec<imag
             sample[name] = json!({"blake3": blake3::hash(&png).to_hex().to_string(), "bytes": png.len(), "width": image.width(), "height": image.height()});
             stage(path, &png)?;
         }
-        sample["sample_id"] = json!(blake3::hash(sample.to_string().as_bytes()).to_hex().to_string());
+        id = blake3::hash(sample.to_string().as_bytes()).to_hex().to_string();
+        sample["sample_id"] = json!(id);
         let manifest = sample.to_string();
         stage(format!("{out}.sample.json"), manifest.as_bytes())?;
         Ok(blake3::hash(manifest.as_bytes()).to_hex().to_string())
@@ -185,9 +221,9 @@ pub(super) fn publish(out: &str, mut sample: serde_json::Value, images: Vec<imag
         (Err(err), Ok(())) => Err(err),
         (Ok(()), Err(err)) => {
             warn!("Published {out} but could not clean up: {err}");
-            Ok(())
+            Ok(id)
         }
-        (Ok(()), Ok(())) => Ok(()),
+        (Ok(()), Ok(())) => Ok(id),
     }
 }
 
@@ -226,6 +262,49 @@ mod tests {
             .filter(|e| e.path().is_file())
             .map(|e| (e.file_name().to_string_lossy().into_owned(), fs::read(e.path()).unwrap()))
             .collect()
+    }
+
+    #[test]
+    fn a_photo_replaces_nothing_and_a_preview_only_previews() {
+        let (dir, out) = folder("free");
+        assert!(check_free(&out, true, false).is_ok() && check_free(&out, true, true).is_ok());
+        publish(&out, json!({"preview": true}), batch(1)).unwrap();
+        assert!(check_free(&out, true, true).is_ok());
+        assert_eq!(check_free(&out, true, false).unwrap_err().kind(), ErrorKind::AlreadyExists);
+        // The other images of a preview would be left over.
+        assert!(check_free(&out, false, true).unwrap_err().to_string().contains("Use cel again"));
+        // This preview has only one image, so the others are of someone else.
+        fs::write(format!("{out}.sample.json"), r#"{"preview": true, "png": {}}"#).unwrap();
+        assert!(check_free(&out, false, true).is_ok() && check_free(&out, true, true).is_err());
+        fs::remove_file(format!("{out}.sample.json")).unwrap();
+        publish(&out, json!({"preview": false}), batch(1)).unwrap();
+        assert!(check_free(&out, true, true).unwrap_err().to_string().contains("only another preview"));
+        // A file of someone else, an old capture without the mark, and the other images of a set.
+        let other = dir.join("other.png").to_string_lossy().into_owned();
+        fs::write(&other, "x").unwrap();
+        assert!(check_free(&other, false, true).is_err());
+        let set = dir.join("set.png").to_string_lossy().into_owned();
+        fs::write(format!("{set}.cel.png"), "x").unwrap();
+        assert!(check_free(&set, true, false).is_err() && check_free(&set, false, false).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn photos_get_new_names_in_the_project() {
+        let (dir, _) = folder("names");
+        let scene = dir.join("assets/scenes/my scene.bsn").to_string_lossy().into_owned();
+        let first = free_path(&scene, "shot/1", 7).unwrap();
+        assert_eq!(first, dir.join("photos/my_scene/shot_1-f007-1.png").to_string_lossy());
+        fs::write(format!("{first}.sample.json"), "{}").unwrap();
+        let second = free_path(&scene, "shot/1", 7).unwrap();
+        assert!(second.ends_with("shot_1-f007-2.png"));
+        fs::write(format!("{second}.depth.png"), "x").unwrap();
+        let third = free_path(&scene, "shot/1", 7).unwrap();
+        assert!(third.ends_with("shot_1-f007-3.png"));
+        // The record of another capture, whose image is gone.
+        fs::write(format!("{third}.depth.png.sample.json"), "{}").unwrap();
+        assert!(free_path(&scene, "shot/1", 7).unwrap().ends_with("shot_1-f007-4.png"));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     /// Stop the swap after every possible rename, then check that the next capture of the path recovers one whole set.

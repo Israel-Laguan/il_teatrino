@@ -26,12 +26,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Older scenes move to [settings per cut](docs/CUTS.md) when they open**, as one undo step, and look the same. The scene then counts as changed. Version 1.0.0 cannot read the new settings, so keep a copy for it.
 - Commands for cuts, capture, core scenes, mannequins, models, materials, lights and post-processing say why they are refused. `cut.apply` and `cut.record_key` refuse a wrong `which` instead of using the start.
 - `il_teatrino.cut.readiness` reports to its caller, not only to the log.
+- **A photo from `il_teatrino.cut.capture` never replaces a file**, and keeps the settings as a [take](docs/CUTS.md#takes). Scripts that write to the same path again need `preview`, which replaces only another preview.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 
 ### Added
 
-- [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials their own values.
+- [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials can have their own values.
 - `il_teatrino.cut.get` and `il_teatrino.cut.change`: read a cut with a fingerprint, and change several things as one undo step.
+- [Takes](docs/CUTS.md#takes): a photo keeps everything the cut shows. Load, choose, hide or start again from one.
+- `il_teatrino.cut.clone`, `il_teatrino.cut.erase` and `il_teatrino.character.duplicate`, each as one undo step.
+- Takes, single frames, clone, erase and a note for the cut in the panel.
 - Cuts can play clips from Jackdaw's timeline on their playhead.
 - `il_teatrino.performance.memory`: what the meshes and textures of each actor take, and how much of it is shared.
 - [Eyes and gaze](docs/SILENT_ACTING.md#eyes-and-gaze): `look` aims each eye at the camera, an actor's eyes, a held prop, an object or a point, and the head follows. `eyes` sets how far they turn and converge. The gaze of scores without these fields plays as in 1.0.0. See the [measurements](docs/VERIFICATION.md#eyes).

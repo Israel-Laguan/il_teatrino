@@ -28,7 +28,8 @@ The extension does **not** run its own MCP server or register each operation as 
 
 | Need | Operators | Purpose |
 | --- | --- | --- |
-| Frame a shot | `il_teatrino.cut.create_from_camera`, `cut.record_key`, `cut.record_start`, `cut.record_end`, `cut.apply`, `cut.set_lens`, `cut.set_light_key`, `cut.goto_start`, `cut.goto_mid`, `cut.goto_end`, `cut.get`, `cut.change`, `core.load_scene` | Create a cut from the viewport, configure optical lens/roll/follow/shake and keyed lights, load a core `scene.json` manifest for sparse `state_at` evaluation, and apply a named cut at a specific time or frame. |
+| Frame a shot | `il_teatrino.cut.create_from_camera`, `cut.record_key`, `cut.record_start`, `cut.record_end`, `cut.apply`, `cut.set_lens`, `cut.set_light_key`, `cut.goto_start`, `cut.goto_mid`, `cut.goto_end`, `cut.get`, `cut.change`, `cut.clone`, `cut.erase`, `core.load_scene` | Create a cut from the viewport, configure optical lens/roll/follow/shake and keyed lights, load a core `scene.json` manifest for sparse `state_at` evaluation, and apply a named cut at a specific time or frame. |
+| Keep versions of a shot | `il_teatrino.take.load`, `take.retake`, `take.choose`, `take.hide`, `take.get` | Every photo keeps the whole cut as a [take](CUTS.md#takes). Go back to one, start again from it, or mark the good one. |
 | Capture and audit a shot | `il_teatrino.cut.capture`, `cut.readiness`, `cut.write_provenance` | Render an offscreen PNG and sample sidecar, inspect readiness blockers, or write the standalone `<path>.provenance.json` sidecar. The sample is published last, once every asset is hashed and the whole batch is in place. Wait for it before using the PNG. |
 | Pose a named character | `il_teatrino.pose.set_bone`, `pose.apply_preset`, `pose.preset_seated`, `pose.preset_wave`, `pose.reset`, `pose.set_variation`, `canonical.apply_pose_json`, `canonical.play_clip` | Apply joint overrides, deterministic seeded variations, raw-name presets, or absolute-quaternion + hip-unit canonical poses/clips to a particular pose root. |
 | Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set`, `contact.inspect` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. A different `seed` on each actor of a crowd keeps them from moving in step, and always gives the same result. |
@@ -39,6 +40,8 @@ The extension does **not** run its own MCP server or register each operation as 
 | Tune presentation and measure | `il_teatrino.post.set_preset`, `post.set_params`, `lod.set`, `lod.cinematic`, `performance.sample` | Select post-processing, adjust character detail and collect frame timing data for a shot or population. `performance.memory` writes how many bytes the meshes and textures of each actor take, and how much of that it shares. `performance.sample` discards `warmup` frames, then reports p50, p95 and p99 along with actor, graph, clip, mesh, material and image counts. |
 
 Omitting `entity` in `il_teatrino.character.select` cycles through the active cast. For `il_teatrino.cut.set_light_key`, specify a unique light name or select exactly one light before omitting `entity`. The operator cancels if the target is missing or ambiguous.
+
+`il_teatrino.character.duplicate` copies an actor or prop with its [settings in every cut](CUTS.md#who-is-in-shot).
 
 In the table, names after the first fully qualified ID in a cell also start with `il_teatrino.`. There are additional convenience operators for the panel's individual presets and appearance choices. Discover them with the prefix search; the registered list is in [src/lib.rs](../src/lib.rs).
 
@@ -85,6 +88,8 @@ The blocks below are **MCP tool calls**, expressed as a tool name and JSON argum
    call_operator
    {"id":"il_teatrino.cut.capture","history":false,"params":{"path":"/tmp/il-teatrino-shot.png","width":960,"height":402}}
    ```
+
+   This is a photo: it makes a [take](CUTS.md#takes) and refuses a path that exists. Add `"preview":true` for a trial, which makes no take and may replace another preview. Without a `path`, the photo gets a new name in the project, which the command reports. That needs a saved scene.
 
 3. Wait for `/tmp/il-teatrino-shot.png.sample.json` before changing the active cut or frame. The operator returns when the capture is **queued**, not when the PNG is ready. Only one capture can be pending, and a change to the frame, scene, materials or asset files cancels it, as does the readiness timeout. A successful operator call alone is not proof of a complete image. If the sample does not appear, read `last_error` from `il_teatrino.cut.readiness`. For a provenance sidecar, call `il_teatrino.cut.write_provenance` separately with `{"cut":"CUT-01","path":"/tmp/il-teatrino-shot.png"}` in `params` while the intended cut is active.
 

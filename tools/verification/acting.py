@@ -4,11 +4,14 @@ python3 -m tools.verification.acting OUT commands     Each command is one undo s
 python3 -m tools.verification.acting OUT scenes       The same for creating a cut, changing a model and editing the cut of a core scene
 python3 -m tools.verification.acting OUT replay       Save, close, open again, restart and change the detail level, with two actors
 python3 -m tools.verification.acting OUT cuts         One actor with different settings in two cuts: every command, undo, redo, save, close, open and restart
+python3 -m tools.verification.acting OUT takes        Photos and takes, clone and erase, and a copy of an actor
+python3 -m tools.verification.acting OUT panel        Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT window       Use every control of the Acting window with the mouse. Needs X11 and xdotool
 
 It looks at the document, at the joints that the editor shows and at its answers. A person has to judge the pictures.
 """
 import argparse
+import difflib
 import json
 from pathlib import Path
 import re
@@ -245,6 +248,28 @@ def scenes(stage, project):
     editor.op('core.load_scene', path=str(manifest))
     call('wait', frames=5)
     stage.check('the edited cut is saved, and wins over the imported one', fov() == 85.)
+    old = stage.document()
+    for cut in ('first', 'second'):
+        refused(stage, 'cut.erase', 'its manifest brings it back', cut=cut)
+        refused(stage, 'cut.clone', 'finds its cast by its name', cut=cut)
+    stage.check('refusals for cuts of a core scene change nothing', stage.document() == old)
+    # A photo copies the cut to the document and keeps the take there.
+    path = stage.folder/'core.png'
+    for end in ('', '.sample.json'):
+        Path(f'{path}{end}').unlink(missing_ok=True)
+    stage.show('first', 12)
+    editor.op('cut.capture', path=str(path), width=64, height=64)
+    editor.wait_file(Path(f'{path}.sample.json'), 60)
+    call('wait', frames=5)
+    takes = state(stage, 'first')
+    stage.check('a photo of a core cut makes a take', takes['saved_as'] == 1 and len(takes['takes']) == 1, takes)
+    editor.op('cut.set_lens', history=True, name='first', start_focal_mm=35.)
+    editor.op('take.load', history=True, cut='first', take=1)
+    takes = state(stage, 'first')
+    stage.check('and the take can be loaded', takes['saved_as'] == 1, takes['saved_as'])
+    for _ in range(3):
+        stage.history('undo')
+    stage.check('undo takes the cut out of the document again', stage.document() == old)
 
 
 def provenance(stage, cut):
@@ -357,30 +382,49 @@ ELSEWHERE = dict(version=3, faceLimits=True, look=[dict(frame=0, at='camera')], 
                  grip={**BATON, 'position': [-.1, 1.0, .4]} | dict(holds=[dict(hand='L', start=20)]))
 
 
+ME = dict(entity='Actor0')
+
+
+def film(stage, cut):
+    return [stage.joints(cut, f) for f in (0, 30, 60, 100)], [(stage.show(cut, f), stage.weights('Actor0'))[1] for f in (0, 60)]
+
+
+def same(a, b, actors=('Actor0', 'Actor1', 'Actor2')):
+    return a[1] == b[1] and all(apart(x[n], y[n]) == 0. and x[n]['settings'] == y[n]['settings'] for x, y in zip(a[0], b[0], strict=True) for n in actors if n in x or n in y)
+
+
+def state(stage, cut):
+    return stage.read('cut.get', cut=cut)
+
+
+def changed_lines(a, b):
+    """The lines that differ between two documents."""
+    a, b = (json.loads(d).get('source', d) if d.startswith('{') else d for d in (a, b))
+    lines = difflib.unified_diff(a.replace('\\n', '\n').splitlines(), b.replace('\\n', '\n').splitlines(), lineterm='', n=0)
+    return [line[:300] for line in list(lines)[2:] if line[0] in '+-']
+
+
+def report(said):
+    """What an operator reports, from the answer to its call."""
+    return json.loads(json.loads(said)['reports'][0])
+
+
+def refused(stage, op, why, /, **params):
+    try:
+        said = stage.editor.op(op, **params)
+    except RuntimeError as e:
+        said = str(e)
+    stage.check(f'{op} says: {why}', why in said, said[:300])
+
+
 def cuts(out, folder, project, port):
     """What one cut changes must not reach the other one, whatever changes it."""
     checks = {}
     two_cuts(project)
-    me = dict(entity='Actor0')
+    me = ME
     # The document comes inside JSON.
     names_cut = r'cut: \\*"\w'
     both = ('acting', 'second')
-
-    def film(stage, cut):
-        return [stage.joints(cut, f) for f in (0, 30, 60, 100)], [(stage.show(cut, f), stage.weights('Actor0'))[1] for f in (0, 60)]
-
-    def same(a, b, actors=('Actor0', 'Actor1', 'Actor2')):
-        return a[1] == b[1] and all(apart(x[n], y[n]) == 0. and x[n]['settings'] == y[n]['settings'] for x, y in zip(a[0], b[0], strict=True) for n in actors if n in x or n in y)
-
-    def state(stage, cut):
-        return stage.read('cut.get', cut=cut)
-
-    def refused(stage, op, why, /, **params):
-        try:
-            said = stage.editor.op(op, **params)
-        except RuntimeError as e:
-            said = str(e)
-        stage.check(f'{op} says: {why}', why in said, said[:300])
 
     def start(log):
         editor = Session(out/'profile', 'empty.bsn', log=log, port=port, size=SMALL)
@@ -536,6 +580,217 @@ def cuts(out, folder, project, port):
     return checks
 
 
+def takes(out, folder, project, port):
+    """A photo keeps the whole cut as a take, and the take brings all of it back. Clone, erase and duplicate are one step each."""
+    two_cuts(project)
+    photos = folder/'photos'
+    for old in photos.glob('*'):
+        old.unlink()
+    photos.mkdir(exist_ok=True)
+    checks = {}
+
+    def photo(name, frame=30, **more):
+        """The take that the photo went to, and its sidecar."""
+        path = photos/f'{name}.png'
+        stage.show('acting', frame)
+        editor.op('cut.capture', path=str(path), width=480, height=480, **more)
+        editor.wait_file(Path(f'{path}.sample.json'), 60)
+        editor.measure(5)
+        last = report(editor.op('cut.readiness'))['last_photo']
+        stage.check(f'photo {name} is reported', last['path'] == str(path), last)
+        return last['take'], json.loads(Path(f'{path}.sample.json').read_text())
+
+    def pixels(name):
+        return (photos/f'{name}.png').read_bytes()
+
+    def one_step(name, act):
+        """What the command gives, undone and done again."""
+        old = stage.document()
+        said = act()
+        editor.measure(3)
+        new = stage.document()
+        stage.check(f'{name} changes the scene', new != old)
+        stage.history('undo')
+        stage.check(f'{name} is one undo step', stage.document() == old)
+        stage.history('redo')
+        stage.check(f'{name} is redone', stage.document() == new)
+        return said
+
+    def op(id, **params):
+        return editor.op(id, history=True, **params)
+
+    editor = Session(out/'profile', 'empty.bsn', log='takes.log', port=port, size=SMALL)
+    stage = Stage(editor, folder)
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        op('performance.load', **ME, json=json.dumps(SCORE))
+        op('hand.wrist', **ME, side='left', twist=30.)
+        op('cut.set_lens', start_focal_mm=60., end_focal_mm=60.)
+        op('cut.change', cut='acting', changes=json.dumps({'nodes': {'Key': {'light.start_intensity': 5000, 'light.end_intensity': 5000}, 'Cube': {'clip.name': 'Slide'}}}))
+        editor.op('post.portrait')
+        first = film(stage, 'acting')
+        take, sample = photo('one')
+        now = state(stage, 'acting')
+        stage.check('a photo makes the first take', take == 1 and now['saved_as'] == 1 and [t['photos'][0]['path'] for t in now['takes']] == [str(photos/'one.png')], (take, now['takes']))
+        stage.check('and undo removes the take, not the file', (stage.history('undo'), state(stage, 'acting')['takes'])[1] == [] and (photos/'one.png').exists())
+        stage.history('redo')
+        stage.check('the photo and its take have the same print', sample['settings'] == stage.read('take.get', cut='acting', take=1)['print'])
+        stage.check('unchanged settings go to the same take', photo('two', 60)[0] == 1 and len(state(stage, 'acting')['takes'][0]['photos']) == 2)
+        document = stage.document()
+        refused(stage, 'cut.capture', 'a photo never replaces a file', path=str(photos/'one.png'), width=64, height=64)
+        refused(stage, 'cut.capture', 'a preview replaces only another preview', path=str(photos/'one.png'), width=64, height=64, preview=True)
+        editor.capture(photos/'trial.png', 64, 64)
+        editor.op('cut.capture', path=str(photos/'trial.png'), width=96, height=96, preview=True)
+        editor.measure(60)
+        stage.check('a preview may replace a preview', json.loads((photos/'trial.png.sample.json').read_text())['png']['width'] == 96)
+        refused(stage, 'cut.capture', 'a photo never replaces a file', path=str(photos/'trial.png'), width=64, height=64)
+        stage.check('previews and refusals change nothing', stage.document() == document)
+
+        for name, params in dict(small=dict(cel=True), large=dict(cel=True)).items():
+            editor.op('cut.capture', path=str(photos/'set.png'), width=64 if name == 'small' else 96, height=64, preview=True, **params)
+            editor.measure(60)
+        stage.check('a preview replaces all images of another one', json.loads((photos/'set.png.sample.json').read_text())['cel']['width'] == 96)
+        refused(stage, 'cut.capture', 'Use cel again', path=str(photos/'set.png'), width=64, height=64, preview=True)
+
+        # Change something of every kind.
+        op('performance.load', **ME, json=json.dumps(ELSEWHERE))
+        op('hand.wrist', **ME, side='left', twist=-20.)
+        op('cut.set_lens', start_focal_mm=35., end_focal_mm=35.)
+        op('cut.change', cut='acting', changes=json.dumps({'cut': {'notes': 'keep me', 'start_eye': [.5, 1.6, 3]}, 'nodes': {
+            'Actor1': {'shown': False}, 'Actor0': {'track.start': [.4, 0, .2], 'character.clip': 'walk'}, 'Key': {'light.start_intensity': 900}, 'Cube': {'clip.name': None}}}))
+        editor.op('post.off')
+        stage.check('then no take has the settings', state(stage, 'acting')['saved_as'] is None)
+        second = film(stage, 'acting')
+        stage.check('and they are another take', photo('three')[0] == 2)
+        loaded = report(one_step('take.load', lambda: op('take.load', take=1)))['loaded']
+        stage.check('the take brings back everything', loaded == dict(take=1, kept_as=None, replaced=None, problems=[]), loaded)
+        now = state(stage, 'acting')
+        stage.check('and its settings are those of the take', now['saved_as'] == 1 and now['cut']['notes'] == 'keep me', (now['saved_as'], now['cut']['notes']))
+        stage.check('the film is that of the photo', same(first, film(stage, 'acting')))
+        stage.show('acting', 30)
+        editor.capture(photos/'again.png', 480, 480)
+        stage.check('and the picture has the same pixels', pixels('again') == pixels('one'))
+        held = {}
+        for n in (1, 2):
+            op('take.load', take=n)
+            stage.show('acting', 58)
+            held[n] = stage.read('grip.inspect', **ME)
+        stage.check('a take has the prop and the hand that holds it', held[1]['carried_by'] == 'R' != held[2]['carried_by'], [h['carried_by'] for h in held.values()])
+        stage.check('the other take is as it was', same(second, film(stage, 'acting')))
+
+        # The scene changes, and the take does not.
+        op('take.load', take=1)
+        op('hand.finger', **ME, side='right', finger='index', base=25., cut='scene')
+        op('animation.set', entity='Actor1', clip='walk', cut='scene')
+        stage.check('a change of the scene reaches the cut', not same(first, film(stage, 'acting')))
+        op('take.load', take=1)
+        stage.check('but not the take', same(first, film(stage, 'acting')) and state(stage, 'acting')['saved_as'] == 1)
+
+        refused(stage, 'take.retake', 'no take is chosen')
+        refused(stage, 'take.load', 'there is no take 9', take=9)
+        refused(stage, 'take.load', 'has no takes yet', cut='second', take=1)
+        refused(stage, 'take.retake', 'not from both', take=1, scene=True)
+        one_step('take.choose', lambda: op('take.choose', take=2))
+        op('hand.wrist', **ME, side='right', flexion=15.)
+        one_step('take.retake', lambda: op('take.retake'))
+        now = state(stage, 'acting')
+        stage.check('a retake starts from the chosen take and keeps the work before', now['saved_as'] == 2 and [t['take'] for t in now['takes']] == [1, 2, 3] and not now['takes'][2]['photos'], now['takes'])
+        op('take.retake', scene=True)
+        now = state(stage, 'acting')
+        stage.check('or from the scene, with the same actors in shot', all(set(n['set_here']) <= {'shown'} for n in now['nodes']) and now['lens'] is not None, [n['set_here'] for n in now['nodes']])
+        one_step('take.hide', lambda: op('take.hide', take=3))
+        op('take.load', take=1)
+
+        # An edit while a photo waits, and the number of a take after undo.
+        stage.show('acting', 45)
+        document = stage.document()
+        editor.op('cut.capture', path=str(photos/'late.png'), width=2048, height=2048)
+        op('hand.wrist', **ME, side='right', flexion=7.)
+        editor.measure(60)
+        said = report(editor.op('cut.readiness'))
+        stage.check('an edit cancels a photo that waits', not (photos/'late.png').exists() and 'late.png' in (said['last_error'] or ''), said)
+        stage.history('undo')
+        stage.check('and leaves nothing behind', stage.document() == document)
+        op('hand.wrist', **ME, side='right', flexion=8.)
+        n, _ = photo('undone', 45)
+        stage.history('undo')
+        stage.check('a number is not given out again after undo', photo('next', 45)[0] == n+1, n)
+        stage.history('undo')
+        stage.history('undo')
+
+        # A cut without a lens gets none from a take that had none.
+        stage.show('second', 0)
+        op('cut.capture', path=str(photos/'plain.png'), width=64, height=64)
+        editor.wait_file(photos/'plain.png.sample.json', 60)
+        editor.measure(5)
+        op('cut.set_lens', start_focal_mm=80.)
+        one_step('taking the lens off', lambda: op('take.load', cut='second', take=1))
+        stage.check('a take without a lens takes it off', state(stage, 'second')['lens'] is None)
+
+        # Whole cuts.
+        editor.editor_op('entity.tag', entities=state(stage, 'acting')['node_name'], add='wide,night')
+        source = state(stage, 'acting')
+        one_step('cut.clone', lambda: op('cut.clone', cut='acting'))
+        clone = state(stage, 'acting-2')
+        stage.check('a clone has the settings and none of the takes and notes', clone['takes'] == [] and clone['cut']['notes'] == '' and clone['nodes'] == source['nodes'] and clone['lens'] == source['lens'])
+        stage.check('the labels are copied', stage.document().count('night') == 2, stage.document().count('night'))
+        stage.check('the clone plays the same', same(first, film(stage, 'acting-2')))
+        op('hand.wrist', **ME, side='left', twist=5., cut='acting-2')
+        stage.check('changing it leaves the first alone', state(stage, 'acting')['fingerprint'] == source['fingerprint'])
+        refused(stage, 'cut.clone', 'taken', cut='acting', name='second')
+        stage.show('acting-2', 0)
+        said = report(one_step('cut.erase', lambda: op('cut.erase', cut='acting-2')))
+        stage.check('erasing shows the next cut', said['active'] == 'second', said)
+        stage.check('and the cut is gone', 'acting-2' not in stage.document())
+        said = report(one_step('erasing a cut with takes', lambda: op('cut.erase', cut='acting')))
+        stage.check('erasing names the files that stay', said['takes'] == 3 and str(photos/'one.png') in said['photos_kept'], said)
+        stage.history('undo')
+        stage.check('undo brings its takes back, and the files stayed', [t['take'] for t in state(stage, 'acting')['takes']] == [1, 2, 3] and (photos/'one.png').exists())
+
+        # An actor with its settings.
+        copy = report(one_step('character.duplicate', lambda: op('character.duplicate', entity='Actor0', offset='0,0,-1')))['name']
+        nodes = {n['name']: n for n in state(stage, 'acting')['nodes']}
+        stage.check('a copy of an actor is in shot, and stands beside it', nodes[copy]['shown'] and nodes[copy]['set_here'].keys() == nodes['Actor0']['set_here'].keys() and np.isclose(nodes[copy]['now']['track']['start'][2]-nodes['Actor0']['now']['track']['start'][2], -1), copy)
+        stage.history('undo')
+        op('take.load', take=1)
+        document = stage.document()
+        editor.client.call('save_scene')
+        checks.update(stage.checks)
+    editor = Session(out/'profile', 'empty.bsn', log='takes2.log', port=port, size=SMALL)
+    stage = Stage(editor, folder)
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
+        # Jackdaw leaves the default visibility out of a file.
+        other = [line for line in changed_lines(document, stage.document()) if 'Visibility::Inherited' not in line]
+        stage.check('everything is there after a restart', not other, other)
+        op('take.load', take=2)
+        stage.check('a take can be loaded after a restart', same(second, film(stage, 'acting')))
+        op('take.load', take=1)
+        stage.check('and so can the first', same(first, film(stage, 'acting')))
+        # A pose that is in no take. The photo says so if the actor is in shot.
+        editor.op('canonical.apply_pose_json', entity='Actor1', json='{"id": "still"}')
+        for n, frame in ((1, 90), (2, 91)):
+            op('take.load', take=n)
+            stage.show('acting', frame)
+            said = editor.op('cut.capture', path=str(photos/f'pose{n}.png'), width=64, height=64)
+            editor.wait_file(photos/f'pose{n}.png.sample.json', 60)
+            editor.measure(5)
+            stage.check('a pose outside of takes is named' if n == 1 else 'but not of someone who is not in shot', ('Actor1' in said) == (n == 1), said[:300])
+        # A way of the actor itself, which the cut does not have.
+        text = (project/'assets/scenes/two.bsn').read_text()
+        old = 'start: glam::Vec3 { x: 0.0, y: 0.0, z: 0.0 }'
+        (project/'assets/scenes/way.bsn').write_text(text.replace(old, old.replace('x: 0.0', 'x: 0.25')))
+        editor.client.call('save_scene')
+        editor.open('way.bsn', 'acting', 2)
+        op('cut.change', cut='acting', changes=json.dumps({'nodes': {'Actor0': {'track.start': None, 'track.end': None}}}))
+        copy = report(op('character.duplicate', entity='Actor0', offset='0,0,-1'))['name']
+        starts = {n['name']: n['now']['track']['start'] for n in state(stage, 'acting')['nodes'] if n['shown'] and 'track' in n['now']}
+        stage.check('a copy moves the way of the actor itself', starts['Actor0'] == [.25, 0, 0] and starts[copy] == [.25, 0, -1], starts)
+        checks.update(stage.checks)
+    return checks
+
+
 def wait_level(stage, level):
     for _ in range(100):
         stage.editor.measure(5)
@@ -545,11 +800,11 @@ def wait_level(stage, level):
 
 
 class Mouse:
-    """The Acting window, found by its labels and used with the pointer of the X server."""
+    """A window of Il Teatrino, found by its labels and used with the pointer of the X server."""
     TEXT, PLACE, NODE = 'bevy_ui::widget::text::Text', 'bevy_ui::ui_transform::UiGlobalTransform', 'bevy_ui::ui_node::ComputedNode'
 
-    def __init__(self, stage, port):
-        self.stage, self.port = stage, port
+    def __init__(self, stage, port, titles=('Actor0, frame', 'Select an actor'), wide=0):
+        self.stage, self.port, self.titles, self.wide = stage, port, titles, wide
         # Without a window manager, no window has the keyboard.
         ids = subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', '.'], capture_output=True, text=True).stdout.split()
         self.do('windowfocus', '--sync', ids[-1])
@@ -560,8 +815,10 @@ class Mouse:
         found = json.loads(urllib.request.urlopen(request, timeout=20).read())['result']
         rows = [(c['components'][self.TEXT], *c['components'][self.PLACE][4:], *c['components'][self.NODE]['size']) for c in found]
         # The first line of the window is as wide as its cards.
-        title = next(r for r in rows if r[0].startswith(('Actor0, frame', 'Select an actor')))
-        self.left, self.right = title[1]-title[3]/2, title[1]+title[3]/2
+        title = next(r for r in rows if r[0].startswith(self.titles))
+        # The title of the panel is only as wide as its words.
+        self.left = title[1]-title[3]/2
+        self.right = self.left+max(title[3], self.wide)
         return sorted([r for r in rows if r[0] and r[3] > 0 and self.left < r[1] < self.right], key=lambda r: (r[2], r[1]))
 
     def find(self, label, below=0.):
@@ -648,6 +905,76 @@ class Mouse:
         self.settle()
         self.do('key', 'Return')
         self.settle()
+
+
+def panel(stage, port):
+    """Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse and the keyboard."""
+    editor, mouse = stage.editor, Mouse(stage, port, ('Il Teatrino —',), 640)
+    project = editor.project
+    editor.open('two.bsn', 'acting', 2)
+    editor.editor_op('window.open', window_id='il_teatrino.panel')
+    editor.client.call('wait', frames=30)
+    for old in (project/'photos/two').glob('*'):
+        old.unlink()
+    shows = lambda *words: all(any(w in r[0] for r in mouse.labels()) for w in words)
+
+    def wait(words):
+        for _ in range(60):
+            if shows(words):
+                return True
+            editor.client.call('wait', frames=5)
+        return False
+
+    def picture(name):
+        path = project/'window'/f'panel-{name}.png'
+        path.parent.mkdir(exist_ok=True)
+        subprocess.run(['import', '-window', 'root', str(path)], check=False)
+
+    stage.check('the panel asks for a photo', wait('in no take yet'))
+    mouse.press('Take photo')
+    stage.check('a photo gets a name and makes a take', wait('Take 1') and (project/'photos/two/acting-f000-1.png').exists() and wait('as in take 1'))
+    picture('photo')
+    frame = lambda: round(editor.measure()['t']*120)
+    mouse.press('+ 1 frame')
+    mouse.press('+ 1 frame')
+    mouse.press('- 1 frame')
+    stage.check('the steps move the playhead', frame() == 1, frame())
+    editor.op('cut.set_lens', history=True, start_focal_mm=80.)
+    stage.check('the panel sees a change', wait('in no take yet'))
+    mouse.press('Take photo')
+    stage.check('and the next photo is another take', wait('as in take 2'))
+    mouse.press('Take 1')
+    stage.check('a take is loaded with a click', wait('as in take 1') and state(stage, 'acting')['saved_as'] == 1)
+    mouse.press('Choose take')
+    stage.check('and chosen', wait('Chosen: Take 1'))
+    editor.op('cut.set_lens', history=True, start_focal_mm=20.)
+    mouse.press('Retake')
+    stage.check('a retake keeps the work before', wait('Take 3, no photo') and wait('as in take 1'))
+    mouse.press('Take 3, no photo')
+    wait('as in take 3')
+    mouse.press('Hide take')
+    stage.check('a hidden take leaves the panel', not any(shows('Take 3, no photo') for _ in range(3)) and state(stage, 'acting')['takes'][2]['hidden'])
+    # The note is below its title.
+    _, x, y, w, h = mouse.find('Note of the cut')
+    mouse.click(x-w/2+30, y+h/2+16)
+    mouse.do('type', '--delay', '60', 'warmer light')
+    editor.client.call('wait', frames=5)
+    before = stage.document()
+    mouse.do('key', 'Return')
+    editor.client.call('wait', frames=6)
+    stage.check('Enter writes the note', state(stage, 'acting')['cut']['notes'] == 'warmer light', state(stage, 'acting')['cut']['notes'])
+    stage.history('undo')
+    stage.check('as one undo step', stage.document() == before)
+    stage.history('redo')
+    picture('note')
+    mouse.press('Clone cut')
+    stage.check('a cut is cloned and shown', wait('acting-2') and editor.measure()['cut'] == 'acting-2')
+    mouse.press('Retake')
+    stage.check('a refused button says why', wait('no take is chosen'))
+    picture('refused')
+    mouse.press('Erase cut')
+    editor.client.call('wait', frames=10)
+    stage.check('and erased', editor.measure()['cut'] == 'second' and 'acting-2' not in stage.document())
 
 
 def window(stage, port):
@@ -759,25 +1086,26 @@ def window(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'panel', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
     folder = out/'acting'/args.part
     folder.mkdir(parents=True, exist_ok=True)
     project = prepare(out)
-    if args.part in ('replay', 'cuts'):
-        checks = dict(replay=replay, cuts=cuts)[args.part](out, folder, project, args.port)
+    if args.part in ('replay', 'cuts', 'takes'):
+        checks = dict(replay=replay, cuts=cuts, takes=takes)[args.part](out, folder, project, args.port)
     else:
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
         source = Path(__file__).resolve().parents[2]/'tests/assets'/MANNEQUIN
         (project/'assets'/MANNEQUIN).write_bytes(source.read_bytes())
-        size = '1500x1700' if args.part == 'window' else SMALL
+        size = '1500x1700' if args.part in ('panel', 'window') else SMALL
+        two_cuts(project)
         with Session(out/'profile', 'empty.bsn', log=f'{args.part}.log', port=args.port, size=size) as editor:
             stage = Stage(editor, folder)
             try:
-                if args.part == 'window':
-                    window(stage, args.port)
+                if args.part in ('panel', 'window'):
+                    dict(panel=panel, window=window)[args.part](stage, args.port)
                 else:
                     dict(commands=commands, scenes=scenes)[args.part](stage, project)
             finally:

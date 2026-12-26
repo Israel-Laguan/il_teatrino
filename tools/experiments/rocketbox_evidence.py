@@ -12,9 +12,10 @@ from tools.experiments.rocketbox_lab import Editor, OUT, generate, SCENES
 
 def capture(ed, name, t, output, size=(960,540), attempt=0):
     output.parent.mkdir(parents=True,exist_ok=True)
-    output.unlink(missing_ok=True)
+    for old in [output, output.with_suffix('.png.sample.json')]:
+        old.unlink(missing_ok=True)
     ed.client.op('cut.apply',name=name,t=float(t))
-    ed.client.op('cut.capture',path=str(output),width=size[0],height=size[1])
+    ed.client.op('cut.capture',path=str(output),width=size[0],height=size[1],preview=True)
     deadline=time.monotonic()+40
     while time.monotonic()<deadline and ed.proc.poll() is None:
         if output.exists() and output.read_bytes().endswith(b'IEND\xaeB`\x82'):
