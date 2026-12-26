@@ -88,7 +88,7 @@ pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {
     let folder = project.join("photos").join(clean(&scene.file_stem()?.to_string_lossy()));
     fs::create_dir_all(&folder).ok()?;
     // Free for all images, so that it does not matter which ones the photo has.
-    let free = |p: &String| check_free(p, true, false).is_ok() && !Path::new(&journal_path(p)).exists();
+    let free = |p: &String| check_free(p, true, false).is_ok() && check_output_ownership(p, true).is_ok() && !Path::new(&journal_path(p)).exists();
     (1..10_000).map(|i| folder.join(format!("{}-f{frame:03}-{i}.png", clean(cut))).to_string_lossy().into_owned()).find(free)
 }
 
@@ -299,7 +299,11 @@ mod tests {
         let second = free_path(&scene, "shot/1", 7).unwrap();
         assert!(second.ends_with("shot_1-f007-2.png"));
         fs::write(format!("{second}.depth.png"), "x").unwrap();
-        assert!(free_path(&scene, "shot/1", 7).unwrap().ends_with("shot_1-f007-3.png"));
+        let third = free_path(&scene, "shot/1", 7).unwrap();
+        assert!(third.ends_with("shot_1-f007-3.png"));
+        // The record of another capture, whose image is gone.
+        fs::write(format!("{third}.depth.png.sample.json"), "{}").unwrap();
+        assert!(free_path(&scene, "shot/1", 7).unwrap().ends_with("shot_1-f007-4.png"));
         fs::remove_dir_all(dir).unwrap();
     }
 
