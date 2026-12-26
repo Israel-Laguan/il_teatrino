@@ -45,6 +45,8 @@ fn offscreen_cube_has_metric_depth_and_placement_id() {
         params.0.insert("width".into(), i64::from(width).into());
         params.0.insert("height".into(), 64_i64.into());
         params.0.insert("cel".into(), true.into());
+        // A photo would go to a take, and there is no document here.
+        params.0.insert("preview".into(), true.into());
         assert!(app.world_mut().run_system_with(capture_id, params).unwrap().is_finished());
         let start = std::time::Instant::now();
         while !std::path::Path::new(&format!("{file}.sample.json")).exists() {
@@ -56,6 +58,7 @@ fn offscreen_cube_has_metric_depth_and_placement_id() {
         let pbr = image::open(&file).unwrap().into_rgb8();
         let cel = image::open(format!("{file}.cel.png")).unwrap().into_rgb8();
         let sample: serde_json::Value = serde_json::from_slice(&std::fs::read(format!("{file}.sample.json")).unwrap()).unwrap();
+        assert_eq!(sample["preview"], true);
         // Ragatta's first three SHA-256 bytes for "box", ORed with 0x40.
         assert_eq!(sample["renderer"]["semantic_ids"]["box"], serde_json::json!([102, 248, 86]));
         assert_eq!(ids.get_pixel(width / 2, 32).0, [102, 248, 86]);
