@@ -90,23 +90,40 @@ pub fn project_folder(scene: &str, kind: &str) -> Option<std::path::PathBuf> {
     let project = scene.ancestors().find(|a| a.file_name().is_some_and(|n| n == "assets")).and_then(Path::parent).or(scene.parent())?;
     Some(project.join(kind).join(clean(&scene.file_stem()?.to_string_lossy())))
 }
-/// Whether something with this name is in the trash of the project. A take that comes back with undo still means that one.
-pub(crate) fn in_trash(folder: &Path, name: &str) -> bool {
-    let Some((kind, scene)) = folder.parent().zip(folder.file_name()) else { return false };
+/// The names that a folder of a scene has in the trash of the project. A take that comes back with undo still means those files.
+pub(crate) fn trashed_names(folder: &Path) -> Result<std::collections::BTreeSet<String>, String> {
+    let Some((kind, scene)) = folder.parent().zip(folder.file_name()) else { return Ok(std::collections::BTreeSet::new()) };
+    // Links lead somewhere else, so what is behind them is not in the trash. None if there is no such folder.
+    let inside = |folder: &Path| -> Result<Vec<String>, String> {
+        let bad = |e: Error| format!("the trash cannot be read, so a new name could be one that is in it. {}: {e}", folder.display());
+        match fs::symlink_metadata(folder) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) => return Err(bad(e)),
+            Ok(about) if !about.is_dir() => return Ok(vec![]),
+            Ok(_) => {}
+        }
+        fs::read_dir(folder).map_err(bad)?.map(|f| Ok(f.map_err(bad)?.file_name().to_string_lossy().into_owned())).collect()
+    };
     let trash = kind.join(crate::cuts::files::TRASH);
+    let mut names: std::collections::BTreeSet<_> = inside(&trash.join(scene))?.into_iter().collect();
     // A name that was there already is in a folder with a number.
-    let more = fs::read_dir(&trash).into_iter().flatten().flatten().map(|f| f.path());
-    let more = more.filter(|f| f.file_name().is_some_and(|n| n.to_string_lossy().bytes().all(|b| b.is_ascii_digit())));
-    more.chain([trash.clone()]).any(|t| fs::symlink_metadata(t.join(scene).join(name)).is_ok())
+    for number in inside(&trash)?.into_iter().filter(|n| n.bytes().all(|b| b.is_ascii_digit())) {
+        let more = trash.join(number);
+        if fs::symlink_metadata(&more).is_ok_and(|about| about.is_dir()) {
+            names.extend(inside(&more.join(scene))?);
+        }
+    }
+    Ok(names)
 }
 /// A name for the next photo: `photos/SCENE/CUT-fFRAME-NUMBER.png` in the project of the scene.
-pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {
-    let folder = project_folder(scene, "photos")?;
-    fs::create_dir_all(&folder).ok()?;
+pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Result<String, String> {
+    let folder = project_folder(scene, "photos").ok_or("save the scene first, or give a path")?;
+    fs::create_dir_all(&folder).map_err(|e| format!("{} cannot be made: {e}", folder.display()))?;
+    let trashed = trashed_names(&folder)?;
     // Free for all images, so that it does not matter which ones the photo has.
     let free = |p: &String| check_free(p, true, false).is_ok() && check_output_ownership(p, true).is_ok() && !Path::new(&journal_path(p)).exists();
-    let names = (1..10_000).map(|i| format!("{}-f{frame:03}-{i}.png", clean(cut))).filter(|name| !in_trash(&folder, name));
-    names.map(|name| folder.join(name).to_string_lossy().into_owned()).find(free)
+    let names = (1..10_000).map(|i| format!("{}-f{frame:03}-{i}.png", clean(cut))).filter(|name| !trashed.contains(name));
+    names.map(|name| folder.join(name).to_string_lossy().into_owned()).find(free).ok_or_else(|| "there is no free name left".into())
 }
 
 fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {

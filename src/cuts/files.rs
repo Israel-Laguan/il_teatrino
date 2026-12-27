@@ -189,7 +189,10 @@ fn untouched(record: &Path) -> bool {
 fn same_frames(folder: &Path, files: &[File], frames: &Value) -> bool {
     let frames = frames.as_array().map(Vec::as_slice).unwrap_or_default();
     let same = |f: &Value| f["file"].as_str().and_then(|n| fs::read(folder.join(n)).ok()).is_some_and(|b| f["sha256"] == capture::export::sha256(&b).as_str());
-    files.iter().filter(|f| name(&f.0).ends_with(".png")).count() == frames.len() && frames.iter().all(same)
+    // Each name once: one that is listed twice would hide another that is not in the list.
+    let there: BTreeSet<_> = files.iter().map(|f| name(&f.0)).filter(|n| n.ends_with(".png")).collect();
+    let listed: BTreeSet<_> = frames.iter().filter_map(|f| f["file"].as_str().map(str::to_owned)).collect();
+    there == listed && listed.len() == frames.len() && frames.iter().all(same)
 }
 
 /// The photos that no take names, with their images and records.
@@ -247,7 +250,7 @@ fn exports(place: &Place, prints: &BTreeSet<String>, mentions: &Mentions) -> Res
         let title = name(&folder);
         if title.ends_with(PARTIAL) {
             // Without this record, the editor ended, or another one is still writing. Nobody can tell which.
-            let stopped = json_file(&folder.join("stopped.json")).filter(ours);
+            let stopped = json_file(&folder.join("stopped.json")).filter(|s| ours(s) && s["state"] == "stopped" && s["reason"].is_string());
             if written("stopped.json").is_some() && !mentions.has(&title) && stopped.is_some_and(|s| same_frames(&folder, &files, &s["written"])) {
                 out.push(thing("an export that was stopped"));
             }
@@ -714,6 +717,10 @@ mod tests {
         p.stopped("a-7.partial", |s| _ = s.as_object_mut().unwrap().remove("extension"));
         p.stopped("a-8.partial", |s| s["written"] = json!([]));
         p.write("exports/two/a-6.partial/0000.png", "x");
+        p.stopped("a-9.partial", |s| s["state"] = json!("complete"));
+        p.stopped("twice.partial", |s| s["written"] = json!([frame(), frame()]));
+        p.write("exports/two/twice.partial/0001.png", "not in the list");
+        p.stopped("twice.partial", |s| s["written"] = json!([frame(), frame()]));
         assert_eq!(p.unused().unwrap(), ["a-4.partial: an export that was stopped".to_owned(), newer("a-2")]);
         // A frame that was edited, with the same length and an old date.
         let dir = p.dir.clone();
@@ -851,12 +858,21 @@ mod tests {
     fn names_in_the_trash_are_not_given_out_again() {
         let p = Project::new("names");
         let folder = p.dir.join("photos/two");
-        assert!(!capture::in_trash(&folder, "a-f000-1.png"));
-        p.write("photos/.trash/two/a-f000-1.png", "x");
-        assert!(capture::in_trash(&folder, "a-f000-1.png") && !capture::in_trash(&folder, "a-f000-2.png"));
-        p.write("photos/.trash/12/two/a-f000-2.png", "x");
-        p.write("photos/.trash/other/two/a-f000-3.png", "x");
-        assert!(capture::in_trash(&folder, "a-f000-2.png") && !capture::in_trash(&folder, "a-f000-3.png"));
+        let names = || capture::trashed_names(&folder).map(|n| n.into_iter().collect::<Vec<_>>());
+        assert_eq!(names(), Ok(vec![]));
+        for path in ["two/a-1.png", "12/two/a-2.png", "other/two/a-3.png", "three/a-4.png", "12/three/a-5.png"] {
+            p.write(&format!("photos/.trash/{path}"), "x");
+        }
+        assert_eq!(names(), Ok(vec!["a-1.png".into(), "a-2.png".into()]));
+        #[cfg(unix)]
+        {
+            // What is behind a link is not in the trash.
+            std::os::unix::fs::symlink(p.dir.join("photos/.trash/other"), p.dir.join("photos/.trash/13")).unwrap();
+            assert_eq!(names().unwrap().len(), 2);
+            // A folder that cannot be read could have any name. A name that is too long is refused by the system for everyone.
+            let long = p.dir.join("photos").join("n".repeat(300));
+            assert!(capture::trashed_names(&long).unwrap_err().contains("the trash cannot be read"));
+        }
     }
 
     #[test]

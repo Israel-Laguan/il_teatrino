@@ -18,7 +18,7 @@ mod inputs;
 mod publish;
 pub use inputs::Followed;
 #[cfg(test)]
-pub(crate) use publish::in_trash;
+pub(crate) use publish::trashed_names;
 pub use publish::{clean, project_folder};
 pub mod semantic_id_pass;
 use super::*;
@@ -488,7 +488,7 @@ fn request(world: &mut World, params: &OperatorParameters) -> Result<Request, St
         None if preview => return Err("a preview needs a path".into()),
         None => {
             let scene = world.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone());
-            scene.and_then(|s| publish::free_path(&s, &own.name, frame)).ok_or("save the scene first, or give a path")?
+            publish::free_path(&scene.ok_or("save the scene first, or give a path")?, &own.name, frame)?
         }
     };
     if world.get_resource::<export::Exporting>().is_some_and(export::Exporting::running) {

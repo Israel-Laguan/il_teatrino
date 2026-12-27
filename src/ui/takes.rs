@@ -295,9 +295,10 @@ pub(super) fn fields(
             continue;
         }
         let id = if *what == Field::Label { cuts::labels::CutLabelOp::ID } else { cuts::notes::CutNoteOp::ID };
-        let call: Call = (id, with_cut(&cut, vec![("add", PropertyValue::String(typed.trim().to_owned().into()))]));
+        let call: Call = (id, vec![("add", PropertyValue::String(typed.trim().to_owned().into()))]);
+        let cut = cut.clone();
         commands.queue(move |w: &mut World| {
-            run(w, "Cuts", vec![call]);
+            run_for(w, &cut, "cut", call);
             // What was refused stays, so that it can be corrected.
             if w.resource::<acting::Form>().note.is_empty()
                 && let Some(mut text) = w.get_mut::<EditableText>(e)
@@ -307,10 +308,18 @@ pub(super) fn fields(
         });
     }
 }
-/// These parameters for this cut.
-fn with_cut(cut: &Of, mut params: Vec<(&'static str, PropertyValue)>) -> Vec<(&'static str, PropertyValue)> {
-    params.extend(cut.0.clone().map(|name| ("cut", PropertyValue::String(name.into()))));
-    params
+/// A command for the cut that a button or field is for. Its parameter for that has another name in some commands.
+fn run_for(w: &mut World, of: &Of, key: &'static str, (id, mut params): Call) {
+    if let Some(cut) = &of.0 {
+        // The commands also take names, and another cut could have this one as its name.
+        let by_id = |(i, c): (Option<&jackdaw_extension::scene::SceneNodeId>, &IlTeatrinoCut)| i.map_or_else(|| c.name.clone(), cuts::key) == *cut;
+        if !w.query::<(Option<&jackdaw_extension::scene::SceneNodeId>, &IlTeatrinoCut)>().iter(w).any(by_id) {
+            w.resource_mut::<acting::Form>().note = "The cut that this was for is gone".into();
+            return;
+        }
+        params.push((key, PropertyValue::String(cut.clone().into())));
+    }
+    run(w, "Cuts", vec![(id, params)]);
 }
 /// Show the labels and the ticks of the active cut.
 pub(super) fn about(mut commands: Commands, mut rows: Query<(Entity, &mut About)>, cuts: Query<AboutCut>, active: Res<ActiveCutState>) {
@@ -371,19 +380,17 @@ pub(super) fn press_one(event: On<Activate>, buttons: Query<(&One, &Of)>, mut co
     let Ok((what, of)) = buttons.get(event.entity) else { return };
     let (what, of) = (what.clone(), of.clone());
     let int = |n: usize| PropertyValue::Int(n as i64);
-    let (id, params): Call = match what {
+    let call: Call = match what {
         One::Unlabel(label) => (cuts::labels::CutLabelOp::ID, vec![("remove", PropertyValue::String(label.into()))]),
         One::Tick(line) => (cuts::notes::CutNoteOp::ID, vec![("tick", int(line))]),
         One::Remove(line) => (cuts::notes::CutNoteOp::ID, vec![("remove", int(line))]),
         One::Frame(frame) => {
             transport.0 = false;
-            // This command calls it by another name.
-            let name = of.0.clone().map(|name| ("name", PropertyValue::String(name.into())));
-            (ApplyCutOp::ID, name.into_iter().chain([("frame", int(frame as usize))]).collect())
+            (ApplyCutOp::ID, vec![("frame", int(frame as usize))])
         }
     };
-    let params = if id == ApplyCutOp::ID { params } else { with_cut(&of, params) };
-    commands.queue(move |w: &mut World| run(w, "Cuts", vec![(id, params)]));
+    let key = if call.0 == ApplyCutOp::ID { "name" } else { "cut" };
+    commands.queue(move |w: &mut World| run_for(w, &of, key, call));
 }
 
 /// Another text in a field, from its first line on. The cursor has to go there too: behind the end of a shorter text, the next key would end the editor.
@@ -519,6 +526,14 @@ mod tests {
         app.world_mut().get_mut::<EditableText>(field).unwrap().clear();
         app.update();
         assert_eq!(typed_for(&app), "6");
-        assert_eq!(with_cut(&Of(Some("b".into())), vec![]), [("cut", PropertyValue::String("b".to_owned().into()))]);
+        // The first cut is gone, and another one has its id as its name.
+        let w = app.world_mut();
+        w.init_resource::<acting::Form>();
+        let (a, b) = (w.query::<(Entity, &IlTeatrinoCut)>().iter(w).map(|(e, _)| e).collect::<Vec<_>>(), "5");
+        w.despawn(a[0]);
+        w.get_mut::<IlTeatrinoCut>(a[1]).unwrap().name = b.into();
+        run_for(w, &Of(Some(b.into())), "cut", (cuts::notes::CutNoteOp::ID, vec![("tick", PropertyValue::Int(1))]));
+        assert_eq!(w.resource::<acting::Form>().note, "The cut that this was for is gone");
+        assert_eq!(w.get::<IlTeatrinoCut>(a[1]).unwrap().notes, "[ ] of b @3");
     }
 }
