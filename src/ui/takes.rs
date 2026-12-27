@@ -35,9 +35,9 @@ pub(super) enum One {
     /// Go to this frame.
     Frame(u32),
 }
-/// The id of the cut that a button or the words in a field are for. Another one can be on screen or have its name by the time they are used.
+/// The cut that a button or the words in a field are for, and whether this is its id. Another one can be on screen or have its name by the time they are used.
 #[derive(Component, Clone, Default, PartialEq, Debug)]
-pub(super) struct Of(Option<String>);
+pub(super) struct Of(Option<String>, bool);
 /// A field for a few words.
 #[derive(Component, Clone, Copy, PartialEq)]
 pub(super) enum Field {
@@ -311,10 +311,16 @@ pub(super) fn fields(
 /// A command for the cut that a button or field is for. Its parameter for that has another name in some commands.
 fn run_for(w: &mut World, of: &Of, key: &'static str, (id, mut params): Call) {
     if let Some(cut) = &of.0 {
-        // The commands also take names, and another cut could have this one as its name.
-        let by_id = |(i, c): (Option<&jackdaw_extension::scene::SceneNodeId>, &IlTeatrinoCut)| i.map_or_else(|| c.name.clone(), cuts::key) == *cut;
-        if !w.query::<(Option<&jackdaw_extension::scene::SceneNodeId>, &IlTeatrinoCut)>().iter(w).any(by_id) {
-            w.resource_mut::<acting::Form>().note = "The cut that this was for is gone".into();
+        // The commands take ids and names, and another cut could have this id as its name.
+        let gone = match cuts::find(w, cut) {
+            Err(reason) => Some(reason),
+            Ok(found) if of.1 => {
+                (w.get::<jackdaw_extension::scene::SceneNodeId>(found).map(cuts::key).as_ref() != Some(cut)).then(|| "The cut that this was for is gone".into())
+            }
+            Ok(found) => w.get::<IlTeatrinoCut>(found).is_none_or(|c| c.name != *cut).then(|| "The cut that this was for is gone".into()),
+        };
+        if let Some(reason) = gone {
+            w.resource_mut::<acting::Form>().note = reason;
             return;
         }
         params.push((key, PropertyValue::String(cut.clone().into())));
@@ -373,7 +379,11 @@ fn active_cut<'a>(
 impl Of {
     /// One that is not in the document yet has only its name.
     fn active(cuts: &Query<AboutCut>, active: &ActiveCutState) -> Self {
-        Self(active_cut(cuts, active).map(|c| c.3.map_or_else(|| c.0.name.clone(), cuts::key)))
+        match active_cut(cuts, active) {
+            Some((.., Some(id))) => Self(Some(cuts::key(id)), true),
+            Some((cut, ..)) => Self(Some(cut.name.clone()), false),
+            None => Self::default(),
+        }
     }
 }
 pub(super) fn press_one(event: On<Activate>, buttons: Query<(&One, &Of)>, mut commands: Commands, mut transport: ResMut<humanoid::Transport>) {
@@ -532,8 +542,21 @@ mod tests {
         let (a, b) = (w.query::<(Entity, &IlTeatrinoCut)>().iter(w).map(|(e, _)| e).collect::<Vec<_>>(), "5");
         w.despawn(a[0]);
         w.get_mut::<IlTeatrinoCut>(a[1]).unwrap().name = b.into();
-        run_for(w, &Of(Some(b.into())), "cut", (cuts::notes::CutNoteOp::ID, vec![("tick", PropertyValue::Int(1))]));
-        assert_eq!(w.resource::<acting::Form>().note, "The cut that this was for is gone");
+        let tick = |w: &mut World, of: Of| {
+            w.resource_mut::<acting::Form>().note.clear();
+            run_for(w, &of, "cut", (cuts::notes::CutNoteOp::ID, vec![("tick", PropertyValue::Int(1))]));
+            w.resource::<acting::Form>().note.clone()
+        };
+        let gone = "The cut that this was for is gone";
+        assert_eq!(tick(w, Of(Some(b.into()), true)), gone);
+        // The same for one of an imported scene, which has no id.
+        w.entity_mut(a[1]).remove::<jackdaw_extension::scene::SceneNodeId>().insert(stage::core_eval::ImportedCut);
+        assert_eq!(tick(w, Of(Some(b.into()), true)), gone);
+        // And the other way round: a name that is the id of another cut by now.
+        w.get_mut::<IlTeatrinoCut>(a[1]).unwrap().name = "c".into();
+        w.entity_mut(a[1]).insert(jackdaw_extension::scene::SceneNodeId(5));
+        assert_eq!(tick(w, Of(Some(b.into()), false)), gone);
+        assert!(tick(w, Of(Some("x".into()), false)).contains("there is no cut x"));
         assert_eq!(w.get::<IlTeatrinoCut>(a[1]).unwrap().notes, "[ ] of b @3");
     }
 }

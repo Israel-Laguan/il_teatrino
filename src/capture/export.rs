@@ -128,7 +128,7 @@ fn open_folder(wanted: Option<&str>, scene: Option<&str>, cut: &str) -> Result<(
     fs::create_dir_all(&parent).map_err(|e| format!("{} cannot be made: {e}", parent.display()))?;
     let name = publish::clean(cut);
     let names = publish::trashed_names(&parent)?;
-    let trashed = |f: &Path| [f, &partial(f)].iter().any(|f| f.file_name().is_some_and(|n| names.contains(&*n.to_string_lossy())));
+    let trashed = |f: &Path| [f, &partial(f)].iter().any(|f| f.file_name().is_some_and(|n| names.has(&n.to_string_lossy())));
     let free = (1..10_000).map(|i| parent.join(format!("{name}-{i}"))).find(|f| !taken(f) && !taken(&partial(f)) && !trashed(f));
     make(free.ok_or("there is no free name left")?)
 }

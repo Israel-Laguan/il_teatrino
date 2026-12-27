@@ -116,8 +116,11 @@ impl Mentions {
                             ));
                         }
                         let text = fs::read(&path).map_err(|e| bad(&path, e))?;
-                        texts.extend(spelled_out(&text));
-                        texts.push(text);
+                        for text in spelled_out(&text).into_iter().chain([text]) {
+                            // On macOS and Windows, large and small letters are the same file.
+                            texts.push(String::from_utf8_lossy(&text).to_lowercase().into_bytes());
+                            texts.push(text);
+                        }
                     }
                     // Gone since the folder was read.
                     Err(_) if fs::symlink_metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) => {}
@@ -136,7 +139,8 @@ impl Mentions {
             return true;
         }
         let within = |name: &[u8]| self.0.iter().any(|text| text.windows(name.len()).any(|w| w == name));
-        within(name.as_bytes()) || within(otio::escape(name).as_bytes())
+        let small = name.to_lowercase();
+        [name, &small].iter().any(|n| within(n.as_bytes()) || within(otio::escape(n).as_bytes()) || within(otio::escape(n).to_lowercase().as_bytes()))
     }
 }
 
@@ -204,7 +208,7 @@ fn photos(place: &Place, taken: &BTreeSet<String>, mentions: &Mentions) -> Resul
         let photo = PathBuf::from(record.to_string_lossy().trim_end_matches(".sample.json"));
         let title = name(&photo);
         // One that is just being written has a journal beside it.
-        if taken.contains(&title) || mentions.has(&title) || names.contains(&format!("{title}.publish.json")) {
+        if taken.contains(&title.to_lowercase()) || mentions.has(&title) || names.contains(&format!("{title}.publish.json")) {
             continue;
         }
         let Some(sample) = json_file(record).filter(ours).filter(|_| untouched(record)) else { continue };
@@ -287,7 +291,7 @@ fn takes_now(world: &mut World) -> Result<[BTreeSet<String>; 2], String> {
         for text in takes.takes.values() {
             let take: Value = serde_json::from_str(text).map_err(|e| format!("a take is damaged, so nothing can be called unused: {e}"))?;
             let paths = take["photos"].as_array().into_iter().flatten().filter_map(|p| p["path"].as_str());
-            taken.extend(paths.map(|p| p.rsplit(['/', '\\']).next().unwrap_or(p).to_owned()));
+            taken.extend(paths.map(|p| p.rsplit(['/', '\\']).next().unwrap_or(p).to_lowercase()));
             prints.extend(take["print"].as_str().map(str::to_owned));
         }
     }
@@ -337,7 +341,7 @@ fn trash(world: &mut World, place: &Place) -> Result<[Vec<File>; 2], String> {
             let title = ends.iter().find_map(|e| part.strip_suffix(e)).unwrap_or(&part);
             // The folder of the scene has a name that every scene has in it.
             let counts = if way.starts_with("photos") { title.ends_with(".png") } else { way.parent().is_some_and(|p| name(p) == title) };
-            counts && (taken.contains(title) || mentions.has(title))
+            counts && (taken.contains(&title.to_lowercase()) || mentions.has(title))
         })
     };
     let (used, free) = all_trash(&place.project)?.into_iter().partition(used);
@@ -607,6 +611,12 @@ mod tests {
         p.write("photos/two/busy.png.publish.json", "{}");
         p.write("photos/two/a-takes-1-2-1.png", "a comparison");
         assert_eq!(p.unused().unwrap(), ["free.png: no take has this photo"]);
+        // The same names with other large and small letters.
+        ["Large.png", "Écran.png", "Plain.png"].iter().for_each(|n| p.photo(n));
+        assert_eq!(p.unused().unwrap().len(), 4);
+        p.take("large.PNG");
+        p.write("assets/scenes/deep/third.BSN", "photos/two/other.png photos/two/taken.png photos/two/%C3%A9cran.PNG photos/two/plain.png");
+        assert_eq!(p.unused().unwrap(), ["free.png: no take has this photo"]);
         // A photo of another scene is not looked at.
         p.write("photos/three/x.png", "x");
         assert_eq!(p.unused().unwrap().len(), 1);
@@ -858,20 +868,23 @@ mod tests {
     fn names_in_the_trash_are_not_given_out_again() {
         let p = Project::new("names");
         let folder = p.dir.join("photos/two");
-        let names = || capture::trashed_names(&folder).map(|n| n.into_iter().collect::<Vec<_>>());
-        assert_eq!(names(), Ok(vec![]));
+        let names = || {
+            let trashed = capture::trashed_names(&folder).unwrap();
+            (1..6).filter(|i| trashed.has(&format!("A-{i}.png"))).collect::<Vec<_>>()
+        };
+        assert_eq!(names(), Vec::<u32>::new());
         for path in ["two/a-1.png", "12/two/a-2.png", "other/two/a-3.png", "three/a-4.png", "12/three/a-5.png"] {
             p.write(&format!("photos/.trash/{path}"), "x");
         }
-        assert_eq!(names(), Ok(vec!["a-1.png".into(), "a-2.png".into()]));
+        assert_eq!(names(), [1, 2]);
         #[cfg(unix)]
         {
             // What is behind a link is not in the trash.
             std::os::unix::fs::symlink(p.dir.join("photos/.trash/other"), p.dir.join("photos/.trash/13")).unwrap();
-            assert_eq!(names().unwrap().len(), 2);
+            assert_eq!(names(), [1, 2]);
             // A folder that cannot be read could have any name. A name that is too long is refused by the system for everyone.
             let long = p.dir.join("photos").join("n".repeat(300));
-            assert!(capture::trashed_names(&long).unwrap_err().contains("the trash cannot be read"));
+            assert!(capture::trashed_names(&long).err().unwrap().contains("the trash cannot be read"));
         }
     }
 

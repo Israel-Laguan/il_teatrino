@@ -91,8 +91,15 @@ pub fn project_folder(scene: &str, kind: &str) -> Option<std::path::PathBuf> {
     Some(project.join(kind).join(clean(&scene.file_stem()?.to_string_lossy())))
 }
 /// The names that a folder of a scene has in the trash of the project. A take that comes back with undo still means those files.
-pub(crate) fn trashed_names(folder: &Path) -> Result<std::collections::BTreeSet<String>, String> {
-    let Some((kind, scene)) = folder.parent().zip(folder.file_name()) else { return Ok(std::collections::BTreeSet::new()) };
+pub(crate) struct Trashed(std::collections::BTreeSet<String>);
+impl Trashed {
+    /// Large and small letters are the same, as on macOS and Windows. Elsewhere, that only leaves out a few names.
+    pub(crate) fn has(&self, name: &str) -> bool {
+        self.0.contains(&name.to_lowercase())
+    }
+}
+pub(crate) fn trashed_names(folder: &Path) -> Result<Trashed, String> {
+    let Some((kind, scene)) = folder.parent().zip(folder.file_name()) else { return Ok(Trashed(default())) };
     // Links lead somewhere else, so what is behind them is not in the trash. None if there is no such folder.
     let inside = |folder: &Path| -> Result<Vec<String>, String> {
         let bad = |e: Error| format!("the trash cannot be read, so a new name could be one that is in it. {}: {e}", folder.display());
@@ -105,7 +112,7 @@ pub(crate) fn trashed_names(folder: &Path) -> Result<std::collections::BTreeSet<
         fs::read_dir(folder).map_err(bad)?.map(|f| Ok(f.map_err(bad)?.file_name().to_string_lossy().into_owned())).collect()
     };
     let trash = kind.join(crate::cuts::files::TRASH);
-    let mut names: std::collections::BTreeSet<_> = inside(&trash.join(scene))?.into_iter().collect();
+    let mut names = inside(&trash.join(scene))?;
     // A name that was there already is in a folder with a number.
     for number in inside(&trash)?.into_iter().filter(|n| n.bytes().all(|b| b.is_ascii_digit())) {
         let more = trash.join(number);
@@ -113,7 +120,7 @@ pub(crate) fn trashed_names(folder: &Path) -> Result<std::collections::BTreeSet<
             names.extend(inside(&more.join(scene))?);
         }
     }
-    Ok(names)
+    Ok(Trashed(names.iter().map(|n| n.to_lowercase()).collect()))
 }
 /// A name for the next photo: `photos/SCENE/CUT-fFRAME-NUMBER.png` in the project of the scene.
 pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Result<String, String> {
@@ -122,7 +129,7 @@ pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Result<String, St
     let trashed = trashed_names(&folder)?;
     // Free for all images, so that it does not matter which ones the photo has.
     let free = |p: &String| check_free(p, true, false).is_ok() && check_output_ownership(p, true).is_ok() && !Path::new(&journal_path(p)).exists();
-    let names = (1..10_000).map(|i| format!("{}-f{frame:03}-{i}.png", clean(cut))).filter(|name| !trashed.contains(name));
+    let names = (1..10_000).map(|i| format!("{}-f{frame:03}-{i}.png", clean(cut))).filter(|name| !trashed.has(name));
     names.map(|name| folder.join(name).to_string_lossy().into_owned()).find(free).ok_or_else(|| "there is no free name left".into())
 }
 
