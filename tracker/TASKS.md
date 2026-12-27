@@ -138,7 +138,7 @@
 - [ ] **T-105** [F-042] [PR-015] Check that old scenes open, save and capture the same after the port
 
 ### M-034: Compare and Video
-- [ ] **T-106** [F-043] [PR-016] Compare takes side by side, mark takes whose scene changed, and apply a setting to other cuts
+- [x] **T-106** [F-043] [PR-016] Compare takes side by side, mark takes whose scene changed, and apply a setting to other cuts [Done, see [compare two takes](../docs/CUTS.md#compare-two-takes)]
 - [ ] **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up
 - [x] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor [Done, see [frames for a video](../docs/CUTS.md#frames-for-a-video)]
 - [x] **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO [Done, see [the order of the cuts](../docs/CUTS.md#the-order-of-the-cuts)]

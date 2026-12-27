@@ -851,7 +851,7 @@ fn takes_from_before_a_scene_change_are_marked_step_by_step() {
         app.world().resource::<Marks>().all.clone()
     };
     assert_eq!(look(&mut app, shot), [(1, vec![])].into());
-    let mut marks = |app: &mut App| (0..2).map(|_| look(app, shot)).last().unwrap();
+    let marks = |app: &mut App| (0..2).map(|_| look(app, shot)).last().unwrap();
     assert_eq!(marks(&mut app), [(1, vec![]), (2, vec![])].into());
     app.world_mut().get_mut::<Transform>(actor).unwrap().rotation = Quat::from_rotation_y(1.);
     let found = marks(&mut app);

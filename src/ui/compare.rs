@@ -198,7 +198,8 @@ fn items(w: &mut World, view: &mut View) -> Vec<Item> {
         Err(reason) => return vec![Item::Text(reason)],
     };
     if view.cut != Some(cut) {
-        // What was chosen was for the cut before.
+        // What was chosen and said was for the cut before.
+        w.resource_mut::<Files>().said.clear();
         *view = View { cut: Some(cut), drawn: std::mem::take(&mut view.drawn), pictures: std::mem::take(&mut view.pictures), ..default() };
     }
     let mut out = vec![Item::Title(format!("Takes of {name}"))];

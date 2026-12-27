@@ -271,6 +271,17 @@ def scenes(stage, project):
     stage.history('undo')
     call('wait', frames=5)
     stage.check('that is one undo step too', stage.document() == old and order() == before)
+    # Settings for another cut of the manifest, which is copied to the document.
+    ask = dict(cut='second', settings='{"lens":["start_focal_length_mm"]}', to='["first"]')
+    listed = report(editor.op('cut.spread', **ask))
+    stage.check('settings for another cut of a core scene are listed', [(r['cut'], r['setting'], r['new']) for r in listed['changes']] == [('first', 'lens.start_focal_length_mm', 85)] and stage.document() == old, listed)
+    editor.op('cut.spread', history=True, **ask, confirm=listed['confirm'])
+    call('wait', frames=5)
+    now = state(stage, 'first')
+    stage.check('and written with the code', now['lens']['start_focal_length_mm'] == 85 and not now['imported'] and order() == before, now['lens'])
+    stage.history('undo')
+    call('wait', frames=5)
+    stage.check('as one undo step', stage.document() == old and order() == before)
     # A photo copies the cut to the document and keeps the take there.
     path = stage.folder/'core.png'
     for end in ('', '.sample.json'):
