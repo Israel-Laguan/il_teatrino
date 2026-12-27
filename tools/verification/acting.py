@@ -259,6 +259,17 @@ def scenes(stage, project):
         refused(stage, 'cut.erase', 'its manifest brings it back', cut=cut)
         refused(stage, 'cut.clone', 'finds its cast by its name', cut=cut)
     stage.check('refusals for cuts of a core scene change nothing', stage.document() == old)
+    # The manifest has the order until a cut is moved.
+    order = lambda: [c['cut'] for c in report(editor.op('cut.list'))['cuts']]
+    before = order()
+    editor.op('cut.move', history=True, cut='second', to=1)
+    call('wait', frames=5)
+    moved = order()
+    stage.check('the cuts of a core scene have the order of the manifest, and can be moved', before[:2] == ['first', 'second'] and moved == ['second', 'first', *before[2:]] and 'first' in stage.document(), (before, moved))
+    stage.check('with their cameras', state(stage, 'first')['cut']['start_eye'] == [0, 1.5, 4] and fov() == 85.)
+    stage.history('undo')
+    call('wait', frames=5)
+    stage.check('that is one undo step too', stage.document() == old and order() == before)
     # A photo copies the cut to the document and keeps the take there.
     path = stage.folder/'core.png'
     for end in ('', '.sample.json'):

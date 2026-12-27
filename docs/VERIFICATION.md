@@ -418,6 +418,7 @@ Checked on 2026-12-27 with `acting order`, in Jackdaw 0.20.2 with the packed and
 - **Order:** an old scene shows its cuts by name and is not changed. A move is one undo step, is there after a restart, and leaves the fingerprint and the take of a cut as they were.
 - **Play all** showed three cuts in their order, through the camera of each, and stopped at the end. Pause and Play end it, and it is refused during an export. The scene is unchanged.
 - **Timeline:** the official library, OpenTimelineIO 0.18.1, reads the cuts in their order, one after the other, and finds every frame. A cut that was changed after its export is named. The film from the timeline has all 22 frames.
+- **Core scenes:** the cuts have the order of the manifest. The first move copies them to the document with their cameras, as one undo step. `acting scenes` checks that.
 - **Not tested:** opening the file in a video editor, projects on another drive than the file, other graphics drivers, macOS and Windows.
 
 ## Rocketbox catalog
