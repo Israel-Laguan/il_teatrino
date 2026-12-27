@@ -69,9 +69,15 @@ class Walk:
     def field(self, name):
         return re.search(rf'{name}: (.*?),?\n', self.document())[1]
 
+    def setting(self, name):
+        """What the cut sets on the mannequin. An edit with a cut on screen goes there and not to the actor."""
+        text = json.loads(self.client.call('scene_bsn'))['bsn']
+        found = re.search(rf'\("{re.escape(name)}", "(.*?)"\)', text)
+        # The value is JSON inside of a text.
+        return json.loads(found[1].replace('\\"', '"')) if found else None
+
     def overrides(self):
-        found = re.search(r'bone_overrides: "([^"]*)"', self.document())
-        return found[1] if found else ''
+        return self.setting('pose.bone_overrides') or ''
 
     def state(self):
         s = self.editor.measure()
@@ -149,6 +155,10 @@ bevy_camera::visibility::Visibility::Inherited
         # Adding the cut selected it.
         c.call('select', names=['Mannequin'])
         c.call('wait', frames=20)
+        # Without the cards above it, the card with the joints is in sight.
+        above = ('Takes and photo', 'Playhead', 'Cuts')
+        for card in above:
+            self.press(card)
         self.press('Pose of single joints')
         c.call('wait', frames=20)
         self.drag(self.slider('X°', 400), self.slider('X°', 550))
@@ -159,19 +169,21 @@ bevy_camera::visibility::Visibility::Inherited
         self.check('one undo reverts the whole drag', not self.overrides())
         self.history('redo')
         self.check('redo the drag', self.overrides() == posed)
+        for card in reversed(above):
+            self.press(card)
 
         e.op('cut.set_lens', history=True, name='CUT-01', start_focal_mm=35., end_focal_mm=50.)
         e.op('cut.set_light_key', history=True, entity='Key', start_intensity=2000., end_intensity=6000.)
         e.op('pose.set_variation', history=True, entity='Mannequin', seed=7, max_deg=2.)
         text = self.document()
-        self.check('lens, light key and variation reach the document', all(k in text for k in ('IlTeatrinoLens', 'IlTeatrinoLightKey', 'IlTeatrinoPoseVariation')))
+        self.check('lens, light key and variation reach the document', 'IlTeatrinoLens' in text and self.setting('light.start_intensity') == 2000 and self.setting('variation.seed') == 7)
         self.history('undo')
-        self.check('undo removes only the variation', 'IlTeatrinoPoseVariation' not in self.document() and 'IlTeatrinoLightKey' in self.document())
+        self.check('undo removes only the variation', self.setting('variation.seed') is None and self.setting('light.start_intensity') == 2000)
         self.check('undo keeps the character controls', 'CanonicalHumanoidActor' in c.call('scene_tree', filter='Mannequin'))
         self.history('redo')
 
         e.op('canonical.set_sheen', history=True, entity='Mannequin', preset='rim_hero')
-        sheen = 'sheen_preset: "rim_hero"' in self.document()
+        sheen = self.setting('wardrobe.sheen_preset') == 'rim_hero'
         self.history('undo')
         self.check('the sheen reaches the document and one undo removes it', sheen and self.document() == text)
 
