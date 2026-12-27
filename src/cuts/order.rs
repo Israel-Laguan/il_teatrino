@@ -334,11 +334,11 @@ mod tests {
         app.world_mut().entity_mut(actor).insert(BoundTrack::test(vec![]));
         after(&mut app, 0.);
         assert_eq!(after(&mut app, 0.5), ("b".into(), 0.5));
-        *app.world_mut().resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some("a".into()), t: 0.5 };
+        *app.world_mut().resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some("a".into()), t: 0.2 };
         after(&mut app, 0.);
         after(&mut app, 0.);
         let (name, t) = after(&mut app, 0.25);
-        assert!(name == "a" && (t - 0.75).abs() < 1e-5, "{t}");
+        assert!(name == "a" && (t - 0.45).abs() < 1e-5, "{t}");
         // Pause ends it, and Play alone stays in the cut.
         app.world_mut().resource_mut::<humanoid::Transport>().0 = false;
         after(&mut app, 0.);
