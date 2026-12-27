@@ -21,13 +21,17 @@ fn sort<T>(mut cuts: Vec<(T, String, u32, u64)>, core: Option<&CoreSceneSource>)
     });
     cuts.into_iter().map(|(at, name, ..)| (at, name)).collect()
 }
-type Placed<'a> = (Entity, &'a IlTeatrinoCut, Option<&'a CutOrder>, Option<&'a SceneNodeId>);
-fn row((e, cut, order, id): Placed) -> (Entity, String, u32, u64) {
-    (e, cut.name.clone(), order.map_or(0, |o| o.place), id.map_or(u64::MAX, |id| id.0))
+type Placed<'a> = (Entity, &'a IlTeatrinoCut, Option<&'a CutOrder>, Option<&'a SceneNodeId>, Option<&'a ImportedCut>);
+/// What [`sort`] needs. The copy of an imported cut in the document wins, until the imported one goes with the next frame.
+fn rows<'a>(cuts: impl Iterator<Item = Placed<'a>>) -> Vec<(Entity, String, u32, u64)> {
+    let cuts: Vec<_> = cuts.collect();
+    let own: BTreeSet<&str> = cuts.iter().filter(|c| c.4.is_none()).map(|c| c.1.name.as_str()).collect();
+    let shown = cuts.iter().filter(|c| c.4.is_none() || !own.contains(c.1.name.as_str()));
+    shown.map(|(e, cut, order, id, _)| (*e, cut.name.clone(), order.map_or(0, |o| o.place), id.map_or(u64::MAX, |id| id.0))).collect()
 }
 /// All cuts in their order, with the names inside them.
 pub fn all(world: &mut World) -> Vec<(Entity, String)> {
-    let cuts = world.query::<Placed>().iter(world).map(row).collect();
+    let cuts = rows(world.query::<Placed>().iter(world));
     sort(cuts, world.get_resource::<CoreSceneSource>())
 }
 /// The same for a system.
@@ -38,7 +42,7 @@ pub struct Order<'w, 's> {
 }
 impl Order<'_, '_> {
     pub fn names(&self) -> Vec<String> {
-        sort(self.cuts.iter().map(row).collect(), self.core.as_deref()).into_iter().map(|c| c.1).collect()
+        sort(rows(self.cuts.iter()), self.core.as_deref()).into_iter().map(|c| c.1).collect()
     }
 }
 
@@ -78,8 +82,9 @@ fn list(world: &mut World) -> Value {
         }));
         start += frames;
     }
-    let reel = world.get_resource::<Reel>().map(Reel::line).filter(|l| !l.is_empty());
-    json!({"cuts": out, "frames": start, "seconds": start as f32 / sequence::FPS, "play_all": reel})
+    let (on, words) = world.get_resource::<Reel>().map_or((false, None), |r| (r.on, Some(r.line()).filter(|l| !l.is_empty())));
+    let (playing, stopped) = if on { (words, None) } else { (None, words) };
+    json!({"cuts": out, "frames": start, "seconds": start as f32 / sequence::FPS, "play_all": playing, "play_all_stopped": stopped})
 }
 
 #[operator(
@@ -229,6 +234,7 @@ pub fn play(world: &mut World) {
         // A command went somewhere else. Play on from there.
         return show(world, cut, sequence::frame(t, frames) / sequence::FPS);
     }
+    let mut passed = world.resource::<Time>().delta_secs();
     if let Some(since) = world.resource::<Reel>().waiting {
         // Until the cut is resolved, the actors are still those of the one before.
         let resolved = world.get_resource::<OnStage>().is_none_or(|s| s.cut.as_ref() == Some(&name));
@@ -240,11 +246,11 @@ pub fn play(world: &mut World) {
             _ = world.run_system_cached_with(apply_cut_at, (cut, t));
             return;
         }
-        // The first frame is on screen now, and its time starts.
+        // The first frame was on screen since the last update. Loading can have made that long, so it counts as one frame at most.
         world.resource_mut::<Reel>().waiting = None;
-        return;
+        passed = passed.min(1. / sequence::FPS);
     }
-    let seconds = world.resource::<Reel>().seconds + world.resource::<Time>().delta_secs();
+    let seconds = world.resource::<Reel>().seconds + passed;
     let length = frames as f32 / sequence::FPS;
     if seconds < length {
         return show(world, cut, seconds);
@@ -309,19 +315,43 @@ mod tests {
     fn all_cuts_play_for_as_long_as_their_frames() {
         let mut app = stage(&[("b", 31, 1), ("a", 1, 2), ("c", 16, 3)]);
         assert!(play_all(In(default()), app.world_mut()).is_finished());
-        // The first update only shows that the actors are there.
-        assert_eq!(after(&mut app, 5.), ("b".into(), 0.));
-        assert_eq!(after(&mut app, 0.5), ("b".into(), 0.5));
+        // While the first frame was on screen, its actors were found to be there. That counts as one frame at most.
+        let (name, t) = after(&mut app, 5.);
+        assert!(name == "b" && (t - 1. / 30.).abs() < 1e-5, "{t}");
+        let (_, t) = after(&mut app, 0.5);
+        assert!((t - 16. / 30.).abs() < 1e-5, "{t}");
         // The last frame stays for its thirtieth of a second.
-        assert_eq!(after(&mut app, 0.51), ("b".into(), 1.));
+        assert_eq!(after(&mut app, 0.48), ("b".into(), 1.));
         // A cut of one frame is shown at its end, as after Play.
         assert_eq!(after(&mut app, 0.05), ("a".into(), 1.));
-        after(&mut app, 0.);
-        assert_eq!(after(&mut app, 0.04), ("c".into(), 0.));
-        after(&mut app, 0.);
+        // It takes as long as one frame, and no longer.
+        assert_eq!(after(&mut app, 0.034), ("c".into(), 0.));
         assert!(app.world().resource::<Reel>().line().contains("c, 3 of 3"));
+        after(&mut app, 0.);
         assert_eq!(after(&mut app, 9.), ("c".into(), 1.));
         assert!(!app.world().resource::<Reel>().on() && !app.world().resource::<humanoid::Transport>().0);
+    }
+
+    #[test]
+    fn an_imported_cut_with_a_copy_in_the_document_counts_once() {
+        let mut app = stage(&[("a", 30, 2), ("b", 30, 1)]);
+        app.world_mut().spawn((ImportedCut, IlTeatrinoCut { name: "a".into(), duration_frames: 30, ..default() }));
+        app.world_mut().spawn((ImportedCut, IlTeatrinoCut { name: "c".into(), duration_frames: 30, ..default() }));
+        let report = list(app.world_mut());
+        assert_eq!((names(&mut app), report["frames"].as_u64()), (vec!["b".into(), "a".into(), "c".into()], Some(90)));
+    }
+
+    #[test]
+    fn it_waits_for_actors_that_only_stand_there() {
+        let mut app = stage(&[("a", 31, 0)]);
+        let actor = Shown(humanoid::IlTeatrinoCharacter { avatar: "x".into(), ..default() });
+        let actor = app.world_mut().spawn((actor, detail::Detail::default())).id();
+        assert!(play_all(In(default()), app.world_mut()).is_finished());
+        after(&mut app, 0.);
+        assert!(app.world().resource::<Reel>().waiting.is_some());
+        app.world_mut().get_mut::<detail::Detail>(actor).unwrap().ready = true;
+        after(&mut app, 0.);
+        assert!(app.world().resource::<Reel>().waiting.is_none());
     }
 
     #[test]
@@ -382,6 +412,9 @@ mod tests {
         app.world_mut().resource_mut::<Reel>().waiting = std::time::Instant::now().checked_sub(LOADING * 2);
         after(&mut app, 0.);
         assert!(app.world().resource::<Reel>().line().contains("Stopped at b"));
+        // Whoever waits for the end of it sees that it is over.
+        let report = list(app.world_mut());
+        assert!(report["play_all"].is_null() && report["play_all_stopped"].as_str().unwrap().contains("did not load"), "{report}");
         app.world_mut().resource_mut::<Reel>().stop();
         assert_eq!(app.world().resource::<Reel>().line(), "");
         assert!(!app.world().resource::<humanoid::Transport>().0);

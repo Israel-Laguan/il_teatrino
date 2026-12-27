@@ -655,8 +655,12 @@ pub fn cast_ready(
         Option<&performance::Score>,
         Has<stage::PendingClip>,
     )>,
+    standing: Query<(&detail::Detail, Option<&InheritedVisibility>), (With<Shown<humanoid::IlTeatrinoCharacter>>, Without<Shown<IlTeatrinoTrack>>)>,
 ) -> bool {
-    actors.iter().filter(|(t, ..)| t.cut == cut).all(|(_, b, c, d, score, pending)| !pending && actor_ready(b, c, d, score))
+    // An actor that this cut does not move has no track, but its model can still load.
+    let there = |d: &detail::Detail| d.ready || !d.error.is_empty();
+    standing.iter().filter(|(_, seen)| seen.is_none_or(|v| v.get())).all(|(d, _)| there(d))
+        && actors.iter().filter(|(t, ..)| t.cut == cut).all(|(_, b, c, d, score, pending)| !pending && actor_ready(b, c, d, score))
 }
 
 const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);

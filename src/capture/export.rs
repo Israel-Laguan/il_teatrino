@@ -348,7 +348,7 @@ fn finish(world: &mut World, end: Result<(), String>) {
         // On a full disk, this fails too. The name of the folder says enough.
         _ = write_new(&job.partial.join("stopped.json"), last.to_string().as_bytes());
     }
-    world.resource_mut::<Exporting>().last = Some(last);
+    *world.resource_mut::<Exporting>() = Exporting { last: Some(last), ..default() };
     // Only if the export still has the playhead.
     let gone = job.before.0.as_ref().is_some_and(|name| cuts::find(world, name).is_err());
     let mut state = world.resource_mut::<ActiveCutState>();
@@ -474,6 +474,7 @@ mod tests {
         assert!(stage.picture(10));
         assert_eq!((stage.files("out.partial"), stage.dir.join("out").exists()), (vec!["0000.png".to_owned()], false));
         assert_eq!((stage.last()["done"].as_u64(), stage.last()["frames"].as_u64()), (Some(1), Some(3)));
+        stage.app.world_mut().resource_mut::<Exporting>().say("The timeline is there".into());
         assert!(stage.picture(20) && stage.picture(30));
         assert!(!stage.picture(40));
         assert_eq!(stage.files("out"), ["0000.png", "0001.png", "0002.png", "sequence.json"]);
@@ -488,6 +489,8 @@ mod tests {
         }
         assert_eq!(all["frames"][1]["camera"]["eye"], json!([0.5, 0., 0.]));
         assert_eq!(all["assets"]["prop.bin"]["blake3"], blake3::hash(b"one").to_hex().as_str());
+        // What the panel said meanwhile does not hide how it ended.
+        assert!(stage.app.world().resource::<Exporting>().line().starts_with("Exported 3 frames"));
         // It makes no take, and the playhead is where it was.
         assert!(stage.app.world().get::<Takes>(stage.cut).is_none());
         assert_eq!((stage.playhead(), stage.last()["state"].as_str()), ((Some("other".into()), 0.25), Some("complete")));

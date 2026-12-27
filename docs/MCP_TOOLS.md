@@ -139,7 +139,7 @@ call_operator
 
 `cut.list` and `cut.move` report the cuts in their order, with the frame at which each one starts. `cut.move` takes `to`, a place from 1, or `by`, a number of places. `cut.export_otio` reports its `path`, and in `without_frames` each cut that has no export as it is now. See [the order of the cuts](CUTS.md#the-order-of-the-cuts).
 
-`il_teatrino.animation.play_all` plays them all, `from` a cut if you name one. `play_all` in the report of `cut.list` says what it plays, and is null when it is over.
+`il_teatrino.animation.play_all` plays them all, `from` a cut if you name one. `play_all` in the report of `cut.list` says what it plays, and is null when it is over. If a cut did not load, `play_all_stopped` says which one.
 
 ## Example: key an actor's performance
 

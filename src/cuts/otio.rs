@@ -32,11 +32,25 @@ fn exports(parent: &Path) -> Vec<Media> {
     folders.filter_map(read).collect()
 }
 /// The newest export of a cut that shows what it shows now, or why there is none.
-fn media<'a>(all: &'a [Media], id: Option<&str>, name: &str, print: &Value) -> Result<&'a Media, &'static str> {
+fn media<'a>(all: &'a [Media], id: Option<&str>, name: &str, print: &Value, assets: Option<&Path>) -> Result<&'a Media, &'static str> {
     let of_cut = |m: &&Media| m.sequence["node"].as_str().map_or(m.sequence["cut"] == name, |node| Some(node) == id);
     let mine: Vec<_> = all.iter().filter(of_cut).collect();
-    let newest = mine.iter().filter(|m| m.sequence["settings"] == *print).max_by(|a, b| (a.written, &a.folder).cmp(&(b.written, &b.folder)));
-    newest.copied().ok_or(if mine.is_empty() { "it has no complete export" } else { "it was changed since its last export" })
+    let mut now: Vec<_> = mine.iter().filter(|m| m.sequence["settings"] == *print).collect();
+    now.sort_by(|a, b| (b.written, &b.folder).cmp(&(a.written, &a.folder)));
+    if now.is_empty() {
+        return Err(if mine.is_empty() { "it has no complete export" } else { "it was changed since its last export" });
+    }
+    let same = |m: &&&&Media| assets.is_none_or(|assets| same_files(m, assets));
+    now.iter().find(same).map(|m| **m).ok_or("a file of its models was changed since its last export")
+}
+/// Whether the models, pictures and clips of an export are still the same. Only those that were written since are read.
+fn same_files(media: &Media, assets: &Path) -> bool {
+    media.sequence["assets"].as_object().into_iter().flatten().filter(|(path, _)| !path.contains("://")).all(|(path, old)| {
+        let path = assets.join(path);
+        let Ok(now) = fs::metadata(&path) else { return false };
+        let written = now.modified().is_ok_and(|t| t > media.written);
+        Some(now.len()) == old["bytes"].as_u64() && (!written || fs::read(&path).is_ok_and(|b| old["blake3"] == blake3::hash(&b).to_hex().as_str()))
+    })
 }
 
 /// Everything but the characters that a path in a URL can have.
@@ -126,12 +140,13 @@ fn write(world: &mut World, wanted: Option<&str>) -> Result<Value, String> {
     let whole = |p: &Path| fs::canonicalize(p).map_err(|e| format!("{} cannot be read: {e}", p.display()));
     let at = whole(parent)?;
     let all = folder.filter(|f| f.is_dir()).map(|f| whole(&f)).transpose()?.map(|f| exports(&f)).unwrap_or_default();
+    let assets = scene.as_deref().and_then(|s| Path::new(s).ancestors().find(|a| a.file_name().is_some_and(|n| n == "assets"))).map(Path::to_path_buf);
     let (mut clips, mut missing, mut frames) = (vec![], vec![], 0);
     for (e, name) in &cuts {
         let Some(own) = world.get::<IlTeatrinoCut>(*e).cloned() else { continue };
         let id = world.get::<SceneNodeId>(*e).map(key);
         let print = takes::freeze(world, *e).map(|f| f["print"].clone()).unwrap_or_default();
-        let found = media(&all, id.as_deref(), name, &print);
+        let found = media(&all, id.as_deref(), name, &print, assets.as_deref());
         if let Err(reason) = found {
             missing.push(json!({"cut": name, "reason": reason}));
         }
@@ -177,7 +192,12 @@ mod tests {
     fn only_a_whole_export_of_the_cut_as_it_is_now_counts() {
         let dir = std::env::temp_dir().join(format!("il-teatrino-otio-{}", std::process::id()));
         _ = fs::remove_dir_all(&dir);
-        let find = |print: &str| media(&exports(&dir), Some("2"), "shot", &json!(print)).map(|m| m.folder.file_name().unwrap().to_string_lossy().into_owned());
+        let assets = dir.join("assets");
+        fs::create_dir_all(&assets).unwrap();
+        fs::write(assets.join("skin.png"), "one").unwrap();
+        let find = |print: &str| {
+            media(&exports(&dir), Some("2"), "shot", &json!(print), Some(&assets)).map(|m| m.folder.file_name().unwrap().to_string_lossy().into_owned())
+        };
         assert_eq!(find("now"), Err("it has no complete export"));
         sequence(&dir, "shot-1.partial", |_| {});
         sequence(&dir, "part", |s| s["duration_frames"] = json!(3));
@@ -194,6 +214,21 @@ mod tests {
         sequence(&dir, "shot-1", |s| s["cut"] = json!("renamed"));
         assert_eq!(find("now"), Ok("shot-1".into()));
         assert_eq!(find("before"), Ok("old".into()));
+        // A model or picture that was replaced since, with the same length.
+        let skin = |hash: &str| json!({"skin.png": {"blake3": hash, "bytes": 3}, "embedded://x": {"blake3": "?", "bytes": 1}});
+        let one = blake3::hash(b"one").to_hex().to_string();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        sequence(&dir, "shot-3", |s| s["assets"] = skin(&one));
+        assert_eq!(find("now"), Ok("shot-3".into()));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        // Only written again.
+        fs::write(assets.join("skin.png"), "one").unwrap();
+        assert_eq!(find("now"), Ok("shot-3".into()));
+        fs::write(assets.join("skin.png"), "two").unwrap();
+        ["shot-1", "shot-2"].iter().for_each(|f| fs::remove_dir_all(dir.join(f)).unwrap());
+        assert_eq!(find("now"), Err("a file of its models was changed since its last export"));
+        fs::remove_file(assets.join("skin.png")).unwrap();
+        assert!(find("now").is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 }
