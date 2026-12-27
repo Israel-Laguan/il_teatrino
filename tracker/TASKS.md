@@ -25,7 +25,7 @@
 - [x] **T-026** `[F-013]` Expose slot picker & proportion controls in the `"Il Teatrino"` dock window only when a `CanonicalHumanoidActor` is selected
 
 ### M-003: Shared `core` Cut Evaluation
-> T-011 was finished in [PR-014](prs/PR-014.md).
+> T-011 was finished in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014.
 
 - [x] **T-011** `[F-005]` [Files: 5] [PR-004] Replace sampled tracks with a single cast + sparse per-cut overrides evaluated via `il_teatrino_core::state_at` [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
 - [x] **T-012** `[F-006]` [Files: 5] [PR-004] Compute vertical FOV from `focal_length_mm` + `sensor_height_mm` and support roll/follow/shake
@@ -87,7 +87,7 @@
 ### M-027: Jackdaw inspection
 - [x] **T-042** [F-023] [Files: 5] [PR-007] Connect loaded rig bindings to the shared report and show selection-specific diagnostics in the panel. Refresh after model replacement.
 - [x] **T-043** [F-023] [Files: 4] [PR-007] Expose `il_teatrino.model.inspect`, `il_teatrino.model.capabilities` and `il_teatrino.model.validate` through MCP. Verify CLI and editor parity.
-- [ ] **T-115** [F-023] Check the panel and the three `il_teatrino.model.*` operators in a live Jackdaw editor
+- [x] **T-115** [F-023] Check the panel and the three `il_teatrino.model.*` operators in a live Jackdaw editor [Done on 2026-12-27 with `acting models`, see [Verification](../docs/VERIFICATION.md#model-report)]
 
 ### M-028: Local canonicalization
 - [x] **T-044** [F-024] [Files: 6] [PR-007] Generalize the [reference importers](../tools/canonicalize/) into a local `canonicalize` command. Detect supported rigs, allow mapping overrides and flag ambiguous joints.
@@ -121,7 +121,7 @@
 
 ## Cuts, Takes and Jackdaw Updates
 
-> **PR Groupings:** See [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md). No release version is assigned yet. The spikes T-095 and T-096 under M-003 have passed.
+> **PR Groupings:** See [PR-015](prs/PR-015.md). PR-014 and PR-016 are [merged](prs/README.md#merged-plans). No release version is assigned yet. The spikes T-095 and T-096 under M-003 have passed.
 
 ### M-032: Cuts and Takes
 - [x] **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
@@ -142,6 +142,8 @@
 - [x] **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up [Done, see [labels](../docs/CUTS.md#labels-and-search) and [clean up files](../docs/CUTS.md#clean-up-files)]
 - [x] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor [Done, see [frames for a video](../docs/CUTS.md#frames-for-a-video)]
 - [x] **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO [Done, see [the order of the cuts](../docs/CUTS.md#the-order-of-the-cuts)]
+- [ ] **T-127** [F-043] Search labels and notes in all scenes of the project. That needs reading scenes that are not open. [Proposed in PR-016. The maintainer has not decided yet]
+- [ ] **T-129** [F-043] Keep the contact sheet when a scene is renamed without saving it. [Jackdaw then sends `SceneRenamed` and not `SceneSaved`, so the sheet still has the old file name. Seen in the code, not tried. A sheet from before the first save is another case, and is fixed]
 
 ---
 
@@ -161,7 +163,7 @@ No plan or release version is assigned yet.
 ## v1.1.0 Tasks — Hands, Prop Contact and Silent Acting
 
 > **Roadmap:** See [Silent acting 1.1.0](FEATURES.md#v110-roadmap).
-> **PR Groupings:** See [PR-013](prs/PR-013.md). PR-009 to PR-012 are [merged](prs/README.md#merged-plans)
+> **PR Groupings:** PR-009 to PR-014 are [merged](prs/README.md#merged-plans)
 
 ### M-015: Rig discovery, expressions
 - [x] **T-060** [F-033] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics [Live check: T-123]
@@ -211,5 +213,9 @@ No plan or release version is assigned yet.
 - [x] 175-target live binding, repeated seek, history, saved text and extended activation checks
 - [x] Signed isolated installation, 15 Rust tests, five Python tests and four whole-editor crowd samples
 - [x] Calibrate grip contact and thumb opposition against actual skin surfaces and expose residuals. See [Verification](../docs/VERIFICATION.md#hands)
-- [ ] Finish regional slider UI, capability diagnostics, head coordination, alias coverage and cold reopen checks
-- [ ] Isolate facial and hand costs, share compiled profiles and verify crowd throttling. [0.6.0: 50 actors had a frame p95 of 50.25 ms, over the 30 Hz budget]
+- [x] Regional sliders: brows, mouth, jaw and speech. [Each was moved in the editor with [`acting window`](../docs/VERIFICATION.md#acting-in-the-editor)]
+- [x] Capability diagnostics in the panel and through MCP. [Done with T-042 and T-043, checked in the editor with T-115]
+- [x] Head coordination. [Done with T-076, [measured](../docs/VERIFICATION.md#eyes) and accepted with T-125]
+- [x] Alias coverage. [Done with T-061. A model with only FACS or SRanipal shapes is still open as T-124]
+- [x] Cold reopen: every joint and weight is the same after a [restart](../docs/VERIFICATION.md#acting-in-the-editor). [The same pixels are still open as T-005]
+- [ ] **T-128** [F-020] Measure the cost of faces and of hands apart, share compiled rig profiles between actors with the same model, and verify that a crowd skips updates while it plays. [Now only one time for the whole animation is measured, every actor has its own profile, and no check covers the skipping. [Deferred in 1.1.0](FEATURES.md#v110-roadmap). 0.6.0: 50 actors had a frame p95 of 50.25 ms, over the 30 Hz budget]

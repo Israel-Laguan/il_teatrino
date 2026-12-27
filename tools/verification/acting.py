@@ -10,6 +10,7 @@ python3 -m tools.verification.acting OUT order        Move cuts, play all of the
 python3 -m tools.verification.acting OUT compare      Two takes side by side, takes from an older scene, and settings for other cuts. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT files        Labels, notes with ticks, a contact sheet and the clean-up of files. Needs X11, xdotool and opentimelineio
 python3 -m tools.verification.acting OUT panel        Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse. Needs X11 and xdotool
+python3 -m tools.verification.acting OUT models       The model report in the panel and through MCP against the command line tool. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT cast         Make a scene from nothing: actors, a cut, clips and props with the mouse in the Acting window. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT window       Use every control of the Acting window with the mouse. Needs X11 and xdotool
 
@@ -30,6 +31,7 @@ import numpy as np
 from PIL import Image
 
 from tools.generators import props
+from tools.paths import REPO_ROOT
 from tools.rendering import encode
 from tools.verification.crowd import copy_rocketbox, rocketbox_scene
 from tools.verification.session import EMPTY, SMALL, Session
@@ -957,8 +959,7 @@ def export(out, folder, project, port):
         editor.client.call('wait', frames=6)
         new = set(exports.glob('*'))-old
         stage.check('the button exports to a new folder and says where', len(new) == 1 and len(encode.read(*new)['frames']) == 3 and lines('Exported 3 frames of second'), new)
-        (project/'window').mkdir(exist_ok=True)
-        subprocess.run(['import', '-window', 'root', str(project/'window/export.png')], check=False)
+        screenshot(project/'window/export.png')
         stage.history('undo')
         mouse.press('Export frames')
         mouse.press('Export frames')
@@ -1129,7 +1130,7 @@ def order(out, folder, project, port):
         stage.history('undo')
         mouse.press('Play all')
         stage.check('the panel says what plays', lines('Playing all cuts:'))
-        subprocess.run(['import', '-window', 'root', str(project/'window/order.png')], check=False)
+        screenshot(project/'window/order.png')
         while listed()['play_all']:
             editor.client.call('wait', frames=5)
         stage.check('and nothing is written', stage.document() == document)
@@ -1294,8 +1295,7 @@ def compare(out, folder, project, port):
             # What is new is drawn a few frames later.
             editor.client.call('wait', frames=10)
             path = project/'window'/f'compare-{name}.png'
-            path.parent.mkdir(exist_ok=True)
-            subprocess.run(['import', '-window', 'root', str(path)], check=False)
+            screenshot(path)
 
         images = lambda: brp('world.query', data=dict(components=['bevy_ui::widget::image::ImageNode', Mouse.NODE]))
         stage.check('the window compares the good take with the current one', wait('Chosen: Take 1, frame 60', 'Take 2, frame 60') and shows('Actor0 character.clip: idle | wave'), [r[0] for r in mouse.labels()])
@@ -1444,13 +1444,16 @@ def files(out, folder, project, port):
         old, pinned = exported('acting'), exported('still')
         timeline = Path(report(editor.op('cut.export_otio'))['path'])
         newer = [exported('acting'), exported('still')]
-        # Large frames, so that there is time to stop it.
-        editor.op('cut.export', cut='acting', width=2400, height=2400)
+        # So many frames that it cannot end before it is stopped.
+        document = stage.document()
+        editor.op('cut.change', history=True, cut='acting', changes='{"cut":{"duration_frames":3000}}')
+        editor.op('cut.export', cut='acting', width=64, height=64)
         until(lambda now: now['done'] > 0)
-        assert editor.exported()['state'] == 'running', editor.exported()
-        editor.op('cut.export_stop')
-        assert editor.exported()['state'] == 'stopped', editor.exported()
-        stopped = Path(editor.exported()['folder'])
+        end = report(editor.op('cut.export_stop'))
+        stopped = Path(end['folder'])
+        stage.history('undo')
+        stage.check('a long export is stopped halfway', end['state'] == 'stopped' and 0 < end['done'] < 3000 and (stopped/'stopped.json').is_file(), end)
+        stage.check('and the scene is as before', stage.document() == document)
         mine = project/'photos/two/my own.png'
         mine.write_bytes(first.read_bytes())
         editor.client.call('save_scene')
@@ -1542,8 +1545,7 @@ def files(out, folder, project, port):
         def picture(name):
             editor.client.call('wait', frames=10)
             path = project/'window'/f'files-{name}.png'
-            path.parent.mkdir(exist_ok=True)
-            subprocess.run(['import', '-window', 'root', str(path)], check=False)
+            screenshot(path)
 
         stage.check('the panel shows labels and lines to tick', wait('Remove label roof', '[x] fix the hand', '[ ] look up', '@2'), [r[0] for r in mouse.labels()])
         mouse.press('[ ] look up')
@@ -1604,6 +1606,25 @@ def files(out, folder, project, port):
         stage.check('a sheet is made and shown', wait('two-sheet-2.png') and (project/'photos/two/two-sheet-2.png').is_file())
         picture('sheet')
         stage.check('and nothing of it is in the scene', stage.document() == document)
+
+        # A sheet from before the first save of its scene.
+        early = folder/'early.png'
+        editor.editor_op('scene.new')
+        editor.op('cut.create_from_camera', history=True, name='early')
+        editor.op('cut.apply', name='early')
+        editor.op('cut.contact_sheet', path=str(early))
+        stage.check('a scene without a file shows its sheet', wait('early.png'))
+        # Without this scene, the tab of the next one would save to the same file again.
+        editor.editor_op('scene.save', path='assets/scenes/early.bsn')
+        stage.check('also after its first save', (project/'assets/scenes/early.bsn').is_file() and wait('early.png'))
+        editor.open('two.bsn', 'acting', 2)
+        editor.client.call('wait', frames=30)
+        stage.check('another scene does not', shows('Make contact sheet') and not shows('early.png'))
+        editor.client.call('save_scene')
+        editor.client.call('open_scene', path='scenes/early.bsn')
+        editor.op('cut.apply', name='early')
+        stage.check('and the first one shows it again', wait('early.png'))
+        picture('early')
     return stage.checks
 
 
@@ -1613,6 +1634,13 @@ def wait_level(stage, level):
         if stage.read('face.inspect', entity='Actor0')['lod'] == level:
             return stage.editor.measure(10)
     raise TimeoutError(level)
+
+
+def screenshot(path):
+    """A picture of the whole screen for a person to look at, if ImageMagick is installed."""
+    if shutil.which('import'):
+        path.parent.mkdir(exist_ok=True)
+        subprocess.run(['import', '-window', 'root', str(path)], check=False)
 
 
 class Mouse:
@@ -1743,8 +1771,7 @@ def panel(stage, port):
 
     def picture(name):
         path = project/'window'/f'panel-{name}.png'
-        path.parent.mkdir(exist_ok=True)
-        subprocess.run(['import', '-window', 'root', str(path)], check=False)
+        screenshot(path)
 
     stage.check('the panel asks for a photo', wait('in no take yet'))
     mouse.press('Take photo')
@@ -1805,6 +1832,111 @@ def panel(stage, port):
     mouse.press('Take photo')
     stage.check('the panel scrolls to the takes in a small window', wait('Take 1') and wait('as in take 1'))
     picture('small')
+
+
+def model_text(file, report, loaded):
+    """What the panel has to say about a model, worked out from the report of the command line tool."""
+    capabilities, lines = report['capabilities'], [f"Model {file}: {report['claim']['kind'] or 'no Il Teatrino tag'}"]
+    if verified := [k for k, c in capabilities.items() if c['status'] == 'verified']:
+        lines.append(f"Verified: {', '.join(verified)}")
+    lines += [f"{k} {c['status']}: {c['evidence']}. {c['fix']}" for k, c in capabilities.items() if c['status'] != 'verified']
+    if missing := capabilities['posing']['missing']:
+        lines.append(f"Missing controls: {', '.join(missing)}")
+    lines += [f"Problem: {p['message']}. {p['fix']}" for p in report['problems']]
+    if loaded is None:
+        return lines, 'Loaded: no rig bindings.'
+    return lines, f"Loaded: {loaded['bound_controls']} of 17 controls, {len(loaded['morph_targets'])} morph targets"
+
+
+def equal(a, b):
+    """The same JSON. The tool reads decimals exactly and the editor does not, so the last digit of one can differ."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(equal(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(equal, a, b))
+    if isinstance(a, float) and isinstance(b, float):
+        return abs(a-b) <= 1e-15*max(abs(a), abs(b))
+    return type(a) is type(b) and a == b
+
+
+def models(stage, port):
+    """The model report in the panel and from the three commands is the one of `inspect`: for good models, one without a rig and one with errors."""
+    editor, project = stage.editor, stage.editor.project
+    # The broken model gets its joints a moment later, but plays no clip.
+    editor.open('models.bsn', 'models', 1)
+    for _ in range(60):
+        if editor.measure(5)['rigs'] == 2:
+            break
+    editor.editor_op('window.open', window_id='il_teatrino.panel')
+    mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+    document = stage.document()
+    # What the file is like, and how many of the 17 controls the scene binds. The mannequin and the crate have no clip, so nothing is bound.
+    cases = dict(Actor0=(True, 17), Mannequin=(True, None), Crate=(False, None), Broken=(False, 16))
+    for name, (good, bound) in cases.items():
+        file = MODELS[name]
+        said = subprocess.run(['cargo', 'run', '-q', '--manifest-path', 'tools/Cargo.toml', '--locked', '--bin', 'inspect', '--', '--json', str(project/'assets'/file)],
+                              cwd=REPO_ROOT, check=True, capture_output=True, text=True).stdout
+        expected = json.loads(said)[0]['report']
+        # Without a name, the commands take what is selected.
+        editor.client.call('select', names=[name])
+        answers = {op: stage.read(f'model.{op}', **more) for op, more in [('inspect', dict(entity=name)), ('capabilities', {}), ('validate', dict(entity=name))]}
+        loaded = answers['inspect']['loaded']
+        stage.check(f'{name}: inspect says the same as the command line', equal(answers['inspect'], dict(model=file, loaded=loaded, report=expected)))
+        stage.check(f'{name}: so does capabilities', equal(answers['capabilities'], dict(model=file, loaded=loaded, capabilities=expected['capabilities'])))
+        stage.check(f'{name}: and validate', equal(answers['validate'], dict(model=file, loaded=loaded, passed=good, problems=expected['problems'], needs_scene=expected['needs_scene']))
+                    and expected['passed'] == good, answers['validate'])
+        stage.check(f'{name}: what the scene has bound', bound == (loaded and loaded['bound_controls']), loaded)
+        lines, last = model_text(file, expected, loaded)
+        for _ in range(60):
+            shown = next((r[0] for r in mouse.labels() if r[0].startswith('Model ')), '')
+            if last in shown and shown.startswith(lines[0]):
+                break
+            editor.client.call('wait', frames=5)
+        stage.check(f'{name}: the panel says it too', shown.startswith('\n'.join([*lines, last])), shown)
+        path = project/'window'/f'models-{name}.png'
+        screenshot(path)
+    codes = [p['code'] for p in stage.read('model.validate', entity='Broken')['problems']]
+    stage.check('the errors are the ones that were made', codes == ['missing_resource', 'invalid_controls'], codes)
+    refused(stage, 'model.validate', 'no single model with this name', entity='nobody', path='x.json')
+    stage.check('and nothing of it is in the scene', stage.document() == document)
+
+
+MODELS = dict(Actor0='models/rocketbox/v2/Female_Adult_01.mid.glb', Mannequin=MANNEQUIN, Crate='models/checks/crate.gltf', Broken='models/checks/broken.glb')
+
+
+def model_scene(project):
+    """An avatar, the mannequin, a crate without a rig, and an avatar whose head joint has another name and that lacks a texture."""
+    checks = project/'assets/models/checks'
+    shutil.rmtree(checks, ignore_errors=True)
+    checks.mkdir(parents=True)
+    source = REPO_ROOT/'tests/assets/models/rocketbox/v2'
+    data = (source/'Female_Adult_01.low.glb').read_bytes()
+    length = int.from_bytes(data[12:16], 'little')
+    doc = json.loads(data[20:20+length])
+    next(n for n in doc['nodes'] if n.get('name') == 'head')['name'] = 'skull'
+    for image in doc['images'][1:]:
+        shutil.copy(source/image['uri'], checks)
+    text = json.dumps(doc).encode()
+    text += b' '*(-len(text) % 4)
+    rest = data[20+length:]
+    (checks/'broken.glb').write_bytes(data[:8]+(20+len(text)+len(rest)).to_bytes(4, 'little')+len(text).to_bytes(4, 'little')+data[16:20]+text+rest)
+    points = np.array([[0, 0, 0], [.5, 0, 0], [0, .5, 0]], '<f4')
+    (checks/'crate.bin').write_bytes(points.tobytes())
+    (checks/'crate.gltf').write_text(json.dumps(dict(
+        asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(name='crate', mesh=0)], meshes=[dict(primitives=[dict(attributes=dict(POSITION=0))])],
+        accessors=[dict(bufferView=0, componentType=5126, count=3, type='VEC3', min=[0, 0, 0], max=[.5, .5, 0])], bufferViews=[dict(buffer=0, byteLength=36)],
+        buffers=[dict(uri='crate.bin', byteLength=36)])))
+    rocketbox_scene(project, 'models', [ACTORS[0], ('Female_Adult_01', 'idle', (.45, 0., 0.), 'mid', 5)], (0., 1.5, 2.4), (0., 1.25, 0.))
+    scene = project/'assets/scenes/models.bsn'
+    text = scene.read_text()
+    # An avatar without a head is not bound at all, and the name of one would load its other levels of detail too.
+    first, second = text.split('#Actor1', 1)
+    text = first+'#Broken'+second.replace(MODELS['Actor0'], MODELS['Broken'], 1).replace('avatar: "Female_Adult_01"', 'avatar: ""', 1)
+    more = [f'''#{name}
+jackdaw_scene_types::types::GltfSource {{ path: "{MODELS[name]}", scene_index: 0 }}
+bevy_transform::components::transform::Transform {{ translation: glam::Vec3 {{ x: {x}, y: 0.0, z: -0.6 }} }}
+bevy_camera::visibility::Visibility::Inherited''' for name, x in [('Mannequin', -1.2), ('Crate', 1.2)]]
+    scene.write_text(text[:text.rindex(']')].rstrip()+'\n--\n'+'\n--\n'.join(more)+'\n]\n')
 
 
 def window(stage, port):
@@ -2091,7 +2223,7 @@ def cast(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'compare', 'files', 'panel', 'cast', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'compare', 'files', 'panel', 'models', 'cast', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
@@ -2102,15 +2234,17 @@ def main():
         checks = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order, compare=compare, files=files)[args.part](out, folder, project, args.port)
     else:
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
-        source = Path(__file__).resolve().parents[2]/'tests/assets'/MANNEQUIN
+        source = REPO_ROOT/'tests/assets'/MANNEQUIN
         (project/'assets'/MANNEQUIN).write_bytes(source.read_bytes())
-        size = '1500x1700' if args.part in ('panel', 'cast', 'window') else SMALL
+        size = '1500x1700' if args.part in ('panel', 'models', 'cast', 'window') else SMALL
         two_cuts(project)
+        if args.part == 'models':
+            model_scene(project)
         with Session(out/'profile', 'empty.bsn', log=f'{args.part}.log', port=args.port, size=size) as editor:
             stage = Stage(editor, folder)
             try:
-                if args.part in ('panel', 'cast', 'window'):
-                    dict(panel=panel, cast=cast, window=window)[args.part](stage, args.port)
+                if args.part in ('panel', 'models', 'cast', 'window'):
+                    dict(panel=panel, models=models, cast=cast, window=window)[args.part](stage, args.port)
                 else:
                     dict(commands=commands, scenes=scenes)[args.part](stage, project)
             finally:

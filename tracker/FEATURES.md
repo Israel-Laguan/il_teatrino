@@ -202,7 +202,7 @@ Tasks are under M-015 to M-025 in [TASKS.md](TASKS.md). The current behavior is 
 2. **Reliable Grasping** — Contact-aware system with geometric proxies, dimension-aware fingers, and stable two-handed interaction
 3. **Facial Refinement** — Complete facial rig with channel diagnostics, alias handling, and visual polish
 4. **Eye & Head Coordination** — Natural gaze behavior with convergence, independent controls, and coordinated movement
-5. **Editor Integration** — Controls for face, eyes, hands and grips in a docked window. The cut timeline is in [PR-014](prs/PR-014.md)
+5. **Editor Integration** — Controls for face, eyes, hands and grips in a docked window. The cut timeline is in the Il Teatrino panel, see [Settings per cut](../docs/CUTS.md#in-the-panel)
 6. **MCP Completeness** — Full operator coverage for all authoring functionality with undo/redo and serialization
 7. **Cinematic Demonstrations** — 10 example scenes showcasing integrated body language, facial acting, and physical interaction
 
@@ -273,7 +273,7 @@ Extract a read-only Rust library that can run without Bevy or Jackdaw. Provide a
 <a id="f-023"></a>
 ### F-023 — Jackdaw inspection and MCP
 
-Show the selected actor's capabilities, missing controls and suggested fixes in Il Teatrino. Expose the same report to MCP. File and editor reports should agree on shared facts and identify anything that needs a loaded scene to verify. Done in PR-007. A check in the live editor is still open under T-115.
+Show the selected actor's capabilities, missing controls and suggested fixes in Il Teatrino. Expose the same report to MCP. File and editor reports should agree on shared facts and identify anything that needs a loaded scene to verify. Done in PR-007, and [checked in the live editor](../docs/VERIFICATION.md#model-report) with T-115.
 
 <a id="f-024"></a>
 ### F-024 — Local canonicalization

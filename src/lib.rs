@@ -105,6 +105,7 @@ impl JackdawExtension for MyExtension {
             app.add_observer(canonical::detect_canonical_actors)
                 .add_observer(stage::preview::on_scene_opened)
                 .add_observer(stage::preview::on_scene_saved)
+                .add_observer(cuts::sheet::on_scene_saved)
                 .register_type::<humanoid::IlTeatrinoCharacter>()
                 .register_type::<camera::IlTeatrinoLens>()
                 .register_type::<stage::core_eval::CorePlacementBinding>()
