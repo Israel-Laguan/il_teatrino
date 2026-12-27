@@ -1477,6 +1477,12 @@ def files(out, folder, project, port):
         said = report(editor.op('files.list'))
         stage.check('a photo that another scene names is used', lost.name not in {Path(t['path']).name for t in said['unused']})
         other.unlink()
+        # Another scene with the same folders could have takes that are not saved.
+        twin = project/'assets/scenes/twin/two.bsn'
+        twin.parent.mkdir(exist_ok=True)
+        twin.write_text('x')
+        refused(stage, 'files.list', 'has the same folders for photos and exports')
+        shutil.rmtree(twin.parent)
         said = report(editor.op('files.list'))
         editor.op('files.clean', confirm=said['confirm'])
         gone = lambda f: Path(f).name.startswith((lost.name, 'trial.png')) or {stopped.name, old.name, pinned.name} & set(Path(f).parts)
@@ -1485,6 +1491,10 @@ def files(out, folder, project, port):
         stage.check('photos of takes and the last exports are there', all(p.exists() for p in [first, kept, mine, sheet, *newer]) and stage.document() == document)
         stage.check('then nothing is unused', report(editor.op('files.list'))['unused'] == [])
         refused(stage, 'files.empty_trash', 'something changed since the list', confirm=said['confirm'])
+        other.write_text(str(lost))
+        said = report(editor.op('files.list', trash=True))
+        stage.check('what is used again stays out of it', sorted(Path(p).name for p in said['used_again']) == [lost.name, f'{lost.name}.sample.json'] and not any(lost.name in t['path'] for t in said['trash']), said['used_again'])
+        other.unlink()
         said = report(editor.op('files.list', trash=True))
         inside = [f for f in everything() if '.trash' in f]
         stage.check('the trash is listed', sorted(str(Path(t['path']).relative_to(project)) for t in said['trash']) == inside, said)

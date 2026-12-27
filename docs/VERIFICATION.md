@@ -437,7 +437,7 @@ Checked on 2026-12-27 with `acting compare`, in Jackdaw 0.20.2 with the packed a
 
 ### Labels, notes, contact sheet and clean-up
 
-Checked on 2026-12-27 with `acting files`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 52 checks, by hand and through MCP.
+Checked on 2026-12-27 with `acting files`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 54 checks, by hand and through MCP.
 
 - **Clean-up:** it counts all files of the project before and after each step. Exactly the listed ones go to the trash, and exactly those are deleted. A photo that only another scene names, an export in a timeline, photos of takes and the last exports stay. A scene that starts to use a photo after the list makes the code invalid.
 - **Labels and ticks** are one undo step each, and no take looks out of date after them. The official OpenTimelineIO library reads a line with a frame as a marker.

@@ -6,7 +6,7 @@ use super::*;
 use capture::export::PARTIAL;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 use takes::Takes;
 
 pub const TRASH: &str = ".trash";
@@ -20,7 +20,7 @@ struct Thing {
     /// What moves: the images and the record of a photo, or the one folder.
     parts: Vec<PathBuf>,
     /// Every file in it, with its length and date.
-    files: Vec<(PathBuf, u64, Option<SystemTime>)>,
+    files: Vec<File>,
     why: String,
 }
 /// The folders of the open scene.
@@ -28,6 +28,8 @@ struct Place {
     project: PathBuf,
     /// The name that the folders of the scene have.
     scene: String,
+    /// The file of the scene, without links in its path.
+    file: PathBuf,
 }
 impl Place {
     fn of(world: &World) -> Result<Self, String> {
@@ -37,10 +39,21 @@ impl Place {
         let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or(SAVE)?;
         let project = folder.parent().and_then(Path::parent).ok_or(SAVE)?;
         let project = fs::canonicalize(project).map_err(|e| format!("{} cannot be read: {e}", project.display()))?;
-        Ok(Self { project, scene: name })
+        // A scene that is gone from the disk has its takes only here.
+        let file = fs::canonicalize(&scene).unwrap_or_else(|_| PathBuf::from(&scene));
+        Ok(Self { project, scene: name, file })
     }
     fn folder(&self, kind: &str) -> PathBuf {
         self.project.join(kind).join(&self.scene)
+    }
+    /// Whether another scene has the same folders. On some systems, big and small letters are the same.
+    fn is_shared_with(&self, scene: &Path) -> bool {
+        let small = |p: &Path| p.to_string_lossy().to_lowercase();
+        let other = capture::project_folder(&scene.to_string_lossy(), "photos").filter(|f| {
+            let whole = f.parent().and_then(Path::parent).and_then(|p| fs::canonicalize(p).ok());
+            whole.is_some_and(|p| small(&p.join("photos").join(name(f))) == small(&self.folder("photos")))
+        });
+        other.is_some() && fs::canonicalize(scene).map_or(true, |file| file != self.file)
     }
 }
 /// What is in a folder. A link in the way there leads somewhere else, so that is refused. None if there is no such folder.
@@ -76,27 +89,39 @@ fn ours(record: &Value) -> bool {
 /// The text of all scenes and timelines of the project. A photo or an export that one of them names is used.
 struct Mentions(Vec<Vec<u8>>);
 impl Mentions {
-    fn read(project: &Path) -> Result<Self, String> {
-        let (mut texts, mut open, mut seen) = (vec![], vec![project.to_owned()], BTreeSet::new());
+    fn read(place: &Place) -> Result<Self, String> {
+        let bad = |path: &Path, e: std::io::Error| format!("{} cannot be read, so nothing can be called unused: {e}", path.display());
+        let (mut texts, mut open, mut seen) = (vec![], vec![place.project.clone()], BTreeSet::new());
         while let Some(folder) = open.pop() {
             // Links count here, because a scene can be in a linked folder. Each folder is read once, so links in a circle end.
-            let bad = |e: std::io::Error| format!("{} cannot be read, so nothing can be called unused: {e}", folder.display());
-            if !seen.insert(fs::canonicalize(&folder).map_err(bad)?) {
+            if !seen.insert(fs::canonicalize(&folder).map_err(|e| bad(&folder, e))?) {
                 continue;
             }
-            for entry in fs::read_dir(&folder).map_err(bad)? {
-                let path = entry.map_err(bad)?.path();
+            for entry in fs::read_dir(&folder).map_err(|e| bad(&folder, e))? {
+                let path = entry.map_err(|e| bad(&folder, e))?.path();
                 let end = path.extension().map(|e| e.to_string_lossy().to_lowercase());
                 let text = matches!(end.as_deref(), Some("bsn" | "otio"));
                 match fs::metadata(&path) {
                     Ok(about) if about.is_dir() => {
-                        if ![".git", "target", "node_modules"].contains(&name(&path).as_str()) {
+                        if folder != place.project || ![".git", "target", "node_modules"].contains(&name(&path).as_str()) {
                             open.push(path);
                         }
                     }
-                    _ if !text => {}
-                    Ok(_) => texts.push(fs::read(&path).map_err(|e| format!("{} cannot be read, so nothing can be called unused: {e}", path.display()))?),
-                    Err(e) => return Err(format!("{} cannot be read, so nothing can be called unused: {e}", path.display())),
+                    Ok(_) if !text => {}
+                    Ok(_) => {
+                        if end.as_deref() == Some("bsn") && place.is_shared_with(&path) {
+                            return Err(format!(
+                                "{} has the same folders for photos and exports as this scene, because its name is the same. So nothing can be called unused. Rename one of the two files",
+                                path.display()
+                            ));
+                        }
+                        let text = fs::read(&path).map_err(|e| bad(&path, e))?;
+                        texts.extend(spelled_out(&text));
+                        texts.push(text);
+                    }
+                    // A link that leads nowhere now can be a folder with scenes on another drive.
+                    Err(e) if text || end.is_none() => return Err(bad(&path, e)),
+                    Err(_) => {}
                 }
             }
         }
@@ -112,6 +137,23 @@ impl Mentions {
         let within = |name: &[u8]| self.0.iter().any(|text| text.windows(name.len()).any(|w| w == name));
         within(name.as_bytes()) || within(otio::escape(name).as_bytes())
     }
+}
+
+/// The text with signs in place of their numbers, as in `\u{e9}`. None if it has no such numbers.
+fn spelled_out(text: &[u8]) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(text).ok().filter(|t| t.contains("\\u{"))?;
+    let mut parts = text.split("\\u{");
+    let mut out = parts.next().unwrap_or_default().trim_end_matches('\\').to_owned();
+    for part in parts {
+        let sign = part.split_once('}').and_then(|(n, rest)| Some((char::from_u32(u32::from_str_radix(n, 16).ok()?)?, rest)));
+        if let Some((sign, rest)) = sign {
+            out.push(sign);
+            out += rest.trim_end_matches('\\');
+        } else {
+            out += part;
+        }
+    }
+    Some(out.into_bytes())
 }
 
 /// The photos that no take names, with their images and records.
@@ -149,8 +191,8 @@ fn photos(place: &Place, taken: &BTreeSet<String>, mentions: &Mentions) -> Resul
 fn frame_file(name: &str) -> bool {
     ["sequence.json", "stopped.json"].contains(&name) || name.strip_suffix(".png").is_some_and(|n| n.len() >= 4 && n.bytes().all(|b| b.is_ascii_digit()))
 }
-/// Folders of exports that stopped, and those that a newer one replaces.
-fn exports(place: &Place, mentions: &Mentions, now: SystemTime) -> Result<Vec<Thing>, String> {
+/// Folders of exports that stopped, and those that a newer one replaces. `prints` are those of the cuts and their takes as they are now.
+fn exports(place: &Place, prints: &BTreeSet<String>, mentions: &Mentions) -> Result<Vec<Thing>, String> {
     let mut out = vec![];
     let mut whole: Vec<(Thing, Value, SystemTime)> = vec![];
     for folder in inside(&place.project, &place.folder("exports"))? {
@@ -159,40 +201,55 @@ fn exports(place: &Place, mentions: &Mentions, now: SystemTime) -> Result<Vec<Th
         }
         let parts = inside(&place.project, &folder)?;
         let files: Vec<_> = parts.iter().filter(|p| frame_file(&name(p))).filter_map(|p| about(p)).collect();
-        // Something else in it is of someone else.
-        if files.len() != parts.len() {
-            continue;
-        }
-        let newest = files.iter().filter_map(|f| f.2).max().or_else(|| fs::metadata(&folder).ok()?.modified().ok());
+        // The record is written last. So a frame with a later date was edited, and other files are of someone else.
+        let written = |record: &str| {
+            let when = files.iter().find(|f| name(&f.0) == record)?.2?;
+            (files.len() == parts.len() && files.iter().all(|f| f.2.is_some_and(|t| t <= when))).then_some(when)
+        };
         let thing = |why: &str| Thing { path: folder.clone(), parts: vec![folder.clone()], files: files.clone(), why: why.into() };
         let title = name(&folder);
         if title.ends_with(PARTIAL) {
-            // After a crash the reason is missing. But then another editor could still be writing it.
-            let old = newest.is_some_and(|t| now.duration_since(t).is_ok_and(|age| age > Duration::from_secs(3600)));
-            let stopped = parts.iter().any(|p| name(p) == "stopped.json");
-            if (stopped || old) && !mentions.has(&title) {
-                out.push(thing(if stopped { "an export that was stopped" } else { "an export that was interrupted" }));
+            // Without this record, the editor ended, or another one is still writing. Nobody can tell which.
+            let stopped = json_file(&folder.join("stopped.json")).is_some_and(|s| s["state"] == "stopped" && s["reason"].is_string());
+            if stopped && written("stopped.json").is_some() && !mentions.has(&title) {
+                out.push(thing("an export that was stopped"));
             }
             continue;
         }
         let Some(sequence) = json_file(&folder.join("sequence.json")).filter(ours) else { continue };
         let frames = sequence["frames"].as_array().cloned().unwrap_or_default();
         let there = |f: &Value| files.iter().any(|(p, bytes, _)| Some(name(p).as_str()) == f["file"].as_str() && Some(*bytes) == f["bytes"].as_u64());
-        if frames.is_empty() || !frames.iter().all(there) {
-            continue;
+        if let Some(when) = written("sequence.json").filter(|_| !frames.is_empty() && frames.iter().all(there)) {
+            whole.push((thing(""), sequence, when));
         }
-        let Some(written) = files.iter().find(|f| name(&f.0) == "sequence.json").and_then(|f| f.2) else { continue };
-        whole.push((thing(""), sequence, written));
     }
     // A smaller one or another part of the cut replaces nothing.
-    let kind = |s: &Value| json!([if s["node"].is_null() { &s["cut"] } else { &s["node"] }, s["from"], s["to"], s["width"], s["height"]]).to_string();
+    let kind = |s: &Value| [if s["node"].is_null() { &s["cut"] } else { &s["node"] }, &s["from"], &s["to"], &s["width"], &s["height"]].map(Value::clone);
+    let shows = |s: &Value| [&s["settings"], &s["models"], &s["assets"]].map(Value::clone);
     for (thing, sequence, written) in &whole {
-        let newer = whole.iter().filter(|o| kind(&o.1) == kind(sequence) && o.2 > *written).max_by_key(|o| o.2);
-        if let Some((newer, ..)) = newer.filter(|_| !mentions.has(&name(&thing.path))) {
+        // One that shows a cut or a take as it is now is still good, unless the newer one shows the same.
+        let print = sequence["settings"].as_str();
+        let good = print.is_none_or(|p| prints.contains(p) || mentions.has(p));
+        let newer = whole.iter().filter(|o| kind(&o.1) == kind(sequence) && o.2 > *written && (!good || shows(&o.1) == shows(sequence)));
+        if let Some((newer, ..)) = newer.max_by_key(|o| o.2).filter(|_| !mentions.has(&name(&thing.path))) {
             out.push(Thing { why: format!("{} is a newer export of the same frames", name(&newer.path)), ..thing.clone() });
         }
     }
     Ok(out)
+}
+/// The names of all photos in the takes of the open scene, and the prints of these takes.
+fn takes_now(world: &mut World) -> Result<[BTreeSet<String>; 2], String> {
+    let (mut taken, mut prints) = (BTreeSet::new(), BTreeSet::new());
+    for takes in world.query::<&Takes>().iter(world) {
+        // A take that cannot be read could have any photo.
+        for text in takes.takes.values() {
+            let take: Value = serde_json::from_str(text).map_err(|e| format!("a take is damaged, so nothing can be called unused: {e}"))?;
+            let paths = take["photos"].as_array().into_iter().flatten().filter_map(|p| p["path"].as_str());
+            taken.extend(paths.map(|p| p.rsplit(['/', '\\']).next().unwrap_or(p).to_owned()));
+            prints.extend(take["print"].as_str().map(str::to_owned));
+        }
+    }
+    Ok([taken, prints])
 }
 /// Everything of the open scene that nothing uses.
 fn unused(world: &mut World, place: &Place) -> Result<Vec<Thing>, String> {
@@ -202,22 +259,18 @@ fn unused(world: &mut World, place: &Place) -> Result<Vec<Thing>, String> {
     if world.query::<&capture::Still>().iter(world).next().is_some() {
         return Err("a photo is being taken. Wait for it first".into());
     }
-    let mentions = Mentions::read(&place.project)?;
-    let mut taken = BTreeSet::new();
-    for takes in world.query::<&Takes>().iter(world) {
-        // A take that cannot be read could have any photo.
-        for text in takes.takes.values() {
-            let take: Value = serde_json::from_str(text).map_err(|e| format!("a take is damaged, so nothing can be called unused: {e}"))?;
-            let paths = take["photos"].as_array().into_iter().flatten().filter_map(|p| p["path"].as_str());
-            taken.extend(paths.map(|p| p.rsplit(['/', '\\']).next().unwrap_or(p).to_owned()));
-        }
+    let mentions = Mentions::read(place)?;
+    let [taken, mut prints] = takes_now(world)?;
+    for (cut, _) in order::all(world) {
+        prints.extend(takes::freeze(world, cut).and_then(|f| f["print"].as_str().map(str::to_owned)));
     }
     let mut all = photos(place, &taken, &mentions)?;
-    all.extend(exports(place, &mentions, SystemTime::now())?);
+    all.extend(exports(place, &prints, &mentions)?);
     Ok(all)
 }
+type File = (PathBuf, u64, Option<SystemTime>);
 /// Every file in the trash of the project. Links count as files, and are never followed.
-fn trash(project: &Path) -> Result<Vec<(PathBuf, u64, Option<SystemTime>)>, String> {
+fn all_trash(project: &Path) -> Result<Vec<File>, String> {
     let mut out = vec![];
     for kind in KINDS {
         let mut open = vec![project.join(kind).join(TRASH)];
@@ -230,6 +283,26 @@ fn trash(project: &Path) -> Result<Vec<(PathBuf, u64, Option<SystemTime>)>, Stri
     }
     out.sort();
     Ok(out)
+}
+/// What can be deleted, and what is used again: undo can bring back a take, and a scene can be put back.
+fn trash(world: &mut World, place: &Place) -> Result<[Vec<File>; 2], String> {
+    let (mentions, [taken, _]) = (Mentions::read(place)?, takes_now(world)?);
+    let used = |file: &File| {
+        let way = file.0.strip_prefix(&place.project).unwrap_or(&file.0);
+        // The kind and the trash itself are no names of something in it.
+        way.components().skip(2).map(|c| c.as_os_str().to_string_lossy().into_owned()).any(|part| {
+            let ends = [".sample.json", ".depth.png", ".semantic.png", ".cel.png"];
+            let title = ends.iter().find_map(|e| part.strip_suffix(e)).unwrap_or(&part);
+            // The folder of the scene has a name that every scene has in it.
+            (title.ends_with(".png") && !frame_file(title) || file_of_export(way, title)) && (taken.contains(title) || mentions.has(title))
+        })
+    };
+    let (used, free) = all_trash(&place.project)?.into_iter().partition(used);
+    Ok([free, used])
+}
+/// Whether this part of a way in the trash is the folder of an export.
+fn file_of_export(way: &Path, part: &str) -> bool {
+    way.starts_with("exports") && way.parent().is_some_and(|p| name(p) == part)
 }
 fn code(of: &impl std::fmt::Debug) -> String {
     state::short(&format!("{of:?}"))
@@ -253,13 +326,14 @@ pub fn list(world: &mut World) -> Result<List, String> {
     let place = Place::of(world)?;
     Ok(listed(&place, &unused(world, &place)?))
 }
-pub fn list_trash(world: &World) -> Result<List, String> {
+pub fn list_trash(world: &mut World) -> Result<List, String> {
     let place = Place::of(world)?;
-    let all = trash(&place.project)?;
+    let [all, used] = trash(world, &place)?;
     let rows: Vec<_> = all.iter().map(|f| json!({"path": f.0, "bytes": f.1})).collect();
     let code = code(&all);
     let confirm = (!all.is_empty()).then_some(&code);
-    let report = json!({"trash": rows, "bytes": all.iter().map(|f| f.1).sum::<u64>(), "done": false, "confirm": confirm});
+    let used: Vec<_> = used.iter().map(|f| &f.0).collect();
+    let report = json!({"trash": rows, "used_again": used, "bytes": all.iter().map(|f| f.1).sum::<u64>(), "done": false, "confirm": confirm});
     Ok(List { report, code })
 }
 
@@ -292,7 +366,7 @@ fn throw_away(place: &Place, things: &[Thing]) -> Result<Vec<PathBuf>, String> {
     Ok(moved)
 }
 /// Delete these files, and the folders of the trash that are empty then.
-fn delete(project: &Path, files: &[(PathBuf, u64, Option<SystemTime>)]) -> Result<(), String> {
+fn delete(project: &Path, files: &[File]) -> Result<(), String> {
     for (done, (path, ..)) in files.iter().enumerate() {
         fs::remove_file(path).map_err(|e| format!("{} cannot be deleted: {e}. {done} of {} files are deleted", path.display(), files.len()))?;
     }
@@ -358,13 +432,13 @@ pub fn files_clean(In(params): In<OperatorParameters>, world: &mut World) -> Ope
     label = "Empty trash",
     writes_disk,
     params(confirm(String, doc = "The code from files.list with trash")),
-    description = "Delete everything in photos/.trash and exports/.trash of the project for good. Refused if anything changed since the list."
+    description = "Delete what is in photos/.trash and exports/.trash of the project for good. What a take or a file uses again stays. Refused if anything changed since the list."
 )]
 pub fn files_empty_trash(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let act = |world: &mut World| -> Result<Value, String> {
         let confirm = params.as_str("confirm").ok_or("confirm is missing. files.list with trash gives the code")?;
         let place = Place::of(world)?;
-        let files = trash(&place.project)?;
+        let [files, _] = trash(world, &place)?;
         if files.is_empty() || confirm != code(&files) {
             return Err(OLD.into());
         }
@@ -384,6 +458,7 @@ pub fn files_empty_trash(In(params): In<OperatorParameters>, world: &mut World) 
 mod tests {
     use super::*;
 
+    use std::time::Duration;
     const DAY: u64 = 86400;
     struct Project {
         world: World,
@@ -419,11 +494,11 @@ mod tests {
             self.write(&format!("photos/two/{name}.sample.json"), &sample.to_string());
         }
         fn export(&self, name: &str, day: u64, change: impl FnOnce(&mut Value)) {
-            let mut all = json!({"extension": "il-teatrino 1.0.0", "node": "1", "cut": "a", "from": 0, "to": 0, "width": 9, "height": 9, "frames": [{"file": "0000.png", "bytes": 1}]});
+            let mut all = json!({"extension": "il-teatrino 1.0.0", "node": "1", "cut": "a", "from": 0, "to": 0, "width": 9, "height": 9, "settings": "print-old", "frames": [{"file": "0000.png", "bytes": 1}]});
             change(&mut all);
-            self.write(&format!("exports/two/{name}/0000.png"), "x");
-            let list = self.write(&format!("exports/two/{name}/sequence.json"), &all.to_string());
-            Self::date(&list, SystemTime::UNIX_EPOCH + Duration::from_secs(day * DAY));
+            for (file, text) in [("0000.png", "x"), ("sequence.json", &all.to_string())] {
+                Self::date(&self.write(&format!("exports/two/{name}/{file}"), text), SystemTime::UNIX_EPOCH + Duration::from_secs(day * DAY));
+            }
         }
         fn date(path: &Path, when: SystemTime) {
             fs::File::options().write(true).open(path).unwrap().set_modified(when).unwrap();
@@ -504,9 +579,20 @@ mod tests {
             // Scenes in a linked folder count, and a circle of links ends.
             let away = Project::new("away");
             away.write("assets/scenes/far.bsn", "free.png");
+            // Through the link, it would have the same folders.
+            fs::remove_file(away.dir.join("assets/scenes/two.bsn")).unwrap();
             std::os::unix::fs::symlink(away.dir.join("assets"), p.dir.join("assets/shared")).unwrap();
             std::os::unix::fs::symlink(&p.dir, p.dir.join("assets/circle")).unwrap();
             assert!(p.unused().unwrap().is_empty());
+            ["assets/shared", "assets/circle"].iter().for_each(|l| fs::remove_file(p.dir.join(l)).unwrap());
+        }
+        #[cfg(unix)]
+        {
+            // A folder with scenes on a drive that is not there now.
+            let link = p.dir.join("assets/drive");
+            std::os::unix::fs::symlink("/nowhere/at/all", &link).unwrap();
+            assert!(p.unused().unwrap_err().contains("drive cannot be read"));
+            fs::remove_file(link).unwrap();
         }
         p.world.insert_resource(jackdaw_extension::document::SceneFilePath::default());
         assert!(p.unused().unwrap_err().contains("save the scene first"));
@@ -539,13 +625,13 @@ mod tests {
         let place = Place::of(&p.world).unwrap();
         let things = unused(&mut p.world, &place).unwrap();
         assert!(throw_away(&place, &things).unwrap_err().contains("is a link or a file"));
-        assert!(trash(&place.project).unwrap_err().contains("is a link or a file"));
+        assert!(all_trash(&place.project).unwrap_err().contains("is a link or a file"));
         assert_eq!((away.files().len(), p.dir.join("photos/two/free.png").is_file()), (4, true));
         fs::remove_file(p.dir.join("photos/.trash")).unwrap();
         // A link in the trash goes, and not what it leads to.
         fs::create_dir(p.dir.join("photos/.trash")).unwrap();
         symlink(&away.dir, p.dir.join("photos/.trash/link")).unwrap();
-        delete(&place.project, &trash(&place.project).unwrap()).unwrap();
+        delete(&place.project, &all_trash(&place.project).unwrap()).unwrap();
         assert_eq!((away.files().len(), p.dir.join("photos/.trash").exists()), (4, false));
     }
 
@@ -568,14 +654,90 @@ mod tests {
         // A timeline points to one.
         p.write("films/film.otio", r#"{"target_url_base": "../exports/two/a-1/"}"#);
         assert_eq!(p.unused().unwrap(), [newer("a-2")]);
-        // Stopped, interrupted long ago, and maybe still running in another editor.
-        p.write("exports/two/a-4.partial/0000.png", "x");
-        p.write("exports/two/a-4.partial/stopped.json", "{}");
-        let old = p.write("exports/two/a-5.partial/0000.png", "x");
-        Project::date(&old, SystemTime::now() - Duration::from_secs(2 * DAY));
-        p.write("exports/two/a-6.partial/0000.png", "x");
-        assert_eq!(p.unused().unwrap()[..2], ["a-4.partial: an export that was stopped".to_owned(), "a-5.partial: an export that was interrupted".to_owned()]);
-        assert_eq!(p.unused().unwrap().len(), 3);
+        // Stopped, stopped and edited since, interrupted, and of someone else.
+        for (folder, record) in
+            [("a-4", r#"{"state": "stopped", "reason": "it was stopped"}"#), ("a-5", r#"{"state": "stopped", "reason": "x"}"#), ("a-7", "{}")]
+        {
+            p.write(&format!("exports/two/{folder}.partial/0000.png"), "x");
+            p.write(&format!("exports/two/{folder}.partial/stopped.json"), record);
+        }
+        Project::date(&p.dir.join("exports/two/a-5.partial/0000.png"), SystemTime::now() + Duration::from_secs(60));
+        Project::date(&p.write("exports/two/a-6.partial/0000.png", "x"), SystemTime::UNIX_EPOCH);
+        assert_eq!(p.unused().unwrap(), ["a-4.partial: an export that was stopped".to_owned(), newer("a-2")]);
+        // A frame that was edited, with the same length.
+        Project::date(&p.dir.join("exports/two/a-2/0000.png"), SystemTime::now());
+        assert_eq!(p.unused().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_export_that_shows_a_cut_or_take_as_it_is_now_is_kept() {
+        let mut p = Project::new("good");
+        let print = takes::freeze(&mut p.world, p.cut).unwrap()["print"].clone();
+        p.export("now-1", 1, |s| s["settings"] = print.clone());
+        p.export("now-2", 2, |s| s["settings"] = print.clone());
+        p.export("now-3", 3, |s| (s["settings"], s["models"]) = (print.clone(), json!({"7": ["other.glb", 0]})));
+        p.export("take", 4, |s| s["settings"] = json!("print-take"));
+        p.export("kept", 5, |s| s["settings"] = json!("print-saved"));
+        p.export("old", 6, |_| {});
+        p.export("last", 7, |s| s["settings"] = json!("print-last"));
+        let take = Takes { takes: [("1".to_owned(), r#"{"print": "print-take", "photos": []}"#.to_owned())].into(), ..default() };
+        p.world.entity_mut(p.cut).insert(take);
+        p.write("assets/scenes/two.bsn", r#"{\"print\":\"print-saved\"}"#);
+        // The first one is only replaced by the second, which shows the same.
+        assert_eq!(p.unused().unwrap(), ["now-1: now-2 is a newer export of the same frames", "old: last is a newer export of the same frames"]);
+    }
+
+    #[test]
+    fn scenes_with_the_same_folders_have_no_unused_files() {
+        let mut p = Project::new("shared");
+        p.photo("free.png");
+        // Copies outside of the assets have other folders.
+        p.write("backup/two.bsn", "x");
+        p.write("assets/scenes/two-b.bsn", "x");
+        assert_eq!(p.unused().unwrap().len(), 1);
+        let other = p.write("assets/deep/Two.bsn", "x");
+        let why = p.unused().unwrap_err();
+        assert!(why.contains("Two.bsn has the same folders"), "{why}");
+        fs::remove_file(other).unwrap();
+        // This name only skips a folder of the project itself.
+        p.write("target/lost.bsn", "free.png");
+        assert_eq!(p.unused().unwrap().len(), 1);
+        p.write("assets/target/found.bsn", "free.png");
+        assert!(p.unused().unwrap().is_empty());
+    }
+
+    #[test]
+    fn names_with_numbers_for_signs_are_found() {
+        let text = |t: &str| spelled_out(t.as_bytes()).map(|t| String::from_utf8(t).unwrap());
+        assert_eq!(text("plain é"), None);
+        assert_eq!(text(r"a\u{e34}b\\u{e9}.png \u{zz}"), Some("a\u{e34}bé.png zz}".into()));
+    }
+
+    #[test]
+    fn what_is_used_again_stays_in_the_trash() {
+        let mut p = Project::new("again");
+        ["back.png", "gone.png"].iter().for_each(|n| p.photo(n));
+        p.export("a-1", 1, |_| {});
+        p.export("a-2", 2, |_| {});
+        p.export("a-3", 3, |_| {});
+        assert_eq!(p.clean().len(), 4);
+        assert_eq!(list_trash(&mut p.world).unwrap().report["trash"].as_array().unwrap().len(), 10);
+        // Undo brings back a take, and a timeline is put back.
+        p.take("back.png");
+        p.write("film.otio", "exports/two/a-1/");
+        let place = Place::of(&p.world).unwrap();
+        let [free, used] = trash(&mut p.world, &place).unwrap();
+        let names = |files: &[File]| files.iter().map(|f| f.0.strip_prefix(&p.dir).unwrap().to_string_lossy().replace("/.trash/two/", " ")).collect::<Vec<_>>();
+        assert_eq!(
+            names(&used),
+            ["exports a-1/0000.png", "exports a-1/sequence.json", "photos back.png", "photos back.png.depth.png", "photos back.png.sample.json"]
+        );
+        assert_eq!(
+            names(&free),
+            ["exports a-2/0000.png", "exports a-2/sequence.json", "photos gone.png", "photos gone.png.depth.png", "photos gone.png.sample.json"]
+        );
+        delete(&p.dir, &free).unwrap();
+        assert_eq!(all_trash(&p.dir).unwrap().len(), 5);
     }
 
     #[test]
@@ -599,7 +761,7 @@ mod tests {
         assert_eq!(p.clean(), [p.dir.join("photos/.trash/2/two/free.png")]);
         assert_eq!(p.files().len(), before.len() + 3);
         // Only what was listed is deleted.
-        let files = trash(&p.dir).unwrap();
+        let files = all_trash(&p.dir).unwrap();
         assert_eq!(files.len(), 8);
         let new = p.write("photos/.trash/two/new.png", "x");
         delete(&p.dir, &files).unwrap();
@@ -639,6 +801,6 @@ mod tests {
         let why = throw_away(&place, &things).unwrap_err();
         assert!(why.contains("It is where it was. 0 of 2 are in the trash"), "{why}");
         assert_eq!(p.files(), before);
-        assert!(list_trash(&p.world).unwrap().report["confirm"].is_null());
+        assert!(list_trash(&mut p.world).unwrap().report["confirm"].is_null());
     }
 }

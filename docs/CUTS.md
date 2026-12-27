@@ -161,21 +161,22 @@ Photos and exports stay on the disk when you undo, erase a cut or export again. 
 
 1. **List unused files** shows them with the reason and the size. Nothing is changed yet.
 2. **Move to trash** moves them to `photos/.trash` and `exports/.trash` in the project. Until the next step, you can move them back by hand.
-3. **List trash** shows what is in there, for the whole project. **Delete for good** deletes exactly that. No other step deletes anything, and undo does not bring files back.
+3. **List trash** shows what is in there, for the whole project. **Delete for good** deletes exactly that. No other step deletes anything, and undo does not bring files back. What a take or a file uses again is listed apart and stays: move it back by hand.
 
 If anything changes after a list, the next step is refused. Make the list again.
 
 **Unused are:**
 
 - photos that no take has, with their other images and `.sample.json`, and previews
-- exports that stopped, and those that a crash interrupted more than an hour ago
-- complete exports, if there is a newer one of the same cut, frames and size
+- exports that stopped
+- complete exports, if there is a newer one of the same cut, frames and size. One that shows a cut or a take as it is now stays, unless the newer one shows the same
 
 **In doubt, a file counts as used:**
 
-- Only the folders of the open scene are looked at, `photos/SCENE` and `exports/SCENE`.
+- Only the folders of the open scene are looked at, `photos/SCENE` and `exports/SCENE`. If another scene of the project has the same file name, both use the same folders, and nothing is listed.
 - A photo or export stays if any saved scene (`.bsn`) or timeline (`.otio`) of the project names it, or a take in the open scene that is not saved yet. If one of these files cannot be read, nothing is listed.
 - Files that Il Teatrino did not write or that were edited since stay, and so do saved comparisons and contact sheets. Links are never followed.
+- After a crash of the editor during an export, its folder ending in `.partial` has no `stopped.json`. It could still be in use by another editor, so remove it by hand.
 - A timeline outside of the project is not found. Keep it inside, or export again.
 
 If undo brings back a take after its photo went to the trash, the take still works and only the picture is missing.

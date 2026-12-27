@@ -15,7 +15,7 @@ const EMPTY: Rgb<u8> = Rgb([52, 52, 58]);
 #[derive(Resource, Default)]
 pub struct Sheet(pub Option<PathBuf>);
 
-/// The newest photo of the chosen take, or else the newest of all, with the number of its take.
+/// The newest photo of the chosen take, or else the newest of all that are not hidden, with the number of its take.
 fn photo(takes: &Takes) -> Option<(u32, String)> {
     let written = |path: &str| std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?.modified().ok();
     let of = |(n, take): (u32, Value)| {
@@ -24,7 +24,7 @@ fn photo(takes: &Takes) -> Option<(u32, String)> {
     };
     let newest = |all: Vec<_>| all.into_iter().max().map(|(_, n, path)| (n, path));
     let chosen = takes.get(takes.chosen).map(|take| (takes.chosen, take));
-    newest(chosen.into_iter().flat_map(of).collect()).or_else(|| newest(takes.all().into_iter().flat_map(of).collect()))
+    newest(chosen.into_iter().flat_map(of).collect()).or_else(|| newest(takes.all().into_iter().filter(|(_, t)| t["hidden"] != true).flat_map(of).collect()))
 }
 
 struct Tile {
@@ -180,6 +180,10 @@ mod tests {
         takes.chosen = 0;
         assert_eq!(photo(&takes), Some((2, b)));
         assert_eq!(photo(&Takes::default()), None);
+        let mut hidden = takes.get(2).unwrap();
+        hidden["hidden"] = json!(true);
+        takes.takes.insert("2".into(), hidden.to_string());
+        assert_eq!(photo(&takes), Some((3, c)));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
