@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -81,6 +82,49 @@ class Encode(unittest.TestCase):
             red, green, _ = first.convert('RGB').getpixel((30, 15))
         self.assertGreater(red, 60)
         self.assertLess(green, 40)
+
+    def test_a_timeline_becomes_one_film(self):
+        second = self.work/'my shot#2'
+        shutil.copytree(self.folder, second)
+        for path in second.glob('*.png'):
+            Image.new('RGB', (65, 33), (0, 200, 0)).save(path)
+        self.sequence['frames'] = [{**f, 'sha256': hashlib.sha256((second/f['file']).read_bytes()).hexdigest()} for f in self.sequence['frames']]
+        (second/'sequence.json').write_text(json.dumps(self.sequence))
+
+        def clip(url, start=0, count=5, schema='ImageSequenceReference.1'):
+            time = lambda v: dict(rate=30., value=float(v))
+            media = dict(OTIO_SCHEMA=schema, target_url_base=url)
+            return dict(OTIO_SCHEMA='Clip.2', name=url, source_range=dict(start_time=time(start), duration=time(count)), media_references=dict(X=media), active_media_reference_key='X')
+
+        def write(*clips):
+            path = self.work/'cuts/scene.otio'
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(dict(tracks=dict(children=[dict(children=clips)]))))
+            return path
+        path = write(clip('../my%20shot%232/'), clip('../shot-1/', 1, 3))
+        self.assertEqual(encode.encode(path, self.work/'film.mp4')['nb_read_frames'], '8')
+        encode.subprocess.run(['ffmpeg', '-v', 'error', '-i', self.work/'film.mp4', self.work/'film-%d.png'], check=True)
+        red = []
+        for i in range(1, 9):
+            with Image.open(self.work/f'film-{i}.png') as picture:
+                red.append(picture.convert('RGB').getpixel((30, 15))[0])
+        self.assertTrue(max(red[:5]) < 40 and red[5] < red[6] < red[7] and red[5] > 90, red)
+        for words, bad in [('no exported frames', clip('', schema='MissingReference.1')), ('needs 6 frames', clip('../shot-1/', 0, 6)), ('not a complete export', clip('../nobody/'))]:
+            with self.assertRaisesRegex(ValueError, words):
+                encode.encode(write(bad), self.work/'other.mp4')
+        with self.assertRaisesRegex(ValueError, 'no frames at all'):
+            encode.encode(write(), self.work/'other.mp4')
+
+    def test_a_frame_that_changes_meanwhile_stops_it(self):
+        read = encode.read
+
+        def late(folder):
+            sequence = read(folder)
+            (Path(folder)/'0005.png').write_bytes((Path(folder)/'0004.png').read_bytes())
+            return sequence
+        with mock.patch.object(encode, 'read', late), self.assertRaisesRegex(ValueError, '0005.png has changed'):
+            encode.encode(self.folder, self.work/'out.mp4')
+        self.assertEqual(sorted(p.name for p in self.work.iterdir()), ['shot-1'])
 
     def test_paths_can_be_relative(self):
         before = os.getcwd()

@@ -128,6 +128,19 @@ call_operator
 
 It reports the `folder` and the number of `frames`, and returns at once. Ask `il_teatrino.cut.readiness` for `export` until its `state` is no longer `running`. `complete` means that every frame is in the folder. `stopped` comes with a `reason`, and with the folder ending in `.partial` that has the frames so far. `il_teatrino.cut.export_stop` stops it. Meanwhile, do not edit the cut: a change of the picture ends the export. See [frames for a video](CUTS.md#frames-for-a-video).
 
+## Example: order the cuts and hand them on
+
+```text
+call_operator
+{"id":"il_teatrino.cut.list","history":false,"params":{}}
+{"id":"il_teatrino.cut.move","history":true,"params":{"cut":"CUT-03","to":1}}
+{"id":"il_teatrino.cut.export_otio","history":false,"params":{}}
+```
+
+`cut.list` and `cut.move` report the cuts in their order, with the frame at which each one starts. `cut.move` takes `to`, a place from 1, or `by`, a number of places. `cut.export_otio` reports its `path`, and in `without_frames` each cut that has no export as it is now. See [the order of the cuts](CUTS.md#the-order-of-the-cuts).
+
+`il_teatrino.animation.play_all` plays them all, `from` a cut if you name one. `play_all` in the report of `cut.list` says what it plays, and is null when it is over.
+
 ## Example: key an actor's performance
 
 With an active cut and a compatible, uniquely named `IlTeatrinoCharacter` actor `Actor0`, key a facial channel at an absolute frame:

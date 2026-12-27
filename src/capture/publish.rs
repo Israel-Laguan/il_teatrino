@@ -81,11 +81,11 @@ pub(super) fn check_free(out: &str, cel: bool, preview: bool) -> std::io::Result
     Ok(())
 }
 /// A name for a file, whatever the scene or the cut is called.
-pub(super) fn clean(name: &str) -> String {
+pub fn clean(name: &str) -> String {
     name.chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '_' }).collect()
 }
 /// `KIND/SCENE` in the project of the scene.
-pub(super) fn project_folder(scene: &str, kind: &str) -> Option<std::path::PathBuf> {
+pub fn project_folder(scene: &str, kind: &str) -> Option<std::path::PathBuf> {
     let scene = Path::new(scene);
     let project = scene.ancestors().find(|a| a.file_name().is_some_and(|n| n == "assets")).and_then(Path::parent).or(scene.parent())?;
     Some(project.join(kind).join(clean(&scene.file_stem()?.to_string_lossy())))

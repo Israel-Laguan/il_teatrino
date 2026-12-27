@@ -11,6 +11,9 @@ use jackdaw_extension::scene::PropertyValue;
 pub(super) enum Do {
     Clone,
     Erase,
+    /// Some places later in the order.
+    Move(i32),
+    Timeline,
     Photo,
     Export,
     StopExport,
@@ -51,6 +54,8 @@ fn row(col: &mut ChildSpawner, all: &[(&str, Do)]) {
 pub(crate) fn whole_cuts(row: &mut ChildSpawner) {
     row.spawn((button(ButtonProps::new("Clone cut")), Do::Clone));
     row.spawn((button(ButtonProps::new("Erase cut")), Do::Erase));
+    row.spawn((button(ButtonProps::new("Earlier")), Do::Move(-1)));
+    row.spawn((button(ButtonProps::new("Later")), Do::Move(1)));
 }
 pub(crate) fn step(row: &mut ChildSpawner, label: &str, frames: i32) {
     row.spawn((button(ButtonProps::new(label)), Do::Step(frames)));
@@ -62,7 +67,7 @@ pub(crate) fn section(col: &mut ChildSpawner) {
     row(col, &[("Take photo", Do::Photo), ("Choose take", Do::Choose), ("Retake", Do::Retake), ("Hide take", Do::Hide)]);
     col.spawn((Text::new(""), TextColor(Color::srgb(1., 0.6, 0.4)), acting::Line::Note));
     col.spawn(Text::new("Frames for a video"));
-    row(col, &[("Export frames", Do::Export), ("Stop export", Do::StopExport)]);
+    row(col, &[("Export frames", Do::Export), ("Stop export", Do::StopExport), ("Export timeline", Do::Timeline)]);
     col.spawn((Text::new(""), Progress));
     col.spawn(Text::new("Note of the cut"));
     col.spawn((NoteRow, Node { min_width: px(160), ..default() }));
@@ -134,6 +139,19 @@ pub(super) fn saved(w: &mut World, mut next: Local<f32>) {
     }
 }
 
+/// What playing all cuts does.
+#[derive(Component)]
+pub(super) struct Playing;
+pub(crate) fn playing(col: &mut ChildSpawner) {
+    col.spawn((Text::new(""), Playing));
+}
+pub(super) fn reel(reel: Option<Res<cuts::order::Reel>>, mut lines: Query<&mut Text, With<Playing>>) {
+    let Some(reel) = reel else { return };
+    for mut line in &mut lines {
+        line.set_if_neq(Text(reel.line()));
+    }
+}
+
 pub(super) fn progress(exporting: Option<Res<capture::export::Exporting>>, mut lines: Query<&mut Text, With<Progress>>) {
     let Some(exporting) = exporting else { return };
     for mut line in &mut lines {
@@ -151,6 +169,8 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Comm
         let call: Call = match what {
             Do::Clone => (cuts::copy::CutCloneOp::ID, vec![]),
             Do::Erase => (cuts::copy::CutEraseOp::ID, vec![]),
+            Do::Move(by) => (cuts::order::CutMoveOp::ID, vec![("by", PropertyValue::Int(by.into()))]),
+            Do::Timeline => (cuts::otio::ExportOtioOp::ID, vec![]),
             Do::Photo => (capture::CaptureOp::ID, vec![]),
             Do::Export => (capture::export::ExportOp::ID, vec![]),
             Do::StopExport => (capture::export::ExportStopOp::ID, vec![]),

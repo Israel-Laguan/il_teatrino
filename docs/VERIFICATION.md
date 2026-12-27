@@ -48,6 +48,7 @@ python3 -m tools.verification.session dist/acting
 | One actor in two cuts, and refused commands | `acting dist/acting cuts` | `acting/cuts/`, with a picture of each cut |
 | Photos, takes, clone, erase, and a copy of an actor | `acting dist/acting takes` | `acting/takes/`, with the photos |
 | A cut as numbered frames: repeated, edited meanwhile, stopped, after a restart, and as a video | `acting dist/acting export`, on X11 with xdotool | `acting/export/` |
+| The order of the cuts, playing all of them, and the timeline for a video editor | `acting dist/acting order`, on X11 with xdotool and `pip install opentimelineio==0.18.1` | `acting/order/` |
 | Cuts, takes, playhead and note in the panel with the mouse, and scrolling in a small window | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
@@ -409,6 +410,15 @@ Checked on 2026-12-27 with `acting export`, in Jackdaw 0.20.2 with the packed an
 - **A camera that follows a moving actor** moves with it, and its frame equals a photo. Before, every photo of such a cut was cancelled, because Jackdaw has the actor at its place in the document between two frames.
 - **Edited, stopped or refused:** a changed wrist ends the export and says why, and a note does not. The frames so far stay in the `.partial` folder, and no video is made of them. Play, `cut.apply`, `cut.capture` and a second export are refused while one runs.
 - **Not tested:** a full disk, a crash of the editor during an export, other graphics drivers, macOS and Windows.
+
+### Order and timeline
+
+Checked on 2026-12-27 with `acting order`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 38 checks, by hand and through MCP.
+
+- **Order:** an old scene shows its cuts by name and is not changed. A move is one undo step, is there after a restart, and leaves the fingerprint and the take of a cut as they were.
+- **Play all** showed three cuts in their order, through the camera of each, and stopped at the end. Pause and Play end it, and it is refused during an export. The scene is unchanged.
+- **Timeline:** the official library, OpenTimelineIO 0.18.1, reads the cuts in their order, one after the other, and finds every frame. A cut that was changed after its export is named. The film from the timeline has all 22 frames.
+- **Not tested:** opening the file in a video editor, projects on another drive than the file, other graphics drivers, macOS and Windows.
 
 ## Rocketbox catalog
 

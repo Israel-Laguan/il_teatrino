@@ -227,6 +227,7 @@ impl JackdawExtension for MyExtension {
                     col.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), ..default() }).with_children(
                         |row| {
                             row.spawn(button(ButtonProps::from_operator::<humanoid::PlayOp>()));
+                            row.spawn(button(ButtonProps::from_operator::<cuts::order::PlayAllOp>()));
                             row.spawn(button(ButtonProps::from_operator::<humanoid::PauseOp>()));
                             row.spawn(button(ButtonProps::from_operator::<GotoStartOp>()));
                             ui::takes::step(row, "- 1 frame", -1);
@@ -235,6 +236,7 @@ impl JackdawExtension for MyExtension {
                             row.spawn(button(ButtonProps::from_operator::<GotoEndOp>()));
                         },
                     );
+                    ui::takes::playing(col);
                     col.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), ..default() }).with_children(
                         |row| {
                             row.spawn(button(ButtonProps::from_operator::<CreateCutFromCameraOp>()));
@@ -454,6 +456,10 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<ApplyCutOp>();
         registrar.register_operator::<cuts::change::CutGetOp>();
         registrar.register_operator::<cuts::change::CutChangeOp>();
+        registrar.register_operator::<cuts::order::CutListOp>();
+        registrar.register_operator::<cuts::order::CutMoveOp>();
+        registrar.register_operator::<cuts::order::PlayAllOp>();
+        registrar.register_operator::<cuts::otio::ExportOtioOp>();
         registrar.register_operator::<cuts::copy::CutCloneOp>();
         registrar.register_operator::<cuts::copy::CutEraseOp>();
         registrar.register_operator::<cuts::copy::DuplicateOp>();
@@ -1037,16 +1043,17 @@ fn show_cut(world: &mut World, name: Option<&str>, at: impl FnOnce(u32) -> f32) 
     let shown = world.run_system_cached_with(apply_cut_at, (cut, t.clamp(0., 1.)));
     shown.unwrap_or_else(|e| refused(world, "cut", &e.to_string()))
 }
-fn apply_cut_at(
+pub(crate) fn apply_cut_at(
     In((cut, t)): In<(Entity, f32)>,
     cuts: Query<(&IlTeatrinoCut, Option<&camera::IlTeatrinoLens>)>,
     mut cam: ViewCamera,
     named: Query<(&Name, &GlobalTransform)>,
+    followed: Option<Res<capture::Followed>>,
     mut state: ResMut<ActiveCutState>,
     mut preview: ResMut<stage::preview::PreviewLayer>,
 ) -> OperatorResult {
     let Ok((cut, lens)) = cuts.get(cut) else { return OperatorResult::Cancelled };
-    let sample = camera::sample_cut_camera(cut, lens, t, resolve_follow_pos(lens, &named));
+    let sample = camera::sample_cut_camera(cut, lens, t, followed.and_then(|f| f.of(&cut.name)).or_else(|| resolve_follow_pos(lens, &named)));
     for (mut tf, mut proj) in cam.iter_mut() {
         *tf = sample.to_transform();
         if sample.fov_deg > 1.0

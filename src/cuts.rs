@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub mod change;
 pub mod clips;
 pub mod copy;
+pub mod order;
+pub mod otio;
 pub(crate) mod state;
 pub mod takes;
 #[cfg(test)]
@@ -369,7 +371,12 @@ fn hide_nodes(
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Resolve;
 pub fn install(app: &mut App) {
-    app.register_type::<CutSettings>().register_type::<takes::Takes>().add_observer(on_opened);
+    app.register_type::<CutSettings>()
+        .register_type::<takes::Takes>()
+        .register_type::<order::CutOrder>()
+        .init_resource::<order::Reel>()
+        .add_observer(on_opened);
+    app.add_systems(PreUpdate, order::play);
     resolve_in(app, Update);
     app.add_systems(Update, (clips::play, hide_nodes).chain().after(stage::stage_tracks).after(stage::core_eval::sync_core_placements));
     app.add_systems(First, |mut target: ResMut<EditCut>| {

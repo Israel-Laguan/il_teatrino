@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The end of the name of a folder that is not complete.
-const PARTIAL: &str = ".partial";
+pub const PARTIAL: &str = ".partial";
 pub const RUNNING: &str = "frames are being exported. Wait for them, or stop them with cut.export_stop";
 
 /// The export that runs, and what became of the last one.
@@ -15,6 +15,8 @@ pub const RUNNING: &str = "frames are being exported. Wait for them, or stop the
 pub struct Exporting {
     job: Option<Job>,
     last: Option<serde_json::Value>,
+    /// What the panel says instead, until the next export.
+    said: Option<String>,
 }
 struct Job {
     cut: String,
@@ -43,6 +45,9 @@ impl Job {
     }
 }
 impl Exporting {
+    pub fn say(&mut self, words: String) {
+        self.said = Some(words);
+    }
     pub fn running(&self) -> bool {
         self.job.is_some()
     }
@@ -56,14 +61,18 @@ impl Exporting {
     }
     /// For the panel.
     pub fn line(&self) -> String {
+        if let (None, Some(said)) = (&self.job, &self.said) {
+            return said.clone();
+        }
         let Some(now) = self.report() else { return String::new() };
+        let s = if now["done"] == 1 { "" } else { "s" };
         let words = |key: &str| now[key].as_str().unwrap_or_default();
         let mib = |key: &str| now[key].as_u64().map_or("?".into(), |b| format!("{:.1}", b as f64 / 1_048_576.));
         match words("state") {
             "running" => {
                 format!("Exporting {}: {} of {} frames, {} of about {} MiB", words("cut"), now["done"], now["frames"], mib("bytes"), mib("bytes_expected"))
             }
-            "complete" => format!("Exported {} frames of {} to {}", now["done"], words("cut"), words("folder")),
+            "complete" => format!("Exported {} frame{s} of {} to {}", now["done"], words("cut"), words("folder")),
             _ => format!(
                 "The export of {} stopped after {} of {} frames: {}. They are in {}",
                 words("cut"),
@@ -77,8 +86,8 @@ impl Exporting {
 }
 
 /// The playhead of a frame. A cut of one frame is shown at its end, as Play leaves it.
-fn playhead(frame: u32, duration: u32) -> f32 {
-    if duration < 2 { 1. } else { sequence::at_frame(frame as f32, duration) }
+pub fn playhead(frame: f32, duration: u32) -> f32 {
+    if duration < 2 { 1. } else { sequence::at_frame(frame, duration) }
 }
 fn partial(folder: &Path) -> PathBuf {
     let mut name = folder.as_os_str().to_owned();
@@ -198,7 +207,7 @@ fn begin(world: &mut World, params: &OperatorParameters) -> Result<serde_json::V
     };
     let report = json!({"cut": job.cut, "folder": folder, "frames": job.count(), "from": range[0], "to": range[1], "fps": sequence::FPS, "take": take});
     warn_poses(world, &job.frozen);
-    world.resource_mut::<Exporting>().job = Some(job);
+    *world.resource_mut::<Exporting>() = Exporting { job: Some(job), ..default() };
     Ok(report)
 }
 
@@ -234,7 +243,7 @@ pub fn step(world: &mut World) {
     if frame > job.range[1] {
         return finish(world, Ok(()));
     }
-    let (cut, entity, t) = (job.cut.clone(), job.entity, playhead(frame, job.duration));
+    let (cut, entity, t) = (job.cut.clone(), job.entity, playhead(frame as f32, job.duration));
     // Someone else can have moved the playhead between two frames. The first frame may go anywhere.
     let state = world.resource::<ActiveCutState>();
     if !job.frames.is_empty() && state.cut_name.as_ref() != Some(&cut) {
@@ -316,7 +325,7 @@ fn sha256(bytes: &[u8]) -> String {
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 /// Never in place of another file. One that cannot be written whole is removed again.
-fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = fs::File::create_new(path)?;
     file.write_all(bytes).and_then(|()| file.sync_all()).inspect_err(|_| _ = fs::remove_file(path))

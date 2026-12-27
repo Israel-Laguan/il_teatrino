@@ -53,7 +53,7 @@ fn free_name(world: &mut World, name: &str) -> String {
         cut(String, doc = "Name or id of the cut. The active one if omitted"),
         name(String, doc = "Name of the new cut. The old one with a number if omitted")
     ),
-    description = "Make another cut with the same camera, lens, settings and labels, as one undo step. Notes and takes stay with the first. The new cut becomes active."
+    description = "Make another cut with the same camera, lens, settings and labels right behind the first, as one undo step. Notes and takes stay with the first. The new cut becomes active."
 )]
 pub fn cut_clone(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let cut = match change::named(world, &params) {
@@ -82,7 +82,8 @@ pub fn cut_clone(In(params): In<OperatorParameters>, world: &mut World) -> Opera
         let written = write_document(world, e, &new).is_finished()
             && lens.is_none_or(|v| write_document(world, e, &v).is_finished())
             && settings.is_none_or(|v| write_document(world, e, &v).is_finished())
-            && tags.is_none_or(|v| write_document(world, e, &v).is_finished());
+            && tags.is_none_or(|v| write_document(world, e, &v).is_finished())
+            && order::behind(world, cut, e);
         written.then_some(e)
     });
     let Some(e) = done else { return refused(world, "cut", "the cut cannot be added to the scene") };
@@ -117,6 +118,7 @@ pub fn cut_erase(In(params): In<OperatorParameters>, world: &mut World) -> Opera
     }
     let takes = world.get::<takes::Takes>(cut).map(|t| t.all()).unwrap_or_default();
     let photos: Vec<_> = takes.iter().flat_map(|t| t.1["photos"].as_array().cloned().unwrap_or_default()).map(|p| p["path"].clone()).collect();
+    let at = order::all(world).iter().position(|c| c.0 == cut).unwrap_or(0);
     let done = jackdaw_extension::op::with_history_span(world, "Erase cut", |world| {
         world.operator("entity.delete").param("entity", cut).call().is_ok_and(|r| r.is_finished()) && world.get_entity(cut).is_err()
     });
@@ -124,11 +126,10 @@ pub fn cut_erase(In(params): In<OperatorParameters>, world: &mut World) -> Opera
         return refused(world, "cut", "the editor did not remove the cut");
     }
     // The next one in the panel, or the last.
-    let mut left: Vec<_> = world.query::<&IlTeatrinoCut>().iter(world).map(|c| c.name.clone()).collect();
-    left.sort();
+    let left = order::all(world);
     let mut state = world.resource_mut::<ActiveCutState>();
     if state.cut_name.as_deref() == Some(&name) {
-        state.cut_name = left.iter().find(|n| **n > name).or(left.last()).cloned();
+        state.cut_name = left.get(at).or(left.last()).map(|c| c.1.clone());
         state.t = 0.;
     }
     let active = state.cut_name.clone();

@@ -6,6 +6,7 @@ python3 -m tools.verification.acting OUT replay       Save, close, open again, r
 python3 -m tools.verification.acting OUT cuts         One actor with different settings in two cuts: every command, undo, redo, save, close, open and restart
 python3 -m tools.verification.acting OUT takes        Photos and takes, clone and erase, and a copy of an actor
 python3 -m tools.verification.acting OUT export       A cut as numbered frames: repeated, stopped, edited meanwhile, after a restart and as a video. Needs X11 and xdotool
+python3 -m tools.verification.acting OUT order        Move cuts, play all of them, and write a timeline for a video editor. Needs X11, xdotool and opentimelineio
 python3 -m tools.verification.acting OUT panel        Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT cast         Make a scene from nothing: actors, a cut, clips and props with the mouse in the Acting window. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT window       Use every control of the Acting window with the mouse. Needs X11 and xdotool
@@ -958,6 +959,165 @@ def export(out, folder, project, port):
     return checks
 
 
+def order(out, folder, project, port):
+    """The order of the cuts is one undo step and in no take, playing all goes through it, and other programs can read the timeline."""
+    import opentimelineio as otio
+    two_cuts(project)
+    folder = Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'), dir=folder))
+    checks, small = {}, dict(width=160, height=160)
+    editor = Session(out/'profile', 'empty.bsn', log='order1.log', port=port, size='1500x1700')
+    stage = Stage(editor, folder)
+    listed = lambda: report(editor.op('cut.list'))
+    names = lambda: [c['cut'] for c in listed()['cuts']]
+    change = lambda cut, **fields: editor.op('cut.change', history=True, cut=cut, changes=json.dumps(dict(cut=fields)))
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
+        editor.client.call('save_scene')
+        document = stage.document()
+        stage.check('an old scene has its cuts by name, and nothing is written', names() == ['acting', 'second'] and stage.document() == document and 'CutOrder' not in document)
+        editor.op('cut.capture', path=str(folder/'photo.png'), **small)
+        editor.wait_file(folder/'photo.png.sample.json', 60)
+        editor.measure(5)
+        before, document = state(stage, 'acting'), stage.document()
+        for why, params in [('give its new place', {}), ('give its new place', dict(to=1, by=1)), ('already there', dict(to=1)), ('number 1 of 2, and cannot go there', dict(by=-1)), ('cannot go there', dict(to=3)), ('there is no cut nobody', dict(cut='nobody', to=1))]:
+            refused(stage, 'cut.move', why, **{'cut': 'acting', **params})
+        said = report(editor.op('cut.move', history=True, cut='second', to=1))
+        stage.check('a cut is moved', names() == ['second', 'acting'] and [c['cut'] for c in said['cuts']] == names() and said['cuts'][1]['starts_at_frame'] == 121, said)
+        after = state(stage, 'acting')
+        stage.check('its take still counts', (after['saved_as'], after['fingerprint']) == (1, before['fingerprint']) and before['saved_as'] == 1, after['saved_as'])
+        moved = stage.document()
+        stage.history('undo')
+        stage.check('one undo takes it back', stage.document() == document and names() == ['acting', 'second'])
+        stage.history('redo')
+        stage.check('and redo brings it again', stage.document() == moved and names() == ['second', 'acting'])
+        editor.op('cut.clone', history=True, cut='second')
+        stage.check('a clone comes right behind the first', names() == ['second', 'second-2', 'acting'], names())
+        stage.history('undo')
+        stage.check('in one undo step', stage.document() == moved)
+        editor.op('cut.clone', history=True, cut='second')
+        editor.op('cut.erase', history=True, cut='second-2')
+        stage.check('erasing shows the next one in the order', editor.measure()['cut'] == 'acting')
+        stage.history('undo')
+        stage.history('undo')
+
+        # Short cuts, because software rendering is slow. Each has a camera of its own.
+        change('second', duration_frames=12, end_eye=[1, 1.5, 2.4])
+        change('acting', duration_frames=9, end_eye=[-1, 1.7, 2.6])
+        editor.op('cut.clone', history=True, cut='second', name='still')
+        change('still', duration_frames=1)
+        editor.op('cut.move', history=True, cut='still', to=3)
+        editor.client.call('save_scene')
+        refused(stage, 'animation.play_all', 'there is no cut nobody', **{'from': 'nobody'})
+
+        def film(**params):
+            """The cuts that were seen while all of them played."""
+            seen, start = [], time.monotonic()
+            editor.op('animation.play_all', **params)
+            while (now := listed())['play_all']:
+                active, = [c['cut'] for c in now['cuts'] if c['active']]
+                if not seen or seen[-1] != active:
+                    seen.append(active)
+                if time.monotonic()-start > 90:
+                    raise TimeoutError(now)
+            return seen, editor.measure()
+        seen, now = film()
+        stage.check('all cuts play in their order, and stop at the end', seen == ['second', 'acting', 'still'] and (now['cut'], now['t']) == ('still', 1), (seen, now['cut'], now['t']))
+        document = stage.document()
+        editor.op('cut.create_from_camera', history=True, name='view')
+        eye = state(stage, 'view')['cut']['start_eye']
+        stage.history('undo')
+        stage.check('through the camera of each cut', np.allclose(eye, [1, 1.5, 2.4], atol=1e-4) and stage.document() == document, eye)
+        stage.check('or from one of them on', film(**{'from': 'acting'})[0] == ['acting', 'still'])
+        editor.op('animation.play_all')
+        editor.op('animation.pause')
+        editor.client.call('wait', frames=4)
+        first = editor.measure()['t']
+        stage.check('Pause stops it', listed()['play_all'] is None and editor.measure(8)['t'] == first)
+        editor.op('animation.play_all')
+        editor.op('animation.play')
+        editor.client.call('wait', frames=40)
+        now = editor.measure()
+        stage.check('and Play alone stays in its cut', (now['cut'], now['t']) == ('second', 1), (now['cut'], now['t']))
+        editor.op('animation.pause')
+
+        # The timeline.
+        refused(stage, 'cut.export_otio', 'end in .otio', path=str(folder/'film.txt'))
+        exports = project/'exports/two'
+        editor.op('cut.export', cut='second', **small)
+        refused(stage, 'animation.play_all', 'frames are being exported')
+        for cut in ('acting', 'still'):
+            while editor.exported()['state'] == 'running':
+                time.sleep(.2)
+            editor.op('cut.export', cut=cut, **small)
+        while editor.exported()['state'] == 'running':
+            time.sleep(.2)
+        stage.show('acting', 3)
+        path = folder/'my films/film.otio'
+        said = report(editor.op('cut.export_otio', path=str(path)))
+        stage.check('every cut has its frames', said['without_frames'] == [] and (said['cuts'], said['frames']) == (3, 22), said)
+        refused(stage, 'cut.export_otio', 'never replaces a file', path=str(path))
+        read = otio.adapters.read_from_file(str(path))
+        clips = list(read.find_clips())
+        stage.check('another program reads the cuts in their order', [c.name for c in clips] == ['second', 'acting', 'still'] and [c.duration().value for c in clips] == [12, 9, 1] and clips[0].duration().rate == 30)
+        stage.check('and one after the other', [c.range_in_parent().start_time.value for c in clips] == [0, 12, 21])
+        files = [Path(path.parent/c.media_reference.target_url_for_image_number(i)).resolve() for c in clips for i in range(int(c.duration().value))]
+        stage.check('and finds every frame', len(files) == 22 and all(f.is_file() and f.is_relative_to(exports) for f in files), files[:2])
+        made = encode.encode(path, folder/'film.mp4')
+        stage.check('they make one film', made['nb_read_frames'] == '22', made)
+        change('acting', end_fov=30)
+        said = report(editor.op('cut.export_otio', path=str(folder/'later.otio')))
+        stage.check('a cut that was changed is named', said['without_frames'] == [dict(cut='acting', reason='it was changed since its last export')], said)
+        clips = list(otio.adapters.read_from_file(str(folder/'later.otio')).find_clips())
+        stage.check('and has no frames in the timeline', [c.media_reference.is_missing_reference for c in clips] == [False, True, False])
+        stage.history('undo')
+
+        # The buttons.
+        stage.show('acting', 0)
+        editor.editor_op('window.open', window_id='il_teatrino.panel')
+        editor.client.call('wait', frames=30)
+        mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+        lines = lambda words: any(words in r[0] for r in mouse.labels())
+        row = lambda: [r[0] for r in sorted(mouse.labels(), key=lambda r: r[1]) if r[0] in ('second', 'acting', 'still')]
+        document = stage.document()
+        mouse.press('Later')
+        editor.client.call('wait', frames=6)
+        stage.check('Later moves the active cut, also in the panel', names() == row() == ['second', 'still', 'acting'], (names(), row()))
+        mouse.press('Later')
+        editor.client.call('wait', frames=6)
+        stage.check('and says why it cannot', lines('cannot go there'))
+        mouse.press('Earlier')
+        editor.client.call('wait', frames=6)
+        stage.check('Earlier moves it back', names() == row() == ['second', 'acting', 'still'])
+        stage.history('undo')
+        stage.history('undo')
+        stage.check('each press is one undo step', stage.document() == document)
+        old = set(exports.glob('*.otio'))
+        mouse.press('Export timeline')
+        editor.client.call('wait', frames=6)
+        new = set(exports.glob('*.otio'))-old
+        stage.check('the button writes a new timeline and says where', lines('The timeline is in') and lines(new and next(iter(new)).name) and len(new) == 1 and len(list(otio.adapters.read_from_file(str(*new)).find_clips())) == 3, new)
+        change('still', end_fov=33)
+        mouse.press('Export timeline')
+        editor.client.call('wait', frames=6)
+        stage.check('and which cuts have no frames', lines('Without frames: still: it was changed since its last export'))
+        stage.history('undo')
+        mouse.press('Play all')
+        stage.check('the panel says what plays', lines('Playing all cuts:'))
+        subprocess.run(['import', '-window', 'root', str(project/'window/order.png')], check=False)
+        while listed()['play_all']:
+            editor.client.call('wait', frames=5)
+        stage.check('and nothing is written', stage.document() == document)
+        checks.update(stage.checks)
+    editor = Session(out/'profile', 'empty.bsn', log='order2.log', port=port, size=SMALL)
+    stage = Stage(editor, folder)
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        stage.check('the order is there after a restart', names() == ['second', 'acting', 'still'], names())
+        checks.update(stage.checks)
+    return checks
+
+
 def wait_level(stage, level):
     for _ in range(100):
         stage.editor.measure(5)
@@ -1442,15 +1602,15 @@ def cast(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'panel', 'cast', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'panel', 'cast', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
     folder = out/'acting'/args.part
     folder.mkdir(parents=True, exist_ok=True)
     project = prepare(out)
-    if args.part in ('replay', 'cuts', 'takes', 'export'):
-        checks = dict(replay=replay, cuts=cuts, takes=takes, export=export)[args.part](out, folder, project, args.port)
+    if args.part in ('replay', 'cuts', 'takes', 'export', 'order'):
+        checks = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order)[args.part](out, folder, project, args.port)
     else:
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
         source = Path(__file__).resolve().parents[2]/'tests/assets'/MANNEQUIN

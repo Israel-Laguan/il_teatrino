@@ -76,13 +76,40 @@ python3 -m tools.rendering.encode /path/to/project/exports/SCENE/CUT-1 cut.mp4
 
 The edges in the pictures are not smooth. For a better video, export at twice the size and add `--height 720`.
 
+## The order of the cuts
+
+Cuts have an order, which the panel shows. **Earlier** and **Later** move the active cut, and `cut.move` moves any cut with `to` or `by`. Each move is one undo step and is saved with the scene.
+
+- **Until you move a cut, the order is by name**, or that of the manifest for a core scene, and nothing is written. The first move gives every cut a place.
+- A clone comes right behind its original. Other new cuts come last, by name.
+- The order is in no take, so moving a cut never makes a take look out of date.
+- The first move in a core scene copies the cameras of its cuts to the document, like [every first change](#cuts-of-a-core-scene).
+
+**Play all** plays the cuts one after the other through their cameras, for as long as their exported frames would. It waits at each cut until its actors are loaded. If they do not load in 30 seconds, it stops and says at which cut. **Pause**, the slider or a click on a cut stop it. **Play** still plays only the active cut, and leaves the viewport where it is.
+
+`cut.list` reports the order with lengths, labels and takes.
+
+### For a video editor
+
+**Export timeline**, or `cut.export_otio`, writes the order as [OpenTimelineIO](https://opentimelineio.readthedocs.io/), with one clip for each cut at 30 frames a second. Video editors that read it can go on from there.
+
+- Each clip points to the newest complete export of its cut in `exports/SCENE/`. So [export the frames](#frames-for-a-video) first, without a `path` of your own.
+- An export counts only if it has the whole cut as it is now, with the current post-processing. The report and the panel name every cut without one, and that clip has no media.
+- The paths are relative, so move the file and the exports together. A file is never replaced.
+
+To make one film from all cuts, give the timeline to the same tool. All exports need the same size.
+
+```bash
+python3 -m tools.rendering.encode /path/to/project/exports/SCENE/SCENE-1.otio film.mp4
+```
+
 ## Clone and erase
 
-`cut.clone` makes another cut with the same camera, lens, settings and labels. Notes and takes stay with the first. `cut.erase` removes a cut with its settings and takes, and reports the image files that stay. Each is one undo step. A cut of a core scene can be neither cloned nor erased: its cast is found by its name, and the manifest would bring it back.
+`cut.clone` makes another cut with the same camera, lens, settings and labels, right behind the first. Notes and takes stay with the first. `cut.erase` removes a cut with its settings and takes, and reports the image files that stay. Each is one undo step. A cut of a core scene can be neither cloned nor erased: its cast is found by its name, and the manifest would bring it back.
 
 ## In the panel
 
-The **Il Teatrino** window has the cuts, the playhead with Play, Pause and single frames, the takes, the export of frames, and one note for the cut. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
+The **Il Teatrino** window has the cuts in their order, the playhead with Play, Play all, Pause and single frames, the takes, the export of frames and of the timeline, and one note for the cut. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
 
 ## Older scenes
 
@@ -106,7 +133,9 @@ Jackdaw leaves an object where its own playback stopped, until you open the scen
 
 `il_teatrino::cuts::CutSettings` on the node of the cut has one entry for each node, by its `SceneNodeId`, so names can change. Each entry maps a field such as `character.clip` to its value as JSON. Settings of a node that was deleted stay, because undo can bring it back with the same id. `cut.get` lists them under `problems`.
 
-`il_teatrino::cuts::takes::Takes` on the same node has the takes. A long list of them makes the scene file larger, because each one has every value of every node in the cut.
+`il_teatrino::cuts::order::CutOrder` on the same node has the place in the order, from 1.
+
+`il_teatrino::cuts::takes::Takes` on it has the takes. A long list of them makes the scene file larger, because each one has every value of every node in the cut.
 
 `canonical.apply_pose_json`, `canonical.play_clip` and post-processing are not saved with the scene, as before, and belong to no cut. Only a take keeps the post-processing.
 

@@ -197,7 +197,7 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 - **F-033** `feature` Facial performance refinement (reusable rig profile, channel diagnostics, alias handling, visual fixes)
 - **T-060** [F-033] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics [Done. Live check: T-123]
 - **T-061** [F-033] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox [Done. Live check: T-123]
-- **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Open: lip corners in `smirking`, and a review by a person]
+- **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Open: lip corners in `smirking`]
 
 <a id="m-019"></a>
 ### M-019: Eyes and hand foundations

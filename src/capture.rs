@@ -16,6 +16,8 @@ pub mod depth_pass;
 pub mod export;
 mod inputs;
 mod publish;
+pub use inputs::Followed;
+pub use publish::{clean, project_folder};
 pub mod semantic_id_pass;
 use super::*;
 use bevy::{
@@ -630,6 +632,33 @@ impl CaptureScope<'_, '_> {
     }
 }
 
+/// Whether an actor has everything that its cut shows.
+fn actor_ready(
+    bound: Option<&BoundTrack>,
+    character: Option<&Shown<humanoid::IlTeatrinoCharacter>>,
+    detail: Option<&detail::Detail>,
+    score: Option<&performance::Score>,
+) -> bool {
+    bound.is_some()
+        && (character.is_none_or(|c| c.avatar.is_empty()) || detail.is_some_and(|d| d.ready))
+        && (character.is_none_or(|c| c.performance.is_empty()) || score.is_some())
+}
+/// Whether the actors of a cut that is on screen are loaded.
+#[expect(clippy::type_complexity, reason = "Bevy query")]
+pub fn cast_ready(
+    In(cut): In<String>,
+    actors: Query<(
+        &Shown<IlTeatrinoTrack>,
+        Option<&BoundTrack>,
+        Option<&Shown<humanoid::IlTeatrinoCharacter>>,
+        Option<&detail::Detail>,
+        Option<&performance::Score>,
+        Has<stage::PendingClip>,
+    )>,
+) -> bool {
+    actors.iter().filter(|(t, ..)| t.cut == cut).all(|(_, b, c, d, score, pending)| !pending && actor_ready(b, c, d, score))
+}
+
 const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn timeout_reason(readiness: &CaptureReadiness) -> String {
@@ -750,11 +779,7 @@ pub fn readback(
         }
 
         let mut blockers = Vec::new();
-        let actors_ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score, _, _)| {
-            b.is_some()
-                && (c.is_none_or(|c| c.avatar.is_empty()) || d.is_some_and(|d| d.ready))
-                && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some())
-        });
+        let actors_ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score, _, _)| actor_ready(b, c, d, score));
         if !actors_ready {
             blockers.push("actors_not_ready".to_owned());
         }
