@@ -140,7 +140,7 @@
 ### M-034: Compare and Video
 - [ ] **T-106** [F-043] [PR-016] Compare takes side by side, mark takes whose scene changed, and apply a setting to other cuts
 - [ ] **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up
-- [ ] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor
+- [x] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor [Done, see [frames for a video](../docs/CUTS.md#frames-for-a-video)]
 - [ ] **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO
 
 ---
@@ -204,7 +204,7 @@ No plan or release version is assigned yet.
 
 ### M-025: Extended shapes, evidence and benchmarks
 - [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [The [scenes](../docs/SILENT_ACTING.md#example-scenes) are there. Open: a person reviews them]
-- [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [The sheets are made with [demos.py](../tools/rendering/demos.py). Open: videos, and a person reviews the sheets]
+- [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [The sheets and videos are made with [demos.py](../tools/rendering/demos.py). Open: a person reviews them]
 
 ### Silent acting 1.0.0 status
 - [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs

@@ -249,7 +249,7 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 - **F-039** `feature` Integrated cinematic demonstrations
 - **F-040** `feature` Validation & rendered evidence
 - **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [Scenes done. Open: a review by a person]
-- **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [Sheets done. Open: videos]
+- **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [Sheets and videos done. Open: a review]
 
 ## Distribution & Documentation
 

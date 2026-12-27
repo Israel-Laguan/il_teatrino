@@ -74,7 +74,7 @@ The video is made outside of the editor, with ffmpeg. This checks every frame fi
 python3 -m tools.rendering.encode exports/SCENE/CUT-1 cut.mp4
 ```
 
-Pictures have no smooth edges. For a better video, export at twice the size and add `--height 720`.
+The edges in the pictures are not smooth. For a better video, export at twice the size and add `--height 720`.
 
 ## Clone and erase
 
