@@ -127,7 +127,8 @@ fn open_folder(wanted: Option<&str>, scene: Option<&str>, cut: &str) -> Result<(
     let parent = scene.and_then(|s| publish::project_folder(s, "exports")).ok_or("save the scene first, or give a path")?;
     fs::create_dir_all(&parent).map_err(|e| format!("{} cannot be made: {e}", parent.display()))?;
     let name = publish::clean(cut);
-    let free = (1..10_000).map(|i| parent.join(format!("{name}-{i}"))).find(|f| !taken(f) && !taken(&partial(f)));
+    let trashed = |f: &Path| [f, &partial(f)].iter().any(|f| f.file_name().is_some_and(|n| publish::in_trash(&parent, &n.to_string_lossy())));
+    let free = (1..10_000).map(|i| parent.join(format!("{name}-{i}"))).find(|f| !taken(f) && !taken(&partial(f)) && !trashed(f));
     make(free.ok_or("there is no free name left")?)
 }
 

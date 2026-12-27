@@ -79,7 +79,7 @@ fn media<'a>(all: &'a [Media], id: Option<&str>, name: &str, print: &Value, now:
 }
 
 /// Everything but the characters that a path in a URL can have.
-fn escape(path: &str) -> String {
+pub(super) fn escape(path: &str) -> String {
     let plain = |b: &u8| b.is_ascii_alphanumeric() || b"-_.~/".contains(b);
     path.bytes().map(|b| if plain(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
@@ -102,6 +102,17 @@ fn time(frames: u32) -> Value {
 fn range(frames: u32) -> Value {
     json!({"OTIO_SCHEMA": "TimeRange.1", "start_time": time(0), "duration": time(frames)})
 }
+/// The lines of a note that are about a frame. A cut can be shorter by now, and then there is no such frame.
+fn markers(notes: &str, frames: u32) -> Vec<Value> {
+    let one = |t: notes::Tick| {
+        let place = json!({"OTIO_SCHEMA": "TimeRange.1", "start_time": time(t.frame.filter(|f| *f < frames)?), "duration": time(1)});
+        let color = if t.done { "GREEN" } else { "RED" };
+        Some(
+            json!({"OTIO_SCHEMA": "Marker.2", "name": t.text, "color": color, "marked_range": place, "comment": "", "metadata": {"il_teatrino": {"done": t.done}}}),
+        )
+    };
+    notes::ticks(notes).into_iter().filter_map(one).collect()
+}
 /// One cut as a clip. `at` is the folder of the file.
 fn clip(name: &str, frames: u32, about: &Value, media: Option<&Media>, at: &Path) -> Value {
     let reference = match media {
@@ -114,7 +125,7 @@ fn clip(name: &str, frames: u32, about: &Value, media: Option<&Media>, at: &Path
         None => json!({"OTIO_SCHEMA": "MissingReference.1", "name": "", "available_range": null, "available_image_bounds": null, "metadata": {}}),
     };
     json!({
-        "OTIO_SCHEMA": "Clip.2", "name": name, "source_range": range(frames), "effects": [], "markers": [], "enabled": true, "metadata": {"il_teatrino": about},
+        "OTIO_SCHEMA": "Clip.2", "name": name, "source_range": range(frames), "effects": [], "markers": markers(about["notes"].as_str().unwrap_or_default(), frames), "enabled": true, "metadata": {"il_teatrino": about},
         "media_references": {"DEFAULT_MEDIA": reference}, "active_media_reference_key": "DEFAULT_MEDIA",
     })
 }
@@ -202,6 +213,16 @@ mod tests {
         assert_eq!(way("/p/films", "/p/exports/my s/a#1%"), "../exports/my%20s/a%231%25/");
         assert_eq!(way("/p", "/p"), "./");
         assert_eq!(escape("é"), "%C3%A9");
+    }
+
+    #[test]
+    fn notes_about_a_frame_become_markers() {
+        let all = markers("plain @3\n[ ] fix the hand @3\n[x] no frame\n[x] done @0\n[ ] too late @9", 9);
+        let short: Vec<_> = all
+            .iter()
+            .map(|m| (m["name"].as_str().unwrap(), m["color"].as_str().unwrap(), m["marked_range"]["start_time"]["value"].as_f64().unwrap()))
+            .collect();
+        assert_eq!(short, [("fix the hand", "RED", 3.), ("done", "GREEN", 0.)]);
     }
 
     fn sequence(dir: &Path, name: &str, change: impl FnOnce(&mut Value)) {

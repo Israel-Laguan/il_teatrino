@@ -17,6 +17,8 @@ pub mod export;
 mod inputs;
 mod publish;
 pub use inputs::Followed;
+#[cfg(test)]
+pub(crate) use publish::in_trash;
 pub use publish::{clean, project_folder};
 pub mod semantic_id_pass;
 use super::*;

@@ -27,12 +27,25 @@ pub(super) fn install(app: &mut App) {
         .add_observer(acting::press)
         .add_systems(
             Update,
-            (takes::refresh, takes::note, takes::saved, takes::marks, takes::checked, takes::progress, takes::reel, compare::refresh)
+            (
+                takes::refresh,
+                takes::note,
+                takes::fields,
+                takes::about,
+                takes::saved,
+                takes::marks,
+                takes::checked,
+                takes::progress,
+                takes::reel,
+                compare::refresh,
+            )
                 .chain()
                 .after(cuts::Resolve),
         )
         .add_observer(takes::press)
+        .add_observer(takes::press_one)
         .init_resource::<compare::View>()
+        .init_resource::<cut_selector::Wanted>()
         .add_observer(compare::press);
 }
 
@@ -42,6 +55,8 @@ pub(super) fn scrolling() -> Node {
 }
 
 pub(super) fn cuts(col: &mut ChildSpawner) {
+    takes::field(col, "Find", takes::Field::Search);
+    col.spawn((Text::new(""), cut_selector::Found));
     col.spawn((cut_selector::CutList::default(), Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }));
     col.spawn((frame_scrubber::FrameRow, Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }));
 }

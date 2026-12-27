@@ -32,7 +32,7 @@ pub(super) struct Form {
     node: Option<String>,
     playing: Option<String>,
     /// Why the last command did nothing.
-    note: String,
+    pub(super) note: String,
 }
 impl Default for Form {
     fn default() -> Self {

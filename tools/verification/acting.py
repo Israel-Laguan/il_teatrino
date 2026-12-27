@@ -8,6 +8,7 @@ python3 -m tools.verification.acting OUT takes        Photos and takes, clone an
 python3 -m tools.verification.acting OUT export       A cut as numbered frames: repeated, stopped, edited meanwhile, after a restart and as a video. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT order        Move cuts, play all of them, and write a timeline for a video editor. Needs X11, xdotool and opentimelineio
 python3 -m tools.verification.acting OUT compare      Two takes side by side, takes from an older scene, and settings for other cuts. Needs X11 and xdotool
+python3 -m tools.verification.acting OUT files        Labels, notes with ticks, a contact sheet and the clean-up of files. Needs X11, xdotool and opentimelineio
 python3 -m tools.verification.acting OUT panel        Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT cast         Make a scene from nothing: actors, a cut, clips and props with the mouse in the Acting window. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT window       Use every control of the Acting window with the mouse. Needs X11 and xdotool
@@ -19,6 +20,7 @@ import difflib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -1354,6 +1356,233 @@ def compare(out, folder, project, port):
     return stage.checks
 
 
+def files(out, folder, project, port):
+    """Labels, notes with ticks, a contact sheet, and a clean-up that only takes away what nothing uses. By MCP and with the mouse."""
+    import opentimelineio as otio
+    two_cuts(project)
+    folder = Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'), dir=folder))
+    # The project of this profile only has files of these checks.
+    for kind in ('photos', 'exports'):
+        shutil.rmtree(project/kind, ignore_errors=True)
+    editor = Session(out/'profile', 'empty.bsn', log='files.log', port=port, size='1500x1700')
+    stage = Stage(editor, folder)
+    small = dict(width=240, height=160)
+    listed = lambda **params: report(editor.op('cut.list', **params))['cuts']
+    names = lambda **params: [c['cut'] for c in listed(**params)]
+    notes = lambda cut='acting': state(stage, cut)['cut']['notes']
+    everything = lambda: sorted(str(p.relative_to(project)) for p in project.rglob('*') if p.is_file())
+
+    def photo(cut, frame=0, **more):
+        """A photo with a name of its own in the photos folder."""
+        stage.show(cut, frame)
+        path = Path(report(editor.op('cut.capture', **small, **more))['path'])
+        editor.wait_file(Path(f'{path}.sample.json'), 60)
+        editor.measure(5)
+        return path
+
+    def exported(cut, **more):
+        path = Path(report(editor.op('cut.export', cut=cut, width=64, height=64, **more))['folder'])
+        while editor.exported()['state'] == 'running':
+            time.sleep(.2)
+        return path
+
+    def one_step(name, act):
+        old = stage.document()
+        said = act()
+        new = stage.document()
+        stage.history('undo')
+        back = stage.document() == old
+        stage.history('redo')
+        stage.check(f'{name} is one undo step', new != old and back and stage.document() == new)
+        return report(said)
+
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.op('cut.clone', history=True, cut='second', name='still')
+        editor.op('cut.change', history=True, cut='still', changes='{"cut":{"duration_frames":2}}')
+        editor.op('cut.change', history=True, cut='acting', changes='{"cut":{"duration_frames":4}}')
+        editor.op('cut.change', history=True, cut='second', changes='{"cut":{"duration_frames":3,"beat":"Arrival"}}')
+        first = photo('acting')
+
+        # Labels and search.
+        said = one_step('a label', lambda: editor.op('cut.label', history=True, cut='acting', add='roof'))
+        editor.op('cut.label', history=True, cut='still', add='roof')
+        editor.op('cut.label', history=True, cut='still', add='night')
+        stage.check('cuts are found by label and text', said['labels'] == ['roof'] and names(label='roof') == ['acting', 'still'] and names(label='roof', text='ACT') == ['acting'] and names(text='arrival') == ['second'] and names(label='none') == [])
+        stage.check('places and frames are those of the film', [(c['place'], c['starts_at_frame']) for c in listed(label='night')] == [(3, 7)], listed(label='night'))
+        for why, params in [('name a label', {}), ('has the label "roof" already', dict(add='roof')), ('a tag is ASCII letters', dict(add='two words')), ('has no label "x"', dict(remove='x'))]:
+            refused(stage, 'cut.label', why, cut='acting', **params)
+        stage.check('a label and a take do not touch', state(stage, 'acting')['saved_as'] == 1)
+
+        # Notes.
+        editor.op('cut.change', history=True, cut='acting', changes=json.dumps(dict(cut=dict(notes='Slower here'))))
+        one_step('a line to tick', lambda: editor.op('cut.note', history=True, cut='acting', add='fix the hand', frame=2))
+        editor.op('cut.note', history=True, cut='acting', add='look up')
+        said = one_step('a tick', lambda: editor.op('cut.note', history=True, cut='acting', tick=2))
+        stage.check('it is in the text of the note', notes() == 'Slower here\n[x] fix the hand @2\n[ ] look up' and said['ticks'][0] == dict(line=2, done=True, text='fix the hand', frame=2), (notes(), said))
+        for why, params in [('use one of', {}), ('line 1 has no tick', dict(tick=1)), ('line 9 has no tick', dict(remove=9)), ('from 0 to 3', dict(add='x', frame=4)), ('frame needs add', dict(tick=2, frame=1)), ('needs words', dict(add=' '))]:
+            refused(stage, 'cut.note', why, cut='acting', **params)
+        stage.check('a tick makes no take look old', state(stage, 'acting')['saved_as'] == 1)
+
+        # Files that are used, and files that are not.
+        editor.op('cut.change', history=True, cut='second', changes='{"cut":{"end_fov":30}}')
+        kept = photo('second', 1)
+        editor.op('take.choose', history=True, cut='second')
+        editor.op('cut.change', history=True, cut='second', changes='{"cut":{"end_fov":50}}')
+        lost = photo('second', 1)
+        stage.history('undo')
+        trial = first.with_name('trial.png')
+        editor.op('cut.capture', path=str(trial), preview=True, cel=True, **small)
+        editor.wait_file(Path(f'{trial}.sample.json'), 60)
+        old, pinned = exported('acting'), exported('still')
+        timeline = Path(report(editor.op('cut.export_otio'))['path'])
+        newer = [exported('acting'), exported('still')]
+        editor.op('cut.export', cut='acting', width=1200, height=1200)
+        editor.op('cut.export_stop')
+        stopped = Path(editor.exported()['folder'])
+        mine = project/'photos/two/my own.png'
+        mine.write_bytes(first.read_bytes())
+        editor.client.call('save_scene')
+        clip = next(c for c in otio.adapters.read_from_file(str(timeline)).find_clips() if c.name == 'acting')
+        stage.check('a line with a frame is a marker', [(m.name, m.color, m.marked_range.start_time.value) for m in clip.markers] == [('fix the hand', 'GREEN', 2)], clip.markers)
+
+        # The contact sheet.
+        before = everything()
+        said = report(editor.op('cut.contact_sheet', columns=2))
+        sheet = Path(said['path'])
+        picture = Image.open(sheet).convert('RGB')
+        stage.check('the sheet has every cut in its order', [(t['cut'], t['take'], t['photo'] and Path(t['photo'])) for t in said['tiles']] == [('acting', 1, first), ('second', 1, kept), ('still', None, None)], said)
+        stage.check('and it is the only new file', sorted(set(everything())-set(before)) == [str(sheet.relative_to(project))] and picture.width == 12+2*332, picture.size)
+        refused(stage, 'cut.contact_sheet', 'never replaces a file', path=str(sheet))
+        refused(stage, 'cut.contact_sheet', 'from 1 to 20', columns=0)
+
+        # The clean-up.
+        document, before = stage.document(), everything()
+        said = report(editor.op('files.list'))
+        found = {Path(t['path']).name: t['why'] for t in said['unused']}
+        # The old export of still is in the timeline, and so is that of acting. Another scene names nothing.
+        stage.check('it lists what nothing uses, and nothing else', set(found) == {lost.name, 'trial.png', stopped.name}, found)
+        timeline.unlink()
+        before = everything()
+        said = report(editor.op('files.list'))
+        found = {Path(t['path']).name: t['why'] for t in said['unused']}
+        stage.check('without the timeline, old exports are in the list', set(found) == {lost.name, 'trial.png', stopped.name, old.name, pinned.name} and newer[0].name in found[old.name], found)
+        stage.check('a list changes nothing', everything() == before and stage.document() == document)
+        refused(stage, 'files.clean', 'confirm is missing')
+        refused(stage, 'files.clean', 'something changed since the list', confirm='0123456789abcdef')
+        # Another scene of the project uses the photo now.
+        other = project/'assets/scenes/other.bsn'
+        other.write_text(json.dumps(dict(path=str(lost))))
+        refused(stage, 'files.clean', 'something changed since the list', confirm=said['confirm'])
+        said = report(editor.op('files.list'))
+        stage.check('a photo that another scene names is used', lost.name not in {Path(t['path']).name for t in said['unused']})
+        other.unlink()
+        said = report(editor.op('files.list'))
+        editor.op('files.clean', confirm=said['confirm'])
+        gone = lambda f: Path(f).name.startswith((lost.name, 'trial.png')) or {stopped.name, old.name, pinned.name} & set(Path(f).parts)
+        there = lambda f: f.replace('/two/', '/.trash/two/', 1) if gone(f) else f
+        stage.check('exactly these files are in the trash', everything() == sorted(map(there, before)), sorted(set(everything()) ^ set(map(there, before))))
+        stage.check('photos of takes and the last exports are there', all(p.exists() for p in [first, kept, mine, sheet, *newer]) and stage.document() == document)
+        stage.check('then nothing is unused', report(editor.op('files.list'))['unused'] == [])
+        refused(stage, 'files.empty_trash', 'something changed since the list', confirm=said['confirm'])
+        said = report(editor.op('files.list', trash=True))
+        inside = [f for f in everything() if '.trash' in f]
+        stage.check('the trash is listed', sorted(str(Path(t['path']).relative_to(project)) for t in said['trash']) == inside, said)
+        editor.op('files.empty_trash', confirm=said['confirm'])
+        stage.check('and only the trash is emptied', everything() == [f for f in before if not gone(f)] and not (project/'photos/.trash').exists())
+
+        # The panel.
+        stage.show('acting', 0)
+        editor.editor_op('window.open', window_id='il_teatrino.panel')
+        editor.client.call('wait', frames=30)
+        mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+        shows = lambda *words: all(any(w in r[0] for r in mouse.labels()) for w in words)
+        row = lambda: [r[0] for r in mouse.labels() if r[0] in ('acting', 'second', 'still')]
+
+        def wait(*words):
+            for _ in range(60):
+                if shows(*words):
+                    return True
+                editor.client.call('wait', frames=5)
+            return False
+
+        def write(label, words, enter=True):
+            """Type into the field beside a label."""
+            _, x, y, wide, _ = mouse.find(label)
+            mouse.click(x+wide/2+60, y)
+            mouse.do('type', '--delay', '40', words)
+            if enter:
+                mouse.do('key', 'Return')
+            editor.client.call('wait', frames=10)
+
+        def picture(name):
+            editor.client.call('wait', frames=10)
+            path = project/'window'/f'files-{name}.png'
+            path.parent.mkdir(exist_ok=True)
+            subprocess.run(['import', '-window', 'root', str(path)], check=False)
+
+        stage.check('the panel shows labels and lines to tick', wait('Remove label roof', '[x] fix the hand', '[ ] look up', '@2'), [r[0] for r in mouse.labels()])
+        mouse.press('[ ] look up')
+        stage.check('a click ticks a line', wait('[x] look up') and notes().endswith('[x] look up'), notes())
+        mouse.press('@2')
+        editor.client.call('wait', frames=4)
+        stage.check('and one goes to its frame', round(editor.measure()['t']*3) == 2)
+        write('New line to tick', 'wider @1')
+        stage.check('a new line comes from its field', wait('[ ] wider', '@1') and notes().endswith('\n[ ] wider @1'), notes())
+        write('New label', 'two words')
+        stage.check('a wrong label is refused with the reason', wait('a tag is ASCII letters'))
+        for _ in range(9):
+            mouse.do('key', 'BackSpace')
+        write('New label', 'wet')
+        stage.check('a right one is added', wait('Remove label wet'), [r[0] for r in mouse.labels()])
+        mouse.press('Remove label roof')
+        editor.client.call('wait', frames=6)
+        stage.check('and one is removed', next(c for c in listed() if c['cut'] == 'acting')['labels'] == ['wet'], listed())
+        picture('panel')
+        text = notes()
+        # The field of the whole note is one line high. A note with several lines has to survive an edit there.
+        _, x, y, *_ = mouse.find('Note of the cut')
+        mouse.click(x+300, y+30)
+        mouse.do('key', 'End')
+        mouse.do('type', '--delay', '40', 'Z')
+        mouse.do('key', 'Return')
+        editor.client.call('wait', frames=10)
+        stage.check('an edit in the note field keeps its lines', notes().replace('Z', '') == text and 'Z' in notes(), (text, notes()))
+        write('Find', 'NIGHT', enter=False)
+        stage.check('the search leaves out cuts, but not the active one', wait('2 of 3 cuts') and row() == ['acting', 'still'], row())
+        picture('search')
+        for _ in range(5):
+            mouse.do('key', 'BackSpace')
+        editor.client.call('wait', frames=10)
+        stage.check('and an empty search shows all', row() == ['acting', 'second', 'still'] and not shows('of 3 cuts'), row())
+
+        # The Compare window.
+        editor.op('cut.change', history=True, cut='second', changes='{"cut":{"end_fov":61}}')
+        again = photo('second', 2)
+        stage.history('undo')
+        editor.client.call('save_scene')
+        document, before = stage.document(), everything()
+        editor.editor_op('window.open', window_id='il_teatrino.compare')
+        editor.client.call('wait', frames=40)
+        mouse = Mouse(stage, port, ('Takes of ',), 1000)
+        mouse.press('List unused files')
+        stage.check('the window lists unused files', wait(again.name, 'no take has this photo', 'Move 1 to trash') and everything() == before, [r[0] for r in mouse.labels()])
+        stage.check('and offers no delete before its list', not shows('for good'))
+        mouse.press('Move 1 to trash')
+        stage.check('one click moves them', (editor.client.call('wait', frames=10), not again.exists() and (project/'photos/.trash/two'/again.name).is_file())[1])
+        mouse.press('List trash')
+        stage.check('the trash has its own list', wait('Delete 2 files for good'))
+        picture('trash')
+        mouse.press('Delete 2 files for good')
+        editor.client.call('wait', frames=10)
+        stage.check('and only then it is emptied', everything() == [f for f in before if again.name not in f], sorted(set(before) ^ set(everything())))
+        mouse.press('Make contact sheet')
+        stage.check('a sheet is made and shown', wait('two-sheet-2.png') and (project/'photos/two/two-sheet-2.png').is_file())
+        picture('sheet')
+        stage.check('and nothing of it is in the scene', stage.document() == document)
+    return stage.checks
+
+
 def wait_level(stage, level):
     for _ in range(100):
         stage.editor.measure(5)
@@ -1838,15 +2067,15 @@ def cast(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'compare', 'panel', 'cast', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'compare', 'files', 'panel', 'cast', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
     folder = out/'acting'/args.part
     folder.mkdir(parents=True, exist_ok=True)
     project = prepare(out)
-    if args.part in ('replay', 'cuts', 'takes', 'export', 'order', 'compare'):
-        checks = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order, compare=compare)[args.part](out, folder, project, args.port)
+    if args.part in ('replay', 'cuts', 'takes', 'export', 'order', 'compare', 'files'):
+        checks = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order, compare=compare, files=files)[args.part](out, folder, project, args.port)
     else:
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
         source = Path(__file__).resolve().parents[2]/'tests/assets'/MANNEQUIN

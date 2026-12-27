@@ -32,6 +32,8 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 blake3 = "1"
+# Names on contact sheets. Bevy brings the font, and the editor has this crate already.
+ab_glyph = "0.2"
 
 # Standalone Cargo builds. jd build manages its own SDK build profile.
 [profile.release]

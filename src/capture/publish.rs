@@ -90,13 +90,19 @@ pub fn project_folder(scene: &str, kind: &str) -> Option<std::path::PathBuf> {
     let project = scene.ancestors().find(|a| a.file_name().is_some_and(|n| n == "assets")).and_then(Path::parent).or(scene.parent())?;
     Some(project.join(kind).join(clean(&scene.file_stem()?.to_string_lossy())))
 }
+/// Whether something with this name is in the trash of the project. A take that comes back with undo still means that one.
+pub(crate) fn in_trash(folder: &Path, name: &str) -> bool {
+    let Some((kind, scene)) = folder.parent().zip(folder.file_name()) else { return false };
+    fs::symlink_metadata(kind.join(crate::cuts::files::TRASH).join(scene).join(name)).is_ok()
+}
 /// A name for the next photo: `photos/SCENE/CUT-fFRAME-NUMBER.png` in the project of the scene.
 pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {
     let folder = project_folder(scene, "photos")?;
     fs::create_dir_all(&folder).ok()?;
     // Free for all images, so that it does not matter which ones the photo has.
     let free = |p: &String| check_free(p, true, false).is_ok() && check_output_ownership(p, true).is_ok() && !Path::new(&journal_path(p)).exists();
-    (1..10_000).map(|i| folder.join(format!("{}-f{frame:03}-{i}.png", clean(cut))).to_string_lossy().into_owned()).find(free)
+    let names = (1..10_000).map(|i| format!("{}-f{frame:03}-{i}.png", clean(cut))).filter(|name| !in_trash(&folder, name));
+    names.map(|name| folder.join(name).to_string_lossy().into_owned()).find(free)
 }
 
 fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {

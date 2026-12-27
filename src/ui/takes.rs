@@ -26,6 +26,28 @@ pub(super) enum Do {
     /// Go some frames on.
     Step(i32),
 }
+/// The same for one label, or one line of the note.
+#[derive(Component, Clone, PartialEq, Debug)]
+pub(super) enum One {
+    Unlabel(String),
+    Tick(usize),
+    Remove(usize),
+    /// Go to this frame.
+    Frame(u32),
+}
+/// A field for a few words.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub(super) enum Field {
+    /// It works while someone types. The others wait for Enter.
+    Search,
+    Label,
+    Tick,
+}
+#[derive(Component)]
+pub(super) struct FieldRow(Field);
+/// The labels and the ticks of the active cut, as they are on screen.
+#[derive(Component, Default)]
+pub(super) struct About(Option<(Vec<String>, Vec<cuts::notes::Tick>)>);
 /// The buttons of the takes, and what they were made from.
 #[derive(Component, Default)]
 pub(super) struct TakeList(Option<Vec<(u32, String, bool)>>);
@@ -61,6 +83,12 @@ pub(crate) fn whole_cuts(row: &mut ChildSpawner) {
 pub(crate) fn step(row: &mut ChildSpawner, label: &str, frames: i32) {
     row.spawn((button(ButtonProps::new(label)), Do::Step(frames)));
 }
+pub(super) fn field(col: &mut ChildSpawner, label: &str, what: Field) {
+    col.spawn(Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }).with_children(|row| {
+        row.spawn((Text::new(label), TextFont { font_size: FontSize::Px(14.), ..default() }));
+        row.spawn((FieldRow(what), Node { min_width: px(160), ..default() }));
+    });
+}
 pub(crate) fn section(col: &mut ChildSpawner) {
     col.spawn(Text::new("Takes"));
     col.spawn((Text::new(""), Now));
@@ -73,6 +101,9 @@ pub(crate) fn section(col: &mut ChildSpawner) {
     col.spawn((Text::new(""), Progress));
     col.spawn(Text::new("Note of the cut"));
     col.spawn((NoteRow, Node { min_width: px(160), ..default() }));
+    field(col, "New line to tick", Field::Tick);
+    field(col, "New label", Field::Label);
+    col.spawn((About::default(), Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() }));
 }
 
 /// What a button says about a take.
@@ -223,6 +254,100 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Comm
         };
         run(w, "Cuts", vec![call]);
     });
+}
+
+pub(super) fn fields(
+    mut commands: Commands,
+    rows: Query<(Entity, &FieldRow), Added<FieldRow>>,
+    fields: Query<(Entity, &Field, &EditableText)>,
+    mut wanted: ResMut<cut_selector::Wanted>,
+    focus: Option<Res<InputFocus>>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+) {
+    for (row, what) in &rows {
+        let frame = commands.spawn_scene(bsn! { @FeathersTextInputContainer }).insert(ChildOf(row)).id();
+        commands.spawn_scene(bsn! { @FeathersTextInput }).insert((what.0, ChildOf(frame)));
+        if what.0 == Field::Search {
+            // A new field is empty.
+            wanted.0.clear();
+        }
+    }
+    let enter = keys.is_some_and(|k| k.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]));
+    for (e, what, text) in &fields {
+        let typed = text.value().to_string();
+        if *what == Field::Search {
+            if wanted.0 != typed {
+                wanted.0 = typed;
+            }
+            continue;
+        }
+        if !enter || typed.trim().is_empty() || focus.as_ref().is_none_or(|f| f.get() != Some(e)) {
+            continue;
+        }
+        let id = if *what == Field::Label { cuts::labels::CutLabelOp::ID } else { cuts::notes::CutNoteOp::ID };
+        let call: Call = (id, vec![("add", PropertyValue::String(typed.trim().to_owned().into()))]);
+        commands.queue(move |w: &mut World| {
+            run(w, "Cuts", vec![call]);
+            // What was refused stays, so that it can be corrected.
+            if w.resource::<acting::Form>().note.is_empty()
+                && let Some(mut text) = w.get_mut::<EditableText>(e)
+            {
+                text.editor_mut().set_text("");
+            }
+        });
+    }
+}
+/// Show the labels and the ticks of the active cut.
+pub(super) fn about(mut commands: Commands, mut rows: Query<(Entity, &mut About)>, cuts: Query<AboutCut>, active: Res<ActiveCutState>) {
+    if rows.is_empty() {
+        return;
+    }
+    let cut = cuts.iter().filter(|c| Some(&c.0.name) == active.cut_name.as_ref()).min_by_key(|c| c.2);
+    let labels = cut.and_then(|c| c.1).map(|t| t.0.clone()).unwrap_or_default();
+    let now = Some((labels, cut.map(|c| cuts::notes::ticks(&c.0.notes)).unwrap_or_default()));
+    for (entity, mut shown) in &mut rows {
+        if shown.0 == now {
+            continue;
+        }
+        shown.0.clone_from(&now);
+        let (labels, ticks) = now.clone().unwrap_or_default();
+        commands.entity(entity).despawn_children().with_children(|col| {
+            let line = || Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() };
+            for tick in ticks {
+                col.spawn(line()).with_children(|row| {
+                    let words = if tick.text.is_empty() { "(no words)" } else { &tick.text };
+                    let words = format!("{} {words}", if tick.done { "[x]" } else { "[ ]" });
+                    row.spawn((button(ButtonProps::new(words)), One::Tick(tick.line)));
+                    if let Some(frame) = tick.frame {
+                        row.spawn((button(ButtonProps::new(format!("@{frame}"))), One::Frame(frame)));
+                    }
+                    row.spawn((button(ButtonProps::new(format!("Remove line {}", tick.line))), One::Remove(tick.line)));
+                });
+            }
+            if !labels.is_empty() {
+                col.spawn(line()).with_children(|row| {
+                    for label in labels {
+                        row.spawn((button(ButtonProps::new(format!("Remove label {label}"))), One::Unlabel(label)));
+                    }
+                });
+            }
+        });
+    }
+}
+type AboutCut = (&'static IlTeatrinoCut, Option<&'static jackdaw_extension::scene::Tags>, Has<stage::core_eval::ImportedCut>);
+pub(super) fn press_one(event: On<Activate>, buttons: Query<&One>, mut commands: Commands, mut transport: ResMut<humanoid::Transport>) {
+    let Ok(what) = buttons.get(event.entity).cloned() else { return };
+    let int = |n: usize| PropertyValue::Int(n as i64);
+    let call: Call = match what {
+        One::Unlabel(label) => (cuts::labels::CutLabelOp::ID, vec![("remove", PropertyValue::String(label.into()))]),
+        One::Tick(line) => (cuts::notes::CutNoteOp::ID, vec![("tick", int(line))]),
+        One::Remove(line) => (cuts::notes::CutNoteOp::ID, vec![("remove", int(line))]),
+        One::Frame(frame) => {
+            transport.0 = false;
+            (ApplyCutOp::ID, vec![("frame", int(frame as usize))])
+        }
+    };
+    commands.queue(move |w: &mut World| run(w, "Cuts", vec![call]));
 }
 
 /// Keep the field at the note of the active cut, and write what was typed when the field is left or Enter is pressed.

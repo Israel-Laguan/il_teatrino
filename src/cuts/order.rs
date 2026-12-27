@@ -67,20 +67,25 @@ pub(super) fn behind(world: &mut World, first: Entity, new: Entity) -> bool {
 }
 
 /// The order as JSON, for `cut.list` and after a move.
-fn list(world: &mut World) -> Value {
+fn list(world: &mut World, search: &labels::Search) -> Value {
     let active = world.get_resource::<ActiveCutState>().and_then(|s| s.cut_name.clone());
     let (mut start, mut out) = (0, vec![]);
     for ((e, name), place) in all(world).into_iter().zip(1..) {
         let Some(cut) = world.get::<IlTeatrinoCut>(e) else { continue };
         let frames = cut.duration_frames.max(1);
+        // Those that are not in the list still take their time.
+        start += frames;
+        if !search.finds(cut, world.get::<Tags>(e)) {
+            continue;
+        }
         let takes = world.get::<takes::Takes>(e);
         out.push(json!({
             "place": place, "cut": name, "id": world.get::<SceneNodeId>(e).map(key), "beat": cut.beat, "duration_frames": cut.duration_frames,
-            "starts_at_frame": start, "labels": world.get::<Tags>(e).map(|t| t.0.clone()).unwrap_or_default(),
+            "starts_at_frame": start - frames, "labels": world.get::<Tags>(e).map(|t| t.0.clone()).unwrap_or_default(),
             "takes": takes.map_or(0, |t| t.takes.len()), "chosen": takes.map(|t| t.chosen).filter(|n| *n > 0),
             "active": active.as_ref() == Some(&name), "imported": world.entity(e).contains::<ImportedCut>(),
+            "ticks": notes::report(&cut.notes),
         }));
-        start += frames;
     }
     let (on, words) = world.get_resource::<Reel>().map_or((false, None), |r| (r.on, Some(r.line()).filter(|l| !l.is_empty())));
     let (playing, stopped) = if on { (words, None) } else { (None, words) };
@@ -91,11 +96,15 @@ fn list(world: &mut World) -> Value {
     id = "il_teatrino.cut.list",
     allows_undo = false,
     label = "List cuts",
-    params(),
-    description = "Report all cuts in their order as JSON, with length, labels and takes, and what play_all does."
+    params(
+        label(String, doc = "Only cuts with this label"),
+        text(String, doc = "Only cuts with this in their name, beat, note or labels. Big and small letters are the same")
+    ),
+    description = "Report the cuts in their order as JSON, with length, labels, ticks and takes, and what play_all does. Places and starting frames are those in the whole film."
 )]
-pub fn cut_list(_: In<OperatorParameters>, world: &mut World) -> OperatorResult {
-    let report = list(world).to_string();
+pub fn cut_list(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let search = labels::Search { label: params.as_str("label").map(str::to_owned), text: params.as_str("text").unwrap_or_default().to_owned() };
+    let report = list(world, &search).to_string();
     jackdaw_extension::op::report_to_caller(world, report);
     OperatorResult::Finished
 }
@@ -337,7 +346,7 @@ mod tests {
         let mut app = stage(&[("a", 30, 2), ("b", 30, 1)]);
         app.world_mut().spawn((ImportedCut, IlTeatrinoCut { name: "a".into(), duration_frames: 30, ..default() }));
         app.world_mut().spawn((ImportedCut, IlTeatrinoCut { name: "c".into(), duration_frames: 30, ..default() }));
-        let report = list(app.world_mut());
+        let report = list(app.world_mut(), &default());
         assert_eq!((names(&mut app), report["frames"].as_u64()), (vec!["b".into(), "a".into(), "c".into()], Some(90)));
     }
 
@@ -419,7 +428,7 @@ mod tests {
         after(&mut app, 0.);
         assert!(app.world().resource::<Reel>().line().contains("Stopped at b"));
         // Whoever waits for the end of it sees that it is over.
-        let report = list(app.world_mut());
+        let report = list(app.world_mut(), &default());
         assert!(report["play_all"].is_null() && report["play_all_stopped"].as_str().unwrap().contains("did not load"), "{report}");
         app.world_mut().resource_mut::<Reel>().stop();
         assert_eq!(app.world().resource::<Reel>().line(), "");
