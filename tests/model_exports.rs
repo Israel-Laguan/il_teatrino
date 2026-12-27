@@ -65,7 +65,9 @@ fn converted_models_load_bind_and_play() {
         ("small/still.glb", 2, 8, false),
     ] {
         let server = app.world().resource::<AssetServer>().clone();
-        // Asking for the clip later would load the file again and respawn the scene.
+        // Asking for a part of a file that is not there yet loads the file again, and that respawns the scene.
+        let whole: Handle<bevy::gltf::Gltf> = server.load(file);
+        until(&mut app, file, |w| w.resource::<Assets<bevy::gltf::Gltf>>().contains(&whole));
         let clip = server.load(format!("{file}#Animation0"));
         let scene = WorldAssetRoot(server.load(format!("{file}#Scene0")));
         let actor = app.world_mut().spawn((scene, Transform::default(), Visibility::default(), IlTeatrinoCharacter::default())).id();
