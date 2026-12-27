@@ -32,9 +32,9 @@ pub(crate) struct Shelf {
 }
 impl Shelf {
     /// The clips of an actor: those of its family, or else the one in its file.
-    pub fn clips_of(&self, model: &str, family: &str) -> Vec<String> {
-        let beside = self.clips.get(&format!("{}{family}/", asset_paths::directory(model))).filter(|_| !family.is_empty());
-        beside.cloned().unwrap_or_else(|| if self.moving.iter().any(|m| m == model) { vec![own_clip(model)] } else { vec![] })
+    pub fn clips_of(&self, folder: &str, model: Option<&str>, family: &str) -> Vec<String> {
+        let beside = self.clips.get(&format!("{folder}{family}/")).filter(|_| !family.is_empty());
+        beside.cloned().unwrap_or_else(|| model.filter(|m| self.moving.iter().any(|o| o == m)).map(own_clip).into_iter().collect())
     }
 }
 fn own_clip(model: &str) -> String {
@@ -467,15 +467,15 @@ mod tests {
         assert_eq!(pairs(&shelf.actors), "Ana=cast/Ana.mid.glb Ben=cast/Ben.full.glb copy=cast/copy.glb");
         assert_eq!(pairs(&shelf.props), "a/mug.glb=a/mug.glb b/mug.glb=b/mug.glb pen=b/pen.gltf");
         assert_eq!(shelf.clips["cast/adult/"], ["idle", "walk"]);
-        assert_eq!(shelf.clips_of("cast/Ana.mid.glb", "adult"), ["idle", "walk"]);
+        assert_eq!(shelf.clips_of("cast/", None, "adult"), ["idle", "walk"]);
     }
     #[test]
     fn an_actor_without_a_family_has_the_clip_of_its_own_file() {
         let own = |clips| Kind::Actor { avatar: String::new(), family: String::new(), clips };
         let files = [("dancer.glb", own(true)), ("statue.glb", own(false)), ("walk.glb", Kind::Clip)];
         let shelf = sort(&files.into_iter().map(|(p, k)| (PathBuf::from(p), k)).collect());
-        assert_eq!(shelf.clips_of("dancer.glb", ""), ["dancer.glb#Animation0"]);
-        assert!(shelf.clips_of("statue.glb", "").is_empty());
+        assert_eq!(shelf.clips_of("", Some("dancer.glb"), ""), ["dancer.glb#Animation0"]);
+        assert!(shelf.clips_of("", Some("statue.glb"), "").is_empty());
     }
     #[test]
     fn detail_levels_need_all_of_their_files() {

@@ -148,6 +148,10 @@ fn the_clip_list_keeps_a_choice_until_something_else_plays() {
     assert_eq!(chosen(&mut app), 0, "a choice waits for its button");
     app.world_mut().entity_mut(actor).insert(playing("talk"));
     assert_eq!(chosen(&mut app), 1, "as after undo");
+    // An actor with its model on a child.
+    let rig = RigBindings { asset_dir: "cast/".into(), ..default() };
+    app.world_mut().entity_mut(actor).remove::<GltfSource>().insert((rig, playing("walk")));
+    assert_eq!(chosen(&mut app), 2);
 }
 
 #[test]

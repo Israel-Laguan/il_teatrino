@@ -361,7 +361,7 @@ pub(super) fn shelves(
     mut commands: Commands,
     mut form: ResMut<Form>,
     library: Res<cast::Library>,
-    actor: Query<(&SceneNodeId, &GltfSource, &IlTeatrinoCharacter, Option<&Shown<IlTeatrinoCharacter>>), With<Selected>>,
+    actor: Query<(&SceneNodeId, &IlTeatrinoCharacter, Option<&Shown<IlTeatrinoCharacter>>, Option<&RigBindings>, Option<&GltfSource>), With<Selected>>,
     lists: Query<(Entity, Ref<Entries>)>,
 ) {
     if lists.is_empty() {
@@ -370,8 +370,14 @@ pub(super) fn shelves(
     let actor = actor.single().ok();
     let node = actor.map(|a| cuts::key(a.0));
     let shelf = &library.shelf;
-    let clips = actor.map(|(_, model, c, _)| shelf.clips_of(&model.path, &c.family)).unwrap_or_default();
-    let playing = actor.map(|(_, _, own, shown)| shown.map_or(&own.clip, |s| &s.clip).clone());
+    // The model can also be on a child of the actor. Its bindings know the folder.
+    let clips = actor.map(|(_, c, _, rig, source)| {
+        let model = source.map(|s| s.path.as_str());
+        let folder = rig.map_or_else(|| model.map_or("", crate::asset_paths::directory), |r| &r.asset_dir);
+        shelf.clips_of(folder, model, &c.family)
+    });
+    let clips = clips.unwrap_or_default();
+    let playing = actor.map(|(_, own, shown, ..)| shown.map_or(&own.clip, |s| &s.clip).clone());
     // A choice that waits for its button stays, until undo, another cut or another command changes what plays.
     let other = form.node != node || form.playing != playing;
     let changed = [("avatar", form.actors != shelf.actors), ("prop", form.props != shelf.props), ("clip", form.clips != clips || other)];
