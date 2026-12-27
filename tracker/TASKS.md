@@ -203,8 +203,8 @@ No plan or release version is assigned yet.
 - [x] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering. [Done, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor). Settings per cut came with PR-014]
 
 ### M-025: Extended shapes, evidence and benchmarks
-- [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [The [scenes](../docs/SILENT_ACTING.md#example-scenes) are there. Open: a person reviews them]
-- [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [The sheets and videos are made with [demos.py](../tools/rendering/demos.py). Open: a person reviews them]
+- [x] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [The [scenes](../docs/SILENT_ACTING.md#example-scenes) are there. The maintainer accepted them on 2026-12-27]
+- [x] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [The sheets and videos are made with [demos.py](../tools/rendering/demos.py). The maintainer accepted them on 2026-12-27]
 
 ### Silent acting 1.0.0 status
 - [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs

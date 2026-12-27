@@ -16,7 +16,7 @@ No release version is assigned yet.
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 59 in the first part | First part merged as [#20](https://github.com/Israel-Laguan/il_teatrino/pull/20). Settings per cut came with PR-014. Open: reviews by a person | T-079-T-082 | M-023, M-025 |
+| [PR-013](./PR-013.md) | MCP Operators & Demonstrations | 59 in the first part | First part merged as [#20](https://github.com/Israel-Laguan/il_teatrino/pull/20). Settings per cut came with PR-014. Scenes, sheets and videos are accepted. Open: T-005 | T-079-T-082 | M-023, M-025 |
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
