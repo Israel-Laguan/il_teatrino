@@ -131,7 +131,7 @@ fn the_window_tells_a_still_actor_from_one_out_of_shot() {
 fn the_clip_list_keeps_a_choice_until_something_else_plays() {
     let mut app = window_app();
     cuts::resolve_in(&mut app, PreUpdate);
-    let clips = [("cast/adult/".to_owned(), ["idle", "talk", "walk"].map(String::from).to_vec())].into();
+    let clips = ["idle", "talk", "walk"].map(|c| format!("cast/adult/{c}.glb")).to_vec();
     let mut library = app.world_mut().resource_mut::<cast::Library>();
     library.shelf = cast::Shelf { clips, ..default() };
     // Do not look at the real project.
@@ -146,12 +146,34 @@ fn the_clip_list_keeps_a_choice_until_something_else_plays() {
     assert_eq!(chosen(&mut app), 2);
     app.world_mut().resource_mut::<Form>().choices.insert("clip", 0);
     assert_eq!(chosen(&mut app), 0, "a choice waits for its button");
+    app.world_mut().resource_mut::<cast::Library>().shelf.clips.push("cast/adult/angry.glb".into());
+    assert_eq!(chosen(&mut app), 1, "also when a new file comes before it");
+    app.world_mut().resource_mut::<cast::Library>().shelf.clips.pop();
     app.world_mut().entity_mut(actor).insert(playing("talk"));
     assert_eq!(chosen(&mut app), 1, "as after undo");
     // An actor with its model on a child.
     let rig = RigBindings { asset_dir: "cast/".into(), ..default() };
     app.world_mut().entity_mut(actor).remove::<GltfSource>().insert((rig, playing("walk")));
     assert_eq!(chosen(&mut app), 2);
+}
+
+#[test]
+fn a_chosen_prop_stays_when_another_gets_its_name() {
+    let mut app = window_app();
+    let mut show = |all: &[(&str, &str)]| {
+        let mut library = app.world_mut().resource_mut::<cast::Library>();
+        library.next = f32::INFINITY;
+        library.shelf.props = all.iter().map(|(name, path)| (name.to_string(), path.to_string())).collect();
+        (0..2).for_each(|_| app.update());
+        let mut form = app.world_mut().resource_mut::<Form>();
+        if all.len() == 2 {
+            form.choices.insert("prop", 1);
+        }
+        form.props[form.choice("prop")].1.clone()
+    };
+    assert_eq!(show(&[("apple", "props/apple.glb"), ("spoon", "props/spoon.glb")]), "props/spoon.glb");
+    let more = [("apple", "props/apple.glb"), ("other/spoon.glb", "other/spoon.glb"), ("props/spoon.glb", "props/spoon.glb")];
+    assert_eq!(show(&more), "props/spoon.glb");
 }
 
 #[test]

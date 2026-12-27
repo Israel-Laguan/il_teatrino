@@ -1184,6 +1184,31 @@ def cast(stage, port):
                 raise
             return {}
 
+    def turned(degrees):
+        """The matrix of a prop's rotation around X, Y and Z."""
+        (a, b, c), (d, e, f) = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+        return np.array([[1, 0, 0], [0, a, -d], [0, d, a]])@np.array([[b, 0, e], [0, 1, 0], [-e, 0, b]])@np.array([[c, -f, 0], [f, c, 0], [0, 0, 1]])
+
+    palms = {}
+
+    def reach(name, frame):
+        """What is wrong with the hands of an actor at a frame, and which of them are on the prop."""
+        joints = stage.joints('CUT-01', frame)[name]
+        grip, all = stage.read('grip.inspect', entity=name), stage.read('contact.inspect', entity=name)['residuals']
+        wrong = [f"{r['limb']} {r['residual_m']*1000:.0f} mm" for r in all if r['residual_m'] > .003] + grip['problems']
+        on = {side for side in 'LR' if grip['hands'][side]['touches']}
+        prop = grip['prop']
+        for side in on:
+            # Where the palm has the grip point. A hand that carries the prop has no residual, so that has to stay the same.
+            at = turned(prop['rotation'])@np.array(grip['grip'][side])+prop['position']
+            at = (np.linalg.inv(joints[f'hand.{side}'].reshape(4, 4).T)@np.append(at, 1))[:3]
+            key = name, side, grip['grip']['path']
+            if f'hand.{side}' in {r['limb'] for r in all}:
+                palms.setdefault(key, at)
+            if key not in palms or np.abs(at-palms[key]).max() > .003:
+                wrong.append(f'the palm {side} has the prop at {at.round(3)}, not {palms.get(key)}')
+        return wrong, on
+
     for prop in ('acting_phone', 'prop_baton'):
         mouse.choose('Prop', prop, grips)
         step(f'add {prop}', 'Add prop', lambda: prop in score()['grip']['path'])
@@ -1196,11 +1221,9 @@ def cast(stage, port):
     step('pick up', 'Pick up', lambda: score()['grip']['carry'][-1]['by'] == 'R')
     stage.show('CUT-01', 75)
     step('hand over in front', 'Hand over in front', lambda: score()['grip']['carry'][-1]['by'] == 'L')
-    for frame in (0, 25, 50, 62, 75, 85, 100):
-        stage.show('CUT-01', frame)
-        grip = stage.read('grip.inspect', entity='Female_Adult_01')
-        far = [f"{r['limb']} {r['residual_m']*1000:.0f} mm" for r in stage.read('contact.inspect', entity='Female_Adult_01')['residuals'] if r['residual_m'] > .003]
-        stage.check(f'the hands reach the prop at frame {frame}, within the limits of the wrists', not far and not grip['problems'], (far, grip['problems']))
+    for frame, side in ((0, ''), (25, 'R'), (50, 'R'), (62, 'R'), (75, 'L'), (85, 'L'), (100, 'L')):
+        wrong, on = reach('Female_Adult_01', frame)
+        stage.check(f'the hands reach the prop at frame {frame}, within the limits of the wrists', not wrong and set(side) <= on, (wrong, on))
         editor.capture(stage.folder/f'cast-{frame}.png', 960, 540)
     editor.client.call('save_scene')
     print_of = lambda: (state(stage, 'CUT-01')['fingerprint'], state(stage, 'CUT-01')['problems'])
@@ -1236,9 +1259,8 @@ def cast(stage, port):
             editor.measure(4)
             editor.op('grip.pick_up', history=True, entity=name, side='right')
             editor.measure(6)
-            problems = stage.read('grip.inspect', entity=name)['problems']
-            far = [r for r in stage.read('contact.inspect', entity=name)['residuals'] if r['residual_m'] > .003]
-            stage.check(f'{name} can take {prop}', not problems and not far, (problems, far))
+            wrong, on = reach(name, 30)
+            stage.check(f'{name} can take {prop}', not wrong and on == {'R'}, (wrong, on))
             editor.op('performance.reset', history=True, entity=name, region='grip')
     for op, params, reason in [('character.add', dict(model='models/canonical/prop_baton.glb'), 'is not an actor'), ('character.add', dict(model='../x.glb'), 'in the project'),
                                ('character.add', dict(model=f'{folder}/Male_Adult_01.mid.glb', clip='fly'), 'has no clip fly'), ('character.add', dict(model=f'{folder}/Male_Adult_01.mid.glb', cut='no'), 'no cut no'),

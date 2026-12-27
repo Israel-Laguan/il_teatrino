@@ -108,11 +108,11 @@ fn times(a: &Matrix, b: &Matrix) -> Matrix {
 fn moved(m: &Matrix, p: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|r| m[0][r] * p[0] + m[1][r] * p[1] + m[2][r] * p[2] + m[3][r])
 }
-/// Every primitive of the default scene with its place.
+/// Every primitive of the first scene with its place. The stage shows that one, also if the file names another.
 fn placed(doc: &Value) -> Vec<(&Value, Matrix)> {
     let index = |v: &Value| v.as_u64().map(|i| i as usize);
     let nodes = list(doc, "nodes");
-    let scene = &doc["scenes"][index(&doc["scene"]).unwrap_or(0)];
+    let scene = &doc["scenes"][0];
     let one = std::array::from_fn(|c| std::array::from_fn(|r| f32::from(u8::from(c == r))));
     let mut open: Vec<(usize, Matrix)> = list(scene, "nodes").iter().filter_map(index).map(|n| (n, one)).collect();
     let mut out = vec![];
@@ -240,6 +240,10 @@ pub fn blocks(bytes: &[u8], resolve: &dyn Fn(&str) -> Option<Vec<u8>>) -> Option
         if !kept.iter().any(|k| (0..3).all(|i| k[0][i] - 1e-3 <= c[0][i] && c[1][i] <= k[1][i] + 1e-3)) {
             kept.push(c);
         }
+        // More parts can only add boxes, and a model can have thousands.
+        if kept.len() > PARTS {
+            break;
+        }
     }
     let mut out: Vec<_> = if kept.is_empty() || kept.len() > PARTS { vec![whole] } else { kept.into_iter().map(block).collect() };
     // A flat part, such as a sheet of paper, still needs a thickness.
@@ -329,6 +333,16 @@ mod tests {
         assert_eq!(blocks(&boxes(&many), &|_| None).unwrap().len(), 1);
         assert_eq!(blocks(b"glTF", &|_| None), None);
         assert_eq!(blocks(b"{}", &|_| None), None);
+    }
+    #[test]
+    fn the_first_scene_is_measured_because_the_stage_shows_it() {
+        let file = boxes(&[HANDLE]);
+        let mut doc = document(&file).unwrap();
+        doc["nodes"][1]["translation"] = json!([0, 0, 0]);
+        doc["nodes"].as_array_mut().unwrap().push(json!({"mesh": 0, "scale": [3, 3, 3]}));
+        doc["scenes"] = json!([{"nodes": [0]}, {"nodes": [2]}]);
+        doc["scene"] = json!(1);
+        assert!(near(&blocks(&glb(&doc, &file[head(&file).unwrap() + 8..]), &|_| None).unwrap(), &[HANDLE]));
     }
     #[test]
     fn nodes_move_and_scale_the_prop() {

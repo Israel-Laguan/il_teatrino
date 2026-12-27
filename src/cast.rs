@@ -25,17 +25,28 @@ const APART: f32 = 0.9;
 pub(crate) struct Shelf {
     pub actors: Vec<(String, String)>,
     pub props: Vec<(String, String)>,
-    /// The clips in each folder.
-    pub clips: BTreeMap<String, Vec<String>>,
+    /// The files of all clips.
+    pub clips: Vec<String>,
     /// Actors with a clip in their own file.
     pub moving: Vec<String>,
 }
 impl Shelf {
     /// The clips of an actor: those of its family, or else the one in its file.
     pub fn clips_of(&self, folder: &str, model: Option<&str>, family: &str) -> Vec<String> {
-        let beside = self.clips.get(&format!("{folder}{family}/")).filter(|_| !family.is_empty());
-        beside.cloned().unwrap_or_else(|| model.filter(|m| self.moving.iter().any(|o| o == m)).map(own_clip).into_iter().collect())
+        let beside = names(&self.clips, folder, family);
+        if beside.is_empty() { model.filter(|m| self.moving.iter().any(|o| o == m)).map(own_clip).into_iter().collect() } else { beside }
     }
+}
+/// The clips of a family. A character finds `family/clip.glb` by its name, and any other file only by its path.
+fn names(files: &[String], folder: &str, family: &str) -> Vec<String> {
+    let beside = format!("{folder}{family}/");
+    let name = |path: &String| {
+        let name = path.strip_prefix(&beside)?;
+        Some(name.strip_suffix(".glb").filter(|n| !n.contains(['/', '#'])).map_or_else(|| own_clip(path), str::to_owned))
+    };
+    let mut all: Vec<_> = files.iter().filter(|_| !family.is_empty()).filter_map(name).collect();
+    all.sort_by_key(|n| (n.contains('/'), n.clone()));
+    all
 }
 fn own_clip(model: &str) -> String {
     format!("{model}#Animation0")
@@ -115,7 +126,7 @@ fn sort(kinds: &HashMap<PathBuf, Kind>) -> Shelf {
                 }
                 None => out.actors.push((stem(&path).to_owned(), path)),
             },
-            Kind::Clip => out.clips.entry(folder).or_default().push(stem(&path).to_owned()),
+            Kind::Clip => out.clips.push(path),
             Kind::Prop => out.props.push((stem(&path).to_owned(), path)),
             Kind::Other => {}
         }
@@ -193,7 +204,15 @@ fn settings(world: &World, path: &str, clip: Option<&str>) -> Result<IlTeatrinoC
     };
     let folder = if family.is_empty() { vec![] } else { motions(world, asset_paths::directory(path), &family) };
     let clip = match clip {
-        Some(clip) if clip.contains('/') || folder.iter().any(|c| c == clip.strip_suffix("_in_place").unwrap_or(clip)) => clip.to_owned(),
+        // As in `IlTeatrinoCharacter::path`.
+        Some(clip)
+            if clip.contains(['/', '#'])
+                || clip.ends_with(".glb")
+                || clip.ends_with(".gltf")
+                || folder.iter().any(|c| c == clip.strip_suffix("_in_place").unwrap_or(clip)) =>
+        {
+            clip.to_owned()
+        }
         Some(clip) => return Err(format!("{path} has no clip {clip}. It has {}", if folder.is_empty() { "none".into() } else { folder.join(", ") })),
         None => first(&folder).cloned().unwrap_or_else(|| if clips { own_clip(path) } else { String::new() }),
     };
@@ -202,14 +221,13 @@ fn settings(world: &World, path: &str, clip: Option<&str>) -> Result<IlTeatrinoC
     Ok(IlTeatrinoCharacter { avatar, family, clip, ..default() })
 }
 fn first(clips: &[String]) -> Option<&String> {
-    clips.iter().find(|c| *c == "idle_breathe").or_else(|| clips.iter().find(|c| c.starts_with("idle"))).or(clips.first())
+    clips.iter().find(|c| stem(c) == "idle_breathe").or_else(|| clips.iter().find(|c| stem(c).starts_with("idle"))).or(clips.first())
 }
 /// The clips of a family, from the folder beside its model.
 fn motions(world: &World, folder: &str, family: &str) -> Vec<String> {
     let Some(source) = source(world) else { return vec![] };
-    let mut all: Vec<_> = block_on(files(source, PathBuf::from(format!("{folder}{family}")))).iter().map(|p| stem(&text(p)).to_owned()).collect();
-    all.sort();
-    all
+    let found: Vec<_> = block_on(files(source, PathBuf::from(format!("{folder}{family}")))).iter().map(|p| text(p)).collect();
+    names(&found, folder, family)
 }
 
 /// The cut to put something in. None without an active one, unless the caller names it.
@@ -466,7 +484,6 @@ mod tests {
         let pairs = |all: &[(String, String)]| all.iter().map(|(a, b)| format!("{a}={b}")).collect::<Vec<_>>().join(" ");
         assert_eq!(pairs(&shelf.actors), "Ana=cast/Ana.mid.glb Ben=cast/Ben.full.glb copy=cast/copy.glb");
         assert_eq!(pairs(&shelf.props), "a/mug.glb=a/mug.glb b/mug.glb=b/mug.glb pen=b/pen.gltf");
-        assert_eq!(shelf.clips["cast/adult/"], ["idle", "walk"]);
         assert_eq!(shelf.clips_of("cast/", None, "adult"), ["idle", "walk"]);
     }
     #[test]
@@ -476,6 +493,18 @@ mod tests {
         let shelf = sort(&files.into_iter().map(|(p, k)| (PathBuf::from(p), k)).collect());
         assert_eq!(shelf.clips_of("", Some("dancer.glb"), ""), ["dancer.glb#Animation0"]);
         assert!(shelf.clips_of("", Some("statue.glb"), "").is_empty());
+    }
+    #[test]
+    fn clips_that_a_name_cannot_find_have_their_path() {
+        let files = ["cast/adult/walk.glb", "cast/adult/idle.gltf", "cast/adult/more/idle.glb", "cast/adults/run.glb", "cast/fly.glb"].map(String::from);
+        let found = names(&files, "cast/", "adult");
+        assert_eq!(found, ["walk", "cast/adult/idle.gltf#Animation0", "cast/adult/more/idle.glb#Animation0"]);
+        assert_eq!(first(&found), Some(&found[1]));
+        // The character has to play the same files.
+        let c = IlTeatrinoCharacter { family: "adult".into(), ..default() };
+        let played = found.iter().map(|clip| c.path("cast/", &default(), clip)).collect::<Vec<_>>();
+        assert_eq!(played, ["cast/adult/walk.glb", "cast/adult/idle.gltf", "cast/adult/more/idle.glb"].map(own_clip));
+        assert!(names(&files, "cast/", "").is_empty());
     }
     #[test]
     fn detail_levels_need_all_of_their_files() {

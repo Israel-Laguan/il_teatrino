@@ -362,7 +362,7 @@ What got in the way:
 | Jackdaw closed twice while a file name was typed into the search of its Assets. It does the same without Il Teatrino, in two of three runs | Scroll to the file. Save often | |
 | Actors cannot pass a prop to each other | [Known limit](SILENT_ACTING.md#limitations) | The same |
 
-**The first three are solved since 2026-12-27.** The Acting window [adds actors and props](SILENT_ACTING.md#start-a-scene) from lists, and MCP has commands for it. `cast` makes such a scene with the mouse: two actors, a cut, a clip, a prop, a pick-up and a lifted handoff. Each button is one undo step. At seven frames, the hands are within 3 mm of the prop and no wrist passes its limits.
+**The first three are solved since 2026-12-27.** The Acting window [adds actors and props](SILENT_ACTING.md#start-a-scene) from lists, and MCP has commands for it. `cast` makes such a scene with the mouse: two actors, a cut, a clip, a prop, a pick-up and a lifted handoff. Each button is one undo step. At seven frames, each hand that holds the prop has it within 3 mm of the same place in its palm, and no wrist passes its limits.
 
 How a prop lies at first was measured on the four packaged avatars, with the right hand picking it up at frame 30. The numbers are degrees beyond the limit of the wrist, worst of the four:
 

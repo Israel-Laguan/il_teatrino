@@ -382,16 +382,20 @@ pub(super) fn shelves(
     let other = form.node != node || form.playing != playing;
     let changed = [("avatar", form.actors != shelf.actors), ("prop", form.props != shelf.props), ("clip", form.clips != clips || other)];
     if changed.iter().any(|c| c.1) {
-        let old = ["avatar", "prop"].map(|key| (key, form.entries(key).get(form.choice(key)).cloned()));
+        // Names change when another model gets the same one, so models are found again by their files.
+        let models = |form: &Form, key| if key == "avatar" { form.actors.clone() } else { form.props.clone() };
+        let old = ["avatar", "prop"].map(|key| (key, models(&form, key).get(form.choice(key)).map(|m| m.1.clone())));
+        // Another actor starts with its own clip, and a new file does not touch a choice that waits.
+        let clip = form.clips.get(form.choice("clip")).filter(|c| !other && clips.contains(c)).cloned().or_else(|| playing.clone());
         form.actors.clone_from(&shelf.actors);
         form.props.clone_from(&shelf.props);
         form.clips = clips;
         form.node = node;
-        form.playing.clone_from(&playing);
-        // The same entry stays chosen, and another actor starts with its own clip.
-        for (key, name) in old.into_iter().chain([("clip", playing)]) {
+        form.playing = playing;
+        for (key, value) in old.into_iter().chain([("clip", clip)]) {
             if changed.contains(&(key, true)) {
-                let at = form.entries(key).iter().position(|e| Some(e) == name.as_ref()).unwrap_or(0);
+                let all = if key == "clip" { form.clips.clone() } else { models(&form, key).into_iter().map(|m| m.1).collect() };
+                let at = all.iter().position(|e| Some(e) == value.as_ref()).unwrap_or(0);
                 form.choices.insert(key, at);
             }
         }
