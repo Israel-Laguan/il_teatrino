@@ -4,6 +4,7 @@ python3 -m unittest tools.verification.test_encode
 """
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -66,6 +67,50 @@ class Encode(unittest.TestCase):
         with mock.patch.object(encode.os, 'link', side_effect=PermissionError):
             encode.encode(self.folder, out)
         self.assertGreater(out.stat().st_size, 500)
+
+    def test_a_percent_sign_in_the_folder_is_only_a_name(self):
+        # ffmpeg would read %% as %, and find other pictures there.
+        folder, other = self.work/'shot%%', self.work/'shot%'
+        self.folder = self.folder.rename(folder)
+        other.mkdir()
+        for i in range(3, 8):
+            Image.new('RGB', (64, 32), (0, 255, 0)).save(other/f'{i:04}.png')
+        encode.encode(folder, self.work/'out.mp4')
+        encode.subprocess.run(['ffmpeg', '-v', 'error', '-i', self.work/'out.mp4', '-frames:v', '1', self.work/'first.png'], check=True)
+        with Image.open(self.work/'first.png') as first:
+            red, green, _ = first.convert('RGB').getpixel((30, 15))
+        self.assertGreater(red, 60)
+        self.assertLess(green, 40)
+
+    def test_paths_can_be_relative(self):
+        before = os.getcwd()
+        self.addCleanup(os.chdir, before)
+        os.chdir(self.work)
+        encode.encode('shot-1', 'new/out.mp4')
+        self.assertTrue((self.work/'new/out.mp4').is_file())
+
+    def test_a_copy_that_fails_while_closing_leaves_nothing(self):
+        out, real = self.work/'out.mp4', Path.open
+
+        class Full:
+            """The rest of the file only goes to the drive when it is closed."""
+            def __init__(self, file):
+                self.file = file
+
+            def __enter__(self):
+                return self.file
+
+            def __exit__(self, *_):
+                self.file.close()
+                raise OSError('full')
+
+        def opened(path, mode='r', *args, **more):
+            file = real(path, mode, *args, **more)
+            return Full(file) if mode == 'xb' else file
+        with mock.patch.object(encode.os, 'link', side_effect=PermissionError), mock.patch.object(Path, 'open', opened):
+            with self.assertRaisesRegex(OSError, 'full'):
+                encode.encode(self.folder, out)
+        self.assertFalse(out.exists())
 
     def test_what_is_not_whole_is_refused(self):
         def refused(words, **more):

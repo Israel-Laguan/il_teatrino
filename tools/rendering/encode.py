@@ -34,7 +34,7 @@ def read(folder):
 
 
 def encode(folder, out, height=None):
-    folder, out = Path(folder), Path(out)
+    folder, out = Path(folder).absolute(), Path(out).absolute()
     sequence = read(folder)
     if out.exists():
         raise FileExistsError(f'{out} exists')
@@ -50,8 +50,9 @@ def encode(folder, out, height=None):
     # A video that stops halfway does not get the name of a finished one.
     with tempfile.TemporaryDirectory(dir=out.parent, prefix='.encode-') as work:
         part = Path(work)/'video.mp4'
-        subprocess.run(['ffmpeg', '-v', 'error', '-framerate', f"{sequence['fps']:g}", '-start_number', str(sequence['from']), '-i', str(folder/'%04d.png'),
-                        '-frames:v', str(len(sequence['frames'])), '-vf', look, '-c:v', 'libx264', '-crf', '16', '-preset', 'slow', *colours, '-an', '-movflags', '+faststart', str(part)], check=True)
+        # Inside the folder, because ffmpeg would read a % in its name as a part of the pattern.
+        subprocess.run(['ffmpeg', '-v', 'error', '-framerate', f"{sequence['fps']:g}", '-start_number', str(sequence['from']), '-i', '%04d.png',
+                        '-frames:v', str(len(sequence['frames'])), '-vf', look, '-c:v', 'libx264', '-crf', '16', '-preset', 'slow', *colours, '-an', '-movflags', '+faststart', str(part)], check=True, cwd=folder)
         probe = ['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,nb_read_frames,width,height,avg_frame_rate', '-of', 'json', str(part)]
         streams = json.loads(subprocess.run(probe, check=True, capture_output=True, text=True).stdout)['streams']
         if [s['codec_type'] for s in streams] != ['video'] or int(streams[0]['nb_read_frames']) != len(sequence['frames']):
@@ -63,13 +64,15 @@ def encode(folder, out, height=None):
             raise
         except OSError:
             # Some drives have no links. This refuses a file that exists, too.
-            with part.open('rb') as made, out.open('xb') as file:
-                try:
-                    shutil.copyfileobj(made, file)
-                except BaseException:
-                    # It is ours, and not whole.
-                    out.unlink()
-                    raise
+            file = out.open('xb')
+            try:
+                # The last part can fail when the file is closed.
+                with file as whole, part.open('rb') as made:
+                    shutil.copyfileobj(made, whole)
+            except BaseException:
+                # It is ours, and not whole.
+                out.unlink()
+                raise
     return streams[0]
 
 
