@@ -16,6 +16,8 @@ pub mod depth_pass;
 pub mod export;
 mod inputs;
 mod publish;
+pub use inputs::Followed;
+pub use publish::{clean, project_folder};
 pub mod semantic_id_pass;
 use super::*;
 use bevy::{
@@ -351,6 +353,13 @@ pub(crate) async fn read_source_bytes(server_source: &bevy::asset::io::AssetSour
     Some(bytes)
 }
 
+/// A file as the project has it, by the path that a digest was made for.
+pub fn read_asset(server: &AssetServer, path: &str) -> Option<Vec<u8>> {
+    let path = bevy::asset::AssetPath::try_parse(path).ok()?;
+    let source = server.get_source(path.source()).ok()?;
+    bevy::tasks::block_on(read_source_bytes(source, path.path()))
+}
+
 #[cfg(test)]
 fn asset_digest(server: &AssetServer, path: &str) -> Option<String> {
     let clean = path.split('#').next().unwrap_or(path);
@@ -630,6 +639,38 @@ impl CaptureScope<'_, '_> {
     }
 }
 
+/// Whether an actor has everything that its cut shows.
+fn actor_ready(
+    bound: Option<&BoundTrack>,
+    character: Option<&Shown<humanoid::IlTeatrinoCharacter>>,
+    detail: Option<&detail::Detail>,
+    score: Option<&performance::Score>,
+) -> bool {
+    bound.is_some()
+        && (character.is_none_or(|c| c.avatar.is_empty()) || detail.is_some_and(|d| d.ready))
+        && (character.is_none_or(|c| c.performance.is_empty()) || score.is_some())
+}
+/// Whether the actors of a cut that is on screen are loaded.
+#[expect(clippy::type_complexity, reason = "Bevy query")]
+pub fn cast_ready(
+    In(cut): In<String>,
+    actors: Query<(
+        &Shown<IlTeatrinoTrack>,
+        Option<&BoundTrack>,
+        Option<&Shown<humanoid::IlTeatrinoCharacter>>,
+        Option<&detail::Detail>,
+        Option<&performance::Score>,
+        Has<stage::PendingClip>,
+    )>,
+    standing: Query<(&Shown<humanoid::IlTeatrinoCharacter>, Option<&detail::Detail>, Option<&InheritedVisibility>), Without<Shown<IlTeatrinoTrack>>>,
+) -> bool {
+    // An actor that this cut does not move has no track, but its model can still load. It gets its detail level after that.
+    let there = |d: &detail::Detail| d.ready || !d.error.is_empty();
+    let mut standing = standing.iter().filter(|(c, _, seen)| !c.avatar.is_empty() && seen.is_none_or(|v| v.get()));
+    standing.all(|(_, d, _)| d.is_some_and(there))
+        && actors.iter().filter(|(t, ..)| t.cut == cut).all(|(_, b, c, d, score, pending)| !pending && actor_ready(b, c, d, score))
+}
+
 const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn timeout_reason(readiness: &CaptureReadiness) -> String {
@@ -750,11 +791,7 @@ pub fn readback(
         }
 
         let mut blockers = Vec::new();
-        let actors_ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score, _, _)| {
-            b.is_some()
-                && (c.is_none_or(|c| c.avatar.is_empty()) || d.is_some_and(|d| d.ready))
-                && (c.is_none_or(|c| c.performance.is_empty()) || score.is_some())
-        });
+        let actors_ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score, _, _)| actor_ready(b, c, d, score));
         if !actors_ready {
             blockers.push("actors_not_ready".to_owned());
         }

@@ -330,8 +330,17 @@ mod rig_cache_tests {
 
 #[derive(Resource, Default)]
 pub struct Transport(pub bool);
-pub fn advance(time: Res<Time>, transport: Res<Transport>, mut state: ResMut<ActiveCutState>, cuts: Query<&IlTeatrinoCut>, still: Query<&capture::Still>) {
+pub fn advance(
+    time: Res<Time>,
+    transport: Res<Transport>,
+    reel: Option<Res<cuts::order::Reel>>,
+    mut state: ResMut<ActiveCutState>,
+    cuts: Query<&IlTeatrinoCut>,
+    still: Query<&capture::Still>,
+) {
+    // Playing all cuts has its own clock.
     if transport.0
+        && !reel.is_some_and(|r| r.on())
         && still.is_empty()
         && let Some(cut) = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref())
     {
@@ -606,10 +615,14 @@ pub fn play(
     mut t: ResMut<Transport>,
     mut state: ResMut<ActiveCutState>,
     exporting: Option<Res<capture::export::Exporting>>,
+    reel: Option<ResMut<cuts::order::Reel>>,
     mut commands: Commands,
 ) -> OperatorResult {
     if exporting.is_some_and(|e| e.running()) {
         return cannot(&mut commands, "play", capture::export::RUNNING);
+    }
+    if let Some(mut reel) = reel {
+        reel.stop();
     }
     if state.t >= 1. {
         state.t = 0.

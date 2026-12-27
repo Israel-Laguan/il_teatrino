@@ -49,7 +49,7 @@ Check the relevant guide before generating assets. The five Python conversion te
 python3 -m unittest discover -s tools/verification -t . -p 'test_rocketbox*.py'
 ```
 
-`test_rocketbox_pack.py` needs a pack with `rig` tags. If it fails with `KeyError: 'rig'`, the pack is older than those tags. [Upgrade it](../docs/ROCKETBOX.md#upgrade-existing-glbs) or generate it again. `test_anatomy.py` needs no external files, and `test_encode.py` needs Pillow, ffmpeg and ffprobe.
+`test_rocketbox_pack.py` needs a pack with `rig` tags. If it fails with `KeyError: 'rig'`, the pack is older than those tags. [Upgrade it](../docs/ROCKETBOX.md#upgrade-existing-glbs) or generate it again. `test_anatomy.py` needs no external files, and `test_encode.py` needs Pillow, ffmpeg and ffprobe. The live check `acting order` also needs `opentimelineio`.
 
 ## Labs
 

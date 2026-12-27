@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The end of the name of a folder that is not complete.
-const PARTIAL: &str = ".partial";
+pub const PARTIAL: &str = ".partial";
 pub const RUNNING: &str = "frames are being exported. Wait for them, or stop them with cut.export_stop";
 
 /// The export that runs, and what became of the last one.
@@ -15,6 +15,8 @@ pub const RUNNING: &str = "frames are being exported. Wait for them, or stop the
 pub struct Exporting {
     job: Option<Job>,
     last: Option<serde_json::Value>,
+    /// What the panel says instead, until the next export.
+    said: Option<String>,
 }
 struct Job {
     cut: String,
@@ -23,6 +25,8 @@ struct Job {
     take: Option<u32>,
     /// Everything that the cut showed at the start. Every frame has to show the same.
     frozen: serde_json::Value,
+    /// The same for the models of the scene.
+    models: serde_json::Value,
     duration: u32,
     /// The first frame and the last.
     range: [u32; 2],
@@ -43,6 +47,9 @@ impl Job {
     }
 }
 impl Exporting {
+    pub fn say(&mut self, words: String) {
+        self.said = Some(words);
+    }
     pub fn running(&self) -> bool {
         self.job.is_some()
     }
@@ -56,14 +63,18 @@ impl Exporting {
     }
     /// For the panel.
     pub fn line(&self) -> String {
+        if let (None, Some(said)) = (&self.job, &self.said) {
+            return said.clone();
+        }
         let Some(now) = self.report() else { return String::new() };
+        let s = if now["done"] == 1 { "" } else { "s" };
         let words = |key: &str| now[key].as_str().unwrap_or_default();
         let mib = |key: &str| now[key].as_u64().map_or("?".into(), |b| format!("{:.1}", b as f64 / 1_048_576.));
         match words("state") {
             "running" => {
                 format!("Exporting {}: {} of {} frames, {} of about {} MiB", words("cut"), now["done"], now["frames"], mib("bytes"), mib("bytes_expected"))
             }
-            "complete" => format!("Exported {} frames of {} to {}", now["done"], words("cut"), words("folder")),
+            "complete" => format!("Exported {} frame{s} of {} to {}", now["done"], words("cut"), words("folder")),
             _ => format!(
                 "The export of {} stopped after {} of {} frames: {}. They are in {}",
                 words("cut"),
@@ -77,8 +88,8 @@ impl Exporting {
 }
 
 /// The playhead of a frame. A cut of one frame is shown at its end, as Play leaves it.
-fn playhead(frame: u32, duration: u32) -> f32 {
-    if duration < 2 { 1. } else { sequence::at_frame(frame as f32, duration) }
+pub fn playhead(frame: f32, duration: u32) -> f32 {
+    if duration < 2 { 1. } else { sequence::at_frame(frame, duration) }
 }
 fn partial(folder: &Path) -> PathBuf {
     let mut name = folder.as_os_str().to_owned();
@@ -184,6 +195,7 @@ fn begin(world: &mut World, params: &OperatorParameters) -> Result<serde_json::V
         entity: cut,
         take,
         frozen,
+        models: models(world),
         duration: own.duration_frames,
         range,
         size: UVec2::new(size[0] as u32, size[1] as u32),
@@ -198,7 +210,7 @@ fn begin(world: &mut World, params: &OperatorParameters) -> Result<serde_json::V
     };
     let report = json!({"cut": job.cut, "folder": folder, "frames": job.count(), "from": range[0], "to": range[1], "fps": sequence::FPS, "take": take});
     warn_poses(world, &job.frozen);
-    world.resource_mut::<Exporting>().job = Some(job);
+    *world.resource_mut::<Exporting>() = Exporting { job: Some(job), ..default() };
     Ok(report)
 }
 
@@ -219,6 +231,14 @@ pub fn export_stop(_: In<OperatorParameters>, world: &mut World) -> OperatorResu
     OperatorResult::Finished
 }
 
+/// The model file of each node in the document. A cut cannot change it, and the print of the settings does not have it.
+pub fn models(world: &mut World) -> serde_json::Value {
+    use jackdaw_extension::scene::{GltfSource, SceneNodeId};
+    let mut nodes = world.query::<(&SceneNodeId, &GltfSource)>();
+    let all = nodes.iter(world).map(|(id, g)| (cuts::key(id), json!([g.path, g.scene_index])));
+    json!(all.collect::<std::collections::BTreeMap<_, _>>())
+}
+
 /// Ask for the next frame once the last one is there. Runs before the cut is resolved, so the frame is drawn in the same update.
 pub fn step(world: &mut World) {
     let Some(job) = &world.resource::<Exporting>().job else { return };
@@ -231,10 +251,15 @@ pub fn step(world: &mut World) {
         return finish(world, Err(why.unwrap_or_else(|| "the scene was replaced".into())));
     }
     let frame = job.range[0] + job.frames.len() as u32;
+    let old = (!job.frames.is_empty()).then(|| job.models.clone());
+    if old.is_some_and(|old| old != models(world)) {
+        return finish(world, Err("a node got another model during the export".into()));
+    }
+    let Some(job) = &world.resource::<Exporting>().job else { return };
     if frame > job.range[1] {
         return finish(world, Ok(()));
     }
-    let (cut, entity, t) = (job.cut.clone(), job.entity, playhead(frame, job.duration));
+    let (cut, entity, t) = (job.cut.clone(), job.entity, playhead(frame as f32, job.duration));
     // Someone else can have moved the playhead between two frames. The first frame may go anywhere.
     let state = world.resource::<ActiveCutState>();
     if !job.frames.is_empty() && state.cut_name.as_ref() != Some(&cut) {
@@ -316,7 +341,7 @@ fn sha256(bytes: &[u8]) -> String {
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 /// Never in place of another file. One that cannot be written whole is removed again.
-fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = fs::File::create_new(path)?;
     file.write_all(bytes).and_then(|()| file.sync_all()).inspect_err(|_| _ = fs::remove_file(path))
@@ -339,7 +364,7 @@ fn finish(world: &mut World, end: Result<(), String>) {
         // On a full disk, this fails too. The name of the folder says enough.
         _ = write_new(&job.partial.join("stopped.json"), last.to_string().as_bytes());
     }
-    world.resource_mut::<Exporting>().last = Some(last);
+    *world.resource_mut::<Exporting>() = Exporting { last: Some(last), ..default() };
     // Only if the export still has the playhead.
     let gone = job.before.0.as_ref().is_some_and(|name| cuts::find(world, name).is_err());
     let mut state = world.resource_mut::<ActiveCutState>();
@@ -358,7 +383,7 @@ fn complete(job: &Job) -> std::io::Result<()> {
     let all = json!({
         "extension": concat!("il-teatrino ", env!("CARGO_PKG_VERSION")), "cut": job.cut, "node": job.node, "take": job.take, "settings": job.frozen["print"],
         "fps": sequence::FPS, "width": job.size.x, "height": job.size.y, "from": job.range[0], "to": job.range[1], "duration_frames": job.duration,
-        "post_process": job.frozen["post"], "assets": job.assets, "frames": job.frames,
+        "post_process": job.frozen["post"], "assets": job.assets, "models": job.models, "frames": job.frames,
     });
     write_new(&list, all.to_string().as_bytes())?;
     fs::rename(&job.partial, &job.folder).inspect_err(|_| _ = fs::remove_file(&list))?;
@@ -465,6 +490,7 @@ mod tests {
         assert!(stage.picture(10));
         assert_eq!((stage.files("out.partial"), stage.dir.join("out").exists()), (vec!["0000.png".to_owned()], false));
         assert_eq!((stage.last()["done"].as_u64(), stage.last()["frames"].as_u64()), (Some(1), Some(3)));
+        stage.app.world_mut().resource_mut::<Exporting>().say("The timeline is there".into());
         assert!(stage.picture(20) && stage.picture(30));
         assert!(!stage.picture(40));
         assert_eq!(stage.files("out"), ["0000.png", "0001.png", "0002.png", "sequence.json"]);
@@ -479,6 +505,8 @@ mod tests {
         }
         assert_eq!(all["frames"][1]["camera"]["eye"], json!([0.5, 0., 0.]));
         assert_eq!(all["assets"]["prop.bin"]["blake3"], blake3::hash(b"one").to_hex().as_str());
+        // What the panel said meanwhile does not hide how it ended.
+        assert!(stage.app.world().resource::<Exporting>().line().starts_with("Exported 3 frames"));
         // It makes no take, and the playhead is where it was.
         assert!(stage.app.world().get::<Takes>(stage.cut).is_none());
         assert_eq!((stage.playhead(), stage.last()["state"].as_str()), ((Some("other".into()), 0.25), Some("complete")));
@@ -521,6 +549,24 @@ mod tests {
         assert!(why["reason"].as_str().unwrap().contains("edited during the export"), "{why}");
         assert_eq!((why["done"].as_u64(), stage.dir.join("out").exists()), (Some(2), false));
         assert_eq!(stage.playhead(), (Some("other".into()), 0.25));
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn another_model_stops_it_and_a_finished_export_knows_its_models() {
+        let mut stage = stage("models", 3);
+        let source = |path: &str| jackdaw_extension::scene::GltfSource { path: path.into(), scene_index: 0 };
+        let chair = stage.app.world_mut().spawn((SceneNodeId(7), source("prop.bin"))).id();
+        stage.begin(&[]).unwrap();
+        while stage.picture(1) {}
+        assert_eq!(stage.json("out/sequence.json")["models"], json!({"7": ["prop.bin", 0]}));
+        fs::rename(stage.dir.join("out"), stage.dir.join("first")).unwrap();
+        fs::write(stage.dir.join("other.bin"), "two").unwrap();
+        stage.begin(&[]).unwrap();
+        assert!(stage.picture(1));
+        stage.app.world_mut().entity_mut(chair).insert(source("other.bin"));
+        while stage.picture(2) {}
+        assert!(stage.last()["reason"].as_str().is_some_and(|r| r.contains("another model")), "{}", stage.last());
         fs::remove_dir_all(stage.dir).unwrap();
     }
 

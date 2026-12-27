@@ -47,7 +47,7 @@ pub struct SceneInputs<'w, 's> {
 pub struct Followed(Option<(String, Vec3, Option<Vec3>)>);
 impl Followed {
     /// The place for this cut. None if the camera follows nobody, or the cut was not drawn yet.
-    pub(super) fn of(&self, cut: &str) -> Option<(Vec3, Option<Vec3>)> {
+    pub fn of(&self, cut: &str) -> Option<(Vec3, Option<Vec3>)> {
         self.0.as_ref().filter(|(name, ..)| name == cut).map(|(_, at, look)| (*at, *look))
     }
 }
