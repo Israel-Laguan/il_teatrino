@@ -957,6 +957,24 @@ fn a_new_lens_shows_what_the_cut_showed_before() {
             assert!((before - after).abs() < 1e-3, "{before} {after}");
         }
     }
+    // An angle that is missing is drawn as another one.
+    for (start, end) in [(40., 0.), (0., 30.), (0., 0.), (1., 1.), (178., 2.)] {
+        let own = IlTeatrinoCut { start_fov: start, end_fov: end, duration_frames: 61, ..default() };
+        let lens = camera::IlTeatrinoLens::of_cut(&own);
+        for t in [0., 1.] {
+            let [before, after] = [None, Some(&lens)].map(|l| camera::sample_cut_camera(&own, l, t, None).fov_deg);
+            assert!((before - after).abs() < 1e-3, "{start} {end} at {t}: {before} {after}");
+        }
+    }
+    // Another sensor needs another focal length for the same picture.
+    w.get_mut::<camera::IlTeatrinoLens>(a).unwrap().start_sensor_height_mm = 12.;
+    let plan = spread::plan(w, a, &json!({"lens": ["start_sensor_height_mm"]}), &[b]).unwrap();
+    let (own, lens) = (w.get::<IlTeatrinoCut>(b).unwrap(), plan.writes[0].1.lens.as_ref().unwrap());
+    assert!(lens.start_sensor_height_mm == 12. && plan.rows.iter().any(|r| r["setting"] == "lens.start_focal_length_mm"));
+    for t in [0., 1.] {
+        let [before, after] = [None, Some(lens)].map(|l| camera::sample_cut_camera(own, l, t, None).fov_deg);
+        assert!((before - after).abs() < 1e-3, "{before} {after}");
+    }
     // The other way round, a cut without a lens gives what it shows, and not the 50 mm of a new one.
     let plan = spread::plan(w, b, &json!({"lens": ["start_focal_length_mm"]}), &[a]).unwrap();
     let focal = plan.rows[0]["new"].as_f64().unwrap();

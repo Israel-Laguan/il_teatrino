@@ -67,6 +67,12 @@ fn with_lens(changes: &Value, own: &IlTeatrinoCut) -> (Value, bool) {
         out.as_object_mut().map(|o| o.remove("lens"));
         return (out, false);
     }
+    for (height, focal) in [("start_sensor_height_mm", "start_focal_length_mm"), ("end_sensor_height_mm", "end_focal_length_mm")] {
+        // The same picture on another sensor.
+        if let (Some(new), Some(old), Some(length)) = (chosen.get(height).and_then(Value::as_f64), lens[height].as_f64(), lens[focal].as_f64()) {
+            lens[focal] = json!((length * new / old) as f32);
+        }
+    }
     chosen.iter().for_each(|(k, v)| lens[k] = v.clone());
     out["lens"] = lens;
     (out, true)

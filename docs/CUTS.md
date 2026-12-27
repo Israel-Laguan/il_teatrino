@@ -80,7 +80,7 @@ To use settings of the active cut elsewhere, open the **Compare** window:
 4. **Change all** writes them as one undo step.
 
 - **A value that this cut has from the scene is cleared in the others too**, so that they follow the scene as well. The list says "from the scene".
-- A cut without a lens that gets a part of one keeps its start and its end as they were. Between them, a lens zooms a little differently, so the list has its focal lengths too.
+- A cut without a lens that gets only lens settings keeps its start and its end as they were, unless you chose a focal length. Between them, a lens zooms a little differently, so the list has its focal lengths too.
 - If anything in these cuts changes after the list, the change is refused. Make the list again.
 - Takes are never touched. If the picture of a cut changes, a new photo keeps it as a take.
 - [`cut.spread`](MCP_TOOLS.md#example-use-settings-in-other-cuts) does the same, in two calls.

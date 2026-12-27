@@ -88,13 +88,13 @@ fn label(take: u32, chosen: bool, photos: usize, changed: bool) -> String {
 pub(super) fn refresh(
     mut commands: Commands,
     mut lists: Query<(Entity, &mut TakeList)>,
-    cuts: Query<(Entity, &IlTeatrinoCut, Option<&Takes>)>,
+    cuts: Query<(Entity, &IlTeatrinoCut, Option<&Takes>, Has<stage::core_eval::ImportedCut>)>,
     active: Res<ActiveCutState>,
     marks: Option<Res<cuts::compare::Marks>>,
     mut last: Local<(Option<String>, Takes)>,
 ) {
-    let cut = cuts.iter().find(|(_, c, _)| Some(&c.name) == active.cut_name.as_ref());
-    let now = cut.and_then(|(.., t)| t);
+    let cut = cuts.iter().filter(|c| Some(&c.1.name) == active.cut_name.as_ref()).min_by_key(|c| c.3);
+    let now = cut.and_then(|c| c.2);
     // Reading the takes of a long cut every frame would be slow.
     let same = !marks.as_ref().is_some_and(DetectChanges::is_changed) && last.0 == active.cut_name && now.map_or(last.1 == Takes::default(), |t| last.1 == *t);
     if same && lists.iter().all(|(_, l)| l.0.is_some()) {
@@ -290,6 +290,8 @@ mod tests {
             .add_systems(Update, refresh);
         let w = app.world_mut();
         let takes = Takes { takes: [("1".to_owned(), r#"{"photos":[{}]}"#.to_owned())].into(), ..default() };
+        // It is found first, because its kind of entity is older.
+        let imported = w.spawn((IlTeatrinoCut { name: "other".into(), ..default() }, stage::core_eval::ImportedCut)).id();
         let cut = w.spawn((IlTeatrinoCut { name: "a".into(), ..default() }, takes)).id();
         let gone = w.spawn_empty().id();
         let list = w.spawn((TakeList::default(), Node::default())).id();
@@ -299,6 +301,9 @@ mod tests {
             app.world().get::<TakeList>(list).unwrap().0.as_ref().unwrap()[0].1.clone()
         };
         assert_eq!(shown(&mut app, gone), "Take 1");
+        assert_eq!(shown(&mut app, cut), "Take 1, scene changed");
+        // For a moment, there are two after the first change of a cut from a manifest. The one in the document counts.
+        app.world_mut().entity_mut(imported).insert(IlTeatrinoCut { name: "a".into(), ..default() });
         assert_eq!(shown(&mut app, cut), "Take 1, scene changed");
     }
 }
