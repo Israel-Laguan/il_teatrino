@@ -565,6 +565,20 @@ mod tests {
     }
 
     #[test]
+    fn new_post_processing_stops_it_before_the_picture_is_asked_for() {
+        let mut stage = stage("post", 3);
+        stage.begin(&[]).unwrap();
+        assert!(stage.picture(1));
+        // The camera is set up again for it, and the settings are still those of the start.
+        stage.app.update();
+        stage.app.world_mut().resource_mut::<post_process::ActivePostProcess>().0.enabled = true;
+        while stage.picture(2) {}
+        assert_eq!((stage.last()["done"].as_u64(), stage.files("out.partial")), (Some(1), vec!["0000.png".into(), "stopped.json".into()]));
+        assert!(stage.last()["reason"].as_str().unwrap().contains("edited during the export"), "{}", stage.last());
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
     fn a_file_that_changes_between_two_frames_stops_it() {
         let mut stage = stage("file", 3);
         stage.begin(&[]).unwrap();

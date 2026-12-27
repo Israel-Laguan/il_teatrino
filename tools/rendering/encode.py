@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -61,10 +62,9 @@ def encode(folder, out, height=None):
         except FileExistsError:
             raise
         except OSError:
-            # Some drives have no links.
-            if out.exists():
-                raise FileExistsError(f'{out} exists') from None
-            part.rename(out)
+            # Some drives have no links. This refuses a file that exists, too.
+            with part.open('rb') as made, out.open('xb') as file:
+                shutil.copyfileobj(made, file)
     return streams[0]
 
 

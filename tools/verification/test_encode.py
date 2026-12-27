@@ -1,4 +1,4 @@
-"""The video tool refuses what is not a whole export, and leaves other files alone. Needs ffmpeg.
+"""The video tool refuses what is not a whole export, and leaves other files alone. Needs Pillow, ffmpeg and ffprobe.
 
 python3 -m unittest tools.verification.test_encode
 """
@@ -50,6 +50,18 @@ class Encode(unittest.TestCase):
         with mock.patch.object(encode.subprocess, 'run', slow), self.assertRaises(FileExistsError):
             encode.encode(self.folder, out)
         self.assertEqual(out.read_text(), 'mine')
+        out.unlink()
+        # On a drive without links, it comes in the last moment.
+        def link(*_):
+            out.write_text('mine')
+            raise PermissionError
+        with mock.patch.object(encode.os, 'link', link), self.assertRaises(FileExistsError):
+            encode.encode(self.folder, out)
+        self.assertEqual(out.read_text(), 'mine')
+        out.unlink()
+        with mock.patch.object(encode.os, 'link', side_effect=PermissionError):
+            encode.encode(self.folder, out)
+        self.assertGreater(out.stat().st_size, 500)
 
     def test_what_is_not_whole_is_refused(self):
         def refused(words, **more):
