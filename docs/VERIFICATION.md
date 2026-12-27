@@ -243,7 +243,7 @@ An automated test turns the chest once around while a hand holds on to a prop th
 
 #### Gestures
 
-Fitted once to the skin of `Female_Adult_01.low.glb`, for both hands, and rendered outside the editor. `hand_controls` captured them in the editor on 2026-12-25. All 65 finger, wrist and rest states of the five bodies are within 0.05° of what was asked for. **A person still has to review the sheets.**
+Fitted once to the skin of `Female_Adult_01.low.glb`, for both hands, and rendered outside the editor. `hand_controls` captured them in the editor on 2026-12-25. All 65 finger, wrist and rest states of the five bodies are within 0.05° of what was asked for. A person reviewed the sheets and accepted them on 2026-12-27.
 
 - `fist`, `point` and `victory`: the thumb touches the fingers below it within 0.7 mm.
 - `pinch`, `precision`, `write`: the thumb touches what it holds. In `write`, thumb and index finger are about 6 mm apart, around the pen.
