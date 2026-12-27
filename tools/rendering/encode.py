@@ -7,8 +7,10 @@ It checks every frame first. It refuses a folder that is not complete, and a vid
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
+import tempfile
 
 
 def read(folder):
@@ -21,7 +23,10 @@ def read(folder):
     if [f['frame'] for f in sequence['frames']] != list(range(first, last+1)):
         raise ValueError(f'{folder} does not have every frame from {first} to {last}')
     for frame in sequence['frames']:
-        path = folder/frame['file']
+        # The name that ffmpeg reads.
+        path = folder/f"{frame['frame']:04}.png"
+        if frame['file'] != path.name:
+            raise ValueError(f"{folder} has {frame['file']} in place of {path.name}")
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != frame['sha256']:
             raise ValueError(f'{path} is missing or has changed')
     return sequence
@@ -32,6 +37,8 @@ def encode(folder, out, height=None):
     sequence = read(folder)
     if out.exists():
         raise FileExistsError(f'{out} exists')
+    if height is not None and height < 2:
+        raise ValueError('the height must be 2 or more')
     if out.suffix != '.mp4':
         raise ValueError('the video must end in .mp4')
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -40,17 +47,24 @@ def encode(folder, out, height=None):
     look = f'scale={size}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p'
     colours = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv']
     # A video that stops halfway does not get the name of a finished one.
-    part = out.with_name(out.stem+'.part.mp4')
-    try:
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', f"{sequence['fps']:g}", '-start_number', str(sequence['from']), '-i', str(folder/'%04d.png'),
+    with tempfile.TemporaryDirectory(dir=out.parent, prefix='.encode-') as work:
+        part = Path(work)/'video.mp4'
+        subprocess.run(['ffmpeg', '-v', 'error', '-framerate', f"{sequence['fps']:g}", '-start_number', str(sequence['from']), '-i', str(folder/'%04d.png'),
                         '-frames:v', str(len(sequence['frames'])), '-vf', look, '-c:v', 'libx264', '-crf', '16', '-preset', 'slow', *colours, '-an', '-movflags', '+faststart', str(part)], check=True)
         probe = ['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,nb_read_frames,width,height,avg_frame_rate', '-of', 'json', str(part)]
         streams = json.loads(subprocess.run(probe, check=True, capture_output=True, text=True).stdout)['streams']
         if [s['codec_type'] for s in streams] != ['video'] or int(streams[0]['nb_read_frames']) != len(sequence['frames']):
             raise RuntimeError(f'the video does not have the {len(sequence["frames"])} frames of the export: {streams}')
-        part.rename(out)
-    finally:
-        part.unlink(missing_ok=True)
+        # Unlike a rename, a link never takes the place of a file that came meanwhile.
+        try:
+            os.link(part, out)
+        except FileExistsError:
+            raise
+        except OSError:
+            # Some drives have no links.
+            if out.exists():
+                raise FileExistsError(f'{out} exists') from None
+            part.rename(out)
     return streams[0]
 
 

@@ -146,7 +146,9 @@ pub fn compare(world: &mut World) {
         .filter_map(|(e, s)| Some((e, s.cut.clone(), s.frozen.as_ref()?["print"].clone())))
         .collect();
     for (e, cut, print) in waiting {
-        let now = cuts::find(world, &cut).ok().and_then(|cut| cuts::takes::freeze(world, cut));
+        // The name inside the cut, as everywhere in a request. It can be the id of another one.
+        let cut = world.query::<(Entity, &IlTeatrinoCut)>().iter(world).find(|(_, c)| c.name == cut).map(|(e, _)| e);
+        let now = cut.and_then(|cut| cuts::takes::freeze(world, cut));
         if now.is_none_or(|now| now["print"] != print)
             && let Some(mut still) = world.get_mut::<Still>(e)
         {

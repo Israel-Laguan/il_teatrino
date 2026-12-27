@@ -99,7 +99,7 @@ pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {
     (1..10_000).map(|i| folder.join(format!("{}-f{frame:03}-{i}.png", clean(cut))).to_string_lossy().into_owned()).find(free)
 }
 
-pub(super) fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {
+fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = fs::File::create(path)?;
     file.write_all(bytes)?;
     file.sync_all()

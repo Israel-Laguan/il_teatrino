@@ -346,7 +346,7 @@ def main():
     if args.command in ('capture', 'videos'):
         if unknown := set(args.names)-set(DEMOS):
             parser.error(f'there is no {", ".join(sorted(unknown))}. Use {", ".join(DEMOS)}')
-        return dict(capture=capture, videos=videos)[args.command](args.out.resolve(), args.names or list(DEMOS), args.port)
+        return dict(capture=capture, videos=videos)[args.command](args.out.resolve(), list(dict.fromkeys(args.names)) or list(DEMOS), args.port)
     SCENES.mkdir(parents=True, exist_ok=True)
     for name in DEMOS:
         path = SCENES/f'{name}.bsn'

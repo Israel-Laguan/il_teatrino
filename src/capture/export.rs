@@ -19,6 +19,7 @@ pub struct Exporting {
 struct Job {
     cut: String,
     node: Option<String>,
+    entity: Entity,
     take: Option<u32>,
     /// Everything that the cut showed at the start. Every frame has to show the same.
     frozen: serde_json::Value,
@@ -180,6 +181,7 @@ fn begin(world: &mut World, params: &OperatorParameters) -> Result<serde_json::V
     let job = Job {
         cut: own.name.clone(),
         node,
+        entity: cut,
         take,
         frozen,
         duration: own.duration_frames,
@@ -222,7 +224,7 @@ pub fn step(world: &mut World) {
     let Some(job) = &world.resource::<Exporting>().job else { return };
     if let Some(camera) = job.camera {
         if world.get_entity(camera).is_ok() {
-            return;
+            return follow(world, camera);
         }
         // Whoever took the request away has said why. A scene that is replaced takes it away without a word.
         let why = world.resource_mut::<CaptureReadiness>().last_error.take();
@@ -232,27 +234,48 @@ pub fn step(world: &mut World) {
     if frame > job.range[1] {
         return finish(world, Ok(()));
     }
-    let (cut, t, size, frozen) = (job.cut.clone(), playhead(frame, job.duration), job.size, job.frozen.clone());
-    let path = job.partial.join(format!("{frame:04}.png")).to_string_lossy().into_owned();
+    let (cut, entity, t) = (job.cut.clone(), job.entity, playhead(frame, job.duration));
     // Someone else can have moved the playhead between two frames. The first frame may go anywhere.
     let state = world.resource::<ActiveCutState>();
     if !job.frames.is_empty() && state.cut_name.as_ref() != Some(&cut) {
         return finish(world, Err("another cut was shown, or this one got another name".into()));
     }
-    let found = match cuts::find(world, &cut) {
-        Ok(found) => found,
-        Err(reason) => return finish(world, Err(reason)),
-    };
+    // Not by its name, which can be the id of another cut.
+    if world.get::<IlTeatrinoCut>(entity).is_none() {
+        return finish(world, Err("the cut is gone".into()));
+    }
     *world.resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some(cut), t };
-    let camera = world.run_system_cached_with(set_up, Request { cut: found, t, size, cel: false, path }).ok().flatten();
+    ask(world, std::time::Instant::now());
+}
+/// Set up the camera for the frame at the playhead. `since` is when this frame was first asked for.
+fn ask(world: &mut World, since: std::time::Instant) {
+    let t = world.resource::<ActiveCutState>().t;
+    let Some(job) = &world.resource::<Exporting>().job else { return };
+    let path = job.partial.join(format!("{:04}.png", job.range[0] + job.frames.len() as u32)).to_string_lossy().into_owned();
+    let (request, frozen) = (Request { cut: job.entity, t, size: job.size, cel: false, path }, job.frozen.clone());
+    let camera = world.run_system_cached_with(set_up, request).ok().flatten();
     let Some(camera) = camera else { return finish(world, Err("the camera cannot be set up".into())) };
     if let Some(mut still) = world.get_mut::<Still>(camera) {
         still.frozen = Some(frozen);
         still.exported = true;
+        still.since = since;
     }
     if let Some(job) = &mut world.resource_mut::<Exporting>().job {
         job.camera = Some(camera);
     }
+}
+/// A camera that follows an actor needs its place in this frame, which is only known once the frame was drawn. Until the picture is
+/// asked for, the camera is set up again whenever it has moved. An edit is still found, because the settings are compared.
+fn follow(world: &mut World, camera: Entity) {
+    let moved = |In(camera): In<Entity>, stills: Query<&Still>, inputs: inputs::SceneInputs| {
+        stills.get(camera).is_ok_and(|still| !still.dispatched && inputs.camera_changed(still) == Some(true))
+    };
+    if !world.run_system_cached_with(moved, camera).unwrap_or(false) {
+        return;
+    }
+    let since = world.get::<Still>(camera).map_or_else(std::time::Instant::now, |s| s.since);
+    world.despawn(camera);
+    ask(world, since);
 }
 
 /// Take the picture of a frame. The request is over, and its inputs did not change until now.
@@ -292,18 +315,11 @@ fn sha256(bytes: &[u8]) -> String {
     use sha2::Digest;
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
-/// The file appears whole or not at all, and never in place of another one.
+/// Never in place of another file. One that cannot be written whole is removed again.
 fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if taken(path) {
-        return Err(std::io::ErrorKind::AlreadyExists.into());
-    }
-    let mut part = path.as_os_str().to_owned();
-    part.push(".part");
-    let written = publish::write_synced(&part.to_string_lossy(), bytes).and_then(|()| fs::rename(&part, path));
-    if written.is_err() {
-        _ = fs::remove_file(&part);
-    }
-    written
+    use std::io::Write;
+    let mut file = fs::File::create_new(path)?;
+    file.write_all(bytes).and_then(|()| file.sync_all()).inspect_err(|_| _ = fs::remove_file(path))
 }
 
 /// Give the folder its name, or say in it why it is not complete. The playhead goes back.
@@ -505,6 +521,37 @@ mod tests {
         assert!(why["reason"].as_str().unwrap().contains("edited during the export"), "{why}");
         assert_eq!((why["done"].as_u64(), stage.dir.join("out").exists()), (Some(2), false));
         assert_eq!(stage.playhead(), (Some("other".into()), 0.25));
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn a_camera_that_follows_a_moving_actor_is_there_in_every_frame() {
+        let mut stage = stage("follow", 4);
+        let world = stage.app.world_mut();
+        world.spawn((Name::new("Walker"), GlobalTransform::IDENTITY));
+        let lens = camera::IlTeatrinoLens { follow_entity: "Walker".into(), ..default() };
+        world.entity_mut(stage.cut).insert(lens);
+        // As the editor does it: the place of an actor follows the playhead at the end of an update.
+        stage.app.add_systems(PostUpdate, |state: Res<ActiveCutState>, mut all: Query<&mut GlobalTransform, With<Name>>| {
+            all.iter_mut().for_each(|mut t| *t = GlobalTransform::from_xyz(state.t * 3., 0., 0.));
+        });
+        stage.begin(&[]).unwrap();
+        while stage.picture(1) {}
+        assert_eq!(stage.last()["state"], "complete", "{}", stage.last());
+        let all = stage.json("out/sequence.json");
+        let eyes: Vec<_> = all["frames"].as_array().unwrap().iter().map(|f| f["camera"]["eye"][0].as_f64().unwrap().round()).collect();
+        assert_eq!(eyes, [0., 1., 2., 3.]);
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn a_cut_whose_name_is_the_id_of_another_one_can_be_exported() {
+        let mut stage = stage("id", 2);
+        // The other cut has the id 1.
+        stage.app.world_mut().get_mut::<IlTeatrinoCut>(stage.cut).unwrap().name = "1".into();
+        stage.begin(&[("cut", PropertyValue::String("2".into()))]).unwrap();
+        while stage.picture(1) {}
+        assert_eq!(stage.last()["state"], "complete", "{}", stage.last());
         fs::remove_dir_all(stage.dir).unwrap();
     }
 

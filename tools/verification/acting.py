@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 import urllib.request
 
@@ -822,17 +823,16 @@ def setting(folder):
 def export(out, folder, project, port):
     """Frames for a video are the same pictures as photos, and a folder without `.partial` is always complete."""
     two_cuts(project)
-    folder = folder/time.strftime('%Y%m%d-%H%M%S')
-    folder.mkdir(parents=True)
+    folder = Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'), dir=folder))
     checks, size = {}, 480
 
     def start(log):
         editor = Session(out/'profile', 'empty.bsn', log=log, port=port, size='1500x1700')
-        editor.open('two.bsn', 'acting', 2)
-        editor.measure(10)
         return editor, Stage(editor, folder)
     editor, stage = start('export1.log')
     with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
         part = dict(cut='acting', width=size, height=size)
         # The nodes get lasting ids with the first save, and the settings of a cut name them.
         editor.client.call('save_scene')
@@ -872,7 +872,7 @@ def export(out, folder, project, port):
         stage.show('acting', 0)
         editor.op('cut.export', path=str(folder/'edited'), **part)
         wait(lambda n: n['done'] >= 2)
-        for op, more in [('cut.export', {}), ('cut.apply', dict(name='second')), ('cut.goto_end', {}), ('animation.play', {}), ('cut.capture', dict(path=str(folder/'no.png'), preview=True))]:
+        for op, more in [('cut.export', {}), ('cut.apply', dict(name='second')), ('cut.goto_end', {}), ('animation.play', {}), ('canonical.apply_pose_json', dict(entity='Actor0', json='{"id": "still"}')), ('cut.capture', dict(path=str(folder/'no.png'), preview=True))]:
             refused(stage, op, 'frames are being exported', **more)
         stage.check('a refusal does not stop it', editor.exported()['state'] == 'running')
         editor.op('cut.change', history=True, cut='acting', changes='{"cut":{"notes":"while it runs"}}')
@@ -896,6 +896,17 @@ def export(out, folder, project, port):
         wait(lambda n: n['done'] >= 1)
         end = report(editor.op('cut.export_stop'))
         stage.check('it can be stopped', end['state'] == 'stopped' and (folder/'stopped.partial/stopped.json').exists() and stage.document() == document, end)
+
+        # A camera that follows an actor on its way.
+        follow = {'lens': {'follow_entity': 'Actor0'}, 'nodes': {'Actor0': {'track': {'start': [-.45, 0, 0], 'end': [1.5, 0, .5]}}}}
+        editor.op('cut.change', history=True, cut='acting', changes=json.dumps(follow))
+        editor.export(folder/'follow', size, size, cut='acting', **{'from': 58, 'to': 61})
+        stage.show('acting', 60)
+        editor.measure(6)
+        editor.capture(folder/'follow.png', size, size)
+        eyes = [f['camera']['eye'][0] for f in encode.read(folder/'follow')['frames']]
+        stage.check('a camera that follows an actor moves with it', eyes == sorted(set(eyes)) and (pixels(folder/'follow.png') == pixels(folder/'follow/0060.png')).all(), eyes)
+        stage.history('undo')
 
         # A cut of one frame, whose end is somewhere else.
         editor.op('cut.change', history=True, cut='second', changes='{"cut":{"duration_frames":1,"end_eye":[1,1.5,2.4]}}')
@@ -936,6 +947,8 @@ def export(out, folder, project, port):
     # Another session. T-005: now and then a pixel differs, and the cause is not known.
     editor, stage = start('export2.log')
     with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
         editor.export(folder/'again', size, size, cut='acting', **{'from': 40, 'to': 59})
         found = differences(folder/'one', folder/'again')
         print('Another session:', found or 'every pixel is equal', flush=True)

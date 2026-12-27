@@ -394,7 +394,7 @@ Repeated on 2026-12-27 at `2ef150b`: all ten sheets are equal to the ones in the
 - `handoff` bends the wrists up to 2° too far sideways. It was 20° until the baton lay higher, nearer and tilted by 15°. Both stay as they are for now.
 - A prop cannot be held from below unless the clip turns the palm up ([T-121](../tracker/TASKS.md)).
 
-**Videos.** This exports every frame of the acting at 1440 by 1440 and makes a silent MP4 of 720 by 720 from it. It needs ffmpeg, about 150 MB for each scene while it runs, and 3 to 4 minutes for each scene on 4 virtual cores with software rendering. The videos are in `dist/demos/`, outside of git.
+**Videos.** This exports every frame of the acting at 1440 by 1440 and makes a silent MP4 of 720 by 720 from it. It needs ffmpeg and ffprobe, about 150 MB for each scene while it runs, and 3 to 4 minutes for each scene on 4 virtual cores with software rendering. The videos are in `dist/demos/`, outside of git.
 
 ```bash
 python3 -m tools.rendering.demos videos dist/acting

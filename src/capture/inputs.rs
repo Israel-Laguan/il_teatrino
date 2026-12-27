@@ -63,12 +63,22 @@ impl SceneInputs<'_, '_> {
             return Some("scene revision changed");
         }
         // Requests built without an authored camera have nothing to compare.
-        let (Some(_), Some(post)) = (still.settings.get("eye"), &self.post) else { return None };
-        let Some((cut, lens)) = self.cuts.iter().find(|(c, _)| c.name == still.cut) else { return Some("cut removed") };
+        if still.settings.get("eye").is_none() || self.post.is_none() {
+            return None;
+        }
+        match self.camera_changed(still) {
+            None => Some("cut removed"),
+            Some(changed) => changed.then_some("camera or renderer settings changed"),
+        }
+    }
+    /// Whether the camera or the post-processing is another one by now. None if the cut is gone.
+    pub(super) fn camera_changed(&self, still: &Still) -> Option<bool> {
+        let post = self.post.as_ref()?;
+        let (cut, lens) = self.cuts.iter().find(|(c, _)| c.name == still.cut)?;
         let sample = camera::sample_cut_camera(cut, lens, still.sample, resolve_follow_pos(lens, &self.named));
         let live = camera_settings(&sample, &post.0);
         let same = live.as_object().unwrap().iter().all(|(key, value)| still.settings.get(key) == Some(value));
-        (!same).then_some("camera or renderer settings changed")
+        Some(!same)
     }
 
     /// Hash everything the frame draws: geometry, materials, poses, morphs and lights.
