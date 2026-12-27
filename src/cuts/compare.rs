@@ -5,17 +5,21 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use takes::Takes;
 
-/// The photo of a take that is compared, and its playhead.
+/// The photo of a take that is compared, and where in the cut it was made, in frames.
 type Photo = (String, f64);
+/// The length can have changed since, so this counts with that of the take. In a cut of one frame, start and end are two places.
+fn place(take: &Value, t: f64) -> f64 {
+    t.clamp(0., 1.) * take["cut"]["duration_frames"].as_f64().map_or(1., |f| (f - 1.).max(1.))
+}
 /// The photos whose files are there, the newest last.
 fn photos(take: &Value) -> Vec<Photo> {
-    let all = take["photos"].as_array().into_iter().flatten().filter_map(|p| Some((p["path"].as_str()?.to_owned(), p["t"].as_f64()?)));
+    let all = take["photos"].as_array().into_iter().flatten().filter_map(|p| Some((p["path"].as_str()?.to_owned(), place(take, p["t"].as_f64()?))));
     all.filter(|(path, _)| Path::new(path).is_file()).collect()
 }
 /// The newest two photos of the same frame, or else the newest of each.
 fn pair(a: Vec<Photo>, b: Vec<Photo>) -> ([Option<Photo>; 2], bool) {
     for right in b.iter().rev() {
-        if let Some(left) = a.iter().rev().find(|left| (left.1 - right.1).abs() < 1e-4) {
+        if let Some(left) = a.iter().rev().find(|left| (left.1 - right.1).abs() < 1e-3) {
             return ([Some(left.clone()), Some(right.clone())], true);
         }
     }
@@ -41,6 +45,23 @@ fn differences(a: &Value, b: &Value) -> Vec<Value> {
         let (a, b) = (&a["nodes"][id], &b["nodes"][id]);
         let name = a["name"].as_str().or(b["name"].as_str()).unwrap_or(id);
         let shown = |node: &Value| node.is_object() && node["values"][SHOWN] != false;
+        if a.is_object() != b.is_object() {
+            // A take has every actor and light, but an object only if the cut sets something on it.
+            let (node, first) = if a.is_object() { (a, true) } else { (b, false) };
+            let sides = |v: Value, other: Value| if first { (v, other) } else { (other, v) };
+            let mut row = |setting: &str, (a, b): (Value, Value)| out.push(json!({"node": name, "setting": setting, "a": a, "b": b}));
+            let always = node["fixed"].as_object().is_some_and(|f| !f.is_empty())
+                || node["values"].as_object().is_some_and(|v| v.keys().any(|k| k.starts_with("light.")));
+            if always {
+                if shown(node) {
+                    row("in the scene", sides(json!(true), json!(false)));
+                }
+            } else {
+                let set = node["set"].as_array().into_iter().flatten().filter_map(Value::as_str);
+                set.for_each(|k| row(k, sides(node["values"][k].clone(), Value::Null)));
+            }
+            continue;
+        }
         match (shown(a), shown(b)) {
             (false, false) => {}
             (true, true) => {
@@ -75,7 +96,14 @@ pub fn report(world: &World, cut: Entity, numbers: [u32; 2]) -> Result<Value, St
     }
     let all = differences(&a, &b);
     if a["rest"] != b["rest"] {
-        notes.push("other objects of the scene were added, removed or moved between the takes".into());
+        let objects = |take: &Value| take["nodes"].as_object().into_iter().flatten().map(|n| n.0.clone()).collect::<BTreeSet<_>>();
+        let words = if objects(&a) == objects(&b) {
+            "other objects of the scene were added, removed or moved between the takes"
+        } else {
+            // The object that only one take has is in here for the other one.
+            "the takes do not say whether other objects of the scene changed too"
+        };
+        notes.push(words.into());
     }
     if a["manifest"] != b["manifest"] {
         notes.push("the manifest of the core scene changed between the takes".into());
@@ -83,11 +111,12 @@ pub fn report(world: &World, cut: Entity, numbers: [u32; 2]) -> Result<Value, St
     if a["print"] == b["print"] {
         notes.push("both takes show the same. Only nodes that are not in shot differ".into());
     }
-    let last = world.get::<IlTeatrinoCut>(cut).map_or(0, |c| c.duration_frames.saturating_sub(1));
-    let frame = |t: f64| (t.clamp(0., 1.) * f64::from(last)).round() as u32;
-    let side = |i: usize| json!({"take": numbers[i], "photo": chosen[i].as_ref().map(|p| &p.0), "frame": chosen[i].as_ref().map(|p| frame(p.1))});
+    let side = |i: usize, take: &Value| {
+        let last = (take["cut"]["duration_frames"].as_f64().unwrap_or(1.) - 1.).max(0.);
+        json!({"take": numbers[i], "photo": chosen[i].as_ref().map(|p| &p.0), "frame": chosen[i].as_ref().map(|p| p.1.min(last).round() as u32)})
+    };
     Ok(
-        json!({"cut": world.get::<IlTeatrinoCut>(cut).map(|c| &c.name), "a": side(0), "b": side(1), "same_frame": same_frame, "differences": all, "notes": notes}),
+        json!({"cut": world.get::<IlTeatrinoCut>(cut).map(|c| &c.name), "a": side(0, &a), "b": side(1, &b), "same_frame": same_frame, "differences": all, "notes": notes}),
     )
 }
 /// Both pictures in one, at the size that they have.
@@ -396,6 +425,11 @@ mod tests {
         assert_eq!(names(pair(a.clone(), photos(&[("b0", 0.), ("b5", 0.500_000_1), ("b1", 1.)]))), ("a5-new b5".into(), true));
         assert_eq!(names(pair(a.clone(), photos(&[("b2", 0.2), ("b3", 0.3)]))), ("a9 b3".into(), false));
         assert_eq!(names(pair(a, vec![])), ("a9 ".into(), false));
+        // Half of a long cut is another frame than half of a short one.
+        let at = |frames: u32, t: f64| place(&json!({"cut": {"duration_frames": frames}}), t);
+        assert_eq!((at(121, 0.5), at(61, 0.5), at(61, 1.)), (60., 30., 60.));
+        // One frame has a start and an end.
+        assert_ne!(at(1, 0.), at(1, 1.));
     }
 
     #[test]
@@ -411,6 +445,14 @@ mod tests {
         assert_eq!(rows(&a, &b), ["null cut.end_fov 40.0 30.0", r#""Neo" character.clip "idle" "walk""#, r#""Neo" character.seed 1 2"#]);
         assert_eq!(rows(&a, &take(40., node(false, "walk", 1))), [r#""Neo" shown true false"#]);
         assert!(rows(&take(40., node(false, "idle", 1)), &take(40., node(false, "walk", 2))).is_empty());
+        // A chair is only in a take if the cut sets something on it. Without that, it still can be in the picture.
+        let nothing = json!({"cut": {"end_fov": 40.}, "post": {"grain": 0}, "nodes": {}});
+        let chair = |values: Value, set: Value| take(40., json!({"name": "Chair", "values": values, "set": set, "fixed": {}}));
+        assert_eq!(rows(&nothing, &chair(json!({"shown": false}), json!(["shown"]))), [r#""Chair" shown null false"#]);
+        let red = chair(json!({"shown": true, "material.seat": "#ff0000", "track.via_t": 0}), json!(["material.seat"]));
+        assert_eq!(rows(&red, &nothing), [r##""Chair" material.seat "#ff0000" null"##]);
+        // An actor or a light is always in a take, so this one was not there.
+        assert_eq!(rows(&nothing, &a), [r#""Neo" in the scene false true"#]);
         let mut lens = a.clone();
         lens["lens"] = object(&camera::IlTeatrinoLens::default(), &[]);
         assert!(rows(&a, &lens).is_empty());

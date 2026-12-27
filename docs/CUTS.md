@@ -60,7 +60,7 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 
 The **Compare** window shows two takes side by side, with every setting that differs. It starts with the chosen take and the current one, and **Left** and **Right** pick others. It shows photos of the same frame if there are any, and otherwise says that the frames differ. **Choose take** below a picture marks the good one. **Save side by side** writes both pictures as one new file to the photos folder.
 
-`take.compare` reports the same for `a` and `b`, and writes the picture to `path`, or to a new name with `save`. Actors that are in shot in neither take are left out.
+`take.compare` reports the same for `a` and `b`, and writes the picture to `path`, or to a new name with `save`. Actors that are in shot in neither take are left out. An object such as a chair is only in a take if the cut sets something on it. For the other take, the list then says "nothing", which means the value of the scene.
 
 ### Takes from an older scene
 

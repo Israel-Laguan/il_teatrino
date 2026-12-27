@@ -202,6 +202,13 @@ fn items(w: &mut World, view: &mut View) -> Vec<Item> {
         w.resource_mut::<Files>().said.clear();
         *view = View { cut: Some(cut), drawn: std::mem::take(&mut view.drawn), pictures: std::mem::take(&mut view.pictures), ..default() };
     }
+    // One that was erased cannot be unticked. A cut of a core scene is another node once it is in the document.
+    let all: Vec<_> = cuts::order::all(w).into_iter().map(|c| c.0).collect();
+    let before = view.to.len();
+    view.to.retain(|e| all.contains(e));
+    if view.to.len() != before {
+        view.list = None;
+    }
     let mut out = vec![Item::Title(format!("Takes of {name}"))];
     out.extend(takes_part(w, view, cut));
     out.extend(spread_part(w, view, cut, &name));
@@ -218,12 +225,16 @@ fn load(w: &mut World, path: &str) -> Option<Handle<Image>> {
     let picture = Image::from_dynamic(picture, true, bevy::asset::RenderAssetUsages::RENDER_WORLD);
     Some(w.resource_mut::<Assets<Image>>().add(picture))
 }
-/// Look a few times a second whether the window has to say something else, less often if that is slow, and not while a cut plays.
+/// Look a few times a second whether the window has to say something else. That is less often if it is slow, and only for what is
+/// new while a cut plays.
 pub(super) fn refresh(w: &mut World) {
     let Some(panel) = w.query_filtered::<Entity, With<Panel>>().iter(w).next() else { return };
     let now = w.resource::<Time>().elapsed_secs();
     let empty = w.get::<Children>(panel).is_none();
-    if !empty && (now < w.resource::<View>().next || w.resource::<humanoid::Transport>().0) {
+    let (next, shown) = (w.resource::<View>().next, w.resource::<View>().cut);
+    // A button was pressed, or another cut is active. Its buttons must never stand below the takes of the one before.
+    let must = empty || next == 0. || cuts::active(w).ok().flatten() != shown;
+    if !must && (now < next || w.resource::<humanoid::Transport>().0) {
         return;
     }
     let start = std::time::Instant::now();
@@ -323,6 +334,8 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Act>, mut commands: Com
         let words = |s: &str| PropertyValue::String(s.to_owned().into());
         // It can have changed what the window shows, so look again at once.
         w.resource_mut::<View>().next = 0.;
+        // The cut that is in the window, also if another one has just become active.
+        let cut = w.resource::<View>().cut.map(|cut| cuts::compare::cut_id(w, cut)).unwrap_or_default();
         let chosen = w.resource::<View>().drawn.iter().find_map(|i| if let Item::Sides(s) = i { Some([s[0].take, s[1].take]) } else { None });
         match act {
             Act::Take(side, n) => {
@@ -336,17 +349,21 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Act>, mut commands: Com
                 }
                 view.sides = sides;
             }
-            Act::Choose(n) => run(w, "Choose take", vec![(TakeChooseOp::ID, vec![("take", int(n))])]),
+            Act::Choose(n) => run(w, "Choose take", vec![(TakeChooseOp::ID, vec![("cut", words(&cut)), ("take", int(n))])]),
             Act::Save => {
                 let Some([a, b]) = chosen else { return };
-                run(w, "Compare takes", vec![(TakeCompareOp::ID, vec![("a", int(a)), ("b", int(b)), ("save", PropertyValue::Bool(true))])]);
+                run(
+                    w,
+                    "Compare takes",
+                    vec![(TakeCompareOp::ID, vec![("cut", words(&cut)), ("a", int(a)), ("b", int(b)), ("save", PropertyValue::Bool(true))])],
+                );
             }
             Act::Apply => {
                 let view = w.resource::<View>();
                 let Some(Ok((_, code))) = &view.list else { return };
                 let (code, settings, to) = (code.clone(), settings(view).to_string(), view.to.clone());
                 let to: Vec<_> = to.into_iter().map(|e| cuts::compare::cut_id(w, e)).collect();
-                let params = vec![("settings", words(&settings)), ("to", words(&json!(to).to_string())), ("confirm", words(&code))];
+                let params = vec![("cut", words(&cut)), ("settings", words(&settings)), ("to", words(&json!(to).to_string())), ("confirm", words(&code))];
                 run(w, "Use settings in other cuts", vec![(CutSpreadOp::ID, params)]);
                 w.resource_mut::<View>().list = None;
             }
@@ -410,5 +427,48 @@ mod tests {
         assert_eq!(plain(&json!("é".repeat(80))).chars().count(), 60);
         let lines = short((0..50).map(|i| i.to_string()).collect());
         assert_eq!((lines.len(), lines[40].as_str()), (41, "and 10 more"));
+    }
+
+    #[test]
+    fn a_cut_that_is_gone_is_not_ticked_any_more() {
+        let mut app = App::new();
+        app.insert_resource(ActiveCutState { cut_name: Some("a".into()), t: 0. }).init_resource::<Files>().init_resource::<Marks>().init_resource::<View>();
+        let w = app.world_mut();
+        let [a, b, c] = ["a", "b", "c"].map(|n| w.spawn((Name::new(n), IlTeatrinoCut { name: n.into(), ..default() })).id());
+        let mut view = View { cut: Some(a), to: [b, c].into(), list: Some(Ok((vec!["x".into()], "code".into()))), ..default() };
+        items(w, &mut view);
+        assert!(view.to.len() == 2 && view.list.is_some());
+        w.despawn(b);
+        items(w, &mut view);
+        assert!(view.to == [c].into() && view.list.is_none());
+    }
+
+    #[test]
+    fn the_window_follows_the_cut_while_all_of_them_play() {
+        let mut app = App::new();
+        app.insert_resource(ActiveCutState { cut_name: Some("a".into()), t: 0. })
+            .init_resource::<Files>()
+            .init_resource::<Marks>()
+            .init_resource::<View>()
+            .init_resource::<Time>()
+            .insert_resource(humanoid::Transport(true));
+        let w = app.world_mut();
+        w.spawn(Node::default()).with_children(window);
+        ["a", "b"].iter().for_each(|n| _ = w.spawn(IlTeatrinoCut { name: (*n).into(), ..default() }));
+        let title = |w: &World| w.resource::<View>().drawn.first().cloned();
+        refresh(w);
+        assert_eq!(title(w), Some(Item::Title("Takes of a".into())));
+        w.resource_mut::<ActiveCutState>().cut_name = Some("b".into());
+        refresh(w);
+        assert_eq!(title(w), Some(Item::Title("Takes of b".into())));
+        // Buttons still work.
+        w.resource_mut::<View>().camera.insert(0);
+        refresh(w);
+        let ticked =
+            |w: &World| w.resource::<View>().drawn.iter().any(|i| matches!(i, Item::Buttons(b) if b[0] == (CAMERA[0].0.into(), Some(true), Act::Camera(0))));
+        assert!(!ticked(w));
+        w.resource_mut::<View>().next = 0.;
+        refresh(w);
+        assert!(ticked(w));
     }
 }
