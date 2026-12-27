@@ -8,7 +8,7 @@ use il_teatrino_core::Gesture;
 use il_teatrino_model::channels::{EXPRESSIONS, VISEMES};
 use il_teatrino_model::face;
 use jackdaw_extension::op::{OperatorWarnings, with_history_span};
-use jackdaw_extension::scene::{PropertyValue, SceneNodeId};
+use jackdaw_extension::scene::{GltfSource, PropertyValue, SceneNodeId};
 use jackdaw_extension::ui::{InspectorCardOpts, spawn_inspector_card, spawn_inspector_field_row};
 use std::collections::HashMap;
 
@@ -28,8 +28,9 @@ pub(super) struct Form {
     actors: Vec<(String, String)>,
     props: Vec<(String, String)>,
     clips: Vec<String>,
-    /// The node of the selected actor.
+    /// The node of the selected actor, and the clip that it plays.
     node: Option<String>,
+    playing: Option<String>,
     /// Why the last command did nothing.
     note: String,
 }
@@ -50,6 +51,7 @@ impl Form {
             props: vec![],
             clips: vec![],
             node: None,
+            playing: None,
             note: String::new(),
         }
     }
@@ -359,7 +361,7 @@ pub(super) fn shelves(
     mut commands: Commands,
     mut form: ResMut<Form>,
     library: Res<cast::Library>,
-    actor: Query<(&SceneNodeId, &RigBindings, &IlTeatrinoCharacter, Option<&Shown<IlTeatrinoCharacter>>), With<Selected>>,
+    actor: Query<(&SceneNodeId, &GltfSource, &IlTeatrinoCharacter, Option<&Shown<IlTeatrinoCharacter>>), With<Selected>>,
     lists: Query<(Entity, Ref<Entries>)>,
 ) {
     if lists.is_empty() {
@@ -368,16 +370,19 @@ pub(super) fn shelves(
     let actor = actor.single().ok();
     let node = actor.map(|a| cuts::key(a.0));
     let shelf = &library.shelf;
-    let clips = actor.and_then(|(_, rig, c, _)| shelf.clips.get(&format!("{}{}/", rig.asset_dir, c.family))).cloned().unwrap_or_default();
-    let changed = [("avatar", form.actors != shelf.actors), ("prop", form.props != shelf.props), ("clip", form.clips != clips || form.node != node)];
+    let clips = actor.map(|(_, model, c, _)| shelf.clips_of(&model.path, &c.family)).unwrap_or_default();
+    let playing = actor.map(|(_, _, own, shown)| shown.map_or(&own.clip, |s| &s.clip).clone());
+    // A choice that waits for its button stays, until undo, another cut or another command changes what plays.
+    let other = form.node != node || form.playing != playing;
+    let changed = [("avatar", form.actors != shelf.actors), ("prop", form.props != shelf.props), ("clip", form.clips != clips || other)];
     if changed.iter().any(|c| c.1) {
         let old = ["avatar", "prop"].map(|key| (key, form.entries(key).get(form.choice(key)).cloned()));
         form.actors.clone_from(&shelf.actors);
         form.props.clone_from(&shelf.props);
         form.clips = clips;
         form.node = node;
+        form.playing.clone_from(&playing);
         // The same entry stays chosen, and another actor starts with its own clip.
-        let playing = actor.map(|(_, _, own, shown)| shown.map_or(&own.clip, |s| &s.clip).clone());
         for (key, name) in old.into_iter().chain([("clip", playing)]) {
             if changed.contains(&(key, true)) {
                 let at = form.entries(key).iter().position(|e| Some(e) == name.as_ref()).unwrap_or(0);

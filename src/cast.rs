@@ -27,6 +27,18 @@ pub(crate) struct Shelf {
     pub props: Vec<(String, String)>,
     /// The clips in each folder.
     pub clips: BTreeMap<String, Vec<String>>,
+    /// Actors with a clip in their own file.
+    pub moving: Vec<String>,
+}
+impl Shelf {
+    /// The clips of an actor: those of its family, or else the one in its file.
+    pub fn clips_of(&self, model: &str, family: &str) -> Vec<String> {
+        let beside = self.clips.get(&format!("{}{family}/", asset_paths::directory(model))).filter(|_| !family.is_empty());
+        beside.cloned().unwrap_or_else(|| if self.moving.iter().any(|m| m == model) { vec![own_clip(model)] } else { vec![] })
+    }
+}
+fn own_clip(model: &str) -> String {
+    format!("{model}#Animation0")
 }
 /// The last search, and the one that runs.
 #[derive(Resource, Default)]
@@ -34,7 +46,8 @@ pub(crate) struct Library {
     pub shelf: Shelf,
     known: HashMap<PathBuf, Kind>,
     task: Option<Task<(Shelf, HashMap<PathBuf, Kind>)>>,
-    next: f32,
+    /// When to search again, in seconds.
+    pub next: f32,
 }
 
 fn is_model(path: &Path) -> bool {
@@ -90,6 +103,9 @@ fn sort(kinds: &HashMap<PathBuf, Kind>) -> Shelf {
     all.sort_by(|a, b| a.0.cmp(&b.0));
     for (path, kind) in all {
         let folder = asset_paths::directory(&path).to_owned();
+        if matches!(kind, Kind::Actor { clips: true, .. }) {
+            out.moving.push(path.clone());
+        }
         match kind {
             Kind::Actor { avatar, .. } => match level(&path, avatar) {
                 // One entry for all levels.
@@ -121,6 +137,11 @@ fn sort(kinds: &HashMap<PathBuf, Kind>) -> Shelf {
 fn level(path: &str, avatar: &str) -> Option<usize> {
     let folder = asset_paths::directory(path);
     (!avatar.is_empty()).then(|| LEVELS.iter().position(|l| path == format!("{folder}{avatar}.{l}.glb"))).flatten()
+}
+/// Whether an avatar has the files of all detail levels. Without them, it keeps the one it has.
+fn complete(path: &str, avatar: &str, there: impl Fn(&str) -> bool) -> bool {
+    let folder = asset_paths::directory(path);
+    level(path, avatar).is_some() && LEVELS.iter().all(|l| there(&format!("{folder}{avatar}.{l}.glb")))
 }
 /// Search the project again every few seconds while a window shows its models. A known file is not read again.
 pub(crate) fn search(windows: Query<(), With<ui::acting::Panel>>, server: Option<Res<AssetServer>>, time: Res<Time<Real>>, mut library: ResMut<Library>) {
@@ -154,12 +175,14 @@ pub(crate) fn search(windows: Query<(), With<ui::acting::Panel>>, server: Option
     }));
 }
 
+fn source(world: &World) -> Option<&AssetSource> {
+    world.get_resource::<AssetServer>()?.get_source(bevy::asset::io::AssetSourceId::Default).ok()
+}
 fn read(world: &World, path: &str) -> Result<Vec<u8>, String> {
     if !asset_paths::project_model(path) {
         return Err(format!("{path} is not a GLB or glTF file in the project"));
     }
-    let server = world.get_resource::<AssetServer>().ok_or("the project has no files")?;
-    let source = server.get_source(bevy::asset::io::AssetSourceId::Default).map_err(|e| e.to_string())?;
+    let source = source(world).ok_or("the project has no files")?;
     block_on(capture::read_source_bytes(source, Path::new(path))).ok_or_else(|| format!("{path} cannot be read"))
 }
 /// The settings of a new actor. It breathes, if there is a clip for that.
@@ -172,10 +195,10 @@ fn settings(world: &World, path: &str, clip: Option<&str>) -> Result<IlTeatrinoC
     let clip = match clip {
         Some(clip) if clip.contains('/') || folder.iter().any(|c| c == clip.strip_suffix("_in_place").unwrap_or(clip)) => clip.to_owned(),
         Some(clip) => return Err(format!("{path} has no clip {clip}. It has {}", if folder.is_empty() { "none".into() } else { folder.join(", ") })),
-        None => first(&folder).cloned().unwrap_or_else(|| if clips { format!("{path}#Animation0") } else { String::new() }),
+        None => first(&folder).cloned().unwrap_or_else(|| if clips { own_clip(path) } else { String::new() }),
     };
-    // Without all of its files, an avatar cannot change its detail level.
-    let avatar = if level(path, &avatar).is_some() { avatar } else { String::new() };
+    let there = |path: &str| source(world).is_some_and(|s| block_on(s.reader().read(Path::new(path))).is_ok());
+    let avatar = if complete(path, &avatar, there) { avatar } else { String::new() };
     Ok(IlTeatrinoCharacter { avatar, family, clip, ..default() })
 }
 fn first(clips: &[String]) -> Option<&String> {
@@ -183,8 +206,7 @@ fn first(clips: &[String]) -> Option<&String> {
 }
 /// The clips of a family, from the folder beside its model.
 fn motions(world: &World, folder: &str, family: &str) -> Vec<String> {
-    let source = world.get_resource::<AssetServer>().and_then(|s| s.get_source(bevy::asset::io::AssetSourceId::Default).ok());
-    let Some(source) = source else { return vec![] };
+    let Some(source) = source(world) else { return vec![] };
     let mut all: Vec<_> = block_on(files(source, PathBuf::from(format!("{folder}{family}")))).iter().map(|p| stem(&text(p)).to_owned()).collect();
     all.sort();
     all
@@ -365,14 +387,19 @@ pub(crate) fn give(In(params): In<OperatorParameters>, world: &mut World) -> Ope
     })
 }
 fn read_beside(world: &World, path: &str, uri: &str) -> Option<Vec<u8>> {
-    read_any(world, &format!("{}{uri}", asset_paths::directory(path)))
+    block_on(capture::read_source_bytes(source(world)?, Path::new(&beside(path, uri)?)))
 }
-fn read_any(world: &World, path: &str) -> Option<Vec<u8>> {
-    if !asset_paths::project_asset(path) {
-        return None;
+/// The file that a model refers to, also in a folder above its own, but never outside the project.
+fn beside(path: &str, uri: &str) -> Option<String> {
+    let mut depth = asset_paths::directory(path).matches('/').count();
+    for part in uri.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => depth = depth.checked_sub(1)?,
+            _ => depth += 1,
+        }
     }
-    let source = world.get_resource::<AssetServer>()?.get_source(bevy::asset::io::AssetSourceId::Default).ok()?;
-    block_on(capture::read_source_bytes(source, Path::new(path)))
+    Some(capture::normalize_relative(&format!("{}{uri}", asset_paths::directory(path)))).filter(|p| asset_paths::project_asset(p))
 }
 /// Bars up to this half width are gripped palm first.
 const BAR: f32 = 0.03;
@@ -440,6 +467,30 @@ mod tests {
         assert_eq!(pairs(&shelf.actors), "Ana=cast/Ana.mid.glb Ben=cast/Ben.full.glb copy=cast/copy.glb");
         assert_eq!(pairs(&shelf.props), "a/mug.glb=a/mug.glb b/mug.glb=b/mug.glb pen=b/pen.gltf");
         assert_eq!(shelf.clips["cast/adult/"], ["idle", "walk"]);
+        assert_eq!(shelf.clips_of("cast/Ana.mid.glb", "adult"), ["idle", "walk"]);
+    }
+    #[test]
+    fn an_actor_without_a_family_has_the_clip_of_its_own_file() {
+        let own = |clips| Kind::Actor { avatar: String::new(), family: String::new(), clips };
+        let files = [("dancer.glb", own(true)), ("statue.glb", own(false)), ("walk.glb", Kind::Clip)];
+        let shelf = sort(&files.into_iter().map(|(p, k)| (PathBuf::from(p), k)).collect());
+        assert_eq!(shelf.clips_of("dancer.glb", ""), ["dancer.glb#Animation0"]);
+        assert!(shelf.clips_of("statue.glb", "").is_empty());
+    }
+    #[test]
+    fn detail_levels_need_all_of_their_files() {
+        let has = |all: &'static [&str]| complete("cast/Ana.mid.glb", "Ana", move |p: &str| all.contains(&p));
+        assert!(has(&["cast/Ana.low.glb", "cast/Ana.mid.glb", "cast/Ana.high.glb", "cast/Ana.full.glb"]));
+        assert!(!has(&["cast/Ana.mid.glb"]));
+        assert!(!complete("cast/copy.glb", "Ana", |_| true));
+    }
+    #[test]
+    fn a_model_can_refer_to_files_above_its_folder_but_not_outside_the_project() {
+        let at = |uri| beside("props/cups/mug.gltf", uri);
+        assert_eq!(at("mug.bin").as_deref(), Some("props/cups/mug.bin"));
+        assert_eq!(at("../shared/mug.bin").as_deref(), Some("props/shared/mug.bin"));
+        assert_eq!(at("../../mug.bin").as_deref(), Some("mug.bin"));
+        assert_eq!((at("../../../mug.bin"), at("a/../../../../mug.bin"), at("https://a.b/mug.bin")), (None, None, None));
     }
     #[test]
     fn a_new_actor_gets_a_calm_clip_a_free_place_and_a_free_name() {

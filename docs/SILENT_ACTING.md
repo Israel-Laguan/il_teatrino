@@ -17,10 +17,10 @@ Sliders of the actor save when you let them go. The other settings wait for thei
 1. Choose an **Avatar** and press **Add actor**. The list has every [tagged character](PROJECT_MODELS.md) of the project. The actor stands in a free place and breathes, if its family has a clip for that.
 2. Make a cut with **Create Cut from Camera** in the Il Teatrino panel, and select the actor again.
 3. Press **Put in this cut**. Until then, the actor stands still in every cut. With a cut on screen, **Add actor** does this for you. A model that you dragged in from Assets gets its settings here too.
-4. Choose a **Clip** and press **Set clip**. The list has the clips of its family.
+4. Choose a **Clip** and press **Set clip**. The list has the clips of its family, or else the one in its own file.
 5. Under **Grips**, choose a **Prop** and press **Add prop**. It lies in front of the actor. Go to a frame and press **Pick up**.
 
-**Take out of this cut** hides the actor there and keeps what it does. Props are models up to 2 m without a skin. The shapes that the hands feel are boxes, one for each separate part of the model, or a single one if there are more than six. For a round prop, write its [shapes](#shapes) yourself.
+**Take out of this cut** hides the actor there and keeps what it does. The list has models with the tag of a prop, and other models up to 2 m without a skin. The shapes that the hands feel are boxes, one for each separate part of the model, or a single one if there are more than six. For a round prop, write its [shapes](#shapes) yourself.
 
 An actor whose model has no clips, such as the mannequin, cannot hold a prop.
 

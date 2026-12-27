@@ -1196,18 +1196,21 @@ def cast(stage, port):
     step('pick up', 'Pick up', lambda: score()['grip']['carry'][-1]['by'] == 'R')
     stage.show('CUT-01', 75)
     step('hand over in front', 'Hand over in front', lambda: score()['grip']['carry'][-1]['by'] == 'L')
-    for frame in (0, 25, 50, 75, 100):
+    for frame in (0, 25, 50, 62, 75, 85, 100):
         stage.show('CUT-01', frame)
         grip = stage.read('grip.inspect', entity='Female_Adult_01')
         far = [f"{r['limb']} {r['residual_m']*1000:.0f} mm" for r in stage.read('contact.inspect', entity='Female_Adult_01')['residuals'] if r['residual_m'] > .003]
-        stage.check(f'the hands reach the prop at frame {frame}', not far, (far, grip['problems']))
-        print(frame, grip['problems'], flush=True)
+        stage.check(f'the hands reach the prop at frame {frame}, within the limits of the wrists', not far and not grip['problems'], (far, grip['problems']))
         editor.capture(stage.folder/f'cast-{frame}.png', 960, 540)
     editor.client.call('save_scene')
-    new = stage.document()
-    editor.client.call('open_scene', path='scenes/two.bsn')
-    editor.open('empty.bsn', 'CUT-01', 2)
-    stage.check('the scene is the same after opening it again', state(stage, 'CUT-01')['problems'] == [] and stage.document().count('IlTeatrinoCharacter') == new.count('IlTeatrinoCharacter'))
+    print_of = lambda: (state(stage, 'CUT-01')['fingerprint'], state(stage, 'CUT-01')['problems'])
+    new, saved = print_of(), (project/'assets/scenes/empty.bsn').read_text()
+    # Opening the same file only goes back to its tab. A copy has to be read.
+    (project/'assets/scenes/copy.bsn').write_text(saved)
+    editor.open('copy.bsn', 'CUT-01', 2)
+    stage.check('the scene is the same after saving and reading it', print_of() == new and new[1] == [], (print_of(), new))
+    # The first line of the file names the versions.
+    stage.check('and has everything that was saved', json.loads(stage.document())['bsn'].splitlines() == saved.splitlines()[1:])
     # The same without the window, on every body. The second command comes before the first model is there.
     (project/'assets/scenes/bodies.bsn').write_text(EMPTY)
     editor.client.call('open_scene', path='scenes/bodies.bsn')

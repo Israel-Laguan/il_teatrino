@@ -69,12 +69,20 @@ Each of these is one undo step. Without a cut on screen, `character.add` only ad
 call_operator
 {"id":"il_teatrino.cut.create_from_camera","history":true,"params":{"name":"shot_01"}}
 {"id":"il_teatrino.character.add","history":true,"params":{"model":"models/rocketbox/v2/Female_Adult_01.mid.glb","name":"Ana","clip":"idle_breathe"}}
-{"id":"il_teatrino.grip.add","history":true,"params":{"entity":"Ana","path":"models/canonical/prop_baton.glb"}}
 ```
 
-- `character.add` takes the avatar and the clip family from the tag of the model. It reports the name, because a taken one gets a number.
+The new actor is selected, so the next command needs no `entity`. Its model takes a moment to load. Until then, `grip.add` is refused with `the actor has no rig bindings yet`. Let some frames pass with Jackdaw's `wait`, and call it again if needed.
+
+```text
+wait
+{"frames":30}
+call_operator
+{"id":"il_teatrino.grip.add","history":true,"params":{"path":"models/canonical/prop_baton.glb"}}
+```
+
+- `character.add` takes the avatar and the clip family from the tag of the model. It reports the name for later commands, because a taken one gets a number.
 - `cut.add_actor` puts an actor in a cut where it stands in the scene. Use it for other cuts, and for a model that was placed without settings. An actor needs this, or a `track` through `cut.change`, before it plays or takes a prop.
-- `grip.add` measures the prop and lays it down so that a hand can take it. Wait until the model of the actor is loaded. Then use [`grip.pick_up`](#example-pick-up-a-prop). To change the prop, call `performance.reset` with the region `grip` first.
+- `grip.add` measures the prop and lays it down so that a hand can take it. Then use [`grip.pick_up`](#example-pick-up-a-prop). To change the prop, call `performance.reset` with the region `grip` first.
 
 ## Example: read and change a cut
 

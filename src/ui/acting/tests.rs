@@ -128,6 +128,29 @@ fn the_window_tells_a_still_actor_from_one_out_of_shot() {
 }
 
 #[test]
+fn the_clip_list_keeps_a_choice_until_something_else_plays() {
+    let mut app = window_app();
+    cuts::resolve_in(&mut app, PreUpdate);
+    let clips = [("cast/adult/".to_owned(), ["idle", "talk", "walk"].map(String::from).to_vec())].into();
+    let mut library = app.world_mut().resource_mut::<cast::Library>();
+    library.shelf = cast::Shelf { clips, ..default() };
+    // Do not look at the real project.
+    library.next = f32::INFINITY;
+    let playing = |clip: &str| IlTeatrinoCharacter { family: "adult".into(), clip: clip.into(), ..default() };
+    let actor =
+        app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), Selected, playing("walk"), GltfSource { path: "cast/Neo.glb".into(), scene_index: 0 })).id();
+    let chosen = |app: &mut App| {
+        (0..2).for_each(|_| app.update());
+        app.world().resource::<Form>().choice("clip")
+    };
+    assert_eq!(chosen(&mut app), 2);
+    app.world_mut().resource_mut::<Form>().choices.insert("clip", 0);
+    assert_eq!(chosen(&mut app), 0, "a choice waits for its button");
+    app.world_mut().entity_mut(actor).insert(playing("talk"));
+    assert_eq!(chosen(&mut app), 1, "as after undo");
+}
+
+#[test]
 fn the_window_shows_the_selected_actor() {
     let mut app = window_app();
     app.update();

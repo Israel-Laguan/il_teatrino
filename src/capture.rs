@@ -317,7 +317,7 @@ fn percent_decode(uri: &str) -> String {
 }
 
 /// Resolve `.` and `..` while keeping an asset source prefix such as `embedded://`.
-fn normalize_relative(path: &str) -> String {
+pub(crate) fn normalize_relative(path: &str) -> String {
     if let Some((source, rest)) = path.split_once("://") {
         return format!("{source}://{}", normalize_relative(rest));
     }
