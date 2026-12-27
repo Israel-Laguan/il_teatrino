@@ -27,7 +27,7 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 ## Who is in shot
 
 - An actor with a track is in shot where a cut sets `shown`. Without a way of its own it stands where the scene has it, and its clip plays from the start.
-- An actor without a track is in every cut. If a cut gives it a way, it stays in all other cuts, where it was. There it plays only if the cut sets a `track`, `clip`, `layer` or `performance` for it.
+- An actor without a track is in every cut. If a cut gives it a way, it stays in all other cuts, where it was. There it plays only if the cut sets a `track`, `clip`, `layer` or `performance` for it. An actor that no cut has given a way yet plays nowhere: set a `track` first.
 
 **To copy an actor, use `il_teatrino.character.duplicate`.** The copy gets the settings of the first one in every cut, and `offset` also moves its way. Holds, contacts and points to look at stay where they were, and what the cuts set for children of the actor is not copied. With Jackdaw's own Duplicate, the copy of an actor with a track starts out of shot, because no cut has settings for its new id yet.
 

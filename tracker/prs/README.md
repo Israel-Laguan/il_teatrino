@@ -9,7 +9,7 @@ No release version is assigned yet.
 
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
-| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Three pull requests. Two are merged, the third is in review | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
+| [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Merged as [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), [#22](https://github.com/Israel-Laguan/il_teatrino/pull/22) and [#23](https://github.com/Israel-Laguan/il_teatrino/pull/23). Open: one acceptance criterion | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
 | [PR-015](./PR-015.md) | Jackdaw Update | Not estimated | Not Started; port waits for a stable release | T-103-T-105 | M-033 |
 | [PR-016](./PR-016.md) | Compare and Video | Not estimated | Not Started | T-106-T-109 | M-034 |
 
@@ -20,7 +20,7 @@ No release version is assigned yet.
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-062, T-083, T-084, T-110 to T-121, and T-123 to T-125. T-038 and T-122 are now in PR-014. Their remaining work is in [TASKS.md](../TASKS.md).
+**Open tasks without a plan:** T-005, T-014, T-062, T-083, T-084, T-110 to T-121, and T-123 to T-125. Their remaining work is in [TASKS.md](../TASKS.md). T-119, T-123 and T-125 only wait for a review by a person.
 
 ## PR Dependencies
 
@@ -29,14 +29,14 @@ T-095 + T-096 (spikes, both passed)
     └── PR-014 (Cuts and Takes)
         └── PR-016 (Compare and Video)
 
-PR-014 + PR-016
+PR-016
     └── Rest of PR-013: videos. Everything else does not wait
 
 Stable Jackdaw release
     └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now
 ```
 
-**Suggested order:** PR-014, PR-016, the rest of PR-013. T-103 can run alongside.
+**Suggested order:** T-103, PR-016, the rest of PR-013. T-104 and T-105 come first as soon as there is a stable Jackdaw after 0.20.2.
 
 ## Merged Plans
 
