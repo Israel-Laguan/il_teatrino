@@ -1382,9 +1382,16 @@ def files(out, folder, project, port):
 
     def exported(cut, **more):
         path = Path(report(editor.op('cut.export', cut=cut, width=64, height=64, **more))['folder'])
-        while editor.exported()['state'] == 'running':
-            time.sleep(.2)
+        until(lambda now: now['state'] != 'running')
+        assert editor.exported()['state'] == 'complete', editor.exported()
         return path
+
+    def until(there):
+        for _ in range(300):
+            if there(editor.exported()):
+                return
+            time.sleep(.1)
+        raise TimeoutError(editor.exported())
 
     def one_step(name, act):
         old = stage.document()
@@ -1438,6 +1445,7 @@ def files(out, folder, project, port):
         timeline = Path(report(editor.op('cut.export_otio'))['path'])
         newer = [exported('acting'), exported('still')]
         editor.op('cut.export', cut='acting', width=1200, height=1200)
+        until(lambda now: now['done'] > 0)
         editor.op('cut.export_stop')
         stopped = Path(editor.exported()['folder'])
         mine = project/'photos/two/my own.png'
@@ -1556,11 +1564,11 @@ def files(out, folder, project, port):
         # The field of the whole note is one line high. A note with several lines has to survive an edit there.
         _, x, y, *_ = mouse.find('Note of the cut')
         mouse.click(x+300, y+30)
-        mouse.do('key', 'End')
-        mouse.do('type', '--delay', '40', 'Z')
-        mouse.do('key', 'Return')
+        for key in ('End', 'z', 'Return'):
+            mouse.do('key', key)
+            mouse.settle()
         editor.client.call('wait', frames=10)
-        stage.check('an edit in the note field keeps its lines', notes().replace('Z', '') == text and 'Z' in notes(), (text, notes()))
+        stage.check('an edit in the note field keeps its lines', notes().replace('z', '') == text and 'z' in notes(), (text, notes()))
         write('Find', 'NIGHT', enter=False)
         stage.check('the search leaves out cuts, but not the active one', wait('2 of 3 cuts') and row() == ['acting', 'still'], row())
         picture('search')
@@ -1579,9 +1587,9 @@ def files(out, folder, project, port):
         editor.client.call('wait', frames=40)
         mouse = Mouse(stage, port, ('Takes of ',), 1000)
         mouse.press('List unused files')
-        stage.check('the window lists unused files', wait(again.name, 'no take has this photo', 'Move 1 to trash') and everything() == before, [r[0] for r in mouse.labels()])
+        stage.check('the window lists unused files', wait(again.name, 'no take has this photo', 'Move 2 files to trash') and everything() == before, [r[0] for r in mouse.labels()])
         stage.check('and offers no delete before its list', not shows('for good'))
-        mouse.press('Move 1 to trash')
+        mouse.press('Move 2 files to trash')
         stage.check('one click moves them', (editor.client.call('wait', frames=10), not again.exists() and (project/'photos/.trash/two'/again.name).is_file())[1])
         mouse.press('List trash')
         stage.check('the trash has its own list', wait('Delete 2 files for good'))

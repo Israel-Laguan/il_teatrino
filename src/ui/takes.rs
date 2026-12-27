@@ -35,7 +35,7 @@ pub(super) enum One {
     /// Go to this frame.
     Frame(u32),
 }
-/// The name of the cut that a button or the words in a field are for. Another one can be on screen by the time they are used.
+/// The id of the cut that a button or the words in a field are for. Another one can be on screen or have its name by the time they are used.
 #[derive(Component, Clone, Default, PartialEq, Debug)]
 pub(super) struct Of(Option<String>);
 /// A field for a few words.
@@ -259,10 +259,12 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Comm
     });
 }
 
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub(super) fn fields(
     mut commands: Commands,
     rows: Query<(Entity, &FieldRow), Added<FieldRow>>,
     mut fields: Query<(Entity, &Field, &mut Of, &EditableText)>,
+    cuts: Query<AboutCut>,
     active: Res<ActiveCutState>,
     mut wanted: ResMut<cut_selector::Wanted>,
     focus: Option<Res<InputFocus>>,
@@ -281,7 +283,7 @@ pub(super) fn fields(
         let typed = text.value().to_string();
         // The first letter decides.
         if typed.is_empty() {
-            cut.set_if_neq(Of(active.cut_name.clone()));
+            cut.set_if_neq(Of::active(&cuts, &active));
         }
         if *what == Field::Search {
             if wanted.0 != typed {
@@ -315,9 +317,9 @@ pub(super) fn about(mut commands: Commands, mut rows: Query<(Entity, &mut About)
     if rows.is_empty() {
         return;
     }
-    let cut = cuts.iter().filter(|c| Some(&c.0.name) == active.cut_name.as_ref()).min_by_key(|c| c.2);
+    let cut = active_cut(&cuts, &active);
     let labels = cut.and_then(|c| c.1).map(|t| t.0.clone()).unwrap_or_default();
-    let now = Some((Of(cut.map(|c| c.0.name.clone())), labels, cut.map(|c| cuts::notes::ticks(&c.0.notes)).unwrap_or_default()));
+    let now = Some((Of::active(&cuts, &active), labels, cut.map(|c| cuts::notes::ticks(&c.0.notes)).unwrap_or_default()));
     for (entity, mut shown) in &mut rows {
         if shown.0 == now {
             continue;
@@ -347,7 +349,24 @@ pub(super) fn about(mut commands: Commands, mut rows: Query<(Entity, &mut About)
         });
     }
 }
-type AboutCut = (&'static IlTeatrinoCut, Option<&'static jackdaw_extension::scene::Tags>, Has<stage::core_eval::ImportedCut>);
+type AboutCut = (
+    &'static IlTeatrinoCut,
+    Option<&'static jackdaw_extension::scene::Tags>,
+    Has<stage::core_eval::ImportedCut>,
+    Option<&'static jackdaw_extension::scene::SceneNodeId>,
+);
+fn active_cut<'a>(
+    cuts: &'a Query<AboutCut>,
+    active: &ActiveCutState,
+) -> Option<(&'a IlTeatrinoCut, Option<&'a jackdaw_extension::scene::Tags>, bool, Option<&'a jackdaw_extension::scene::SceneNodeId>)> {
+    cuts.iter().filter(|c| Some(&c.0.name) == active.cut_name.as_ref()).min_by_key(|c| c.2)
+}
+impl Of {
+    /// One that is not in the document yet has only its name.
+    fn active(cuts: &Query<AboutCut>, active: &ActiveCutState) -> Self {
+        Self(active_cut(cuts, active).map(|c| c.3.map_or_else(|| c.0.name.clone(), cuts::key)))
+    }
+}
 pub(super) fn press_one(event: On<Activate>, buttons: Query<(&One, &Of)>, mut commands: Commands, mut transport: ResMut<humanoid::Transport>) {
     let Ok((what, of)) = buttons.get(event.entity) else { return };
     let (what, of) = (what.clone(), of.clone());
@@ -479,8 +498,8 @@ mod tests {
             .insert_resource(ActiveCutState { cut_name: Some("a".into()), t: 0. })
             .add_systems(Update, (fields, about));
         let w = app.world_mut();
-        for name in ["a", "b"] {
-            w.spawn(IlTeatrinoCut { name: name.into(), notes: format!("[ ] of {name} @3"), ..default() });
+        for (name, id) in [("a", 5), ("b", 6)] {
+            w.spawn((jackdaw_extension::scene::SceneNodeId(id), IlTeatrinoCut { name: name.into(), notes: format!("[ ] of {name} @3"), ..default() }));
         }
         w.spawn(Node::default()).with_children(|col| {
             field(col, "New", Field::Tick);
@@ -490,16 +509,16 @@ mod tests {
         let field = app.world_mut().query_filtered::<Entity, With<Field>>().single(app.world()).unwrap();
         let typed_for = |app: &App| app.world().get::<Of>(field).unwrap().0.clone().unwrap();
         let buttons = |app: &mut App| app.world_mut().query_filtered::<&Of, With<One>>().iter(app.world()).map(|o| o.0.clone().unwrap()).collect::<Vec<_>>();
-        assert_eq!((typed_for(&app), buttons(&mut app)), ("a".into(), vec!["a".to_owned(); 3]));
+        assert_eq!((typed_for(&app), buttons(&mut app)), ("5".into(), vec!["5".to_owned(); 3]));
         app.world_mut().get_mut::<EditableText>(field).unwrap().editor_mut().set_text("fix");
         app.update();
         app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some("b".into());
         (0..2).for_each(|_| app.update());
-        assert_eq!((typed_for(&app), buttons(&mut app)), ("a".into(), vec!["b".to_owned(); 3]));
+        assert_eq!((typed_for(&app), buttons(&mut app)), ("5".into(), vec!["6".to_owned(); 3]));
         // An empty field is for the cut on screen.
         app.world_mut().get_mut::<EditableText>(field).unwrap().clear();
         app.update();
-        assert_eq!(typed_for(&app), "b");
+        assert_eq!(typed_for(&app), "6");
         assert_eq!(with_cut(&Of(Some("b".into())), vec![]), [("cut", PropertyValue::String("b".to_owned().into()))]);
     }
 }

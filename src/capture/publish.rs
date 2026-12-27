@@ -93,7 +93,11 @@ pub fn project_folder(scene: &str, kind: &str) -> Option<std::path::PathBuf> {
 /// Whether something with this name is in the trash of the project. A take that comes back with undo still means that one.
 pub(crate) fn in_trash(folder: &Path, name: &str) -> bool {
     let Some((kind, scene)) = folder.parent().zip(folder.file_name()) else { return false };
-    fs::symlink_metadata(kind.join(crate::cuts::files::TRASH).join(scene).join(name)).is_ok()
+    let trash = kind.join(crate::cuts::files::TRASH);
+    // A name that was there already is in a folder with a number.
+    let more = fs::read_dir(&trash).into_iter().flatten().flatten().map(|f| f.path());
+    let more = more.filter(|f| f.file_name().is_some_and(|n| n.to_string_lossy().bytes().all(|b| b.is_ascii_digit())));
+    more.chain([trash.clone()]).any(|t| fs::symlink_metadata(t.join(scene).join(name)).is_ok())
 }
 /// A name for the next photo: `photos/SCENE/CUT-fFRAME-NUMBER.png` in the project of the scene.
 pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {

@@ -1,6 +1,7 @@
 use super::*;
 use cuts::labels::Search;
 use jackdaw_extension::scene::Tags;
+use std::collections::HashSet;
 
 #[derive(Component, Default)]
 pub(super) struct CutList(Vec<(String, bool)>);
@@ -30,8 +31,12 @@ pub(super) fn refresh(
     let all = order.names();
     let count = all.len();
     let is_active = |name: &String| active.cut_name.as_ref() == Some(name);
+    // Without a search, there is nothing to look for.
+    let everything = search.text.trim().is_empty();
+    let found_names: HashSet<&str> =
+        if everything { default() } else { cuts.iter().filter(|(c, tags)| search.finds(c, *tags)).map(|(c, _)| c.name.as_str()).collect() };
     // The active one stays, because all other controls are about it.
-    let fits = |name: &String| is_active(name) || cuts.iter().any(|(c, tags)| c.name == *name && search.finds(c, tags));
+    let fits = |name: &String| everything || is_active(name) || found_names.contains(name.as_str());
     let current: Vec<_> = all.into_iter().filter(fits).map(|name| (name.clone(), is_active(&name))).collect();
     let words = if current.len() == count { String::new() } else { format!("{} of {count} cuts", current.len()) };
     for mut text in &mut found {

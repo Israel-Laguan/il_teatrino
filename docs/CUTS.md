@@ -175,15 +175,16 @@ If anything changes after a list, the next step is refused. Make the list again.
 
 - Only the folders of the open scene are looked at, `photos/SCENE` and `exports/SCENE`. If another scene of the project has the same file name, both use the same folders, and nothing is listed.
 - A photo or export stays if any saved scene (`.bsn`) or timeline (`.otio`) of the project names it, or a take in the open scene that is not saved yet. If one of these files cannot be read, nothing is listed.
-- Files that Il Teatrino did not write or that were edited since stay, and so do saved comparisons and contact sheets. Links are never followed.
-- After a crash of the editor during an export, its folder ending in `.partial` has no `stopped.json`. It could still be in use by another editor, so remove it by hand.
+- Files that Il Teatrino did not write or that were edited since stay, and so do saved comparisons and contact sheets. Checksums tell.
+- A link in `photos/` or `exports/` stays and is not followed. Links to folders with scenes are followed, but only to read what the scenes name. If a link of the project leads nowhere, nothing is listed.
+- After a crash of the editor during an export, its folder ending in `.partial` has no `stopped.json`. It could still be in use by another editor, so remove it by hand. The same goes for folders of exports that were stopped before this feature.
 - A timeline outside of the project is not found. Keep it inside, or export again.
 
 If undo brings back a take after its photo went to the trash, the take still works and only the picture is missing.
 
 ## In the panel
 
-The **Il Teatrino** window has the cuts in their order, the playhead with Play, Play all, Pause and single frames, the takes with **Check files**, the export of frames and of the timeline, and the note, the ticks and the labels of the cut. The **Compare** window has [two takes side by side](#compare-two-takes) [settings for other cuts](#settings-for-other-cuts), the contact sheet and the unused files. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
+The **Il Teatrino** window has the cuts in their order, the playhead with Play, Play all, Pause and single frames, the takes with **Check files**, the export of frames and of the timeline, and the note, the ticks and the labels of the cut. The **Compare** window has [two takes side by side](#compare-two-takes), [settings for other cuts](#settings-for-other-cuts), the contact sheet and the unused files. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
 
 ## Older scenes
 

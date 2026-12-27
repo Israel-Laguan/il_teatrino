@@ -33,7 +33,7 @@ pub(crate) fn window(window: &mut ChildSpawner) {
 /// The lines of a list and the code to confirm it, or why there is none.
 type Listed = Result<(Vec<String>, String), String>;
 /// What can be moved or deleted with the code, and what cannot because it is used again.
-type FileList = Result<(Vec<String>, String, Vec<String>), String>;
+type FileList = Result<(Vec<String>, String, Vec<String>, u64), String>;
 /// What someone chose in the window.
 #[derive(Resource, Default)]
 pub(super) struct View {
@@ -47,8 +47,8 @@ pub(super) struct View {
     to: BTreeSet<Entity>,
     /// What would change, with the code for it, or why nothing can.
     list: Option<Listed>,
-    /// The file of the scene. Lists of files and the sheet are about it.
-    scene: Option<Option<String>>,
+    /// The file of the scene. Lists of files are about it.
+    scene: Option<String>,
     /// Unused files and those in the trash, with the code for them, or why there is no list.
     files: [Option<FileList>; 2],
     drawn: Vec<Item>,
@@ -233,7 +233,7 @@ fn spread_part(w: &mut World, view: &View, cut: Entity, name: &str) -> Vec<Item>
 /// What is about the whole scene, and not about the active cut.
 fn scene_part(w: &World, view: &View) -> Vec<Item> {
     let mut out = vec![Item::Title("Contact sheet".into()), Item::Buttons(vec![("Make contact sheet".into(), None, Act::Sheet)])];
-    if let Some(path) = &w.resource::<cuts::sheet::Sheet>().0 {
+    if let Some(path) = w.resource::<cuts::sheet::Sheet>().of(view.scene.as_ref()) {
         out.push(Item::Text(format!("The contact sheet is in {}", path.display())));
         out.extend(Photo::at(&path.to_string_lossy()).map(Item::Picture));
     }
@@ -243,10 +243,10 @@ fn scene_part(w: &World, view: &View) -> Vec<Item> {
         match list {
             None => {}
             Some(Err(reason)) => out.push(Item::Text(reason.clone())),
-            Some(Ok((lines, _, used))) if lines.is_empty() && used.is_empty() => {
+            Some(Ok((lines, _, used, _))) if lines.is_empty() && used.is_empty() => {
                 out.push(Item::Text(if trash { "The trash is empty" } else { "There are no unused files" }.into()))
             }
-            Some(Ok((lines, _, used))) => {
+            Some(Ok((lines, _, used, count))) => {
                 if !used.is_empty() {
                     out.push(Item::Text(format!("Used again, so these stay. Move them back by hand:\n{}", used.join("\n"))));
                 }
@@ -255,14 +255,14 @@ fn scene_part(w: &World, view: &View) -> Vec<Item> {
                 }
                 // All of them, because the next button is for all of them.
                 out.push(Item::Text(lines.join("\n")));
-                let words = if trash { format!("Delete {} for good", plural(lines.len())) } else { format!("Move {} to trash", lines.len()) };
+                let words = if trash { format!("Delete {} for good", plural(*count)) } else { format!("Move {} to trash", plural(*count)) };
                 out.push(Item::Buttons(vec![(words, None, Act::Clean(trash))]));
             }
         }
     }
     out
 }
-fn plural(files: usize) -> String {
+fn plural(files: u64) -> String {
     if files == 1 { "1 file".into() } else { format!("{files} files") }
 }
 /// The list of unused files or of the trash, for the window.
@@ -271,18 +271,21 @@ fn files(w: &mut World, trash: bool) -> FileList {
     let line = |r: &Value| {
         let size = r["bytes"].as_f64().unwrap_or_default() / 1_048_576.;
         let why = r["why"].as_str().map(|w| format!(", {w}")).unwrap_or_default();
-        format!("{} ({size:.1} MiB){why}", r["path"].as_str().unwrap_or_default())
+        let files = r["files"].as_u64().map(|n| format!("{}, ", plural(n))).unwrap_or_default();
+        format!("{} ({files}{size:.1} MiB){why}", r["path"].as_str().unwrap_or_default())
     };
-    let rows = list.report[if trash { "trash" } else { "unused" }].as_array().into_iter().flatten().map(line).collect();
+    let all = list.report[if trash { "trash" } else { "unused" }].as_array().cloned().unwrap_or_default();
+    // A photo has more files than one.
+    let count = all.iter().map(|r| r["files"].as_u64().unwrap_or(1)).sum();
+    let rows = all.iter().map(line).collect();
     let used = list.report["used_again"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
-    Ok((rows, list.code, used))
+    Ok((rows, list.code, used, count))
 }
 fn items(w: &mut World, view: &mut View) -> Vec<Item> {
     let scene = w.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone());
-    // The first look at a scene changes nothing: a sheet can be older than the window.
-    if view.scene.replace(scene.clone()).is_some_and(|before| before != scene) {
+    if view.scene != scene {
+        view.scene = scene;
         view.files = default();
-        w.resource_mut::<cuts::sheet::Sheet>().0 = None;
     }
     let mut out = cut_items(w, view);
     out.extend(scene_part(w, view));
@@ -491,7 +494,7 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Act>, mut commands: Com
                 w.resource_mut::<View>().files[usize::from(trash)] = Some(list);
             }
             Act::Clean(trash) => {
-                let Some(Ok((_, code, _))) = w.resource_mut::<View>().files[usize::from(trash)].take() else { return };
+                let Some(Ok((_, code, ..))) = w.resource_mut::<View>().files[usize::from(trash)].take() else { return };
                 let id = if trash { cuts::files::FilesEmptyTrashOp::ID } else { cuts::files::FilesCleanOp::ID };
                 run(w, "Files", vec![(id, vec![("confirm", words(&code))])]);
                 // The trash has other files now.

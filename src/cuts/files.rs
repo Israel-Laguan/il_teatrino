@@ -119,9 +119,10 @@ impl Mentions {
                         texts.extend(spelled_out(&text));
                         texts.push(text);
                     }
-                    // A link that leads nowhere now can be a folder with scenes on another drive.
-                    Err(e) if text || end.is_none() => return Err(bad(&path, e)),
-                    Err(_) => {}
+                    // Gone since the folder was read.
+                    Err(_) if fs::symlink_metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) => {}
+                    // A link that leads nowhere now can be a folder with scenes on another drive, whatever its name is.
+                    Err(e) => return Err(bad(&path, e)),
                 }
             }
         }
@@ -139,35 +140,71 @@ impl Mentions {
     }
 }
 
-/// The text with signs in place of their numbers, as in `\u{e9}`. None if it has no such numbers.
+/// The text with signs in place of their numbers, as Rust and JSON write them: `\u{e9}` and `\u00e9`. None if it has no such numbers.
 fn spelled_out(text: &[u8]) -> Option<Vec<u8>> {
-    let text = std::str::from_utf8(text).ok().filter(|t| t.contains("\\u{"))?;
-    let mut parts = text.split("\\u{");
-    let mut out = parts.next().unwrap_or_default().trim_end_matches('\\').to_owned();
-    for part in parts {
-        let sign = part.split_once('}').and_then(|(n, rest)| Some((char::from_u32(u32::from_str_radix(n, 16).ok()?)?, rest)));
-        if let Some((sign, rest)) = sign {
-            out.push(sign);
-            out += rest.trim_end_matches('\\');
-        } else {
-            out += part;
+    let mut rest = std::str::from_utf8(text).ok().filter(|t| t.contains("\\u"))?;
+    let four = |t: &str| t.get(..4).filter(|n| n.bytes().all(|b| b.is_ascii_hexdigit())).and_then(|n| u32::from_str_radix(n, 16).ok());
+    // The sign after a `\u`, and how long its number is.
+    let sign = |t: &str| -> Option<(char, usize)> {
+        if let Some(inside) = t.strip_prefix('{') {
+            let (number, _) = inside.split_once('}')?;
+            return Some((char::from_u32(u32::from_str_radix(number, 16).ok()?)?, number.len() + 2));
+        }
+        let first = four(t)?;
+        if !(0xd800..0xdc00).contains(&first) {
+            return Some((char::from_u32(first)?, 4));
+        }
+        // JSON has two numbers for some signs. In a text inside a text, there are more strokes between them.
+        let more = t[4..].trim_start_matches('\\');
+        let second = four(more.strip_prefix('u')?).filter(|n| (0xdc00..0xe000).contains(n))?;
+        Some((char::from_u32(0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00))?, t.len() - more.len() + 5))
+    };
+    let mut out = String::with_capacity(rest.len());
+    while let Some(at) = rest.find("\\u") {
+        let after = &rest[at + 2..];
+        match sign(after) {
+            Some((sign, long)) => {
+                out += rest[..at].trim_end_matches('\\');
+                out.push(sign);
+                rest = &after[long..];
+            }
+            None => {
+                out += &rest[..at + 2];
+                rest = after;
+            }
         }
     }
+    out += rest;
     Some(out.into_bytes())
+}
+/// Whether this is a record of a photo as it was written. Its id is the checksum of everything else in it.
+fn untouched(record: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(record) else { return false };
+    let id = serde_json::from_str::<Value>(&text).ok().and_then(|s| s["sample_id"].as_str().map(str::to_owned)).unwrap_or_default();
+    let field = format!("\"sample_id\":\"{id}\"");
+    let rest = [format!(",{field}"), format!("{field},")].iter().find(|f| text.contains(f.as_str())).map(|f| text.replacen(f.as_str(), "", 1));
+    rest.is_some_and(|rest| blake3::hash(rest.as_bytes()).to_hex().as_str() == id)
+}
+/// Whether these are all frames of a folder, and each is the one that was written.
+fn same_frames(folder: &Path, files: &[File], frames: &Value) -> bool {
+    let frames = frames.as_array().map(Vec::as_slice).unwrap_or_default();
+    let same = |f: &Value| f["file"].as_str().and_then(|n| fs::read(folder.join(n)).ok()).is_some_and(|b| f["sha256"] == capture::export::sha256(&b).as_str());
+    files.iter().filter(|f| name(&f.0).ends_with(".png")).count() == frames.len() && frames.iter().all(same)
 }
 
 /// The photos that no take names, with their images and records.
 fn photos(place: &Place, taken: &BTreeSet<String>, mentions: &Mentions) -> Result<Vec<Thing>, String> {
     let all = inside(&place.project, &place.folder("photos"))?;
+    let names: BTreeSet<String> = all.iter().map(|p| name(p)).collect();
     let mut out = vec![];
     for record in all.iter().filter(|p| name(p).ends_with(".png.sample.json")) {
         let photo = PathBuf::from(record.to_string_lossy().trim_end_matches(".sample.json"));
         let title = name(&photo);
         // One that is just being written has a journal beside it.
-        if taken.contains(&title) || mentions.has(&title) || all.iter().any(|p| name(p) == format!("{title}.publish.json")) {
+        if taken.contains(&title) || mentions.has(&title) || names.contains(&format!("{title}.publish.json")) {
             continue;
         }
-        let Some(sample) = json_file(record).filter(ours) else { continue };
+        let Some(sample) = json_file(record).filter(ours).filter(|_| untouched(record)) else { continue };
         let mut parts = vec![];
         let ends = [("png", ""), ("depth", ".depth.png"), ("semantic_id", ".semantic.png"), ("cel", ".cel.png")];
         // Each image has to be the one that was written.
@@ -210,8 +247,8 @@ fn exports(place: &Place, prints: &BTreeSet<String>, mentions: &Mentions) -> Res
         let title = name(&folder);
         if title.ends_with(PARTIAL) {
             // Without this record, the editor ended, or another one is still writing. Nobody can tell which.
-            let stopped = json_file(&folder.join("stopped.json")).is_some_and(|s| s["state"] == "stopped" && s["reason"].is_string());
-            if stopped && written("stopped.json").is_some() && !mentions.has(&title) {
+            let stopped = json_file(&folder.join("stopped.json")).filter(ours);
+            if written("stopped.json").is_some() && !mentions.has(&title) && stopped.is_some_and(|s| same_frames(&folder, &files, &s["written"])) {
                 out.push(thing("an export that was stopped"));
             }
             continue;
@@ -231,7 +268,9 @@ fn exports(place: &Place, prints: &BTreeSet<String>, mentions: &Mentions) -> Res
         let print = sequence["settings"].as_str();
         let good = print.is_none_or(|p| prints.contains(p) || mentions.has(p));
         let newer = whole.iter().filter(|o| kind(&o.1) == kind(sequence) && o.2 > *written && (!good || shows(&o.1) == shows(sequence)));
-        if let Some((newer, ..)) = newer.max_by_key(|o| o.2).filter(|_| !mentions.has(&name(&thing.path))) {
+        let Some((newer, record, _)) = newer.max_by_key(|o| o.2).filter(|_| !mentions.has(&name(&thing.path))) else { continue };
+        // Reading all frames takes long, so only those of these two.
+        if same_frames(&thing.path, &thing.files, &sequence["frames"]) && same_frames(&newer.path, &newer.files, &record["frames"]) {
             out.push(Thing { why: format!("{} is a newer export of the same frames", name(&newer.path)), ..thing.clone() });
         }
     }
@@ -294,15 +333,12 @@ fn trash(world: &mut World, place: &Place) -> Result<[Vec<File>; 2], String> {
             let ends = [".sample.json", ".depth.png", ".semantic.png", ".cel.png"];
             let title = ends.iter().find_map(|e| part.strip_suffix(e)).unwrap_or(&part);
             // The folder of the scene has a name that every scene has in it.
-            (title.ends_with(".png") && !frame_file(title) || file_of_export(way, title)) && (taken.contains(title) || mentions.has(title))
+            let counts = if way.starts_with("photos") { title.ends_with(".png") } else { way.parent().is_some_and(|p| name(p) == title) };
+            counts && (taken.contains(title) || mentions.has(title))
         })
     };
     let (used, free) = all_trash(&place.project)?.into_iter().partition(used);
     Ok([free, used])
-}
-/// Whether this part of a way in the trash is the folder of an export.
-fn file_of_export(way: &Path, part: &str) -> bool {
-    way.starts_with("exports") && way.parent().is_some_and(|p| name(p) == part)
 }
 fn code(of: &impl std::fmt::Debug) -> String {
     state::short(&format!("{of:?}"))
@@ -465,6 +501,10 @@ mod tests {
         dir: PathBuf,
         cut: Entity,
     }
+    /// The record of the frame that all exports here have.
+    fn frame() -> Value {
+        json!({"file": "0000.png", "bytes": 1, "sha256": capture::export::sha256(b"x")})
+    }
     impl Project {
         fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!("il-teatrino-files-{name}-{}", std::process::id()));
@@ -488,13 +528,20 @@ mod tests {
         }
         fn photo(&self, name: &str) {
             let hash = |text: &str| json!({"blake3": blake3::hash(text.as_bytes()).to_hex().to_string()});
-            let sample = json!({"extension": "il-teatrino 1.0.0", "sample_id": name, "png": hash("picture"), "depth": hash("depth")});
+            let mut sample = json!({"extension": "il-teatrino 1.0.0", "cut": name, "png": hash("picture"), "depth": hash("depth"), "t": 0.1});
+            sample["sample_id"] = json!(blake3::hash(sample.to_string().as_bytes()).to_hex().to_string());
             self.write(&format!("photos/two/{name}"), "picture");
             self.write(&format!("photos/two/{name}.depth.png"), "depth");
             self.write(&format!("photos/two/{name}.sample.json"), &sample.to_string());
         }
+        fn stopped(&self, name: &str, change: impl FnOnce(&mut Value)) {
+            let mut all = json!({"extension": "il-teatrino 1.0.0", "state": "stopped", "reason": "it was stopped", "written": [frame()]});
+            change(&mut all);
+            self.write(&format!("exports/two/{name}/0000.png"), "x");
+            self.write(&format!("exports/two/{name}/stopped.json"), &all.to_string());
+        }
         fn export(&self, name: &str, day: u64, change: impl FnOnce(&mut Value)) {
-            let mut all = json!({"extension": "il-teatrino 1.0.0", "node": "1", "cut": "a", "from": 0, "to": 0, "width": 9, "height": 9, "settings": "print-old", "frames": [{"file": "0000.png", "bytes": 1}]});
+            let mut all = json!({"extension": "il-teatrino 1.0.0", "node": "1", "cut": "a", "from": 0, "to": 0, "width": 9, "height": 9, "settings": "print-old", "frames": [frame()]});
             change(&mut all);
             for (file, text) in [("0000.png", "x"), ("sequence.json", &all.to_string())] {
                 Self::date(&self.write(&format!("exports/two/{name}/{file}"), text), SystemTime::UNIX_EPOCH + Duration::from_secs(day * DAY));
@@ -541,14 +588,18 @@ mod tests {
     #[test]
     fn only_photos_that_nothing_names_are_unused() {
         let mut p = Project::new("photos");
-        ["taken.png", "saved.png", "other.png", "free.png", "edited.png", "foreign.png", "busy.png", "odd name.png"].iter().for_each(|n| p.photo(n));
-        assert_eq!(p.unused().unwrap().len(), 7);
+        ["taken.png", "saved.png", "other.png", "free.png", "edited.png", "record.png", "foreign.png", "busy.png", "odd name.png"]
+            .iter()
+            .for_each(|n| p.photo(n));
+        assert_eq!(p.unused().unwrap().len(), 8);
         // In the open scene, in its file, and in another scene.
         p.take("taken.png");
         p.write("assets/scenes/two.bsn", r#"takes: "{\"photos\":[{\"path\":\"/x/photos/two/saved.png\"}]}""#);
         p.write("assets/scenes/deep/third.BSN", "photos/two/other.png");
         // Not as it was written, not written by us, and just being written.
         p.write("photos/two/edited.png", "another picture");
+        let record = p.dir.join("photos/two/record.png.sample.json");
+        fs::write(&record, fs::read_to_string(&record).unwrap().replace("0.1", "0.2")).unwrap();
         p.write("photos/two/foreign.png.sample.json", r#"{"png": {}}"#);
         p.write("photos/two/busy.png.publish.json", "{}");
         p.write("photos/two/a-takes-1-2-1.png", "a comparison");
@@ -589,10 +640,12 @@ mod tests {
         #[cfg(unix)]
         {
             // A folder with scenes on a drive that is not there now.
-            let link = p.dir.join("assets/drive");
-            std::os::unix::fs::symlink("/nowhere/at/all", &link).unwrap();
-            assert!(p.unused().unwrap_err().contains("drive cannot be read"));
-            fs::remove_file(link).unwrap();
+            for name in ["assets/drive", "assets/drive.v2"] {
+                let link = p.dir.join(name);
+                std::os::unix::fs::symlink("/nowhere/at/all", &link).unwrap();
+                assert!(p.unused().unwrap_err().contains("cannot be read, so nothing"));
+                fs::remove_file(link).unwrap();
+            }
         }
         p.world.insert_resource(jackdaw_extension::document::SceneFilePath::default());
         assert!(p.unused().unwrap_err().contains("save the scene first"));
@@ -655,17 +708,26 @@ mod tests {
         p.write("films/film.otio", r#"{"target_url_base": "../exports/two/a-1/"}"#);
         assert_eq!(p.unused().unwrap(), [newer("a-2")]);
         // Stopped, stopped and edited since, interrupted, and of someone else.
-        for (folder, record) in
-            [("a-4", r#"{"state": "stopped", "reason": "it was stopped"}"#), ("a-5", r#"{"state": "stopped", "reason": "x"}"#), ("a-7", "{}")]
-        {
-            p.write(&format!("exports/two/{folder}.partial/0000.png"), "x");
-            p.write(&format!("exports/two/{folder}.partial/stopped.json"), record);
-        }
-        Project::date(&p.dir.join("exports/two/a-5.partial/0000.png"), SystemTime::now() + Duration::from_secs(60));
-        Project::date(&p.write("exports/two/a-6.partial/0000.png", "x"), SystemTime::UNIX_EPOCH);
+        p.stopped("a-4.partial", |_| {});
+        p.stopped("a-5.partial", |_| {});
+        p.write("exports/two/a-5.partial/0000.png", "y");
+        p.stopped("a-7.partial", |s| _ = s.as_object_mut().unwrap().remove("extension"));
+        p.stopped("a-8.partial", |s| s["written"] = json!([]));
+        p.write("exports/two/a-6.partial/0000.png", "x");
         assert_eq!(p.unused().unwrap(), ["a-4.partial: an export that was stopped".to_owned(), newer("a-2")]);
-        // A frame that was edited, with the same length.
-        Project::date(&p.dir.join("exports/two/a-2/0000.png"), SystemTime::now());
+        // A frame that was edited, with the same length and an old date.
+        let dir = p.dir.clone();
+        let edit = |folder: &str, text: &str| {
+            let path = dir.join(format!("exports/two/{folder}/0000.png"));
+            fs::write(&path, text).unwrap();
+            Project::date(&path, SystemTime::UNIX_EPOCH);
+        };
+        edit("a-2", "y");
+        assert_eq!(p.unused().unwrap().len(), 1);
+        // If the newest one is damaged, it replaces nothing.
+        edit("a-2", "x");
+        assert_eq!(p.unused().unwrap().len(), 2);
+        edit("a-3", "y");
         assert_eq!(p.unused().unwrap().len(), 1);
     }
 
@@ -710,18 +772,22 @@ mod tests {
     fn names_with_numbers_for_signs_are_found() {
         let text = |t: &str| spelled_out(t.as_bytes()).map(|t| String::from_utf8(t).unwrap());
         assert_eq!(text("plain é"), None);
-        assert_eq!(text(r"a\u{e34}b\\u{e9}.png \u{zz}"), Some("a\u{e34}bé.png zz}".into()));
+        assert_eq!(text(r"caf\u00e9-1 \\ud83d\ude00 \u12 \ud83d."), Some("café-1 😀 \\u12 \\ud83d.".into()));
+        assert_eq!(text(r"a\u{e34}b\\u{e9}.png \u{zz}"), Some("a\u{e34}bé.png \\u{zz}".into()));
     }
 
     #[test]
     fn what_is_used_again_stays_in_the_trash() {
         let mut p = Project::new("again");
-        ["back.png", "gone.png"].iter().for_each(|n| p.photo(n));
+        ["back.png", "gone.png", "0000.png"].iter().for_each(|n| p.photo(n));
         p.export("a-1", 1, |_| {});
         p.export("a-2", 2, |_| {});
         p.export("a-3", 3, |_| {});
-        assert_eq!(p.clean().len(), 4);
-        assert_eq!(list_trash(&mut p.world).unwrap().report["trash"].as_array().unwrap().len(), 10);
+        assert_eq!(p.clean().len(), 5);
+        assert_eq!(list_trash(&mut p.world).unwrap().report["trash"].as_array().unwrap().len(), 13);
+        // A photo can have the name of a frame.
+        p.take("0000.png");
+        assert_eq!(list_trash(&mut p.world).unwrap().report["used_again"].as_array().unwrap().len(), 3);
         // Undo brings back a take, and a timeline is put back.
         p.take("back.png");
         p.write("film.otio", "exports/two/a-1/");
@@ -734,7 +800,16 @@ mod tests {
         );
         assert_eq!(
             names(&free),
-            ["exports a-2/0000.png", "exports a-2/sequence.json", "photos gone.png", "photos gone.png.depth.png", "photos gone.png.sample.json"]
+            [
+                "exports a-2/0000.png",
+                "exports a-2/sequence.json",
+                "photos 0000.png",
+                "photos 0000.png.depth.png",
+                "photos 0000.png.sample.json",
+                "photos gone.png",
+                "photos gone.png.depth.png",
+                "photos gone.png.sample.json"
+            ]
         );
         delete(&p.dir, &free).unwrap();
         assert_eq!(all_trash(&p.dir).unwrap().len(), 5);
@@ -779,6 +854,9 @@ mod tests {
         assert!(!capture::in_trash(&folder, "a-f000-1.png"));
         p.write("photos/.trash/two/a-f000-1.png", "x");
         assert!(capture::in_trash(&folder, "a-f000-1.png") && !capture::in_trash(&folder, "a-f000-2.png"));
+        p.write("photos/.trash/12/two/a-f000-2.png", "x");
+        p.write("photos/.trash/other/two/a-f000-3.png", "x");
+        assert!(capture::in_trash(&folder, "a-f000-2.png") && !capture::in_trash(&folder, "a-f000-3.png"));
     }
 
     #[test]

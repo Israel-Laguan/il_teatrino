@@ -11,9 +11,14 @@ const LINE: u32 = 20;
 const BACK: Rgb<u8> = Rgb([24, 24, 27]);
 const EMPTY: Rgb<u8> = Rgb([52, 52, 58]);
 
-/// The sheet that was made last, for the window.
+/// The sheet that was made last, for the window, and the file of its scene.
 #[derive(Resource, Default)]
-pub struct Sheet(pub Option<PathBuf>);
+pub struct Sheet(Option<(Option<String>, PathBuf)>);
+impl Sheet {
+    pub fn of(&self, scene: Option<&String>) -> Option<&Path> {
+        self.0.as_ref().filter(|s| s.0.as_ref() == scene).map(|s| s.1.as_path())
+    }
+}
 
 /// The newest photo of the chosen take, or else the newest of all that are not hidden, with the number of its take.
 fn photo(takes: &Takes) -> Option<(u32, String)> {
@@ -35,12 +40,17 @@ struct Tile {
 fn write(out: &mut RgbImage, font: &FontRef, words: &str, [left, top]: [u32; 2], size: f32, light: u8) {
     let font = font.as_scaled(size);
     let sign = |c: char| if font.glyph_id(c).0 == 0 { '?' } else { c };
-    let long = |words: &str| words.chars().map(|c| font.h_advance(font.glyph_id(sign(c)))).sum::<f32>();
-    let mut words = words.to_owned();
-    if long(&words) > WIDTH as f32 {
-        while long(&words) + long("...") > WIDTH as f32 && words.pop().is_some() {}
-        words += "...";
-    }
+    let wide = |c: char| font.h_advance(font.glyph_id(sign(c)));
+    // The words up to here fit with dots behind them. One look at each sign is enough, however long the name is.
+    let (mut long, mut fits) = (0., 0);
+    let whole = words.char_indices().all(|(at, c)| {
+        long += wide(c);
+        if long + 3. * wide('.') <= WIDTH as f32 {
+            fits = at + c.len_utf8();
+        }
+        long <= WIDTH as f32
+    });
+    let words = if whole { words.to_owned() } else { format!("{}...", &words[..fits]) };
     let mut x = left as f32;
     for c in words.chars() {
         let id = font.glyph_id(sign(c));
@@ -127,7 +137,8 @@ fn make(world: &mut World, params: &OperatorParameters) -> Result<Value, String>
         std::fs::create_dir_all(parent).map_err(|e| format!("{} cannot be made: {e}", parent.display()))?;
     }
     capture::export::write_new(&path, png.get_ref()).map_err(|e| format!("{} cannot be written: {e}", path.display()))?;
-    world.get_resource_or_init::<Sheet>().0 = Some(path.clone());
+    let scene = world.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone());
+    world.get_resource_or_init::<Sheet>().0 = Some((scene, path.clone()));
     Ok(json!({"path": path, "columns": columns, "tiles": rows}))
 }
 
@@ -188,12 +199,19 @@ mod tests {
     }
 
     #[test]
+    fn a_sheet_belongs_to_its_scene() {
+        let scene = |s: &str| Some(s.to_owned());
+        let sheet = Sheet(Some((scene("a.bsn"), "a.png".into())));
+        assert_eq!((sheet.of(scene("a.bsn").as_ref()), sheet.of(scene("b.bsn").as_ref()), sheet.of(None)), (Some(Path::new("a.png")), None, None));
+    }
+
+    #[test]
     fn tiles_stand_in_their_order_with_words_below() {
         let tile = |name: &str, picture: Option<[u32; 2]>| {
             let picture = picture.map(|[w, h]| RgbImage::from_pixel(w, h, Rgb([200, 0, 0])));
             Tile { lines: [name.into(), "9 frames".into()], picture }
         };
-        let tiles = [tile("first", Some([320, 100])), tile("ü世", None), tile(&"long ".repeat(40), Some([50, 160]))];
+        let tiles = [tile("first", Some([320, 100])), tile("ü世", None), tile(&"long é".repeat(100_000), Some([50, 160]))];
         let out = draw(&tiles, 2).unwrap();
         let high = 160 + 2 * LINE + GAP;
         assert_eq!(out.dimensions(), (GAP + 2 * (WIDTH + GAP), GAP + 2 * high));
