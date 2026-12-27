@@ -64,7 +64,12 @@ def encode(folder, out, height=None):
         except OSError:
             # Some drives have no links. This refuses a file that exists, too.
             with part.open('rb') as made, out.open('xb') as file:
-                shutil.copyfileobj(made, file)
+                try:
+                    shutil.copyfileobj(made, file)
+                except BaseException:
+                    # It is ours, and not whole.
+                    out.unlink()
+                    raise
     return streams[0]
 
 

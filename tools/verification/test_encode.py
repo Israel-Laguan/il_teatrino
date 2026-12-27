@@ -59,6 +59,10 @@ class Encode(unittest.TestCase):
             encode.encode(self.folder, out)
         self.assertEqual(out.read_text(), 'mine')
         out.unlink()
+        with mock.patch.object(encode.os, 'link', side_effect=PermissionError), mock.patch.object(encode.shutil, 'copyfileobj', side_effect=OSError('full')):
+            with self.assertRaisesRegex(OSError, 'full'):
+                encode.encode(self.folder, out)
+        self.assertFalse(out.exists())
         with mock.patch.object(encode.os, 'link', side_effect=PermissionError):
             encode.encode(self.folder, out)
         self.assertGreater(out.stat().st_size, 500)
