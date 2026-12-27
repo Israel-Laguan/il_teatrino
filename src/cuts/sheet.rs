@@ -11,13 +11,24 @@ const LINE: u32 = 20;
 const BACK: Rgb<u8> = Rgb([24, 24, 27]);
 const EMPTY: Rgb<u8> = Rgb([52, 52, 58]);
 
-/// The sheet that was made last, for the window, and the file of its scene.
+/// The sheet that was made last, for the window, with its scene.
 #[derive(Resource, Default)]
-pub struct Sheet(Option<(Option<String>, PathBuf)>);
-impl Sheet {
-    pub fn of(&self, scene: Option<&String>) -> Option<&Path> {
-        self.0.as_ref().filter(|s| s.0.as_ref() == scene).map(|s| s.1.as_path())
-    }
+pub struct Sheet(Option<Made>);
+struct Made {
+    path: PathBuf,
+    /// None if it was not saved yet.
+    file: Option<String>,
+    cuts: Vec<Entity>,
+}
+/// The sheet of the open scene.
+pub fn shown(world: &World) -> Option<&Path> {
+    let made = world.get_resource::<Sheet>()?.0.as_ref()?;
+    // Saving gives a scene another file, but its cuts stay. Opening it again makes new cuts, but its file stays.
+    let same = made.file.is_some() && made.file == scene_file(world) || made.cuts.iter().any(|c| world.get::<IlTeatrinoCut>(*c).is_some());
+    same.then_some(&made.path)
+}
+fn scene_file(world: &World) -> Option<String> {
+    world.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone())
 }
 
 /// The newest photo of the chosen take, or else the newest of all that are not hidden, with the number of its take.
@@ -97,8 +108,7 @@ fn make(world: &mut World, params: &OperatorParameters) -> Result<Value, String>
         Some(path) if path.ends_with(".png") => PathBuf::from(path),
         Some(_) => return Err("path must end in .png".into()),
         None => {
-            let scene = world.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone());
-            let scene = scene.ok_or("save the scene first, or give a path")?;
+            let scene = scene_file(world).ok_or("save the scene first, or give a path")?;
             let folder = capture::project_folder(&scene, "photos").ok_or("save the scene first, or give a path")?;
             let name = capture::clean(&Path::new(&scene).file_stem().unwrap_or_default().to_string_lossy());
             let mut free = (1..10_000).map(|i| folder.join(format!("{name}-sheet-{i}.png")));
@@ -112,6 +122,7 @@ fn make(world: &mut World, params: &OperatorParameters) -> Result<Value, String>
     if cuts.is_empty() {
         return Err("the scene has no cuts".into());
     }
+    let own = cuts.iter().map(|c| c.0).collect();
     let columns = match params.as_int("columns") {
         None => (cuts.len() as f32).sqrt().ceil().min(6.) as u32,
         Some(n) => u32::try_from(n).ok().filter(|n| (1..=20).contains(n)).ok_or("columns must be from 1 to 20")?.min(cuts.len() as u32),
@@ -137,8 +148,8 @@ fn make(world: &mut World, params: &OperatorParameters) -> Result<Value, String>
         std::fs::create_dir_all(parent).map_err(|e| format!("{} cannot be made: {e}", parent.display()))?;
     }
     capture::export::write_new(&path, png.get_ref()).map_err(|e| format!("{} cannot be written: {e}", path.display()))?;
-    let scene = world.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone());
-    world.get_resource_or_init::<Sheet>().0 = Some((scene, path.clone()));
+    let made = Made { path: path.clone(), file: scene_file(world), cuts: own };
+    world.get_resource_or_init::<Sheet>().0 = Some(made);
     Ok(json!({"path": path, "columns": columns, "tiles": rows}))
 }
 
@@ -200,9 +211,26 @@ mod tests {
 
     #[test]
     fn a_sheet_belongs_to_its_scene() {
-        let scene = |s: &str| Some(s.to_owned());
-        let sheet = Sheet(Some((scene("a.bsn"), "a.png".into())));
-        assert_eq!((sheet.of(scene("a.bsn").as_ref()), sheet.of(scene("b.bsn").as_ref()), sheet.of(None)), (Some(Path::new("a.png")), None, None));
+        let mut w = World::new();
+        w.init_resource::<jackdaw_extension::document::SceneFilePath>();
+        let file = |w: &mut World, path: Option<&str>| w.resource_mut::<jackdaw_extension::document::SceneFilePath>().path = path.map(str::to_owned);
+        let cut = w.spawn(IlTeatrinoCut::default()).id();
+        w.insert_resource(Sheet(Some(Made { path: "a.png".into(), file: None, cuts: vec![cut] })));
+        let is_shown = |w: &World| shown(w) == Some(Path::new("a.png"));
+        assert!(is_shown(&w));
+        // Saved for the first time, and then another scene that is not saved yet.
+        file(&mut w, Some("a.bsn"));
+        assert!(is_shown(&w));
+        file(&mut w, None);
+        w.despawn(cut);
+        w.spawn(IlTeatrinoCut::default());
+        assert!(!is_shown(&w));
+        // A saved one, opened again after another one.
+        w.insert_resource(Sheet(Some(Made { path: "a.png".into(), file: Some("a.bsn".into()), cuts: vec![cut] })));
+        file(&mut w, Some("b.bsn"));
+        assert!(!is_shown(&w));
+        file(&mut w, Some("a.bsn"));
+        assert!(is_shown(&w));
     }
 
     #[test]

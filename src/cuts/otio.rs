@@ -79,7 +79,7 @@ fn media<'a>(all: &'a [Media], id: Option<&str>, name: &str, print: &Value, now:
 }
 
 /// Everything but the characters that a path in a URL can have.
-pub(super) fn escape(path: &str) -> String {
+fn escape(path: &str) -> String {
     let plain = |b: &u8| b.is_ascii_alphanumeric() || b"-_.~/".contains(b);
     path.bytes().map(|b| if plain(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }

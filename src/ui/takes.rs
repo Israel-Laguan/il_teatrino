@@ -317,7 +317,9 @@ fn run_for(w: &mut World, of: &Of, key: &'static str, (id, mut params): Call) {
             Ok(found) if of.1 => {
                 (w.get::<jackdaw_extension::scene::SceneNodeId>(found).map(cuts::key).as_ref() != Some(cut)).then(|| "The cut that this was for is gone".into())
             }
-            Ok(found) => w.get::<IlTeatrinoCut>(found).is_none_or(|c| c.name != *cut).then(|| "The cut that this was for is gone".into()),
+            Ok(found) => {
+                w.get::<IlTeatrinoCut>(found).is_none_or(|c| c.name != *cut).then(|| format!("{cut} is also the id of another cut, so rename one of them"))
+            }
         };
         if let Some(reason) = gone {
             w.resource_mut::<acting::Form>().note = reason;
@@ -555,7 +557,7 @@ mod tests {
         // And the other way round: a name that is the id of another cut by now.
         w.get_mut::<IlTeatrinoCut>(a[1]).unwrap().name = "c".into();
         w.entity_mut(a[1]).insert(jackdaw_extension::scene::SceneNodeId(5));
-        assert_eq!(tick(w, Of(Some(b.into()), false)), gone);
+        assert_eq!(tick(w, Of(Some(b.into()), false)), "5 is also the id of another cut, so rename one of them");
         assert!(tick(w, Of(Some("x".into()), false)).contains("there is no cut x"));
         assert_eq!(w.get::<IlTeatrinoCut>(a[1]).unwrap().notes, "[ ] of b @3");
     }

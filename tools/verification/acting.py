@@ -1444,9 +1444,12 @@ def files(out, folder, project, port):
         old, pinned = exported('acting'), exported('still')
         timeline = Path(report(editor.op('cut.export_otio'))['path'])
         newer = [exported('acting'), exported('still')]
-        editor.op('cut.export', cut='acting', width=1200, height=1200)
+        # Large frames, so that there is time to stop it.
+        editor.op('cut.export', cut='acting', width=2400, height=2400)
         until(lambda now: now['done'] > 0)
+        assert editor.exported()['state'] == 'running', editor.exported()
         editor.op('cut.export_stop')
+        assert editor.exported()['state'] == 'stopped', editor.exported()
         stopped = Path(editor.exported()['folder'])
         mine = project/'photos/two/my own.png'
         mine.write_bytes(first.read_bytes())

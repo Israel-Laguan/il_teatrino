@@ -116,7 +116,8 @@ impl Mentions {
                             ));
                         }
                         let text = fs::read(&path).map_err(|e| bad(&path, e))?;
-                        for text in spelled_out(&text).into_iter().chain([text]) {
+                        let plain = [spelled_out(&text), Some(text)].into_iter().flatten().flat_map(|t| [without_percent(&t), Some(t)]);
+                        for text in plain.flatten() {
                             // On macOS and Windows, large and small letters are the same file.
                             texts.push(String::from_utf8_lossy(&text).to_lowercase().into_bytes());
                             texts.push(text);
@@ -140,10 +141,22 @@ impl Mentions {
         }
         let within = |name: &[u8]| self.0.iter().any(|text| text.windows(name.len()).any(|w| w == name));
         let small = name.to_lowercase();
-        [name, &small].iter().any(|n| within(n.as_bytes()) || within(otio::escape(n).as_bytes()) || within(otio::escape(n).to_lowercase().as_bytes()))
+        within(name.as_bytes()) || within(small.as_bytes())
     }
 }
 
+/// The text with bytes in place of their numbers, as links write them: `%C3%A9`. Any sign can be written like that. None if it has no such numbers.
+fn without_percent(text: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((&first, after)) = rest.split_first() {
+        let number = after.get(..2).filter(|n| first == b'%' && n.iter().all(u8::is_ascii_hexdigit)).and_then(|n| std::str::from_utf8(n).ok());
+        let byte = number.and_then(|n| u8::from_str_radix(n, 16).ok());
+        out.push(byte.unwrap_or(first));
+        rest = if byte.is_some() { &after[2..] } else { after };
+    }
+    (out.len() < text.len()).then_some(out)
+}
 /// The text with signs in place of their numbers, as Rust and JSON write them: `\u{e9}` and `\u00e9`. None if it has no such numbers.
 fn spelled_out(text: &[u8]) -> Option<Vec<u8>> {
     let mut rest = std::str::from_utf8(text).ok().filter(|t| t.contains("\\u"))?;
@@ -338,10 +351,13 @@ fn trash(world: &mut World, place: &Place) -> Result<[Vec<File>; 2], String> {
         // The kind and the trash itself are no names of something in it.
         way.components().skip(2).map(|c| c.as_os_str().to_string_lossy().into_owned()).any(|part| {
             let ends = [".sample.json", ".depth.png", ".semantic.png", ".cel.png"];
-            let title = ends.iter().find_map(|e| part.strip_suffix(e)).unwrap_or(&part);
-            // The folder of the scene has a name that every scene has in it.
-            let counts = if way.starts_with("photos") { title.ends_with(".png") } else { way.parent().is_some_and(|p| name(p) == title) };
-            counts && (taken.contains(&title.to_lowercase()) || mentions.has(title))
+            // The image of depth of a photo, or a photo with such a name.
+            let titles = ends.iter().filter_map(|e| part.strip_suffix(e)).chain([part.as_str()]);
+            titles.into_iter().any(|title| {
+                // The folder of the scene has a name that every scene has in it.
+                let counts = if way.starts_with("photos") { title.ends_with(".png") } else { way.parent().is_some_and(|p| name(p) == title) };
+                counts && (taken.contains(&title.to_lowercase()) || mentions.has(title))
+            })
         })
     };
     let (used, free) = all_trash(&place.project)?.into_iter().partition(used);
@@ -805,9 +821,19 @@ mod tests {
         // A photo can have the name of a frame.
         p.take("0000.png");
         assert_eq!(list_trash(&mut p.world).unwrap().report["used_again"].as_array().unwrap().len(), 3);
+        // Or of the image of depth of another photo.
+        p.photo("odd.png.depth.png");
+        assert_eq!(p.clean().len(), 1);
+        p.take("odd.png.depth.png");
+        let place = Place::of(&p.world).unwrap();
+        let odd = trash(&mut p.world, &place).unwrap().map(|files| files.iter().filter(|f| name(&f.0).starts_with("odd")).count());
+        assert_eq!(odd, [0, 3]);
+        p.take("back.png");
+        let odd: Vec<_> = all_trash(&p.dir).unwrap().into_iter().filter(|f| name(&f.0).starts_with("odd")).collect();
+        delete(&p.dir, &odd).unwrap();
         // Undo brings back a take, and a timeline is put back.
         p.take("back.png");
-        p.write("film.otio", "exports/two/a-1/");
+        p.write("film.otio", "exports/two/%61%2d1/");
         let place = Place::of(&p.world).unwrap();
         let [free, used] = trash(&mut p.world, &place).unwrap();
         let names = |files: &[File]| files.iter().map(|f| f.0.strip_prefix(&p.dir).unwrap().to_string_lossy().replace("/.trash/two/", " ")).collect::<Vec<_>>();

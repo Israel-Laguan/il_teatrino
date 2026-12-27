@@ -233,7 +233,7 @@ fn spread_part(w: &mut World, view: &View, cut: Entity, name: &str) -> Vec<Item>
 /// What is about the whole scene, and not about the active cut.
 fn scene_part(w: &World, view: &View) -> Vec<Item> {
     let mut out = vec![Item::Title("Contact sheet".into()), Item::Buttons(vec![("Make contact sheet".into(), None, Act::Sheet)])];
-    if let Some(path) = w.resource::<cuts::sheet::Sheet>().of(view.scene.as_ref()) {
+    if let Some(path) = cuts::sheet::shown(w) {
         out.push(Item::Text(format!("The contact sheet is in {}", path.display())));
         out.extend(Photo::at(&path.to_string_lossy()).map(Item::Picture));
     }
