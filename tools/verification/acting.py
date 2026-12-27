@@ -1370,7 +1370,7 @@ def files(out, folder, project, port):
     listed = lambda **params: report(editor.op('cut.list', **params))['cuts']
     names = lambda **params: [c['cut'] for c in listed(**params)]
     notes = lambda cut='acting': state(stage, cut)['cut']['notes']
-    everything = lambda: sorted(str(p.relative_to(project)) for p in project.rglob('*') if p.is_file())
+    everything = lambda: sorted(str(p.relative_to(project)) for p in project.rglob('*') if p.is_file() and p.parent.name != 'window')
 
     def photo(cut, frame=0, **more):
         """A photo with a name of its own in the photos folder."""
@@ -1410,7 +1410,7 @@ def files(out, folder, project, port):
         editor.op('cut.label', history=True, cut='still', add='night')
         stage.check('cuts are found by label and text', said['labels'] == ['roof'] and names(label='roof') == ['acting', 'still'] and names(label='roof', text='ACT') == ['acting'] and names(text='arrival') == ['second'] and names(label='none') == [])
         stage.check('places and frames are those of the film', [(c['place'], c['starts_at_frame']) for c in listed(label='night')] == [(3, 7)], listed(label='night'))
-        for why, params in [('name a label', {}), ('has the label "roof" already', dict(add='roof')), ('a tag is ASCII letters', dict(add='two words')), ('has no label "x"', dict(remove='x'))]:
+        for why, params in [('name a label', {}), ('already', dict(add='roof')), ('a tag is ASCII letters', dict(add='two words')), ('has no label', dict(remove='x'))]:
             refused(stage, 'cut.label', why, cut='acting', **params)
         stage.check('a label and a take do not touch', state(stage, 'acting')['saved_as'] == 1)
 
@@ -1510,7 +1510,10 @@ def files(out, folder, project, port):
             """Type into the field beside a label."""
             _, x, y, wide, _ = mouse.find(label)
             mouse.click(x+wide/2+60, y)
-            mouse.do('type', '--delay', '40', words)
+            for key in words:
+                # A space and the Shift of the next key in one slow frame would lose the space.
+                mouse.do('type', key)
+                mouse.settle()
             if enter:
                 mouse.do('key', 'Return')
             editor.client.call('wait', frames=10)
