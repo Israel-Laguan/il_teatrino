@@ -56,6 +56,20 @@ impl Default for IlTeatrinoLens {
     }
 }
 
+impl IlTeatrinoLens {
+    /// The lens that shows the start and the end of a cut as it is without one. A new lens has 50 mm, whatever the cut shows.
+    pub fn of_cut(cut: &IlTeatrinoCut) -> Self {
+        let new = Self::default();
+        // The angles that are drawn. The other conversion stops at 175 degrees, and a cut does not.
+        let focal = |angle: f32, height: f32| height / (2. * (angle.min(179.9).to_radians() * 0.5).tan());
+        Self {
+            start_focal_length_mm: focal(cut.sample(0.).2, new.start_sensor_height_mm),
+            end_focal_length_mm: focal(cut.sample(1.).2, new.end_sensor_height_mm),
+            ..new
+        }
+    }
+}
+
 /// Result of evaluating a cut camera at a normalized time `t` or zero-based frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CameraSample {

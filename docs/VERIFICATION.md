@@ -49,12 +49,15 @@ python3 -m tools.verification.session dist/acting
 | Photos, takes, clone, erase, and a copy of an actor | `acting dist/acting takes` | `acting/takes/`, with the photos |
 | A cut as numbered frames: repeated, edited meanwhile, stopped, after a restart, and as a video | `acting dist/acting export`, on X11 with xdotool | `acting/export/` |
 | The order of the cuts, playing all of them, and the timeline for a video editor | `acting dist/acting order`, on X11 with xdotool and `pip install opentimelineio==0.18.1` | `acting/order/` |
+| Two takes side by side, takes from an older scene, and settings for other cuts | `acting dist/acting compare`, on X11 with xdotool | `acting/compare/`, with pictures in `profile/project/window/` |
 | Cuts, takes, playhead and note in the panel with the mouse, and scrolling in a small window | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
 | A scene from nothing with the mouse: actors, clips and props. The same through MCP on the other bodies | `acting dist/acting cast`, on X11 with xdotool | `acting/cast/`, with pictures in `profile/project/window/` |
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
 | Hands and grips | `hands dist/acting`, `two_hands dist/acting` and `hand_controls dist/acting` | `hands/` |
+
+The checks with the mouse also save pictures of the window for a person to look at, if `import` of ImageMagick is installed. They pass without it.
 
 `old_scores` compares two versions of the extension frame by frame, in a scene of two cuts that a newer version first moves to its own form. It needs no editor and only the avatar in this repository. With several full heads, run it once for each, because every app watches its files and Linux limits how many can:
 
@@ -420,6 +423,16 @@ Checked on 2026-12-27 with `acting order`, in Jackdaw 0.20.2 with the packed and
 - **Timeline:** the official library, OpenTimelineIO 0.18.1, reads the cuts in their order, one after the other, and finds every frame. A cut that was changed after its export is named. The film from the timeline has all 22 frames.
 - **Core scenes:** the cuts have the order of the manifest. The first move copies them to the document with their cameras, as one undo step. `acting scenes` checks that.
 - **Not tested:** opening the file in a video editor, projects on another drive than the file, other graphics drivers, macOS and Windows.
+
+### Compare and settings for other cuts
+
+Checked on 2026-12-27 with `acting compare`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 42 checks, by hand and through MCP.
+
+- **Compare:** two takes differ in exactly the three settings that were changed. The window and the saved picture show both photos of the same frame, and the saved one has their exact pixels. Nothing is written to the scene.
+- **Older scenes:** the marks in the panel and the window say the same as loading the take. The check of the files names a clip with one more byte, a node with another model, and a photo without the list of models.
+- **Other cuts:** the list has every old and new value and changes nothing. The code writes them as one undo step, and is refused after any other change. Takes stay as they are. `acting scenes` also does it with cuts of a core scene.
+- **Cost:** with 30 actors and 10 takes, looking for scene changes in all takes took less than 80 ms. The panel does it take by take, at most twice a second.
+- **Not tested:** cuts with hundreds of takes, other graphics drivers, macOS and Windows.
 
 ## Rocketbox catalog
 

@@ -30,7 +30,7 @@ The extension does **not** run its own MCP server or register each operation as 
 | --- | --- | --- |
 | Frame a shot | `il_teatrino.cut.create_from_camera`, `cut.record_key`, `cut.record_start`, `cut.record_end`, `cut.apply`, `cut.set_lens`, `cut.set_light_key`, `cut.goto_start`, `cut.goto_mid`, `cut.goto_end`, `cut.get`, `cut.change`, `cut.clone`, `cut.erase`, `core.load_scene` | Create a cut from the viewport, configure optical lens/roll/follow/shake and keyed lights, load a core `scene.json` manifest for sparse `state_at` evaluation, and apply a named cut at a specific time or frame. |
 | Fill a scene | `il_teatrino.character.add`, `cut.add_actor`, `grip.add` | Add an actor from a model, put an actor in a cut, and give it a prop. See the [example](#example-start-a-scene). |
-| Keep versions of a shot | `il_teatrino.take.load`, `take.retake`, `take.choose`, `take.hide`, `take.get` | Every photo keeps the whole cut as a [take](CUTS.md#takes). Go back to one, start again from it, or mark the good one. |
+| Keep versions of a shot | `il_teatrino.take.load`, `take.retake`, `take.choose`, `take.hide`, `take.get`, `take.compare`, `take.check` | Every photo keeps the whole cut as a [take](CUTS.md#takes). Go back to one, start again from it, or mark the good one. [Compare two](CUTS.md#compare-two-takes), and find [takes from an older scene](CUTS.md#takes-from-an-older-scene). |
 | Capture and audit a shot | `il_teatrino.cut.capture`, `cut.readiness`, `cut.write_provenance` | Render an offscreen PNG and sample sidecar, inspect readiness blockers, or write the standalone `<path>.provenance.json` sidecar. The sample is published last, once every asset is hashed and the whole batch is in place. Wait for it before using the PNG. |
 | Pose a named character | `il_teatrino.pose.set_bone`, `pose.apply_preset`, `pose.preset_seated`, `pose.preset_wave`, `pose.reset`, `pose.set_variation`, `canonical.apply_pose_json`, `canonical.play_clip` | Apply joint overrides, deterministic seeded variations, raw-name presets, or absolute-quaternion + hip-unit canonical poses/clips to a particular pose root. |
 | Direct motion | `il_teatrino.animation.set`, `animation.layer`, `animation.play`, `animation.pause`, `animation.travel`, `animation.wave`, `animation.upper_wave`, `contact.set`, `contact.inspect` | Select and layer clips, control transport and travel, and set actor-local contact targets. This gives direction at the character level rather than requiring every animation edit to be assembled by hand. A different `seed` on each actor of a crowd keeps them from moving in step, and always gives the same result. |
@@ -140,6 +140,17 @@ call_operator
 `cut.list` and `cut.move` report the cuts in their order, with the frame at which each one starts. `cut.move` takes `to`, a place from 1, or `by`, a number of places. `cut.export_otio` reports its `path`, and in `without_frames` each cut that has no export as it is now. See [the order of the cuts](CUTS.md#the-order-of-the-cuts).
 
 `il_teatrino.animation.play_all` plays them all, `from` a cut if you name one. `play_all` in the report of `cut.list` says what it plays, and is null when it is over. If a cut did not load, `play_all_stopped` says which one.
+
+## Example: use settings in other cuts
+
+`cut.spread` gives settings of one cut to others. Name them as `cut.get` does. Without `to`, all other cuts are meant. The first call changes nothing:
+
+```text
+call_operator
+{"id":"il_teatrino.cut.spread","history":false,"params":{"cut":"CUT-01","settings":"{\"cut\":[\"start_fov\"],\"nodes\":{\"Actor0\":[\"character.clip\"]}}","to":"[\"CUT-02\",\"CUT-03\"]"}}
+```
+
+It reports `changes`, with `old` and `new` for each cut and setting, and a code in `confirm`. Send the same call with `"confirm":"THE-CODE"` and `"history":true` to write them all as one undo step. If something in these cuts has changed since, it is refused. See [settings for other cuts](CUTS.md#settings-for-other-cuts).
 
 ## Example: key an actor's performance
 

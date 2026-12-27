@@ -11,7 +11,7 @@ No release version is assigned yet.
 |----|-------|-------|--------|-------|------------|
 | [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Merged as [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), [#22](https://github.com/Israel-Laguan/il_teatrino/pull/22) and [#23](https://github.com/Israel-Laguan/il_teatrino/pull/23). All acceptance criteria are met | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
 | [PR-015](./PR-015.md) | Jackdaw Update | Not estimated | T-103 is done. The port waits for a stable release | T-103-T-105 | M-033 |
-| [PR-016](./PR-016.md) | Compare and Video | Not estimated | T-108 and T-109 are done | T-106-T-109 | M-034 |
+| [PR-016](./PR-016.md) | Compare and Video | Not estimated | T-106, T-108 and T-109 are done | T-106-T-109 | M-034 |
 
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
 | PR | Title | Files | Status | Tasks | Milestones |

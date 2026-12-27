@@ -54,7 +54,36 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 - Poses from `canonical.apply_pose_json` and `canonical.play_clip` are not part of a take. The photo command says so when an actor has one.
 - If a photo is published but its take cannot be written, `cut.readiness` says so in `last_error`. The image stays, and `settings` in its `.sample.json` is the print that its take would have.
 - Version 1.0.0 knows nothing about takes and can still replace a photo at the same path. Do not let it write to the same folder.
-- Files such as models, textures and clips are not in a take. The `.sample.json` of a photo has their hashes.
+- Files such as models, textures and clips are not in a take. The `.sample.json` of a photo has their checksums, and the model file of each node.
+
+### Compare two takes
+
+The **Compare** window shows two takes side by side, with the settings that differ. It lists the first 40, and `take.compare` reports all. It starts with the chosen take and the current one, and **Left** and **Right** pick others. It shows photos of the same frame if there are any, and otherwise says that the frames differ. **Choose take** below a picture marks the good one. **Save side by side** writes both pictures as one new file to the photos folder.
+
+`take.compare` reports the same for `a` and `b`, and writes the picture to `path`, or to a new name with `save`. Actors that are in shot in neither take are left out. An object such as a chair is only in a take if the cut sets something on it. For the other take, the list then says "nothing", which means the value of the scene.
+
+### Takes from an older scene
+
+A take keeps what a cut can set. If you move an object, delete an actor or change a body shape in the scene, an older photo no longer shows the scene as it is.
+
+- **The panel marks such takes with "scene changed"**, and the Compare window says what changed. These are the same problems that loading the take reports. While a cut plays, the marks wait.
+- **Check files** compares the models, pictures and clips of the photos with the files now. It reads all of them in the background, so it runs only on request. It also names photos that are gone or were replaced, and nodes that got another model. Photos from before this feature do not say which model a node had, and the result says so.
+- `take.check` reports both. With `files` it starts the check of the files. Call it again without `files` for the result.
+
+## Settings for other cuts
+
+To use settings of the active cut elsewhere, open the **Compare** window:
+
+1. Tick what to use: parts of the camera, or what the cuts set on the selected actor, light or object.
+2. Tick the cuts that get it.
+3. **List changes** shows every old and new value. Nothing is changed yet.
+4. **Change all** writes them as one undo step.
+
+- **A value that this cut has from the scene is cleared in the others too**, so that they follow the scene as well. The list says "from the scene".
+- A cut without a lens that gets only lens settings keeps its start and its end as they were, unless you chose a focal length. Between them, a lens zooms a little differently, so the list has its focal lengths too.
+- If anything in these cuts changes after the list, the change is refused. Make the list again.
+- Takes are never touched. If the picture of a cut changes, a new photo keeps it as a take.
+- [`cut.spread`](MCP_TOOLS.md#example-use-settings-in-other-cuts) does the same, in two calls.
 
 ## Frames for a video
 
@@ -109,7 +138,7 @@ python3 -m tools.rendering.encode /path/to/project/exports/SCENE/SCENE-1.otio fi
 
 ## In the panel
 
-The **Il Teatrino** window has the cuts in their order, the playhead with Play, Play all, Pause and single frames, the takes, the export of frames and of the timeline, and one note for the cut. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
+The **Il Teatrino** window has the cuts in their order, the playhead with Play, Play all, Pause and single frames, the takes with **Check files**, the export of frames and of the timeline, and one note for the cut. The **Compare** window has [two takes side by side](#compare-two-takes) and [settings for other cuts](#settings-for-other-cuts). A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
 
 ## Older scenes
 

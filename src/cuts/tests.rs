@@ -829,3 +829,156 @@ fn undo_gives_no_number_back() {
     app.world_mut().get_resource_or_init::<takes::Numbers>().0.insert("1".into(), 4);
     assert_eq!(takes::open(app.world_mut(), a).keep(&json!({"print": "x"})), 5);
 }
+
+#[test]
+fn takes_from_before_a_scene_change_are_marked_step_by_step() {
+    use compare::Marks;
+    let mut app = stage();
+    let shot = cut(&mut app, 1, "a");
+    let actor =
+        app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), Transform::default(), IlTeatrinoTrack { cut: "*".into(), ..default() }, character(""))).id();
+    app.update();
+    let mut takes = takes::Takes::default();
+    for clip in ["idle", "walk"] {
+        set_on(&mut app, shot, 9, &[("character.clip", json!(clip))]);
+        takes.keep(&takes::freeze(app.world_mut(), shot).unwrap());
+    }
+    let other = cut(&mut app, 2, "b");
+    app.world_mut().entity_mut(shot).insert(takes.clone());
+    app.world_mut().entity_mut(other).insert(takes);
+    let look = |app: &mut App, cut: Entity| {
+        Marks::look(app.world_mut(), cut, std::time::Duration::ZERO);
+        app.world().resource::<Marks>().all.clone()
+    };
+    assert_eq!(look(&mut app, shot), [(1, vec![])].into());
+    let marks = |app: &mut App| (0..2).map(|_| look(app, shot)).last().unwrap();
+    assert_eq!(marks(&mut app), [(1, vec![]), (2, vec![])].into());
+    app.world_mut().get_mut::<Transform>(actor).unwrap().rotation = Quat::from_rotation_y(1.);
+    let found = marks(&mut app);
+    let take = app.world().get::<takes::Takes>(shot).unwrap().get(1).unwrap();
+    assert!(found[&1][0].contains("Neo was moved") && found[&1] == found[&2], "{found:?}");
+    assert_eq!(found[&1], compare::since(app.world_mut(), shot, &take));
+    // Another cut starts again.
+    assert_eq!(look(&mut app, other).into_keys().collect::<Vec<_>>(), [1]);
+    assert_eq!(app.world().resource::<Marks>().cut, Some(other));
+}
+
+#[test]
+fn settings_for_other_cuts_are_listed_before_anything_changes() {
+    let mut app = stage();
+    let all = ["a", "b", "c", "d"].iter().zip(1..).map(|(n, i)| cut(&mut app, i, n)).collect::<Vec<_>>();
+    app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), IlTeatrinoTrack { cut: "*".into(), ..default() }, character("")));
+    app.world_mut().get_mut::<IlTeatrinoCut>(all[0]).unwrap().start_fov = 33.;
+    set_on(&mut app, all[0], 9, &[("character.clip", json!("walk"))]);
+    set_on(&mut app, all[1], 9, &[("character.clip", json!("run")), ("character.face", json!("smile=1"))]);
+    set_on(&mut app, all[2], 9, &[("character.clip", json!("walk"))]);
+    let settings = json!({"cut": ["start_fov"], "nodes": {"Neo": ["character.clip", "character.face"]}});
+    let lines = |plan: &spread::Plan| {
+        let line = |r: &Value| format!("{} {} {} {} {}", r["cut"].as_str().unwrap(), r["setting"].as_str().unwrap(), r["old"], r["new"], r["from_the_scene"]);
+        plan.rows.iter().map(line).collect::<Vec<_>>()
+    };
+    let to = spread::others(app.world_mut(), all[0], Some(r#"["c", "b"]"#)).unwrap();
+    let plan = spread::plan(app.world_mut(), all[0], &settings, &to).unwrap();
+    // The face is that of the scene in the first cut, so it is that of the scene there too.
+    let wanted =
+        ["b cut.start_fov 0.0 33.0 false", r#"b character.clip "run" "walk" false"#, r#"b character.face "smile=1" "" true"#, "c cut.start_fov 0.0 33.0 false"];
+    assert_eq!(lines(&plan), wanted);
+    assert_eq!(app.world().get::<IlTeatrinoCut>(all[1]).unwrap().start_fov, 0.);
+    let same = |app: &mut App| spread::plan(app.world_mut(), all[0], &settings, &to).unwrap().code;
+    assert_eq!(same(&mut app), plan.code);
+    // Anything new in a cut that would change makes the code old, also what is not in the list. Another cut does not.
+    app.world_mut().get_mut::<IlTeatrinoCut>(all[3]).unwrap().end_fov = 5.;
+    assert_eq!(same(&mut app), plan.code);
+    app.world_mut().get_mut::<IlTeatrinoCut>(all[2]).unwrap().end_fov = 5.;
+    assert_ne!(same(&mut app), plan.code);
+    let mut why = |settings: Value, to: Option<&str>| {
+        let w = app.world_mut();
+        spread::others(w, all[0], to).and_then(|to| spread::plan(w, all[0], &settings, &to)).map(|p| p.rows.len()).unwrap_err()
+    };
+    let face = || json!({"nodes": {"9": ["character.face"]}});
+    assert!(why(face(), Some("c")).contains("have these settings already"));
+    assert!(why(face(), Some("a")).contains("the settings come from"));
+    assert!(why(face(), Some("nobody")).contains("nobody"));
+    assert!(why(json!({"cut": ["name"]}), None).contains("a name of its own"));
+    assert!(why(json!({"lens": ["zoom"]}), None).contains("no field zoom"));
+    assert!(why(json!({"nodes": {"Neo": ["character.avatar"]}}), None).contains("no such setting"));
+    assert!(why(json!({"nodes": {"Neo": ["shown"], "9": ["shown"]}}), None).contains("here twice"));
+    // A note is no part of the picture, but the list was made without it.
+    let w = app.world_mut();
+    let before = spread::plan(w, all[0], &settings, &to).unwrap().code;
+    w.get_mut::<IlTeatrinoCut>(all[1]).unwrap().notes = "new".into();
+    assert_ne!(spread::plan(w, all[0], &settings, &to).unwrap().code, before);
+    let broken = [("9".to_owned(), [("character.clip".to_owned(), "walk".to_owned())].into())].into();
+    app.world_mut().entity_mut(all[0]).insert(CutSettings { nodes: broken });
+    let mut why = |settings: Value, to: Option<&str>| {
+        let w = app.world_mut();
+        spread::others(w, all[0], to).and_then(|to| spread::plan(w, all[0], &settings, &to)).map(|p| p.rows.len()).unwrap_err()
+    };
+    // Reading it as nothing would clear the clip in the other cuts.
+    assert!(why(json!({"nodes": {"Neo": ["character.clip"]}}), None).contains("Neo character.clip: its value in this cut is damaged"));
+    for bad in [json!({}), json!([]), json!({"cut": {"start_fov": 3}}), json!({"cut": []}), json!({"nodes": ["Neo"]})] {
+        assert!(why(bad, None).contains("settings must be JSON"));
+    }
+}
+
+#[test]
+fn a_new_lens_shows_what_the_cut_showed_before() {
+    let mut app = stage();
+    let [a, b, c] = [(1, "a"), (2, "b"), (3, "c")].map(|(i, n)| cut(&mut app, i, n));
+    let w = app.world_mut();
+    for (e, start, end) in [(a, 40., 40.), (b, 30., 20.), (c, 50., 60.)] {
+        let mut cut = w.get_mut::<IlTeatrinoCut>(e).unwrap();
+        (cut.start_fov, cut.end_fov) = (start, end);
+    }
+    w.entity_mut(a).insert(camera::IlTeatrinoLens { seed: 7, ..default() });
+    let seed = json!({"lens": ["seed"]});
+    let plan = spread::plan(w, a, &seed, &[b, c]).unwrap();
+    // The new lens is in the list, because it zooms a little differently between start and end.
+    let rows: Vec<_> = plan.rows.iter().map(|r| format!("{} {}", r["cut"].as_str().unwrap(), r["setting"].as_str().unwrap())).collect();
+    assert_eq!(
+        rows,
+        [
+            "b lens.end_focal_length_mm",
+            "b lens.seed",
+            "b lens.start_focal_length_mm",
+            "c lens.end_focal_length_mm",
+            "c lens.seed",
+            "c lens.start_focal_length_mm"
+        ]
+    );
+    assert!(plan.rows[0]["old"].is_null() && plan.rows[1]["new"] == 7);
+    for (e, (cut, changes)) in [b, c].into_iter().zip(&plan.writes) {
+        assert_eq!(*cut, e);
+        let own = w.get::<IlTeatrinoCut>(e).unwrap();
+        let lens = changes.lens.as_ref().unwrap();
+        assert_eq!(lens.seed, 7);
+        for t in [0., 1.] {
+            let [before, after] = [None, Some(lens)].map(|l| camera::sample_cut_camera(own, l, t, None).fov_deg);
+            assert!((before - after).abs() < 1e-3, "{before} {after}");
+        }
+    }
+    // An angle that is missing is drawn as another one.
+    for (start, end) in [(40., 0.), (0., 30.), (0., 0.), (1., 1.), (178., 2.)] {
+        let own = IlTeatrinoCut { start_fov: start, end_fov: end, duration_frames: 61, ..default() };
+        let lens = camera::IlTeatrinoLens::of_cut(&own);
+        for t in [0., 1.] {
+            let [before, after] = [None, Some(&lens)].map(|l| camera::sample_cut_camera(&own, l, t, None).fov_deg);
+            assert!((before - after).abs() < 1e-3, "{start} {end} at {t}: {before} {after}");
+        }
+    }
+    // Another sensor needs another focal length for the same picture.
+    w.get_mut::<camera::IlTeatrinoLens>(a).unwrap().start_sensor_height_mm = 12.;
+    let plan = spread::plan(w, a, &json!({"lens": ["start_sensor_height_mm"]}), &[b]).unwrap();
+    let (own, lens) = (w.get::<IlTeatrinoCut>(b).unwrap(), plan.writes[0].1.lens.as_ref().unwrap());
+    assert!(lens.start_sensor_height_mm == 12. && plan.rows.iter().any(|r| r["setting"] == "lens.start_focal_length_mm"));
+    for t in [0., 1.] {
+        let [before, after] = [None, Some(lens)].map(|l| camera::sample_cut_camera(own, l, t, None).fov_deg);
+        assert!((before - after).abs() < 1e-3, "{before} {after}");
+    }
+    // The other way round, a cut without a lens gives what it shows, and not the 50 mm of a new one.
+    let plan = spread::plan(w, b, &json!({"lens": ["start_focal_length_mm"]}), &[a]).unwrap();
+    let focal = plan.rows[0]["new"].as_f64().unwrap();
+    assert!((focal - 44.785).abs() < 0.01, "{focal}");
+    // Without a change there is no new lens.
+    assert!(spread::plan(w, b, &json!({"lens": ["shake_roll_deg"]}), &[c]).is_err());
+}

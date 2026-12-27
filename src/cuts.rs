@@ -17,9 +17,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod change;
 pub mod clips;
+pub mod compare;
 pub mod copy;
 pub mod order;
 pub mod otio;
+pub mod spread;
 pub(crate) mod state;
 pub mod takes;
 #[cfg(test)]
@@ -375,6 +377,8 @@ pub fn install(app: &mut App) {
         .register_type::<takes::Takes>()
         .register_type::<order::CutOrder>()
         .init_resource::<order::Reel>()
+        .init_resource::<compare::Marks>()
+        .init_resource::<compare::Files>()
         .add_observer(on_opened);
     app.add_systems(PreUpdate, order::play);
     resolve_in(app, Update);
