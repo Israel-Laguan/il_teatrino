@@ -40,6 +40,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - [The order of the cuts](docs/CUTS.md#the-order-of-the-cuts): `il_teatrino.cut.list`, `il_teatrino.cut.move` and `il_teatrino.animation.play_all`, and buttons in the panel. `il_teatrino.cut.export_otio` writes the order with the exported frames for a video editor, as OpenTimelineIO.
 - [Compare two takes](docs/CUTS.md#compare-two-takes) side by side in the new **Compare** window or with `il_teatrino.take.compare`. The panel marks [takes from an older scene](docs/CUTS.md#takes-from-an-older-scene), and `il_teatrino.take.check` also finds changed models, pictures and clips. The `.sample.json` of a photo now has the model file of each node.
 - [Settings for other cuts](docs/CUTS.md#settings-for-other-cuts): `il_teatrino.cut.spread` lists every old and new value first, and changes all cuts as one undo step.
+- [Labels and search](docs/CUTS.md#labels-and-search) for cuts, and [notes with ticks](docs/CUTS.md#notes-with-ticks) that can name a frame: `il_teatrino.cut.label`, `il_teatrino.cut.note`, more parameters for `il_teatrino.cut.list`, and fields in the panel.
+- A [contact sheet](docs/CUTS.md#contact-sheet) of all cuts: `il_teatrino.cut.contact_sheet`.
+- [Clean up files](docs/CUTS.md#clean-up-files) that nothing uses: `il_teatrino.files.list`, `il_teatrino.files.clean` and `il_teatrino.files.empty_trash`. They move to a trash folder first, and only after a list.
 - `il_teatrino.cut.clone`, `il_teatrino.cut.erase` and `il_teatrino.character.duplicate`, each as one undo step.
 - Takes, single frames, clone, erase and a note for the cut in the panel.
 - Cuts can play clips from Jackdaw's timeline on their playhead.

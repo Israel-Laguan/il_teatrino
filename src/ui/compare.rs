@@ -30,6 +30,10 @@ pub(crate) fn window(window: &mut ChildSpawner) {
     window.spawn((Panel, Node { flex_direction: FlexDirection::Column, row_gap: px(6), padding: UiRect::all(px(8)), ..scrolling() }));
 }
 
+/// The lines of a list and the code to confirm it, or why there is none.
+type Listed = Result<(Vec<String>, String), String>;
+/// What can be moved or deleted with the code, and what cannot because it is used again.
+type FileList = Result<(Vec<String>, String, Vec<String>, u64), String>;
 /// What someone chose in the window.
 #[derive(Resource, Default)]
 pub(super) struct View {
@@ -42,7 +46,11 @@ pub(super) struct View {
     nodes: BTreeSet<(String, String)>,
     to: BTreeSet<Entity>,
     /// What would change, with the code for it, or why nothing can.
-    list: Option<Result<(Vec<String>, String), String>>,
+    list: Option<Listed>,
+    /// The file of the scene. Lists of files are about it.
+    scene: Option<String>,
+    /// Unused files and those in the trash, with the code for them, or why there is no list.
+    files: [Option<FileList>; 2],
     drawn: Vec<Item>,
     /// The pictures on screen. None for one that cannot be read.
     pictures: BTreeMap<Photo, Option<Handle<Image>>>,
@@ -57,6 +65,7 @@ enum Item {
     Text(String),
     Buttons(Vec<(String, Option<bool>, Act)>),
     Sides([Side; 2]),
+    Picture(Photo),
     /// What the last command said.
     Note,
 }
@@ -91,6 +100,11 @@ pub(super) enum Act {
     All,
     List,
     Apply,
+    Sheet,
+    /// List unused files, or what is in the trash.
+    Files(bool),
+    /// Move them there, or empty it.
+    Clean(bool),
 }
 
 /// A value for people, on one short line.
@@ -216,7 +230,69 @@ fn spread_part(w: &mut World, view: &View, cut: Entity, name: &str) -> Vec<Item>
     }
     out
 }
+/// What is about the whole scene, and not about the active cut.
+fn scene_part(w: &World, view: &View) -> Vec<Item> {
+    let mut out = vec![Item::Title("Contact sheet".into()), Item::Buttons(vec![("Make contact sheet".into(), None, Act::Sheet)])];
+    if let Some(path) = cuts::sheet::shown(w) {
+        out.push(Item::Text(format!("The contact sheet is in {}", path.display())));
+        out.extend(Photo::at(&path.to_string_lossy()).map(Item::Picture));
+    }
+    out.push(Item::Title("Files".into()));
+    out.push(Item::Buttons(vec![("List unused files".into(), None, Act::Files(false)), ("List trash".into(), None, Act::Files(true))]));
+    for (list, trash) in view.files.iter().zip([false, true]) {
+        match list {
+            None => {}
+            Some(Err(reason)) => out.push(Item::Text(reason.clone())),
+            Some(Ok((lines, _, used, _))) if lines.is_empty() && used.is_empty() => {
+                out.push(Item::Text(if trash { "The trash is empty" } else { "There are no unused files" }.into()))
+            }
+            Some(Ok((lines, _, used, count))) => {
+                if !used.is_empty() {
+                    out.push(Item::Text(format!("Used again, so these stay. Move them back by hand:\n{}", used.join("\n"))));
+                }
+                if lines.is_empty() {
+                    continue;
+                }
+                // All of them, because the next button is for all of them.
+                out.push(Item::Text(lines.join("\n")));
+                let words = if trash { format!("Delete {} for good", plural(*count)) } else { format!("Move {} to trash", plural(*count)) };
+                out.push(Item::Buttons(vec![(words, None, Act::Clean(trash))]));
+            }
+        }
+    }
+    out
+}
+fn plural(files: u64) -> String {
+    if files == 1 { "1 file".into() } else { format!("{files} files") }
+}
+/// The list of unused files or of the trash, for the window.
+fn files(w: &mut World, trash: bool) -> FileList {
+    let list = if trash { cuts::files::list_trash(w) } else { cuts::files::list(w) }?;
+    let line = |r: &Value| {
+        let size = r["bytes"].as_f64().unwrap_or_default() / 1_048_576.;
+        let why = r["why"].as_str().map(|w| format!(", {w}")).unwrap_or_default();
+        let files = r["files"].as_u64().map(|n| format!("{}, ", plural(n))).unwrap_or_default();
+        format!("{} ({files}{size:.1} MiB){why}", r["path"].as_str().unwrap_or_default())
+    };
+    let all = list.report[if trash { "trash" } else { "unused" }].as_array().cloned().unwrap_or_default();
+    // A photo has more files than one.
+    let count = all.iter().map(|r| r["files"].as_u64().unwrap_or(1)).sum();
+    let rows = all.iter().map(line).collect();
+    let used = list.report["used_again"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
+    Ok((rows, list.code, used, count))
+}
 fn items(w: &mut World, view: &mut View) -> Vec<Item> {
+    let scene = w.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone());
+    if view.scene != scene {
+        view.scene = scene;
+        view.files = default();
+    }
+    let mut out = cut_items(w, view);
+    out.extend(scene_part(w, view));
+    out.push(Item::Note);
+    out
+}
+fn cut_items(w: &mut World, view: &mut View) -> Vec<Item> {
     let (cut, name) = match cuts::active(w) {
         Ok(Some(cut)) => (cut, w.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone()).unwrap_or_default()),
         Ok(None) => return vec![Item::Text("Choose a cut".into())],
@@ -225,7 +301,14 @@ fn items(w: &mut World, view: &mut View) -> Vec<Item> {
     if view.cut != Some(cut) {
         // What was chosen and said was for the cut before.
         w.resource_mut::<Files>().said.clear();
-        *view = View { cut: Some(cut), drawn: std::mem::take(&mut view.drawn), pictures: std::mem::take(&mut view.pictures), ..default() };
+        *view = View {
+            cut: Some(cut),
+            drawn: std::mem::take(&mut view.drawn),
+            pictures: std::mem::take(&mut view.pictures),
+            files: std::mem::take(&mut view.files),
+            scene: view.scene.take(),
+            ..default()
+        };
     }
     // One that was erased cannot be unticked. A cut of a core scene is another node once it is in the document.
     let all: Vec<_> = cuts::order::all(w).into_iter().map(|c| c.0).collect();
@@ -237,7 +320,6 @@ fn items(w: &mut World, view: &mut View) -> Vec<Item> {
     let mut out = vec![Item::Title(format!("Takes of {name}"))];
     out.extend(takes_part(w, view, cut));
     out.extend(spread_part(w, view, cut, &name));
-    out.push(Item::Note);
     out
 }
 
@@ -266,8 +348,12 @@ pub(super) fn refresh(w: &mut World) {
     let mut view = std::mem::take(&mut *w.resource_mut::<View>());
     let items = items(w, &mut view);
     if items != view.drawn || empty {
-        let photos: Vec<Photo> =
-            items.iter().filter_map(|i| if let Item::Sides(sides) = i { Some(sides) } else { None }).flatten().filter_map(|s| s.photo.clone()).collect();
+        let of = |item: &Item| match item {
+            Item::Sides(sides) => sides.iter().filter_map(|s| s.photo.clone()).collect(),
+            Item::Picture(photo) => vec![photo.clone()],
+            _ => vec![],
+        };
+        let photos: Vec<Photo> = items.iter().flat_map(of).collect();
         view.pictures.retain(|photo, _| photos.contains(photo));
         for photo in photos {
             view.pictures.entry(photo).or_insert_with_key(|photo| load(w, &photo.path));
@@ -293,6 +379,10 @@ fn build(col: &mut ChildSpawner, item: &Item, pictures: &BTreeMap<Photo, Option<
                 }
             });
         }
+        Item::Picture(photo) => match pictures.get(photo).cloned().flatten() {
+            Some(picture) => _ = col.spawn((ImageNode::new(picture), Node { width: percent(100), ..default() })),
+            None => _ = col.spawn((Text::new("The picture cannot be read"), small())),
+        },
         Item::Sides(sides) => {
             col.spawn(Node { column_gap: px(8), width: percent(100), ..default() }).with_children(|row| {
                 for side in sides {
@@ -330,7 +420,7 @@ fn settings(view: &View) -> Value {
     out.into()
 }
 /// What would change, for the window.
-fn list(w: &mut World, view: &View) -> Result<(Vec<String>, String), String> {
+fn list(w: &mut World, view: &View) -> Listed {
     // The one in the window, also if another one has just become active.
     let cut = view.cut.filter(|cut| w.get_entity(*cut).is_ok()).ok_or(NO_CUT)?;
     let settings = settings(view);
@@ -398,6 +488,18 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Act>, mut commands: Com
                 let list = list(w, &view);
                 *w.resource_mut::<View>() = View { list: Some(list), ..view };
             }
+            Act::Sheet => run(w, "Contact sheet", vec![(cuts::sheet::ContactSheetOp::ID, vec![])]),
+            Act::Files(trash) => {
+                let list = files(w, trash);
+                w.resource_mut::<View>().files[usize::from(trash)] = Some(list);
+            }
+            Act::Clean(trash) => {
+                let Some(Ok((_, code, ..))) = w.resource_mut::<View>().files[usize::from(trash)].take() else { return };
+                let id = if trash { cuts::files::FilesEmptyTrashOp::ID } else { cuts::files::FilesCleanOp::ID };
+                run(w, "Files", vec![(id, vec![("confirm", words(&code))])]);
+                // The trash has other files now.
+                w.resource_mut::<View>().files = default();
+            }
             Act::Camera(_) | Act::Setting(..) | Act::To(_) | Act::All => {
                 let all: BTreeSet<_> = cuts::order::all(w).into_iter().map(|c| c.0).collect();
                 let mut view = w.resource_mut::<View>();
@@ -458,7 +560,11 @@ mod tests {
     #[test]
     fn a_cut_that_is_gone_is_not_ticked_any_more() {
         let mut app = App::new();
-        app.insert_resource(ActiveCutState { cut_name: Some("a".into()), t: 0. }).init_resource::<Files>().init_resource::<Marks>().init_resource::<View>();
+        app.insert_resource(ActiveCutState { cut_name: Some("a".into()), t: 0. })
+            .init_resource::<Files>()
+            .init_resource::<Marks>()
+            .init_resource::<View>()
+            .init_resource::<cuts::sheet::Sheet>();
         let w = app.world_mut();
         let [a, b, c] = ["a", "b", "c"].map(|n| w.spawn((Name::new(n), IlTeatrinoCut { name: n.into(), ..default() })).id());
         let mut view = View { cut: Some(a), to: [b, c].into(), list: Some(Ok((vec!["x".into()], "code".into()))), ..default() };
@@ -476,6 +582,7 @@ mod tests {
             .init_resource::<Files>()
             .init_resource::<Marks>()
             .init_resource::<View>()
+            .init_resource::<cuts::sheet::Sheet>()
             .init_resource::<Time>()
             .insert_resource(humanoid::Transport(true));
         let w = app.world_mut();

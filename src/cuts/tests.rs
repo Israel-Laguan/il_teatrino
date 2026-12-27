@@ -982,3 +982,15 @@ fn a_new_lens_shows_what_the_cut_showed_before() {
     // Without a change there is no new lens.
     assert!(spread::plan(w, b, &json!({"lens": ["shake_roll_deg"]}), &[c]).is_err());
 }
+
+#[test]
+fn a_search_looks_in_names_beats_notes_and_labels() {
+    use jackdaw_extension::scene::Tags;
+    let cut = IlTeatrinoCut { name: "CUT-01".into(), beat: "Arrival".into(), notes: "[ ] Fix the Hand".into(), ..default() };
+    let tags = Tags(vec!["roof".into(), "night".into()]);
+    let finds = |label: Option<&str>, text: &str| labels::Search { label: label.map(str::to_owned), text: text.into() }.finds(&cut, Some(&tags));
+    assert!(finds(None, "") && finds(None, "cut-") && finds(None, " arr ") && finds(None, "HAND") && finds(None, "oof") && finds(Some("roof"), "arrival"));
+    // A label is a whole word, and both have to fit.
+    assert!(!finds(Some("oof"), "") && !finds(Some("Roof"), "") && !finds(Some("roof"), "street") && !finds(None, "street"));
+    assert!(!labels::Search { label: Some("roof".into()), ..default() }.finds(&cut, None));
+}

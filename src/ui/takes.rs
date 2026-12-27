@@ -26,6 +26,31 @@ pub(super) enum Do {
     /// Go some frames on.
     Step(i32),
 }
+/// The same for one label, or one line of the note.
+#[derive(Component, Clone, PartialEq, Debug)]
+pub(super) enum One {
+    Unlabel(String),
+    Tick(usize),
+    Remove(usize),
+    /// Go to this frame.
+    Frame(u32),
+}
+/// The cut that a button or the words in a field are for, and whether this is its id. Another one can be on screen or have its name by the time they are used.
+#[derive(Component, Clone, Default, PartialEq, Debug)]
+pub(super) struct Of(Option<String>, bool);
+/// A field for a few words.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub(super) enum Field {
+    /// It works while someone types. The others wait for Enter.
+    Search,
+    Label,
+    Tick,
+}
+#[derive(Component)]
+pub(super) struct FieldRow(Field);
+/// The labels and the ticks of the active cut, as they are on screen.
+#[derive(Component, Default)]
+pub(super) struct About(Option<(Of, Vec<String>, Vec<cuts::notes::Tick>)>);
 /// The buttons of the takes, and what they were made from.
 #[derive(Component, Default)]
 pub(super) struct TakeList(Option<Vec<(u32, String, bool)>>);
@@ -61,6 +86,12 @@ pub(crate) fn whole_cuts(row: &mut ChildSpawner) {
 pub(crate) fn step(row: &mut ChildSpawner, label: &str, frames: i32) {
     row.spawn((button(ButtonProps::new(label)), Do::Step(frames)));
 }
+pub(super) fn field(col: &mut ChildSpawner, label: &str, what: Field) {
+    col.spawn(Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }).with_children(|row| {
+        row.spawn((Text::new(label), TextFont { font_size: FontSize::Px(14.), ..default() }));
+        row.spawn((FieldRow(what), Node { min_width: px(160), ..default() }));
+    });
+}
 pub(crate) fn section(col: &mut ChildSpawner) {
     col.spawn(Text::new("Takes"));
     col.spawn((Text::new(""), Now));
@@ -73,6 +104,9 @@ pub(crate) fn section(col: &mut ChildSpawner) {
     col.spawn((Text::new(""), Progress));
     col.spawn(Text::new("Note of the cut"));
     col.spawn((NoteRow, Node { min_width: px(160), ..default() }));
+    field(col, "New line to tick", Field::Tick);
+    field(col, "New label", Field::Label);
+    col.spawn((About::default(), Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() }));
 }
 
 /// What a button says about a take.
@@ -225,6 +259,157 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Comm
     });
 }
 
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
+pub(super) fn fields(
+    mut commands: Commands,
+    rows: Query<(Entity, &FieldRow), Added<FieldRow>>,
+    mut fields: Query<(Entity, &Field, &mut Of, &EditableText)>,
+    cuts: Query<AboutCut>,
+    active: Res<ActiveCutState>,
+    mut wanted: ResMut<cut_selector::Wanted>,
+    focus: Option<Res<InputFocus>>,
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+) {
+    for (row, what) in &rows {
+        let frame = commands.spawn_scene(bsn! { @FeathersTextInputContainer }).insert(ChildOf(row)).id();
+        commands.spawn_scene(bsn! { @FeathersTextInput }).insert((what.0, Of::default(), ChildOf(frame)));
+        if what.0 == Field::Search {
+            // A new field is empty.
+            wanted.0.clear();
+        }
+    }
+    let enter = keys.is_some_and(|k| k.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]));
+    for (e, what, mut cut, text) in &mut fields {
+        let typed = text.value().to_string();
+        // The first letter decides.
+        if typed.is_empty() {
+            cut.set_if_neq(Of::active(&cuts, &active));
+        }
+        if *what == Field::Search {
+            if wanted.0 != typed {
+                wanted.0 = typed;
+            }
+            continue;
+        }
+        if !enter || typed.trim().is_empty() || focus.as_ref().is_none_or(|f| f.get() != Some(e)) {
+            continue;
+        }
+        let id = if *what == Field::Label { cuts::labels::CutLabelOp::ID } else { cuts::notes::CutNoteOp::ID };
+        let call: Call = (id, vec![("add", PropertyValue::String(typed.trim().to_owned().into()))]);
+        let cut = cut.clone();
+        commands.queue(move |w: &mut World| {
+            run_for(w, &cut, "cut", call);
+            // What was refused stays, so that it can be corrected.
+            if w.resource::<acting::Form>().note.is_empty()
+                && let Some(mut text) = w.get_mut::<EditableText>(e)
+            {
+                text.clear();
+            }
+        });
+    }
+}
+/// A command for the cut that a button or field is for. Its parameter for that has another name in some commands.
+fn run_for(w: &mut World, of: &Of, key: &'static str, (id, mut params): Call) {
+    if let Some(cut) = &of.0 {
+        // The commands take ids and names, and another cut could have this id as its name.
+        let gone = match cuts::find(w, cut) {
+            Err(reason) => Some(reason),
+            Ok(found) if of.1 => {
+                (w.get::<jackdaw_extension::scene::SceneNodeId>(found).map(cuts::key).as_ref() != Some(cut)).then(|| "The cut that this was for is gone".into())
+            }
+            Ok(found) => {
+                w.get::<IlTeatrinoCut>(found).is_none_or(|c| c.name != *cut).then(|| format!("{cut} is also the id of another cut, so rename one of them"))
+            }
+        };
+        if let Some(reason) = gone {
+            w.resource_mut::<acting::Form>().note = reason;
+            return;
+        }
+        params.push((key, PropertyValue::String(cut.clone().into())));
+    }
+    run(w, "Cuts", vec![(id, params)]);
+}
+/// Show the labels and the ticks of the active cut.
+pub(super) fn about(mut commands: Commands, mut rows: Query<(Entity, &mut About)>, cuts: Query<AboutCut>, active: Res<ActiveCutState>) {
+    if rows.is_empty() {
+        return;
+    }
+    let cut = active_cut(&cuts, &active);
+    let labels = cut.and_then(|c| c.1).map(|t| t.0.clone()).unwrap_or_default();
+    let now = Some((Of::active(&cuts, &active), labels, cut.map(|c| cuts::notes::ticks(&c.0.notes)).unwrap_or_default()));
+    for (entity, mut shown) in &mut rows {
+        if shown.0 == now {
+            continue;
+        }
+        shown.0.clone_from(&now);
+        let (of, labels, ticks) = now.clone().unwrap_or_default();
+        commands.entity(entity).despawn_children().with_children(|col| {
+            let line = || Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() };
+            for tick in ticks {
+                col.spawn(line()).with_children(|row| {
+                    let words = if tick.text.is_empty() { "(no words)" } else { &tick.text };
+                    let words = format!("{} {words}", if tick.done { "[x]" } else { "[ ]" });
+                    row.spawn((button(ButtonProps::new(words)), One::Tick(tick.line), of.clone()));
+                    if let Some(frame) = tick.frame {
+                        row.spawn((button(ButtonProps::new(format!("@{frame}"))), One::Frame(frame), of.clone()));
+                    }
+                    row.spawn((button(ButtonProps::new(format!("Remove line {}", tick.line))), One::Remove(tick.line), of.clone()));
+                });
+            }
+            if !labels.is_empty() {
+                col.spawn(line()).with_children(|row| {
+                    for label in labels {
+                        row.spawn((button(ButtonProps::new(format!("Remove label {label}"))), One::Unlabel(label), of.clone()));
+                    }
+                });
+            }
+        });
+    }
+}
+type AboutCut = (
+    &'static IlTeatrinoCut,
+    Option<&'static jackdaw_extension::scene::Tags>,
+    Has<stage::core_eval::ImportedCut>,
+    Option<&'static jackdaw_extension::scene::SceneNodeId>,
+);
+fn active_cut<'a>(
+    cuts: &'a Query<AboutCut>,
+    active: &ActiveCutState,
+) -> Option<(&'a IlTeatrinoCut, Option<&'a jackdaw_extension::scene::Tags>, bool, Option<&'a jackdaw_extension::scene::SceneNodeId>)> {
+    cuts.iter().filter(|c| Some(&c.0.name) == active.cut_name.as_ref()).min_by_key(|c| c.2)
+}
+impl Of {
+    /// One that is not in the document yet has only its name.
+    fn active(cuts: &Query<AboutCut>, active: &ActiveCutState) -> Self {
+        match active_cut(cuts, active) {
+            Some((.., Some(id))) => Self(Some(cuts::key(id)), true),
+            Some((cut, ..)) => Self(Some(cut.name.clone()), false),
+            None => Self::default(),
+        }
+    }
+}
+pub(super) fn press_one(event: On<Activate>, buttons: Query<(&One, &Of)>, mut commands: Commands, mut transport: ResMut<humanoid::Transport>) {
+    let Ok((what, of)) = buttons.get(event.entity) else { return };
+    let (what, of) = (what.clone(), of.clone());
+    let int = |n: usize| PropertyValue::Int(n as i64);
+    let call: Call = match what {
+        One::Unlabel(label) => (cuts::labels::CutLabelOp::ID, vec![("remove", PropertyValue::String(label.into()))]),
+        One::Tick(line) => (cuts::notes::CutNoteOp::ID, vec![("tick", int(line))]),
+        One::Remove(line) => (cuts::notes::CutNoteOp::ID, vec![("remove", int(line))]),
+        One::Frame(frame) => {
+            transport.0 = false;
+            (ApplyCutOp::ID, vec![("frame", int(frame as usize))])
+        }
+    };
+    let key = if call.0 == ApplyCutOp::ID { "name" } else { "cut" };
+    commands.queue(move |w: &mut World| run_for(w, &of, key, call));
+}
+
+/// Another text in a field, from its first line on. The cursor has to go there too: behind the end of a shorter text, the next key would end the editor.
+fn replace(field: &mut EditableText, words: &str) {
+    field.clear();
+    field.editor_mut().set_text(words);
+}
 /// Keep the field at the note of the active cut, and write what was typed when the field is left or Enter is pressed.
 pub(super) fn note(
     mut commands: Commands,
@@ -261,7 +446,7 @@ pub(super) fn note(
         // What is typed stays until it is written, also if another cut comes on screen.
         let busy = focused && (field.cut == name || typed != field.note);
         if (field.cut != name || field.note != note) && !busy {
-            text.editor_mut().set_text(note);
+            replace(&mut text, note);
             field.cut = name.to_owned();
             field.note = note.to_owned();
         }
@@ -305,5 +490,75 @@ mod tests {
         // For a moment, there are two after the first change of a cut from a manifest. The one in the document counts.
         app.world_mut().entity_mut(imported).insert(IlTeatrinoCut { name: "a".into(), ..default() });
         assert_eq!(shown(&mut app, cut), "Take 1, scene changed");
+    }
+
+    #[test]
+    fn a_shorter_text_takes_the_cursor_along() {
+        use bevy::text::{FontCx, LayoutCx, TextEdit};
+        let (mut fonts, mut layouts, mut clipboard) = (FontCx::default(), LayoutCx::default(), bevy::clipboard::Clipboard::default());
+        let mut field = EditableText::new("a long note");
+        let mut apply = |field: &mut EditableText| field.apply_pending_edits(&mut fonts, &mut layouts, &mut clipboard, |_| true);
+        field.queue_edit(TextEdit::TextEnd(false));
+        apply(&mut field);
+        replace(&mut field, "é");
+        field.queue_edit(TextEdit::Insert("b".into()));
+        apply(&mut field);
+        // Without a font, start and end are the same place.
+        assert_eq!(field.value().to_string().chars().count(), 2);
+    }
+
+    #[test]
+    fn words_and_buttons_are_for_the_cut_that_they_were_made_for() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::world_serialization::WorldSerializationPlugin, bevy::scene::ScenePlugin))
+            .init_asset::<Font>()
+            .init_asset::<Image>()
+            .init_resource::<cut_selector::Wanted>()
+            .insert_resource(ActiveCutState { cut_name: Some("a".into()), t: 0. })
+            .add_systems(Update, (fields, about));
+        let w = app.world_mut();
+        for (name, id) in [("a", 5), ("b", 6)] {
+            w.spawn((jackdaw_extension::scene::SceneNodeId(id), IlTeatrinoCut { name: name.into(), notes: format!("[ ] of {name} @3"), ..default() }));
+        }
+        w.spawn(Node::default()).with_children(|col| {
+            field(col, "New", Field::Tick);
+            col.spawn((About::default(), Node::default()));
+        });
+        (0..3).for_each(|_| app.update());
+        let field = app.world_mut().query_filtered::<Entity, With<Field>>().single(app.world()).unwrap();
+        let typed_for = |app: &App| app.world().get::<Of>(field).unwrap().0.clone().unwrap();
+        let buttons = |app: &mut App| app.world_mut().query_filtered::<&Of, With<One>>().iter(app.world()).map(|o| o.0.clone().unwrap()).collect::<Vec<_>>();
+        assert_eq!((typed_for(&app), buttons(&mut app)), ("5".into(), vec!["5".to_owned(); 3]));
+        app.world_mut().get_mut::<EditableText>(field).unwrap().editor_mut().set_text("fix");
+        app.update();
+        app.world_mut().resource_mut::<ActiveCutState>().cut_name = Some("b".into());
+        (0..2).for_each(|_| app.update());
+        assert_eq!((typed_for(&app), buttons(&mut app)), ("5".into(), vec!["6".to_owned(); 3]));
+        // An empty field is for the cut on screen.
+        app.world_mut().get_mut::<EditableText>(field).unwrap().clear();
+        app.update();
+        assert_eq!(typed_for(&app), "6");
+        // The first cut is gone, and another one has its id as its name.
+        let w = app.world_mut();
+        w.init_resource::<acting::Form>();
+        let (a, b) = (w.query::<(Entity, &IlTeatrinoCut)>().iter(w).map(|(e, _)| e).collect::<Vec<_>>(), "5");
+        w.despawn(a[0]);
+        w.get_mut::<IlTeatrinoCut>(a[1]).unwrap().name = b.into();
+        let tick = |w: &mut World, of: Of| {
+            w.resource_mut::<acting::Form>().note.clear();
+            run_for(w, &of, "cut", (cuts::notes::CutNoteOp::ID, vec![("tick", PropertyValue::Int(1))]));
+            w.resource::<acting::Form>().note.clone()
+        };
+        let gone = "The cut that this was for is gone";
+        assert_eq!(tick(w, Of(Some(b.into()), true)), gone);
+        // The same for one of an imported scene, which has no id.
+        w.entity_mut(a[1]).remove::<jackdaw_extension::scene::SceneNodeId>().insert(stage::core_eval::ImportedCut);
+        assert_eq!(tick(w, Of(Some(b.into()), true)), gone);
+        // And the other way round: a name that is the id of another cut by now.
+        w.get_mut::<IlTeatrinoCut>(a[1]).unwrap().name = "c".into();
+        w.entity_mut(a[1]).insert(jackdaw_extension::scene::SceneNodeId(5));
+        assert_eq!(tick(w, Of(Some(b.into()), false)), "5 is also the id of another cut, so rename one of them");
+        assert!(tick(w, Of(Some("x".into()), false)).contains("there is no cut x"));
+        assert_eq!(w.get::<IlTeatrinoCut>(a[1]).unwrap().notes, "[ ] of b @3");
     }
 }

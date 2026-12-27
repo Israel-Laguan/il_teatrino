@@ -19,8 +19,12 @@ pub mod change;
 pub mod clips;
 pub mod compare;
 pub mod copy;
+pub mod files;
+pub mod labels;
+pub mod notes;
 pub mod order;
 pub mod otio;
+pub mod sheet;
 pub mod spread;
 pub(crate) mod state;
 pub mod takes;
@@ -379,6 +383,7 @@ pub fn install(app: &mut App) {
         .init_resource::<order::Reel>()
         .init_resource::<compare::Marks>()
         .init_resource::<compare::Files>()
+        .init_resource::<sheet::Sheet>()
         .add_observer(on_opened);
     app.add_systems(PreUpdate, order::play);
     resolve_in(app, Update);

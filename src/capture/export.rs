@@ -127,7 +127,9 @@ fn open_folder(wanted: Option<&str>, scene: Option<&str>, cut: &str) -> Result<(
     let parent = scene.and_then(|s| publish::project_folder(s, "exports")).ok_or("save the scene first, or give a path")?;
     fs::create_dir_all(&parent).map_err(|e| format!("{} cannot be made: {e}", parent.display()))?;
     let name = publish::clean(cut);
-    let free = (1..10_000).map(|i| parent.join(format!("{name}-{i}"))).find(|f| !taken(f) && !taken(&partial(f)));
+    let names = publish::trashed_names(&parent)?;
+    let trashed = |f: &Path| [f, &partial(f)].iter().any(|f| f.file_name().is_some_and(|n| names.has(&n.to_string_lossy())));
+    let free = (1..10_000).map(|i| parent.join(format!("{name}-{i}"))).find(|f| !taken(f) && !taken(&partial(f)) && !trashed(f));
     make(free.ok_or("there is no free name left")?)
 }
 
@@ -337,7 +339,7 @@ fn keep(job: &mut Job, frame: u32, sample: &serde_json::Value, image: image::Dyn
     Ok(())
 }
 /// Tools can check this one without installing anything.
-fn sha256(bytes: &[u8]) -> String {
+pub fn sha256(bytes: &[u8]) -> String {
     use sha2::Digest;
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -362,8 +364,12 @@ fn finish(world: &mut World, end: Result<(), String>) {
         last["state"] = json!("stopped");
         last["folder"] = json!(job.partial);
         last["reason"] = json!(reason);
+        // The clean-up of files needs to know that these frames are ours, and still the same.
+        let mut record = last.clone();
+        record["extension"] = json!(concat!("il-teatrino ", env!("CARGO_PKG_VERSION")));
+        record["written"] = json!(job.frames);
         // On a full disk, this fails too. The name of the folder says enough.
-        _ = write_new(&job.partial.join("stopped.json"), last.to_string().as_bytes());
+        _ = write_new(&job.partial.join("stopped.json"), record.to_string().as_bytes());
     }
     *world.resource_mut::<Exporting>() = Exporting { last: Some(last), ..default() };
     // Only if the export still has the playhead.

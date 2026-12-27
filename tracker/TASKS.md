@@ -139,7 +139,7 @@
 
 ### M-034: Compare and Video
 - [x] **T-106** [F-043] [PR-016] Compare takes side by side, mark takes whose scene changed, and apply a setting to other cuts [Done, see [compare two takes](../docs/CUTS.md#compare-two-takes)]
-- [ ] **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up
+- [x] **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up [Done, see [labels](../docs/CUTS.md#labels-and-search) and [clean up files](../docs/CUTS.md#clean-up-files)]
 - [x] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor [Done, see [frames for a video](../docs/CUTS.md#frames-for-a-video)]
 - [x] **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO [Done, see [the order of the cuts](../docs/CUTS.md#the-order-of-the-cuts)]
 

@@ -475,6 +475,12 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<cuts::compare::TakeCompareOp>();
         registrar.register_operator::<cuts::compare::TakeCheckOp>();
         registrar.register_operator::<cuts::spread::CutSpreadOp>();
+        registrar.register_operator::<cuts::labels::CutLabelOp>();
+        registrar.register_operator::<cuts::notes::CutNoteOp>();
+        registrar.register_operator::<cuts::sheet::ContactSheetOp>();
+        registrar.register_operator::<cuts::files::FilesListOp>();
+        registrar.register_operator::<cuts::files::FilesCleanOp>();
+        registrar.register_operator::<cuts::files::FilesEmptyTrashOp>();
         registrar.register_operator::<GotoStartOp>();
         registrar.register_operator::<GotoMidOp>();
         registrar.register_operator::<GotoEndOp>();
