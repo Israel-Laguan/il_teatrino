@@ -150,7 +150,7 @@ pub fn limit(actors: Query<&Limited, Without<stage::suspend::Suspended>>, mut ho
     }
 }
 /// What an operator starts a score with.
-fn fresh() -> Value {
+pub(crate) fn fresh() -> Value {
     json!({"version": 3, "faceLimits": true})
 }
 fn num(v: &Value) -> Option<f32> {

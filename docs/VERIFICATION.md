@@ -50,6 +50,7 @@ python3 -m tools.verification.session dist/acting
 | Cuts, takes, playhead and note in the panel with the mouse, and scrolling in a small window | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
+| A scene from nothing with the mouse: actors, clips and props. The same through MCP on the other bodies | `acting dist/acting cast`, on X11 with xdotool | `acting/cast/`, with pictures in `profile/project/window/` |
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
 | Hands and grips | `hands dist/acting`, `two_hands dist/acting` and `hand_controls dist/acting` | `hands/` |
 
@@ -360,6 +361,19 @@ What got in the way:
 | Panel and Acting window open in front of the viewport | Drag them beside it once | |
 | Jackdaw closed twice while a file name was typed into the search of its Assets. It does the same without Il Teatrino, in two of three runs | Scroll to the file. Save often | |
 | Actors cannot pass a prop to each other | [Known limit](SILENT_ACTING.md#limitations) | The same |
+
+**The first three are solved since 2026-12-27.** The Acting window [adds actors and props](SILENT_ACTING.md#start-a-scene) from lists, and MCP has commands for it. `cast` makes such a scene with the mouse: two actors, a cut, a clip, a prop, a pick-up and a lifted handoff. Each button is one undo step. All residuals of the hands are below 3 mm, and no wrist passes its limits.
+
+How a prop lies at first was measured on the four packaged avatars, with the right hand picking it up at frame 30. The numbers are degrees beyond the limit of the wrist, worst of the four:
+
+| Turn, XYZ degrees | Phone, sideways | Phone, twist |
+| --- | --- | --- |
+| 0, 0, 0 | 69 | 25 |
+| 0, -60, 0 | 0 | 36 |
+| -30, -30, 0 | 20 | 59 |
+| **-30, -30, 180** | 0 | 0 |
+
+A baton straight across bends the wrist of a child up to 5° too far sideways. Turned by 15° and tilted by 15°, it stays within the limits on all four.
 
 ### Demo scenes
 

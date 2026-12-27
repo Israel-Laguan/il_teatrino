@@ -1,15 +1,28 @@
 # Silent acting
 
-Select an actor that is in the current cut, and open **Acting** from Jackdaw's Window menu. You can dock it beside the Inspector. It shows the actor at the playhead, in four cards:
+Open **Acting** from Jackdaw's Window menu, and dock it beside the viewport. It shows the selected actor at the playhead, in five cards:
 
 | Card | What you can do |
 | --- | --- |
+| Actor | [Add an actor](#start-a-scene), choose its clip, and put it in the cut or take it out |
 | Face | Key an expression or a speech shape. Move the sliders of every shape that this face has. It also lists what the face cannot play |
 | Eyes and gaze | Choose what the actor looks at and how far the head turns. Move both eyes or one. Set how far they turn |
 | Hands | Key a gesture for one hand or both. Bend single fingers and the wrist |
-| Grips | Pick up, hold, move, release or hand over a prop. The performance needs a [grip](#grips) first |
+| Grips | Add a prop. Then pick it up, hold, move, release or hand it over |
 
 Sliders of the actor save when you let them go. The other settings wait for their button. Each change is one undo step, and the same commands are in [MCP](MCP_TOOLS.md). If a command cannot be done, the window says why. In this window, everything changes only the [active cut](CUTS.md). Eye limits and the angles of fingers and wrist apply to that whole cut, and everything else to the current frame.
+
+### Start a scene
+
+1. Choose an **Avatar** and press **Add actor**. The list has every [tagged character](PROJECT_MODELS.md) of the project. The actor stands in a free place and breathes, if its family has a clip for that.
+2. Make a cut with **Create Cut from Camera** in the Il Teatrino panel, and select the actor again.
+3. Press **Put in this cut**. Until then, the actor stands still in every cut. With a cut on screen, **Add actor** does this for you. A model that you dragged in from Assets gets its settings here too.
+4. Choose a **Clip** and press **Set clip**. The list has the clips of its family.
+5. Under **Grips**, choose a **Prop** and press **Add prop**. It lies in front of the actor. Go to a frame and press **Pick up**.
+
+**Take out of this cut** hides the actor there and keeps what it does. Props are models up to 2 m without a skin. The shapes that the hands feel are boxes, one for each separate part of the model, or a single one if there are more than six. For a round prop, write its [shapes](#shapes) yourself.
+
+An actor whose model has no clips, such as the mannequin, cannot hold a prop.
 
 In the **Il Teatrino** panel, the **Performance** buttons key the current frame, and **Clear tracks** removes the actor's score. Use the Inspector performance field or MCP for precise edits.
 

@@ -24,6 +24,12 @@ pub(super) struct Form {
     choices: HashMap<&'static str, usize>,
     /// Entries of the lists that depend on the scene.
     targets: Vec<Look>,
+    /// Models of the project, by name and path, and the clips of the selected actor.
+    actors: Vec<(String, String)>,
+    props: Vec<(String, String)>,
+    clips: Vec<String>,
+    /// The node of the selected actor.
+    node: Option<String>,
     /// Why the last command did nothing.
     note: String,
 }
@@ -31,10 +37,31 @@ impl Default for Form {
     fn default() -> Self {
         let numbers = [("weight", 1.), ("viseme weight", 0.7), ("gesture weight", 1.), ("gesture ease", 10.), ("head", 0.5), ("ease", 4.), ("follow", 10.)];
         let more = [("approach", 15.), ("strength", 1.), ("release", 10.), ("overlap", 5.), ("frames", 20.)];
-        Self { numbers: numbers.into_iter().chain(more).collect(), choices: HashMap::new(), targets: vec![], note: String::new() }
+        Self { numbers: numbers.into_iter().chain(more).collect(), choices: HashMap::new(), ..Self::empty() }
     }
 }
 impl Form {
+    fn empty() -> Self {
+        Self {
+            numbers: HashMap::new(),
+            choices: HashMap::new(),
+            targets: vec![],
+            actors: vec![],
+            props: vec![],
+            clips: vec![],
+            node: None,
+            note: String::new(),
+        }
+    }
+    /// The entries of a list that depends on the project.
+    fn entries(&self, key: &str) -> Vec<String> {
+        let names = |all: &[(String, String)]| all.iter().map(|(name, _)| name.clone()).collect();
+        match key {
+            "avatar" => names(&self.actors),
+            "prop" => names(&self.props),
+            _ => self.clips.clone(),
+        }
+    }
     fn number(&self, key: &str) -> f32 {
         self.numbers.get(key).copied().unwrap_or(0.)
     }
@@ -56,7 +83,7 @@ const SHAPES: [(&str, &[&str]); 4] =
     [("Brows, lids and cheeks", &["Brow", "Eye", "Cheek", "Nose"]), ("Mouth", &["Mouth"]), ("Jaw and tongue", &["Jaw", "Tongue"]), ("Speech", &[])];
 
 #[derive(Component)]
-pub(super) struct Panel;
+pub(crate) struct Panel;
 #[derive(Component)]
 pub(super) enum Line {
     Actor,
@@ -81,6 +108,9 @@ pub(super) enum Live {
 pub(super) struct Shapes(usize);
 #[derive(Component)]
 pub(super) struct Targets;
+/// Where a list of the project goes.
+#[derive(Component)]
+pub(super) struct Entries(&'static str);
 
 pub(crate) fn window(window: &mut ChildSpawner) {
     window.spawn((
@@ -144,6 +174,11 @@ fn list(commands: &mut Commands, body: Entity, label: &str, key: &'static str, o
     let slot = spawn_inspector_field_row(commands, body, label);
     select(commands, slot, key, &options.iter().map(|o| (*o).to_owned()).collect::<Vec<_>>(), form.choice(key));
 }
+/// A list whose entries come later, from the project.
+fn entries(commands: &mut Commands, body: Entity, label: &str, key: &'static str) {
+    let slot = spawn_inspector_field_row(commands, body, label);
+    commands.entity(slot).insert(Entries(key));
+}
 fn buttons(commands: &mut Commands, body: Entity, actions: &[(&str, Action)]) {
     let row = row(commands, body);
     for (label, action) in actions {
@@ -159,6 +194,12 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
         c.entity(line).insert(Line::Actor);
         let line = text(c, panel, "");
         c.entity(line).insert((Line::Note, TextColor(Color::srgb(1., 0.6, 0.4))));
+
+        let body = card(c, panel, "Actor", false);
+        entries(c, body, "Avatar", "avatar");
+        buttons(c, body, &[("Add actor", Action::AddActor)]);
+        entries(c, body, "Clip", "clip");
+        buttons(c, body, &[("Set clip", Action::Clip), ("Put in this cut", Action::Put), ("Take out of this cut", Action::TakeOut)]);
 
         let body = card(c, panel, "Face", false);
         list(c, body, "Expression", "preset", &EXPRESSIONS.iter().map(|e| e.0).collect::<Vec<_>>(), &form);
@@ -214,6 +255,8 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
         let body = card(c, panel, "Grips", true);
         let line = text(c, body, "");
         c.entity(line).insert(Line::Prop);
+        entries(c, body, "Prop", "prop");
+        buttons(c, body, &[("Add prop", Action::AddProp), ("Remove prop", Action::NoProp)]);
         list(c, body, "Hand", "grip hand", &SIDES[..2], &form);
         range(c, body, "Strength", [0., 1.], Number("strength"));
         numbers(c, body, "Approach, leave", &["approach", "release"], &form);
@@ -310,6 +353,56 @@ pub(super) fn arrange(
     }
 }
 
+/// Fill the lists with the models of the project and the clips of the actor.
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
+pub(super) fn shelves(
+    mut commands: Commands,
+    mut form: ResMut<Form>,
+    library: Res<cast::Library>,
+    actor: Query<(&SceneNodeId, &RigBindings, &IlTeatrinoCharacter, Option<&Shown<IlTeatrinoCharacter>>), With<Selected>>,
+    lists: Query<(Entity, Ref<Entries>)>,
+) {
+    if lists.is_empty() {
+        return;
+    }
+    let actor = actor.single().ok();
+    let node = actor.map(|a| cuts::key(a.0));
+    let shelf = &library.shelf;
+    let clips = actor.and_then(|(_, rig, c, _)| shelf.clips.get(&format!("{}{}/", rig.asset_dir, c.family))).cloned().unwrap_or_default();
+    let changed = [("avatar", form.actors != shelf.actors), ("prop", form.props != shelf.props), ("clip", form.clips != clips || form.node != node)];
+    if changed.iter().any(|c| c.1) {
+        let old = ["avatar", "prop"].map(|key| (key, form.entries(key).get(form.choice(key)).cloned()));
+        form.actors.clone_from(&shelf.actors);
+        form.props.clone_from(&shelf.props);
+        form.clips = clips;
+        form.node = node;
+        // The same entry stays chosen, and another actor starts with its own clip.
+        let playing = actor.map(|(_, _, own, shown)| shown.map_or(&own.clip, |s| &s.clip).clone());
+        for (key, name) in old.into_iter().chain([("clip", playing)]) {
+            if changed.contains(&(key, true)) {
+                let at = form.entries(key).iter().position(|e| Some(e) == name.as_ref()).unwrap_or(0);
+                form.choices.insert(key, at);
+            }
+        }
+    }
+    for (e, list) in &lists {
+        if changed.contains(&(list.0, true)) || list.is_added() {
+            commands.entity(e).despawn_children();
+            let names = form.entries(list.0);
+            if names.is_empty() {
+                let words = match list.0 {
+                    "clip" => "No clips. Choose an actor that has some beside its model",
+                    "prop" => "No props in the project",
+                    _ => "No actors in the project",
+                };
+                text(&mut commands, e, words);
+            } else {
+                select(&mut commands, e, list.0, &names, form.choice(list.0));
+            }
+        }
+    }
+}
+
 /// Show the actor at the playhead.
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub(super) fn refresh(
@@ -340,15 +433,17 @@ pub(super) fn refresh(
                 (None, _) => "Select an actor".into(),
                 (Some(_), None) => "Choose a cut".into(),
                 (Some((name, _, None, Some(own), id)), Some(_)) if own.cut == cuts::EVERYWHERE && stage.value(id, cuts::SHOWN) != Some(false.into()) => {
-                    format!("{name} stands still in this cut")
+                    format!("{name} stands still in this cut. Press Put in this cut to let it play")
                 }
-                (Some((name, _, track, ..)), Some(_)) if track.is_none_or(|t| Some(&t.cut) != state.cut_name.as_ref()) => format!("{name} is not in this cut"),
+                (Some((name, _, track, ..)), Some(_)) if track.is_none_or(|t| Some(&t.cut) != state.cut_name.as_ref()) => {
+                    format!("{name} is not in this cut. Press Put in this cut")
+                }
                 (Some((name, ..)), Some(last)) => format!("{name}, frame {frame} of {last}"),
             },
             Line::Note => form.note.clone(),
             Line::Prop => match score.and_then(|s| s.grip.as_ref()) {
                 Some(grip) => grip.path.clone(),
-                None => "No prop. Load a performance with a grip first".into(),
+                None => "No prop. Choose one and press Add prop".into(),
             },
             Line::Missing => continue,
         };

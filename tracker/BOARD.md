@@ -158,6 +158,7 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 - **T-100** [F-041] [PR-014] Clone and erase a cut, each as one undo step [Done in [#22](https://github.com/Israel-Laguan/il_teatrino/pull/22), part 2 of PR-014]
 - **T-101** [F-041] [PR-014] Create a take when a photo is taken. Load, choose and retake. Never overwrite a photo [Done in [#22](https://github.com/Israel-Laguan/il_teatrino/pull/22), part 2 of PR-014]
 - **T-102** [F-041] [PR-014] Show cuts, playhead, timeline controls and one note field in the panel [Done in [#22](https://github.com/Israel-Laguan/il_teatrino/pull/22), part 2 of PR-014]
+- **T-126** [F-041] Start a scene without typing names or JSON: add an actor, choose its clip, put it in a cut, and add a prop, in the Acting window and through MCP [Done on 2026-12-27, see [Verification](../docs/VERIFICATION.md#a-scene-from-start-to-end)]
 
 <a id="m-033"></a>
 ### M-033: Jackdaw Updates

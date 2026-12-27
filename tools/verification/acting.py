@@ -6,6 +6,7 @@ python3 -m tools.verification.acting OUT replay       Save, close, open again, r
 python3 -m tools.verification.acting OUT cuts         One actor with different settings in two cuts: every command, undo, redo, save, close, open and restart
 python3 -m tools.verification.acting OUT takes        Photos and takes, clone and erase, and a copy of an actor
 python3 -m tools.verification.acting OUT panel        Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse. Needs X11 and xdotool
+python3 -m tools.verification.acting OUT cast         Make a scene from nothing: actors, a cut, clips and props with the mouse in the Acting window. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT window       Use every control of the Acting window with the mouse. Needs X11 and xdotool
 
 It looks at the document, at the joints that the editor shows and at its answers. A person has to judge the pictures.
@@ -1103,10 +1104,154 @@ def window(stage, port):
     picture('refused')
 
 
+def cast(stage, port):
+    """A scene from nothing: two actors, a cut, clips and a prop, without typing a name or JSON."""
+    editor, project = stage.editor, stage.editor.project
+    editor.editor_op('window.open', window_id='il_teatrino.acting')
+    editor.client.call('wait', frames=30)
+    # The first line says how the selected actor is in the cut.
+    ways = [f'{name}_Adult_01{how}' for name in ('Female', 'Male') for how in (', frame', ' is not in', ' stands still')]
+    mouse = Mouse(stage, port, ('Select an actor', 'Choose a cut', *ways))
+    lines = lambda: [r[0] for r in mouse.labels()]
+
+    def wait(words, frames=60):
+        for _ in range(frames):
+            if any(words in line for line in lines()):
+                return True
+            editor.client.call('wait', frames=5)
+        return False
+
+    def step(name, label, expect, below=0.):
+        """Press a button, and undo and redo what it did."""
+        old = stage.document()
+        mouse.press(label, below)
+        editor.client.call('wait', frames=20)
+        new, ok = stage.document(), expect()
+        stage.history('undo')
+        editor.client.call('wait', frames=10)
+        undone = stage.document() == old
+        stage.history('redo')
+        editor.client.call('wait', frames=20)
+        stage.check(name, ok and new != old and undone and stage.document() == new, dict(expected=ok, changed=new != old, one_step=undone, says=lines()[:3]))
+        editor.client.call('screenshot', kind='window', path=f'window/cast-{name}.png', max_px=64)
+
+    def bound():
+        """How many actors play. A model takes a while to load."""
+        for _ in range(60):
+            if (now := editor.measure(5)['bound']) == want:
+                break
+        return now
+
+    stage.check('the window finds the models of the project', wait('Female_Adult_01'))
+    # The first actor comes before there is a cut.
+    want = 0
+    mouse.choose('Avatar', 'Female_Adult_01')
+    step('an actor without a cut', 'Add actor', lambda: '#"Female_Adult_01"' in stage.document().replace('\\"', '"') or '#Female_Adult_01' in stage.document())
+    editor.editor_op('view.look_at', eye_x=.4, eye_y=1.45, eye_z=3.2, target_x=.4, target_y=1.1, target_z=0.)
+    mouse.press('Put in this cut')
+    stage.check('without a cut, the button says so', wait('make a cut first'))
+    editor.op('cut.create_from_camera', history=True)
+    editor.client.call('select', names=['Female_Adult_01'])
+    stage.check('the window says what to do', wait('Press Put in this cut'))
+    want = 1
+    step('put in cut', 'Put in this cut', lambda: bound() == 1)
+    old = stage.document()
+    mouse.press('Put in this cut')
+    stage.check('twice is refused', wait('plays in this cut already') and stage.document() == old)
+    want = 2
+    mouse.choose('Avatar', 'Male_Adult_01')
+    step('an actor with a cut', 'Add actor', lambda: bound() == 2)
+    place = lambda name: next(n for n in state(stage, 'CUT-01')['nodes'] if n['name'] == name)
+    stage.check('the actors stand apart', abs(place('Male_Adult_01')['now']['track']['start'][0]-place('Female_Adult_01')['now']['track']['start'][0]) > .6)
+    stage.check('the new actor is selected and breathes', wait('Male_Adult_01, frame') and place('Male_Adult_01')['now']['character']['clip'] == 'idle_breathe')
+    mouse.choose('Clip', 'listen')
+    step('clip', 'Set clip', lambda: place('Male_Adult_01')['set_here'].get('character', {}).get('clip') == 'listen' or place('Male_Adult_01')['now']['character']['clip'] == 'listen')
+    step('take out', 'Take out of this cut', lambda: place('Male_Adult_01')['shown'] is False)
+    step('put back', 'Put in this cut', lambda: place('Male_Adult_01')['shown'] is True)
+    editor.client.call('select', names=['Female_Adult_01'])
+    editor.client.call('wait', frames=20)
+    # The other cards are longer than the window.
+    for card in ('Actor', 'Face', 'Eyes and gaze', 'Grips'):
+        mouse.press(card)
+    grips = mouse.find('Grips')[2]
+
+    def score():
+        try:
+            return stage.read('performance.export', entity='Female_Adult_01')
+        except RuntimeError as e:
+            # Nothing is left once the only prop is gone.
+            if 'no performance' not in str(e):
+                raise
+            return {}
+
+    for prop in ('acting_phone', 'prop_baton'):
+        mouse.choose('Prop', prop, grips)
+        step(f'add {prop}', 'Add prop', lambda: prop in score()['grip']['path'])
+        old = stage.document()
+        mouse.press('Add prop')
+        stage.check(f'a second prop is refused over {prop}', wait('has a prop already') and stage.document() == old)
+        if prop == 'acting_phone':
+            step('remove prop', 'Remove prop', lambda: 'grip' not in score())
+    stage.show('CUT-01', 25)
+    step('pick up', 'Pick up', lambda: score()['grip']['carry'][-1]['by'] == 'R')
+    stage.show('CUT-01', 75)
+    step('hand over in front', 'Hand over in front', lambda: score()['grip']['carry'][-1]['by'] == 'L')
+    for frame in (0, 25, 50, 75, 100):
+        stage.show('CUT-01', frame)
+        grip = stage.read('grip.inspect', entity='Female_Adult_01')
+        far = [f"{r['limb']} {r['residual_m']*1000:.0f} mm" for r in stage.read('contact.inspect', entity='Female_Adult_01')['residuals'] if r['residual_m'] > .003]
+        stage.check(f'the hands reach the prop at frame {frame}', not far, (far, grip['problems']))
+        print(frame, grip['problems'], flush=True)
+        editor.capture(stage.folder/f'cast-{frame}.png', 960, 540)
+    editor.client.call('save_scene')
+    new = stage.document()
+    editor.client.call('open_scene', path='scenes/two.bsn')
+    editor.open('empty.bsn', 'CUT-01', 2)
+    stage.check('the scene is the same after opening it again', state(stage, 'CUT-01')['problems'] == [] and stage.document().count('IlTeatrinoCharacter') == new.count('IlTeatrinoCharacter'))
+    # The same without the window, on every body. The second command comes before the first model is there.
+    (project/'assets/scenes/bodies.bsn').write_text(EMPTY)
+    editor.client.call('open_scene', path='scenes/bodies.bsn')
+    editor.editor_op('view.look_at', eye_x=.45, eye_y=1.4, eye_z=3.6, target_x=.45, target_y=1., target_z=0.)
+    editor.client.call('wait', frames=10)
+    editor.op('cut.create_from_camera', history=True)
+    folder = 'models/rocketbox/v2'
+    for name in ('Male_Adult_01', 'Female_Child_01'):
+        editor.op('character.add', history=True, model=f'{folder}/{name}.mid.glb')
+    # As the asset browser does it.
+    editor.editor_op('entity.place_gltf', history=True, path=f'{folder}/Male_Child_01.mid.glb', pos_x=1.8, pos_z=0.)
+    editor.client.call('wait', frames=30)
+    editor.op('cut.add_actor', history=True, entity='Male_Child_01.mid')
+    want = 3
+    stage.check('three more bodies play', bound() == 3)
+    ways = [n['now']['track']['start'][0] for n in state(stage, 'CUT-01')['nodes'] if 'track' in n['now']]
+    stage.check('nobody stands in another', len(ways) == 3 and min(abs(a-b) for i, a in enumerate(ways) for b in ways[:i]) > .6, ways)
+    for name in ('Male_Adult_01', 'Female_Child_01', 'Male_Child_01.mid'):
+        for prop in ('rocketbox/acting_phone', 'canonical/prop_baton'):
+            stage.show('CUT-01', 0)
+            editor.op('grip.add', history=True, entity=name, path=f'models/{prop}.glb')
+            stage.show('CUT-01', 30)
+            editor.measure(4)
+            editor.op('grip.pick_up', history=True, entity=name, side='right')
+            editor.measure(6)
+            problems = stage.read('grip.inspect', entity=name)['problems']
+            far = [r for r in stage.read('contact.inspect', entity=name)['residuals'] if r['residual_m'] > .003]
+            stage.check(f'{name} can take {prop}', not problems and not far, (problems, far))
+            editor.op('performance.reset', history=True, entity=name, region='grip')
+    for op, params, reason in [('character.add', dict(model='models/canonical/prop_baton.glb'), 'is not an actor'), ('character.add', dict(model='../x.glb'), 'in the project'),
+                               ('character.add', dict(model=f'{folder}/Male_Adult_01.mid.glb', clip='fly'), 'has no clip fly'), ('character.add', dict(model=f'{folder}/Male_Adult_01.mid.glb', cut='no'), 'no cut no'),
+                               ('grip.add', dict(entity='Male_Adult_01', path=f'{folder}/male/walk.glb'), 'no mesh to hold')]:
+        old = stage.document()
+        try:
+            said = editor.op(op, history=True, **params)
+        except RuntimeError as e:
+            said = str(e)
+        stage.check(f'{op} says why: {reason}', reason in said and stage.document() == old, said[-300:])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'panel', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'panel', 'cast', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
@@ -1119,13 +1264,13 @@ def main():
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
         source = Path(__file__).resolve().parents[2]/'tests/assets'/MANNEQUIN
         (project/'assets'/MANNEQUIN).write_bytes(source.read_bytes())
-        size = '1500x1700' if args.part in ('panel', 'window') else SMALL
+        size = '1500x1700' if args.part in ('panel', 'cast', 'window') else SMALL
         two_cuts(project)
         with Session(out/'profile', 'empty.bsn', log=f'{args.part}.log', port=args.port, size=size) as editor:
             stage = Stage(editor, folder)
             try:
-                if args.part in ('panel', 'window'):
-                    dict(panel=panel, window=window)[args.part](stage, args.port)
+                if args.part in ('panel', 'cast', 'window'):
+                    dict(panel=panel, cast=cast, window=window)[args.part](stage, args.port)
                 else:
                     dict(commands=commands, scenes=scenes)[args.part](stage, project)
             finally:

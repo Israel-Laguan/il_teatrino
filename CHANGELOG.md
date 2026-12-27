@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- [Start a scene](docs/SILENT_ACTING.md#start-a-scene) without typing names or JSON: the Acting window lists the avatars, clips and props of the project, and adds actors and props. For MCP, `il_teatrino.character.add`, `il_teatrino.cut.add_actor` and `il_teatrino.grip.add`.
 - [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials can have their own values.
 - `il_teatrino.cut.get` and `il_teatrino.cut.change`: read a cut with a fingerprint, and change several things as one undo step.
 - [Takes](docs/CUTS.md#takes): a photo keeps everything the cut shows. Load, choose, hide or start again from one.

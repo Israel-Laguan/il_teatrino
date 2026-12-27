@@ -20,7 +20,7 @@ flowchart LR
 
 ## 3. Try a character
 
-Copy one of the [included test models](PROJECT_MODELS.md#test-models-included-in-git) into your Jackdaw project's `assets/` directory, load it, and select its root. Il Teatrino detects the canonical mannequin automatically. The Rocketbox model has its own face and clothing and does not declare garment slots. See [First character](tutorials/FIRST_CHARACTER.md) and the [model guide](PROJECT_MODELS.md).
+Copy one of the [included test models](PROJECT_MODELS.md#test-models-included-in-git) into your Jackdaw project's `assets/` directory. Open **Acting** from the Window menu, choose it under **Avatar**, and press **Add actor**. [Start a scene](SILENT_ACTING.md#start-a-scene) goes on from there. Il Teatrino detects the canonical mannequin automatically. The Rocketbox model has its own face and clothing and does not declare garment slots. See [First character](tutorials/FIRST_CHARACTER.md) and the [model guide](PROJECT_MODELS.md).
 
 ## 4. Capture or automate a shot
 

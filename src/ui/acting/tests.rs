@@ -2,7 +2,13 @@ use super::actions::{any, calls, live, note};
 use super::*;
 use jackdaw_extension::prelude::ParamSpec;
 
-const ALL: [Action; 16] = [
+const ALL: [Action; 22] = [
+    Action::AddActor,
+    Action::Clip,
+    Action::Put,
+    Action::TakeOut,
+    Action::AddProp,
+    Action::NoProp,
     Action::Expression,
     Action::NoExpression,
     Action::Viseme,
@@ -28,6 +34,7 @@ fn specs(id: &str) -> &'static [ParamSpec] {
     use hands::interact::{HandoffPropOp, HoldPropOp, PickUpPropOp, ReleasePropOp, RepositionPropOp};
     use performance::{GestureOp, RemoveKeyframeOp, SetChannelOp, SetExpressionOp, SetVisemeOp, gaze};
     find!(HandoffPropOp, HoldPropOp, PickUpPropOp, ReleasePropOp, RepositionPropOp, GestureOp, RemoveKeyframeOp, SetChannelOp, SetExpressionOp, SetVisemeOp);
+    find!(cast::AddOp, cast::PutOp, cast::GiveOp, cuts::change::CutChangeOp, humanoid::SetAnimationOp, performance::ClearTracksOp);
     find!(gaze::LookOp, gaze::LimitsOp, hands::FingerOp, hands::WristOp);
     panic!("{id} is not an operator of the window")
 }
@@ -35,7 +42,9 @@ fn specs(id: &str) -> &'static [ParamSpec] {
 /// A form with every list on its first actor and a point.
 fn form() -> Form {
     let look = |kind: &'static str, name: Option<&str>| Look { label: kind.into(), kind, name: name.map(str::to_owned) };
-    Form { targets: vec![look("camera", None), look("eyes", Some("Trinity")), look("point", None)], ..default() }
+    let models = |name: &str| vec![(name.to_owned(), format!("{name}.glb"))];
+    let targets = vec![look("camera", None), look("eyes", Some("Trinity")), look("point", None)];
+    Form { targets, actors: models("neo"), props: models("spoon"), clips: vec!["walk".into()], node: Some("9".into()), ..default() }
 }
 
 #[test]
@@ -112,7 +121,10 @@ fn the_window_tells_a_still_actor_from_one_out_of_shot() {
         (0..3).for_each(|_| app.update());
         line(&mut app, |l| matches!(l, Line::Actor))
     };
-    assert_eq!([now("true"), now("false")], ["Neo stands still in this cut", "Neo is not in this cut"]);
+    assert_eq!(
+        [now("true"), now("false")],
+        ["Neo stands still in this cut. Press Put in this cut to let it play", "Neo is not in this cut. Press Put in this cut"]
+    );
 }
 
 #[test]
