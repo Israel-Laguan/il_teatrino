@@ -132,7 +132,7 @@
 - [x] **T-102** [F-041] [PR-014] Show cuts, playhead, timeline controls and one note field in the panel [Done in [#22](https://github.com/Israel-Laguan/il_teatrino/pull/22), part 2 of PR-014]
 
 ### M-033: Jackdaw Updates
-- [ ] **T-103** [F-042] [PR-015] Add a regular trial build against Jackdaw `main` that reports breakage and may fail
+- [x] **T-103** [F-042] [PR-015] Try a build against Jackdaw `main` and list what breaks [Done [once](prs/PR-015.md#trial-of-2026-12-27), on 2026-12-27. The maintainer decided against a regular one]
 - [ ] **T-104** [F-042] [PR-015] Port to the new Jackdaw, Bevy and Rust versions and update the pins and compatibility docs
 - [ ] **T-105** [F-042] [PR-015] Check that old scenes open, save and capture the same after the port
 

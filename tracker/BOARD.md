@@ -163,7 +163,7 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 ### M-033: Jackdaw Updates
 - **PR:** [PR-015](prs/PR-015.md)
 - **F-042** `feature` Jackdaw updates
-- **T-103** [F-042] [PR-015] Add a regular trial build against Jackdaw `main` that reports breakage and may fail
+- **T-103** [F-042] [PR-015] Try a build against Jackdaw `main` and list what breaks [Done [once](prs/PR-015.md#trial-of-2026-12-27), on 2026-12-27. The maintainer decided against a regular one]
 - **T-104** [F-042] [PR-015] Port to the new Jackdaw, Bevy and Rust versions and update the pins and compatibility docs
 - **T-105** [F-042] [PR-015] Check that old scenes open, save and capture the same after the port
 
