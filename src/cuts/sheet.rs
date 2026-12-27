@@ -2,6 +2,7 @@
 use super::*;
 use ab_glyph::{Font, FontRef, ScaleFont};
 use image::{Rgb, RgbImage};
+use jackdaw_extension::document::{SceneFilePath, SceneSaved};
 use std::path::{Path, PathBuf};
 use takes::Takes;
 
@@ -27,8 +28,16 @@ pub fn shown(world: &World) -> Option<&Path> {
     let same = made.file.is_some() && made.file == scene_file(world) || made.cuts.iter().any(|c| world.get::<IlTeatrinoCut>(*c).is_some());
     same.then_some(&made.path)
 }
+/// A scene gets its file with the first save, or another one. The sheet goes along if it shows cuts of this scene.
+pub fn on_scene_saved(_: On<SceneSaved>, sheet: Option<ResMut<Sheet>>, scene: Res<SceneFilePath>, cuts: Query<(), With<IlTeatrinoCut>>) {
+    if let Some(made) = sheet.and_then(|s| s.into_inner().0.as_mut())
+        && made.cuts.iter().any(|c| cuts.contains(*c))
+    {
+        made.file.clone_from(&scene.path);
+    }
+}
 fn scene_file(world: &World) -> Option<String> {
-    world.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone())
+    world.get_resource::<SceneFilePath>().and_then(|s| s.path.clone())
 }
 
 /// The newest photo of the chosen take, or else the newest of all that are not hidden, with the number of its take.
@@ -212,8 +221,8 @@ mod tests {
     #[test]
     fn a_sheet_belongs_to_its_scene() {
         let mut w = World::new();
-        w.init_resource::<jackdaw_extension::document::SceneFilePath>();
-        let file = |w: &mut World, path: Option<&str>| w.resource_mut::<jackdaw_extension::document::SceneFilePath>().path = path.map(str::to_owned);
+        w.init_resource::<SceneFilePath>();
+        let file = |w: &mut World, path: Option<&str>| w.resource_mut::<SceneFilePath>().path = path.map(str::to_owned);
         let cut = w.spawn(IlTeatrinoCut::default()).id();
         w.insert_resource(Sheet(Some(Made { path: "a.png".into(), file: None, cuts: vec![cut] })));
         let is_shown = |w: &World| shown(w) == Some(Path::new("a.png"));
@@ -231,6 +240,29 @@ mod tests {
         assert!(!is_shown(&w));
         file(&mut w, Some("a.bsn"));
         assert!(is_shown(&w));
+    }
+
+    #[test]
+    fn a_sheet_from_before_the_first_save_is_found_again() {
+        let mut w = World::new();
+        w.init_resource::<SceneFilePath>();
+        w.add_observer(on_scene_saved);
+        let save = |w: &mut World, path: &str| {
+            w.resource_mut::<SceneFilePath>().path = Some(path.into());
+            w.trigger(SceneSaved { path: path.into() });
+        };
+        let sheet = |w: &World| shown(w).map(Path::to_owned);
+        let cut = w.spawn(IlTeatrinoCut::default()).id();
+        w.insert_resource(Sheet(Some(Made { path: "a.png".into(), file: None, cuts: vec![cut] })));
+        save(&mut w, "a.bsn");
+        // Saving another scene does not make the sheet its own.
+        w.despawn(cut);
+        w.spawn(IlTeatrinoCut::default());
+        save(&mut w, "b.bsn");
+        assert_eq!(sheet(&w), None);
+        // The first one again, with new cuts.
+        w.resource_mut::<SceneFilePath>().path = Some("a.bsn".into());
+        assert_eq!(sheet(&w), Some("a.png".into()));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Scene, cut and take findings
 
-Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. The [decisions](#decisions) are approved. What is built is in [PR-014](prs/PR-014.md). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. Facts that PR-013 changed are updated. The work is planned in [PR-014](prs/PR-014.md), [PR-015](prs/PR-015.md) and [PR-016](prs/PR-016.md).
+Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. The [decisions](#decisions) are approved. What is built since is in [Settings per cut](../docs/CUTS.md). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. All three [phases](#phases) are built: PR-013, PR-014 and PR-016 are [merged](prs/README.md#merged-plans). Only the port to the next Jackdaw is open, in [PR-015](prs/PR-015.md). Notes of 2026-12-27 say what has changed since the research.
 
 **[C]** means confirmed in documentation or source, **[I]** inferred, **[U]** unknown and **[R]** seen in the running editor. No tool was run for the research, so [C] means that a source says so, not that it was seen working.
 
@@ -13,14 +13,16 @@ Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 
 
 This would change if a settings map on the cut does not survive save, reopen and undo, or if Jackdaw announces its own cinematics editor.
 
-## What blocks the design today
+## What blocked the design
 
-- Each actor's track names one cut ([stage.rs](../src/stage.rs#L16)), and so does each light key ([core_eval.rs](../src/stage/core_eval.rs#L43)). [C]
-- Pose and outfit sit on the actor, so every cut shares them. [C] Material slots are the exception: they already hold a default plus per-cut values ([material_slots.rs](../src/performance/material_slots.rs#L11)). [C]
-- The core crate already models sparse per-cut overrides ([model.rs](../crates/core/src/model.rs#L432)), but not per-cut clothes. [C] For imported scenes the editor applies position, visibility and lights from them, but not pose, clip or face values ([core_eval.rs](../src/stage/core_eval.rs#L152)). [C]
-- A photo's record holds the camera, materials and file fingerprints, but not the cut's settings, so it cannot restore the cut ([capture.rs](../src/capture.rs#L766)). [C] Capturing to the same path replaces the earlier photo. [C]
+As of 2026-12-24, unless a line says otherwise. PR-014 removed all of it, except that commands still find a cut by its name. The links go to the code of that day.
+
+- Each actor's track names one cut ([stage.rs](https://github.com/Israel-Laguan/il_teatrino/blob/ecf956d/src/stage.rs#L16)), and so does each light key ([core_eval.rs](https://github.com/Israel-Laguan/il_teatrino/blob/ecf956d/src/stage/core_eval.rs#L43)). [C]
+- Pose and outfit sit on the actor, so every cut shares them. [C] Material slots are the exception: they already hold a default plus per-cut values ([material_slots.rs](https://github.com/Israel-Laguan/il_teatrino/blob/ecf956d/src/performance/material_slots.rs#L11)). [C]
+- The core crate already models sparse per-cut overrides ([model.rs](https://github.com/Israel-Laguan/il_teatrino/blob/ecf956d/crates/core/src/model.rs#L432)), but not per-cut clothes. [C] For imported scenes the editor applies position, visibility and lights from them, but not pose, clip or face values ([core_eval.rs](https://github.com/Israel-Laguan/il_teatrino/blob/ecf956d/src/stage/core_eval.rs#L152)). [C]
+- A photo's record holds the camera, materials and file fingerprints, but not the cut's settings, so it cannot restore the cut ([capture.rs](https://github.com/Israel-Laguan/il_teatrino/blob/ecf956d/src/capture.rs#L766)). [C] Capturing to the same path replaces the earlier photo. [C]
 - Cuts are found by a name stored inside them. [C] Jackdaw's plain Duplicate leaves two cuts with the same inner name, each with its own node id. The first won, until PR-014 made commands refuse such a name. [R]
-- Since PR-013, commands for actors give a reason when they refuse. [R] Commands for cuts, capture, core scenes, materials, lights and `canonical.*` still mostly return only "cancelled". [C]
+- Since PR-013, commands for actors give a reason when they refuse. [R] Commands for cuts, capture, core scenes, materials, lights and `canonical.*` mostly returned only "cancelled". [C] Since PR-014, they [give a reason too](../docs/MCP_TOOLS.md#practical-limits). [R]
 
 ## Comparison
 
@@ -104,12 +106,14 @@ This would change if a settings map on the cut does not survive save, reopen and
 
 ## MCP operations
 
+The status is that of 2026-12-24. Since 2026-12-27, everything marked "New" exists under these names, see [MCP tools](../docs/MCP_TOOLS.md). Pose and clothes are per cut, `cut.capture` records a take and never overwrites one, and `cut.readiness` reports to its caller.
+
 | Operation | Status |
 | --- | --- |
 | Create a cut, record start and end, lens, light key, go to frame | Exists |
 | Set pose, clothes and material | Exists, but pose and clothes are not per cut |
 | `cut.capture` | Exists. Must record the take and refuse to overwrite |
-| `cut.readiness` | Exists, but only writes to the log ([capture.rs](../src/capture.rs#L472)) |
+| `cut.readiness` | Exists, but only writes to the log ([capture.rs](https://github.com/Israel-Laguan/il_teatrino/blob/ecf956d/src/capture.rs#L472)) |
 | `cut.get`: full state, takes, fingerprint | New |
 | `cut.change`: several changes, expected fingerprint, reads back the result | New |
 | `cut.clone`, `cut.erase` | New |
@@ -127,6 +131,8 @@ This would change if a settings map on the cut does not survive save, reopen and
 - No reviewed server treats shot variants as a main feature. [I]
 
 ## Build or reuse
+
+The Il Teatrino column is that of 2026-12-24. By 2026-12-27, all of it was built as the last column says, except for the scene list and the search across scenes (T-127 in [TASKS.md](TASKS.md)).
 
 | Part | Jackdaw 0.20.2 | Il Teatrino | Do |
 | --- | --- | --- | --- |
@@ -147,6 +153,8 @@ Jackdaw had no release after 0.20.2, and `main` showed no sequencer work as of 2
 
 ## Phases
 
+All three were built by 2026-12-27.
+
 1. **Smallest useful version:** settings stored on the cut under permanent ids, with old scenes migrated; `cut.get`, `cut.change`, clone and erase; photos that create takes; load and choose a take; one note field; reasons on every refusal.
 2. **Next:** side-by-side compare, "scene changed" marks, "Apply to other cuts", labels and search, note ticks, contact sheet, file clean-up.
 3. **Video:** numbered frames through the existing capture path, encoded outside the editor; cuts played in order; then OpenTimelineIO export.
@@ -163,6 +171,24 @@ Jackdaw had no release after 0.20.2, and `main` showed no sequencer work as of 2
 4. **Do scene changes reach existing cuts?** Yes for values left "from scene", never for takes.
 5. **Who owns playback?** Il Teatrino.
 
+**Approved for PR-014 on 2026-12-25**, and the last one on 2026-12-26:
+
+1. An actor command changes the active cut, or the one in `cut`. `cut=scene` changes the default.
+2. Old scenes move to the new form when they open, as one undo step. The old form stays readable.
+3. `cut.capture` refuses a path that exists. `preview` makes no take, and replaces only another preview.
+4. The fix for T-122, `lift`, is opt-in, so older scores play the same.
+5. A light with a light key from an older scene keeps the last values between cuts, as before. One without a key goes back to its own values, and one from a manifest follows the manifest.
+
+**Taken in PR-013**, merged on 2026-12-25:
+
+- **`faceLimits` changed in place.** It was never released. `PP` opens the jaw a little, and one head closes its lips less. All other old scores play exactly the same.
+- **The first edit of an imported cut copies its camera to the document.** The cast stays in the manifest.
+- **`face.set` keeps saved faces as they are.** Limits are a new field, and a name without a side is written as both sides when the command runs.
+- **`smirking` stays as it is (T-062).** Every correction showed the teeth again.
+- **Large pictures stay out of git.** The scenes, the tool and a manifest with checksums are in it.
+
+**Kept from the plan of PR-016:** [otio.rs](../src/cuts/otio.rs) writes the JSON of the timeline itself, so that nothing new is linked.
+
 ## Riskiest assumptions
 
 | Assumption | Cheap test |
@@ -170,7 +196,7 @@ Jackdaw had no release after 0.20.2, and `main` showed no sequencer work as of 2
 | A settings map on a cut survives save, reopen, undo and redo | **Holds**, see T-095 |
 | An extension can read Jackdaw's clips and play several at once | **Holds**, see T-096 |
 | Grouped undo works inside our operators | **Holds.** PR-013 creates a cut with its settings in one span, and one undo removes both |
-| Loading a take restores the picture | Photograph, change everything, load, photograph. Compare settings, then pixels |
+| Loading a take restores the picture | **Holds.** `acting takes` checks it in the editor, see [Verification](../docs/VERIFICATION.md#run-the-checks) |
 | Takes do not bloat the scene file or slow undo | **Holds.** 50 cuts with 40 entries of 3.2 KB each, as 20 takes of two actors: 6.6 MB. Opening took 0.4 s, an edit 0.02 to 0.04 s, undo 0.05 s and saving 0.1 s, on 4 virtual cores with software rendering |
 | Agents do better with `cut.change` than with small calls | Make the same ten edits both ways. Count errors and calls |
 

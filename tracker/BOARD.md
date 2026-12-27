@@ -68,7 +68,7 @@ PR-001 to PR-007 are merged and their plans were removed. See [merged plans](prs
 - **T-026** `task` [M-002] Expose slot picker & proportion controls in `"Il Teatrino"` dock window for `CanonicalHumanoidActor` [Done]
 
 ### M-003: Shared `core` Cut Evaluation
-T-011 was finished in [PR-014](prs/PR-014.md).
+T-011 was finished in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014.
 
 - **F-005** `feature` Sparse per-cut overrides (placement, visibility, pose, lights) via `state_at`
 - **F-006** `feature` Optical lens (focal length + sensor height) & full camera motion (roll, paths, follow, shake)
@@ -118,12 +118,13 @@ T-011 was finished in [PR-014](prs/PR-014.md).
 - **T-037** [F-019] [Files: 3] [PR-008] Validate transparency, full-only expressions, tint resets and eye direction across all native heads [Done]
 - **T-038** [F-021] [Files: 5] Verify save/reopen parity across operators and per-character memory diagnostics [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
 - **T-118** [F-017] Decide where a one-shot clip with a seed starts. It now starts partway
+- **T-128** [F-020] Measure the cost of faces and of hands apart, share compiled rig profiles, and verify that a crowd skips updates while it plays. [Left open by silent acting 1.0.0]
 
 ## v1.0.0 Model Tools
 
 <a id="m-026-m-029"></a>
 ### M-026-M-029: Model Tools Roadmap
-- **PRs:** PR-007 (T-039-T-048), see [merged plans](prs/README.md#merged-plans). T-115 to T-117 are open and have no plan
+- **PRs:** PR-007 (T-039-T-048), see [merged plans](prs/README.md#merged-plans). T-116 and T-117 are open and have no plan
 - **T-039** [F-022] [Files: 5] [PR-007] Extract shared Rust metadata and inspection rules. Preserve scene and node precedence, including the billboard case. [Done]
 - **T-040** [F-022] [Files: 6] [PR-007] Inventory skins, joints, primitives, materials, textures, animations and morph targets. Report evidence for posing, facial controls, visemes, fingers, sockets and garments. [Done]
 - **T-041** [F-022] [Files: 4] [PR-007] Add local `inspect` text and JSON output for GLB and glTF. Test both shipped rigs, missing resources, invalid tags and unrigged inputs in CI. [Done]
@@ -134,7 +135,7 @@ T-011 was finished in [PR-014](prs/PR-014.md).
 - **T-046** [F-024] [Files: 5] [PR-007] Inspect and load exports in regression tests. Check all skins and primitives, inverse binds, five editor poses, finger motion, facial targets and animation playback. [Done]
 - **T-047** [F-025] [Files: 5] [PR-007] Build a standalone `optimize` command using the [Rocketbox packer](../tools/optimize/) as a reference. Define lossless, background, midground and cinematic profiles. [Done]
 - **T-048** [F-025] [Files: 4] [PR-007] Compare input and output reports, texture semantics, geometry budgets and animation fidelity in CI. Exercise original and canonicalized models. [Done]
-- **T-115** [F-023] Check the panel and the three `il_teatrino.model.*` operators in a live Jackdaw editor
+- **T-115** [F-023] Check the panel and the three `il_teatrino.model.*` operators in a live Jackdaw editor [Done on 2026-12-27, see [Verification](../docs/VERIFICATION.md#model-report)]
 - **T-116** [F-025] Review `--simplify` with textures and motion. `background` shades unevenly on collars, necks and mouths
 - **T-117** [F-024] Run the model tools on files exported by Mixamo and a VRM program. Tests use renamed copies of the mannequin
 
@@ -150,7 +151,7 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 
 <a id="m-032"></a>
 ### M-032: Cuts and Takes
-- **PR:** [PR-014](prs/PR-014.md)
+- **PRs:** PR-014 as [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), [#22](https://github.com/Israel-Laguan/il_teatrino/pull/22) and [#23](https://github.com/Israel-Laguan/il_teatrino/pull/23), see [merged plans](prs/README.md#merged-plans)
 - **F-041** `feature` Cut settings and takes
 - **T-097** [F-041] [PR-014] Store per-cut settings under permanent ids: position, visibility, pose with finger and wrist offsets, clothes, clip, expression, acting with `look` and `eyes`, and held props. Migrate old scenes [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
 - **T-098** [F-041] [PR-014] Play the whole cast from one playhead, with Jackdaw clips for objects [Done in [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), part 1 of PR-014]
@@ -170,12 +171,14 @@ The spikes T-095 and T-096 under M-003 have passed. No release version is assign
 
 <a id="m-034"></a>
 ### M-034: Compare and Video
-- **PR:** [PR-016](prs/PR-016.md)
+- **PRs:** PR-016 as [#26](https://github.com/Israel-Laguan/il_teatrino/pull/26), [#27](https://github.com/Israel-Laguan/il_teatrino/pull/27), [#28](https://github.com/Israel-Laguan/il_teatrino/pull/28) and [#29](https://github.com/Israel-Laguan/il_teatrino/pull/29), see [merged plans](prs/README.md#merged-plans)
 - **F-043** `feature` Compare and video
-- **T-106** [F-043] [PR-016] Compare takes side by side, mark takes whose scene changed, and apply a setting to other cuts
-- **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up
-- **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor
-- **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO
+- **T-106** [F-043] [PR-016] Compare takes side by side, mark takes whose scene changed, and apply a setting to other cuts [Done, see [compare two takes](../docs/CUTS.md#compare-two-takes)]
+- **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up [Done, see [labels](../docs/CUTS.md#labels-and-search) and [clean up files](../docs/CUTS.md#clean-up-files)]
+- **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor [Done, see [frames for a video](../docs/CUTS.md#frames-for-a-video)]
+- **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO [Done, see [the order of the cuts](../docs/CUTS.md#the-order-of-the-cuts)]
+- **T-127** [F-043] Search labels and notes in all scenes of the project. That needs reading scenes that are not open. [Proposed in PR-016. The maintainer has not decided yet]
+- **T-129** [F-043] Keep the contact sheet when a scene only gets another file name. [Until the scene is saved, the sheet is not found again after another scene was open. Seen in the code, not tried]
 
 ## Mannequin Quality
 

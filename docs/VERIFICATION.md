@@ -52,6 +52,7 @@ python3 -m tools.verification.session dist/acting
 | Two takes side by side, takes from an older scene, and settings for other cuts | `acting dist/acting compare`, on X11 with xdotool | `acting/compare/`, with pictures in `profile/project/window/` |
 | Labels, notes with ticks, the contact sheet and the clean-up of files | `acting dist/acting files`, on X11 with xdotool and `pip install opentimelineio==0.18.1`. It first empties `profile/project/photos/` and `profile/project/exports/` | `acting/files/`, with pictures in `profile/project/window/` |
 | Cuts, takes, playhead and note in the panel with the mouse, and scrolling in a small window | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
+| The model report in the panel and through MCP, compared with the `inspect` tool | `acting dist/acting models`, on X11 with xdotool | `acting/models/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
 | A scene from nothing with the mouse: actors, clips and props. The same through MCP on the other bodies | `acting dist/acting cast`, on X11 with xdotool | `acting/cast/`, with pictures in `profile/project/window/` |
@@ -437,13 +438,22 @@ Checked on 2026-12-27 with `acting compare`, in Jackdaw 0.20.2 with the packed a
 
 ### Labels, notes, contact sheet and clean-up
 
-Checked on 2026-12-27 with `acting files`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 54 checks, by hand and through MCP.
+Checked on 2026-12-27 with `acting files`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 60 checks, by hand and through MCP.
 
 - **Clean-up:** it counts all files of the project before and after each step. Exactly the listed ones go to the trash, and exactly those are deleted. A photo that only another scene names, an export in a timeline, photos of takes and the last exports stay. If a scene starts to use a photo after the list, the move is refused until there is a new list.
 - **Labels and ticks** are one undo step each, and no take looks out of date after them. The official OpenTimelineIO library reads a line with a frame as a marker.
-- **Contact sheet:** every cut in its order, with its chosen take or newest photo, or an empty tile without one. Nothing else is written.
+- **Contact sheet:** every cut in its order, with its chosen take or newest photo, or an empty tile without one. Nothing else is written. A sheet that was made before the first save of its scene is there again after another scene was open.
 - **Not tested:** projects with thousands of files, network drives, other graphics drivers, macOS and Windows.
 - **Known:** at about ten frames a second, a space typed directly before a key with Shift can get lost in any text field. That is in Bevy 0.20.
+
+### Model report
+
+Checked on 2026-12-27 with `acting models`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 23 checks of four models: an avatar, the mannequin, a crate without a rig, and an avatar without a head joint and with a missing texture.
+
+- **The same report everywhere:** `model.inspect`, `model.capabilities` and `model.validate` say the same as the `inspect` tool, for a named actor and for the selected one. So does the panel, line by line.
+- **One known difference:** the 16th digit of a decimal number in the tag of a model can differ, because the tool reads decimals more exactly than the editor.
+- **From the scene:** 17 of 17 controls for the avatar, 16 for the one without a head, and none for the two models without a clip, as [documented](MODEL_TOOLS.md#in-jackdaw).
+- **Not tested:** replacing a model file while the editor runs, other graphics drivers, macOS and Windows.
 
 ## Rocketbox catalog
 
