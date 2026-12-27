@@ -345,8 +345,14 @@ mod tests {
     fn it_waits_for_actors_that_only_stand_there() {
         let mut app = stage(&[("a", 31, 0)]);
         let actor = Shown(humanoid::IlTeatrinoCharacter { avatar: "x".into(), ..default() });
-        let actor = app.world_mut().spawn((actor, detail::Detail::default())).id();
+        // Its detail level comes only after its model.
+        let actor = app.world_mut().spawn(actor).id();
+        // One without a model has nothing to wait for.
+        app.world_mut().spawn(Shown(humanoid::IlTeatrinoCharacter::default()));
         assert!(play_all(In(default()), app.world_mut()).is_finished());
+        after(&mut app, 0.);
+        assert!(app.world().resource::<Reel>().waiting.is_some());
+        app.world_mut().entity_mut(actor).insert(detail::Detail::default());
         after(&mut app, 0.);
         assert!(app.world().resource::<Reel>().waiting.is_some());
         app.world_mut().get_mut::<detail::Detail>(actor).unwrap().ready = true;

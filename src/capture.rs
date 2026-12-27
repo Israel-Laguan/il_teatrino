@@ -353,6 +353,13 @@ pub(crate) async fn read_source_bytes(server_source: &bevy::asset::io::AssetSour
     Some(bytes)
 }
 
+/// A file as the project has it, by the path that a digest was made for.
+pub fn read_asset(server: &AssetServer, path: &str) -> Option<Vec<u8>> {
+    let path = bevy::asset::AssetPath::try_parse(path).ok()?;
+    let source = server.get_source(path.source()).ok()?;
+    bevy::tasks::block_on(read_source_bytes(source, path.path()))
+}
+
 #[cfg(test)]
 fn asset_digest(server: &AssetServer, path: &str) -> Option<String> {
     let clean = path.split('#').next().unwrap_or(path);
@@ -655,11 +662,12 @@ pub fn cast_ready(
         Option<&performance::Score>,
         Has<stage::PendingClip>,
     )>,
-    standing: Query<(&detail::Detail, Option<&InheritedVisibility>), (With<Shown<humanoid::IlTeatrinoCharacter>>, Without<Shown<IlTeatrinoTrack>>)>,
+    standing: Query<(&Shown<humanoid::IlTeatrinoCharacter>, Option<&detail::Detail>, Option<&InheritedVisibility>), Without<Shown<IlTeatrinoTrack>>>,
 ) -> bool {
-    // An actor that this cut does not move has no track, but its model can still load.
+    // An actor that this cut does not move has no track, but its model can still load. It gets its detail level after that.
     let there = |d: &detail::Detail| d.ready || !d.error.is_empty();
-    standing.iter().filter(|(_, seen)| seen.is_none_or(|v| v.get())).all(|(d, _)| there(d))
+    let mut standing = standing.iter().filter(|(c, _, seen)| !c.avatar.is_empty() && seen.is_none_or(|v| v.get()));
+    standing.all(|(_, d, _)| d.is_some_and(there))
         && actors.iter().filter(|(t, ..)| t.cut == cut).all(|(_, b, c, d, score, pending)| !pending && actor_ready(b, c, d, score))
 }
 

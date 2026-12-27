@@ -94,7 +94,7 @@ Cuts have an order, which the panel shows. **Earlier** and **Later** move the ac
 **Export timeline**, or `cut.export_otio`, writes the order as [OpenTimelineIO](https://opentimelineio.readthedocs.io/), with one clip for each cut at 30 frames a second. Video editors that read it can go on from there.
 
 - Each clip points to the newest complete export of its cut in `exports/SCENE/`. So [export the frames](#frames-for-a-video) first, without a `path` of your own.
-- An export counts only if it has the whole cut as it is now, with the current post-processing, and every frame with its size. If a model, picture or clip that it uses was replaced since, it does not count either. The tool that makes the film also compares the checksums. The report and the panel name every cut without one, and that clip has no media.
+- An export counts only if it has the whole cut as it is now, with the current post-processing, and every frame with its size. If a file that it uses was replaced since, or a node got another model, it does not count either. The tool that makes the film also compares the checksums. The report and the panel name every cut without one, and that clip has no media.
 - The paths are relative, so move the file and the exports together. Only if they are on different drives, the paths are whole, and moving breaks them. A file is never replaced.
 
 To make one film from all cuts, give the timeline to the same tool. All exports need the same size.

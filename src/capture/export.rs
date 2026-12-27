@@ -25,6 +25,8 @@ struct Job {
     take: Option<u32>,
     /// Everything that the cut showed at the start. Every frame has to show the same.
     frozen: serde_json::Value,
+    /// The same for the models of the scene.
+    models: serde_json::Value,
     duration: u32,
     /// The first frame and the last.
     range: [u32; 2],
@@ -193,6 +195,7 @@ fn begin(world: &mut World, params: &OperatorParameters) -> Result<serde_json::V
         entity: cut,
         take,
         frozen,
+        models: models(world),
         duration: own.duration_frames,
         range,
         size: UVec2::new(size[0] as u32, size[1] as u32),
@@ -228,6 +231,14 @@ pub fn export_stop(_: In<OperatorParameters>, world: &mut World) -> OperatorResu
     OperatorResult::Finished
 }
 
+/// The model file of each node in the document. A cut cannot change it, and the print of the settings does not have it.
+pub fn models(world: &mut World) -> serde_json::Value {
+    use jackdaw_extension::scene::{GltfSource, SceneNodeId};
+    let mut nodes = world.query::<(&SceneNodeId, &GltfSource)>();
+    let all = nodes.iter(world).map(|(id, g)| (cuts::key(id), json!([g.path, g.scene_index])));
+    json!(all.collect::<std::collections::BTreeMap<_, _>>())
+}
+
 /// Ask for the next frame once the last one is there. Runs before the cut is resolved, so the frame is drawn in the same update.
 pub fn step(world: &mut World) {
     let Some(job) = &world.resource::<Exporting>().job else { return };
@@ -240,6 +251,11 @@ pub fn step(world: &mut World) {
         return finish(world, Err(why.unwrap_or_else(|| "the scene was replaced".into())));
     }
     let frame = job.range[0] + job.frames.len() as u32;
+    let old = (!job.frames.is_empty()).then(|| job.models.clone());
+    if old.is_some_and(|old| old != models(world)) {
+        return finish(world, Err("a node got another model during the export".into()));
+    }
+    let Some(job) = &world.resource::<Exporting>().job else { return };
     if frame > job.range[1] {
         return finish(world, Ok(()));
     }
@@ -367,7 +383,7 @@ fn complete(job: &Job) -> std::io::Result<()> {
     let all = json!({
         "extension": concat!("il-teatrino ", env!("CARGO_PKG_VERSION")), "cut": job.cut, "node": job.node, "take": job.take, "settings": job.frozen["print"],
         "fps": sequence::FPS, "width": job.size.x, "height": job.size.y, "from": job.range[0], "to": job.range[1], "duration_frames": job.duration,
-        "post_process": job.frozen["post"], "assets": job.assets, "frames": job.frames,
+        "post_process": job.frozen["post"], "assets": job.assets, "models": job.models, "frames": job.frames,
     });
     write_new(&list, all.to_string().as_bytes())?;
     fs::rename(&job.partial, &job.folder).inspect_err(|_| _ = fs::remove_file(&list))?;
@@ -533,6 +549,24 @@ mod tests {
         assert!(why["reason"].as_str().unwrap().contains("edited during the export"), "{why}");
         assert_eq!((why["done"].as_u64(), stage.dir.join("out").exists()), (Some(2), false));
         assert_eq!(stage.playhead(), (Some("other".into()), 0.25));
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn another_model_stops_it_and_a_finished_export_knows_its_models() {
+        let mut stage = stage("models", 3);
+        let source = |path: &str| jackdaw_extension::scene::GltfSource { path: path.into(), scene_index: 0 };
+        let chair = stage.app.world_mut().spawn((SceneNodeId(7), source("prop.bin"))).id();
+        stage.begin(&[]).unwrap();
+        while stage.picture(1) {}
+        assert_eq!(stage.json("out/sequence.json")["models"], json!({"7": ["prop.bin", 0]}));
+        fs::rename(stage.dir.join("out"), stage.dir.join("first")).unwrap();
+        fs::write(stage.dir.join("other.bin"), "two").unwrap();
+        stage.begin(&[]).unwrap();
+        assert!(stage.picture(1));
+        stage.app.world_mut().entity_mut(chair).insert(source("other.bin"));
+        while stage.picture(2) {}
+        assert!(stage.last()["reason"].as_str().is_some_and(|r| r.contains("another model")), "{}", stage.last());
         fs::remove_dir_all(stage.dir).unwrap();
     }
 
