@@ -109,7 +109,7 @@ fn flat(changes: &Value) -> Result<Vec<(String, Value)>, String> {
     }
     Ok(out)
 }
-fn node(world: &mut World, name: &str) -> Result<Entity, String> {
+pub(super) fn node(world: &mut World, name: &str) -> Result<Entity, String> {
     let mut all = world.query::<(Entity, &SceneNodeId, Option<&Name>)>();
     let all: Vec<_> = all
         .iter(world)
@@ -158,9 +158,9 @@ pub(super) fn needs_track(world: &World, e: Entity) -> bool {
 }
 /// Everything that a call changes, checked before anything is written.
 pub(crate) struct Changes {
-    cut: Option<IlTeatrinoCut>,
-    lens: Option<camera::IlTeatrinoLens>,
-    settings: Option<CutSettings>,
+    pub(super) cut: Option<IlTeatrinoCut>,
+    pub(super) lens: Option<camera::IlTeatrinoLens>,
+    pub(super) settings: Option<CutSettings>,
     /// Nodes that stood in every cut and get a way in this one.
     placed: Vec<Entity>,
     /// What a material said about a cut before settings per cut, without what is cleared.

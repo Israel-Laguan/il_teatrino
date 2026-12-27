@@ -829,3 +829,80 @@ fn undo_gives_no_number_back() {
     app.world_mut().get_resource_or_init::<takes::Numbers>().0.insert("1".into(), 4);
     assert_eq!(takes::open(app.world_mut(), a).keep(&json!({"print": "x"})), 5);
 }
+
+#[test]
+fn takes_from_before_a_scene_change_are_marked_step_by_step() {
+    use compare::Marks;
+    let mut app = stage();
+    let shot = cut(&mut app, 1, "a");
+    let actor =
+        app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), Transform::default(), IlTeatrinoTrack { cut: "*".into(), ..default() }, character(""))).id();
+    app.update();
+    let mut takes = takes::Takes::default();
+    for clip in ["idle", "walk"] {
+        set_on(&mut app, shot, 9, &[("character.clip", json!(clip))]);
+        takes.keep(&takes::freeze(app.world_mut(), shot).unwrap());
+    }
+    app.world_mut().entity_mut(shot).insert(takes);
+    let marks = |app: &mut App| {
+        // Each look does at least one take.
+        (0..3).for_each(|_| Marks::look(app.world_mut(), shot));
+        app.world().resource::<Marks>().all.clone()
+    };
+    assert_eq!(marks(&mut app), [(1, vec![]), (2, vec![])].into());
+    app.world_mut().get_mut::<Transform>(actor).unwrap().rotation = Quat::from_rotation_y(1.);
+    let found = marks(&mut app);
+    let take = app.world().get::<takes::Takes>(shot).unwrap().get(1).unwrap();
+    assert!(found[&1][0].contains("Neo was moved") && found[&1] == found[&2], "{found:?}");
+    assert_eq!(found[&1], compare::since(app.world_mut(), shot, &take));
+    // Another cut starts again.
+    let other = cut(&mut app, 2, "b");
+    Marks::look(app.world_mut(), other);
+    let marks = app.world().resource::<Marks>();
+    assert!(marks.all.is_empty() && marks.name.as_deref() == Some("b"));
+}
+
+#[test]
+fn settings_for_other_cuts_are_listed_before_anything_changes() {
+    let mut app = stage();
+    let all = ["a", "b", "c", "d"].iter().zip(1..).map(|(n, i)| cut(&mut app, i, n)).collect::<Vec<_>>();
+    app.world_mut().spawn((SceneNodeId(9), Name::new("Neo"), IlTeatrinoTrack { cut: "*".into(), ..default() }, character("")));
+    app.world_mut().get_mut::<IlTeatrinoCut>(all[0]).unwrap().start_fov = 33.;
+    set_on(&mut app, all[0], 9, &[("character.clip", json!("walk"))]);
+    set_on(&mut app, all[1], 9, &[("character.clip", json!("run")), ("character.face", json!("smile=1"))]);
+    set_on(&mut app, all[2], 9, &[("character.clip", json!("walk"))]);
+    let settings = json!({"cut": ["start_fov"], "nodes": {"Neo": ["character.clip", "character.face"]}});
+    let lines = |plan: &spread::Plan| {
+        let line = |r: &Value| format!("{} {} {} {} {}", r["cut"].as_str().unwrap(), r["setting"].as_str().unwrap(), r["old"], r["new"], r["from_the_scene"]);
+        plan.rows.iter().map(line).collect::<Vec<_>>()
+    };
+    let to = spread::others(app.world_mut(), all[0], Some(r#"["c", "b"]"#)).unwrap();
+    let plan = spread::plan(app.world_mut(), all[0], &settings, &to).unwrap();
+    // The face is that of the scene in the first cut, so it is that of the scene there too.
+    let wanted =
+        ["b cut.start_fov 0.0 33.0 false", r#"b character.clip "run" "walk" false"#, r#"b character.face "smile=1" "" true"#, "c cut.start_fov 0.0 33.0 false"];
+    assert_eq!(lines(&plan), wanted);
+    assert_eq!(app.world().get::<IlTeatrinoCut>(all[1]).unwrap().start_fov, 0.);
+    let same = |app: &mut App| spread::plan(app.world_mut(), all[0], &settings, &to).unwrap().code;
+    assert_eq!(same(&mut app), plan.code);
+    // Anything new in a cut that would change makes the code old, also what is not in the list. Another cut does not.
+    app.world_mut().get_mut::<IlTeatrinoCut>(all[3]).unwrap().end_fov = 5.;
+    assert_eq!(same(&mut app), plan.code);
+    app.world_mut().get_mut::<IlTeatrinoCut>(all[2]).unwrap().end_fov = 5.;
+    assert_ne!(same(&mut app), plan.code);
+    let mut why = |settings: Value, to: Option<&str>| {
+        let w = app.world_mut();
+        spread::others(w, all[0], to).and_then(|to| spread::plan(w, all[0], &settings, &to)).map(|p| p.rows.len()).unwrap_err()
+    };
+    let face = || json!({"nodes": {"9": ["character.face"]}});
+    assert!(why(face(), Some("c")).contains("have these settings already"));
+    assert!(why(face(), Some("a")).contains("the settings come from"));
+    assert!(why(face(), Some("nobody")).contains("nobody"));
+    assert!(why(json!({"cut": ["name"]}), None).contains("a name of its own"));
+    assert!(why(json!({"lens": ["zoom"]}), None).contains("no field zoom"));
+    assert!(why(json!({"nodes": {"Neo": ["character.avatar"]}}), None).contains("no such setting"));
+    assert!(why(json!({"nodes": {"Neo": ["shown"], "9": ["shown"]}}), None).contains("here twice"));
+    for bad in [json!({}), json!([]), json!({"cut": {"start_fov": 3}}), json!({"cut": []}), json!({"nodes": ["Neo"]})] {
+        assert!(why(bad, None).contains("settings must be JSON"));
+    }
+}

@@ -191,6 +191,7 @@ impl JackdawExtension for MyExtension {
 
     fn register(&self, registrar: &mut ExtensionRegistrar<'_>) {
         registrar.register_window(WindowDescriptor::new("il_teatrino.acting").with_name("Acting").with_build(ui::acting::window));
+        registrar.register_window(WindowDescriptor::new("il_teatrino.compare").with_name("Compare").with_build(ui::compare::window));
         registrar.register_window(WindowDescriptor::new("il_teatrino.panel").with_name("Il Teatrino").with_build(|window| {
             window
                 .spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), padding: UiRect::all(Val::Px(8.0)), ..ui::scrolling() })
@@ -471,6 +472,9 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<cuts::takes::TakeChooseOp>();
         registrar.register_operator::<cuts::takes::TakeHideOp>();
         registrar.register_operator::<cuts::takes::TakeGetOp>();
+        registrar.register_operator::<cuts::compare::TakeCompareOp>();
+        registrar.register_operator::<cuts::compare::TakeCheckOp>();
+        registrar.register_operator::<cuts::spread::CutSpreadOp>();
         registrar.register_operator::<GotoStartOp>();
         registrar.register_operator::<GotoMidOp>();
         registrar.register_operator::<GotoEndOp>();

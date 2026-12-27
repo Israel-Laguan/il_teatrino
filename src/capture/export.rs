@@ -3,6 +3,7 @@
 //! The frames are written to `NAME.partial`. `sequence.json` and the final name come last, so a folder without `.partial` is complete.
 //! An export that stops keeps its folder, with the reason in `stopped.json`.
 use super::*;
+use jackdaw_extension::scene::{GltfSource, SceneNodeId};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -233,10 +234,10 @@ pub fn export_stop(_: In<OperatorParameters>, world: &mut World) -> OperatorResu
 
 /// The model file of each node in the document. A cut cannot change it, and the print of the settings does not have it.
 pub fn models(world: &mut World) -> serde_json::Value {
-    use jackdaw_extension::scene::{GltfSource, SceneNodeId};
-    let mut nodes = world.query::<(&SceneNodeId, &GltfSource)>();
-    let all = nodes.iter(world).map(|(id, g)| (cuts::key(id), json!([g.path, g.scene_index])));
-    json!(all.collect::<std::collections::BTreeMap<_, _>>())
+    model_map(world.query::<(&SceneNodeId, &GltfSource)>().iter(world))
+}
+pub(super) fn model_map<'a>(nodes: impl Iterator<Item = (&'a SceneNodeId, &'a GltfSource)>) -> serde_json::Value {
+    json!(nodes.map(|(id, g)| (cuts::key(id), json!([g.path, g.scene_index]))).collect::<std::collections::BTreeMap<_, _>>())
 }
 
 /// Ask for the next frame once the last one is there. Runs before the cut is resolved, so the frame is drawn in the same update.
@@ -396,7 +397,7 @@ mod tests {
     use super::*;
     use bevy::render::view::screenshot::Screenshot;
     use cuts::takes::Takes;
-    use jackdaw_extension::scene::{PropertyValue, SceneNodeId};
+    use jackdaw_extension::scene::PropertyValue;
 
     struct Stage {
         app: App,

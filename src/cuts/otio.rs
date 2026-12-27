@@ -48,7 +48,7 @@ impl Now {
     fn same_files(&mut self, media: &Media) -> bool {
         media.sequence["assets"].as_object().into_iter().flatten().all(|(path, old)| {
             let read = |path: &String| {
-                let bytes = capture::read_asset(self.server.as_ref()?, path)?;
+                let bytes = bevy::tasks::block_on(capture::read_asset(self.server.as_ref()?, path))?;
                 Some((bytes.len(), blake3::hash(&bytes).to_hex().to_string()))
             };
             match self.known.entry(path.clone()).or_insert_with_key(read) {

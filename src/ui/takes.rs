@@ -20,6 +20,7 @@ pub(super) enum Do {
     Choose,
     Hide,
     Retake,
+    Check,
     /// Go back to this take.
     Take(u32),
     /// Go some frames on.
@@ -64,8 +65,9 @@ pub(crate) fn section(col: &mut ChildSpawner) {
     col.spawn(Text::new("Takes"));
     col.spawn((Text::new(""), Now));
     col.spawn((TakeList::default(), Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }));
-    row(col, &[("Take photo", Do::Photo), ("Choose take", Do::Choose), ("Retake", Do::Retake), ("Hide take", Do::Hide)]);
+    row(col, &[("Take photo", Do::Photo), ("Choose take", Do::Choose), ("Retake", Do::Retake), ("Hide take", Do::Hide), ("Check files", Do::Check)]);
     col.spawn((Text::new(""), TextColor(Color::srgb(1., 0.6, 0.4)), acting::Line::Note));
+    col.spawn((Text::new(""), Checked));
     col.spawn(Text::new("Frames for a video"));
     row(col, &[("Export frames", Do::Export), ("Stop export", Do::StopExport), ("Export timeline", Do::Timeline)]);
     col.spawn((Text::new(""), Progress));
@@ -74,12 +76,13 @@ pub(crate) fn section(col: &mut ChildSpawner) {
 }
 
 /// What a button says about a take.
-fn label(take: u32, chosen: bool, photos: usize) -> String {
+fn label(take: u32, chosen: bool, photos: usize, changed: bool) -> String {
     let star = if chosen { "Chosen: " } else { "" };
+    let scene = if changed { ", scene changed" } else { "" };
     match photos {
-        0 => format!("{star}Take {take}, no photo"),
-        1 => format!("{star}Take {take}"),
-        n => format!("{star}Take {take}, {n} photos"),
+        0 => format!("{star}Take {take}, no photo{scene}"),
+        1 => format!("{star}Take {take}{scene}"),
+        n => format!("{star}Take {take}, {n} photos{scene}"),
     }
 }
 pub(super) fn refresh(
@@ -87,17 +90,20 @@ pub(super) fn refresh(
     mut lists: Query<(Entity, &mut TakeList)>,
     cuts: Query<(&IlTeatrinoCut, Option<&Takes>)>,
     active: Res<ActiveCutState>,
+    marks: Option<Res<cuts::compare::Marks>>,
     mut last: Local<(Option<String>, Takes)>,
 ) {
     let now = cuts.iter().find(|(c, _)| Some(&c.name) == active.cut_name.as_ref()).and_then(|(_, t)| t);
     // Reading the takes of a long cut every frame would be slow.
-    let same = last.0 == active.cut_name && now.map_or(last.1 == Takes::default(), |t| last.1 == *t);
+    let same = !marks.as_ref().is_some_and(DetectChanges::is_changed) && last.0 == active.cut_name && now.map_or(last.1 == Takes::default(), |t| last.1 == *t);
     if same && lists.iter().all(|(_, l)| l.0.is_some()) {
         return;
     }
     *last = (active.cut_name.clone(), now.cloned().unwrap_or_default());
+    // They can still be those of the cut before.
+    let changed = |n: u32| marks.as_ref().is_some_and(|m| m.name == active.cut_name && m.all.get(&n).is_some_and(|c| !c.is_empty()));
     let shown = |(n, t): &(u32, serde_json::Value)| {
-        (t["hidden"] != true).then(|| (*n, label(*n, *n == last.1.chosen, t["photos"].as_array().map_or(0, Vec::len)), *n == last.1.current))
+        (t["hidden"] != true).then(|| (*n, label(*n, *n == last.1.chosen, t["photos"].as_array().map_or(0, Vec::len), changed(*n)), *n == last.1.current))
     };
     let current: Vec<_> = last.1.all().iter().filter_map(shown).collect();
     for (entity, mut list) in &mut lists {
@@ -134,6 +140,31 @@ pub(super) fn saved(w: &mut World, mut next: Local<f32>) {
         Err(reason) => reason,
     };
     *next = now + (start.elapsed().as_secs_f32() * 50.).max(0.5);
+    if let Some(mut text) = w.get_mut::<Text>(line) {
+        text.set_if_neq(Text(words));
+    }
+}
+
+/// Find out which takes are from an older scene. As above, this never costs more than a small part of the time.
+pub(super) fn marks(w: &mut World, mut next: Local<f32>) {
+    let now = w.resource::<Time>().elapsed_secs();
+    let seen = w.query_filtered::<(), Or<(With<TakeList>, With<compare::Panel>)>>().iter(w).next().is_some();
+    if !seen || now < *next || w.resource::<humanoid::Transport>().0 {
+        return;
+    }
+    let start = std::time::Instant::now();
+    if let Ok(Some(cut)) = cuts::active(w) {
+        cuts::compare::Marks::look(w, cut);
+    }
+    *next = now + (start.elapsed().as_secs_f32() * 50.).max(0.5);
+}
+/// What the last check of the files found.
+#[derive(Component)]
+pub(super) struct Checked;
+pub(super) fn checked(w: &mut World) {
+    let Some(line) = w.query_filtered::<Entity, With<Checked>>().iter(w).next() else { return };
+    let cut = cuts::active(w).ok().flatten().map(|cut| cuts::compare::cut_id(w, cut));
+    let words = w.get_resource_mut::<cuts::compare::Files>().map(|mut f| f.line(cut.as_deref())).unwrap_or_default();
     if let Some(mut text) = w.get_mut::<Text>(line) {
         text.set_if_neq(Text(words));
     }
@@ -177,6 +208,7 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Comm
             Do::StopExport => (capture::export::ExportStopOp::ID, vec![]),
             Do::Choose => (takes::TakeChooseOp::ID, vec![]),
             Do::Hide => (takes::TakeHideOp::ID, vec![]),
+            Do::Check => (cuts::compare::TakeCheckOp::ID, vec![("files", PropertyValue::Bool(true))]),
             Do::Retake => (takes::TakeRetakeOp::ID, vec![]),
             // The work before is kept, so a wrong click loses nothing.
             Do::Take(n) => (takes::TakeRetakeOp::ID, vec![("take", int(n))]),
@@ -241,8 +273,9 @@ mod tests {
 
     #[test]
     fn a_button_names_its_take() {
-        assert_eq!(label(3, false, 1), "Take 3");
-        assert_eq!(label(3, true, 2), "Chosen: Take 3, 2 photos");
-        assert_eq!(label(4, false, 0), "Take 4, no photo");
+        assert_eq!(label(3, false, 1, false), "Take 3");
+        assert_eq!(label(3, false, 1, true), "Take 3, scene changed");
+        assert_eq!(label(3, true, 2, false), "Chosen: Take 3, 2 photos");
+        assert_eq!(label(4, false, 0, false), "Take 4, no photo");
     }
 }

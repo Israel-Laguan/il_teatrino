@@ -6,6 +6,7 @@ use bevy::{
 };
 
 pub(crate) mod acting;
+pub(crate) mod compare;
 mod cut_selector;
 mod frame_scrubber;
 mod pose_sliders;
@@ -24,8 +25,15 @@ pub(super) fn install(app: &mut App) {
         .add_observer(acting::moved)
         .add_observer(acting::chosen)
         .add_observer(acting::press)
-        .add_systems(Update, (takes::refresh, takes::note, takes::saved, takes::progress, takes::reel).chain().after(cuts::Resolve))
-        .add_observer(takes::press);
+        .add_systems(
+            Update,
+            (takes::refresh, takes::note, takes::saved, takes::marks, takes::checked, takes::progress, takes::reel, compare::refresh)
+                .chain()
+                .after(cuts::Resolve),
+        )
+        .add_observer(takes::press)
+        .init_resource::<compare::View>()
+        .add_observer(compare::press);
 }
 
 /// The panel is longer than most windows once an actor is selected.

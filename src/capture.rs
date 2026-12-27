@@ -354,10 +354,10 @@ pub(crate) async fn read_source_bytes(server_source: &bevy::asset::io::AssetSour
 }
 
 /// A file as the project has it, by the path that a digest was made for.
-pub fn read_asset(server: &AssetServer, path: &str) -> Option<Vec<u8>> {
+pub async fn read_asset(server: &AssetServer, path: &str) -> Option<Vec<u8>> {
     let path = bevy::asset::AssetPath::try_parse(path).ok()?;
     let source = server.get_source(path.source()).ok()?;
-    bevy::tasks::block_on(read_source_bytes(source, path.path()))
+    read_source_bytes(source, path.path()).await
 }
 
 #[cfg(test)]
@@ -692,7 +692,7 @@ pub fn readback(
     pipelines: Res<PipelineStatus>,
     mut readiness_out: ResMut<CaptureReadiness>,
     server: Option<Res<AssetServer>>,
-    sources: Query<(Entity, &jackdaw_extension::scene::GltfSource)>,
+    sources: Query<(Entity, &jackdaw_extension::scene::GltfSource, Option<&jackdaw_extension::scene::SceneNodeId>)>,
     garments: Query<(Entity, &canonical::GarmentSlotRoot)>,
     props: Query<(Entity, &canonical::PropSocketRoot)>,
     pending_clips: Query<&Shown<IlTeatrinoTrack>, With<stage::PendingClip>>,
@@ -809,7 +809,7 @@ pub fn readback(
         for path in textures.filter_map(Handle::path) {
             asset_refs.push((path.to_string(), "texture".to_owned()));
         }
-        for (_, g) in sources.iter().filter(|(e, _)| scope.includes(*e, &still.cut)) {
+        for (_, g, _) in sources.iter().filter(|(e, ..)| scope.includes(*e, &still.cut)) {
             asset_refs.push((g.path.clone(), "gltf".to_owned()));
         }
         for (_, g) in garments.iter().filter(|(e, _)| scope.includes(*e, &still.cut)) {
@@ -962,6 +962,7 @@ pub fn readback(
             "renderer": still.settings,
             "materials": inputs.bindings(&still.cut, &scope),
             "assets": digest.assets.clone(),
+            "models": export::model_map(sources.iter().filter_map(|(_, g, id)| Some((id?, g)))),
             "digest_status": "complete",
             // The print of a take is that of its settings.
             "settings": still.frozen.as_ref().map(|f| f["print"].clone()),

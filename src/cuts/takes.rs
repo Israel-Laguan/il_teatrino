@@ -264,7 +264,7 @@ pub fn photographed(world: &mut World, cut: &str, frozen: &Value, photo: Value) 
     done.then_some(number).ok_or_else(|| "the editor could not add the take to the cut".into())
 }
 
-fn wanted(world: &World, cut: Entity, number: Option<i64>) -> Result<(u32, Value), String> {
+pub(super) fn wanted(world: &World, cut: Entity, number: Option<i64>) -> Result<(u32, Value), String> {
     let takes = world.get::<Takes>(cut).cloned().unwrap_or_default();
     let number = match number {
         Some(n) => u32::try_from(n).unwrap_or(0),
