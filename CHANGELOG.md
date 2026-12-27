@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Older scenes move to [settings per cut](docs/CUTS.md) when they open**, as one undo step, and look the same. The scene then counts as changed. Version 1.0.0 cannot read the new settings, so keep a copy for it.
 - Commands for cuts, capture, core scenes, mannequins, models, materials, lights and post-processing say why they are refused. `cut.apply` and `cut.record_key` refuse a wrong `which` instead of using the start.
 - `il_teatrino.cut.readiness` reports to its caller, not only to the log.
+- A photo works if the camera follows an actor that moves in the cut. Before, it was always cancelled.
 - **A photo from `il_teatrino.cut.capture` never replaces a file**, and keeps the settings as a [take](docs/CUTS.md#takes). Scripts that write to the same path again need `preview`, which replaces only another preview.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 

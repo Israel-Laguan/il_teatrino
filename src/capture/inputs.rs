@@ -10,6 +10,7 @@ use std::fmt::Write;
 pub struct SceneInputs<'w, 's> {
     cuts: Query<'w, 's, (&'static IlTeatrinoCut, Option<&'static camera::IlTeatrinoLens>)>,
     named: Query<'w, 's, (&'static Name, &'static GlobalTransform)>,
+    followed: Option<Res<'w, Followed>>,
     post: Option<Res<'w, post_process::ActivePostProcess>>,
     preview: Option<Res<'w, stage::preview::PreviewLayer>>,
     #[expect(clippy::type_complexity, reason = "Bevy query")]
@@ -38,6 +39,29 @@ pub struct SceneInputs<'w, 's> {
     standard: Option<Res<'w, Assets<StandardMaterial>>>,
     sheen: Option<Res<'w, Assets<sheen::SheenMaterial>>>,
     slots: Query<'w, 's, (Entity, &'static bevy::gltf::GltfMaterialName, &'static material_slots::AppliedSlot)>,
+}
+
+/// Where the camera of a cut follows someone to, as the last frame was drawn. Outside of that moment, the editor can have an actor
+/// where the document has it, and not where the cut does.
+#[derive(Resource, Default)]
+pub struct Followed(Option<(String, Vec3, Option<Vec3>)>);
+impl Followed {
+    /// The place for this cut. None if the camera follows nobody, or the cut was not drawn yet.
+    pub(super) fn of(&self, cut: &str) -> Option<(Vec3, Option<Vec3>)> {
+        self.0.as_ref().filter(|(name, ..)| name == cut).map(|(_, at, look)| (*at, *look))
+    }
+}
+pub(super) fn follow(
+    state: Res<ActiveCutState>,
+    cuts: Query<(&IlTeatrinoCut, Option<&camera::IlTeatrinoLens>)>,
+    named: Query<(&Name, &GlobalTransform)>,
+    mut followed: ResMut<Followed>,
+) {
+    let cut = cuts.iter().find(|(c, _)| Some(&c.name) == state.cut_name.as_ref());
+    let place = cut.and_then(|(cut, lens)| resolve_follow_pos(lens, &named).map(|(at, look)| (cut.name.clone(), at, look)));
+    if followed.0 != place {
+        followed.0 = place;
+    }
 }
 
 /// Camera and post-processing settings recorded with the request.
@@ -75,7 +99,8 @@ impl SceneInputs<'_, '_> {
     pub(super) fn camera_changed(&self, still: &Still) -> Option<bool> {
         let post = self.post.as_ref()?;
         let (cut, lens) = self.cuts.iter().find(|(c, _)| c.name == still.cut)?;
-        let sample = camera::sample_cut_camera(cut, lens, still.sample, resolve_follow_pos(lens, &self.named));
+        let follow = self.followed.as_ref().and_then(|f| f.of(&cut.name)).or_else(|| resolve_follow_pos(lens, &self.named));
+        let sample = camera::sample_cut_camera(cut, lens, still.sample, follow);
         let live = camera_settings(&sample, &post.0);
         let same = live.as_object().unwrap().iter().all(|(key, value)| still.settings.get(key) == Some(value));
         Some(!same)

@@ -402,10 +402,11 @@ python3 -m tools.rendering.demos videos dist/acting
 
 ### Frames for a video
 
-Checked on 2026-12-27 with `acting export`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 32 checks, by hand and through MCP.
+Checked on 2026-12-27 with `acting export`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 34 checks, by hand and through MCP.
 
 - **The same as photos:** 20 frames were exported twice in one session and are equal, byte for byte. Three of them equal a preview of the same frame after a jump, pixel for pixel. The scene is unchanged and has no new take.
 - **Another session:** the same 20 frames are equal pixel for pixel. The check allows 2 other pixels in 1 of 20 frames, because of the [known difference](#determinism) whose cause is open (T-005). It prints each one, and cameras, settings and file hashes always have to be equal.
+- **A camera that follows a moving actor** moves with it, and its frame equals a photo. Before, every photo of such a cut was cancelled, because Jackdaw has the actor at its place in the document between two frames.
 - **Edited, stopped or refused:** a changed wrist ends the export and says why, and a note does not. The frames so far stay in the `.partial` folder, and no video is made of them. Play, `cut.apply`, `cut.capture` and a second export are refused while one runs.
 - **Not tested:** a full disk, a crash of the editor during an export, other graphics drivers, macOS and Windows.
 

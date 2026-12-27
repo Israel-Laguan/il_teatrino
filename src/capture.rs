@@ -117,7 +117,11 @@ pub fn install(app: &mut App) {
     semantic_id_pass::install(app);
     let status = PipelineStatus::default();
     app.insert_resource(status.clone());
-    app.init_resource::<CaptureReadiness>().init_resource::<export::Exporting>().add_systems(PreUpdate, (export::step, hide_gizmos).chain());
+    app.init_resource::<CaptureReadiness>()
+        .init_resource::<export::Exporting>()
+        .init_resource::<inputs::Followed>()
+        .add_systems(PreUpdate, (export::step, hide_gizmos).chain())
+        .add_systems(PostUpdate, inputs::follow.after(TransformSystems::Propagate));
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
         render
             .insert_resource(status)
@@ -529,11 +533,12 @@ fn set_up(
     mut preview: ResMut<stage::preview::PreviewLayer>,
     layers: Query<&bevy::camera::visibility::RenderLayers>,
     pipelines: Res<PipelineStatus>,
+    followed: Option<Res<inputs::Followed>>,
 ) -> Option<Entity> {
     let (cut, lens) = cuts.get(cut).ok()?;
     let (w, h) = (size.x, size.y);
     let target = images.add(Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None));
-    let follow_pos = resolve_follow_pos(lens, &named);
+    let follow_pos = followed.and_then(|f| f.of(&cut.name)).or_else(|| resolve_follow_pos(lens, &named));
     let cam_sample = camera::sample_cut_camera(cut, lens, t, follow_pos);
     let required_epoch = preview.bump_epoch();
     pipelines.submit_epoch(required_epoch);

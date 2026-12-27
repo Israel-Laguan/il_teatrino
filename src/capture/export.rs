@@ -532,8 +532,17 @@ mod tests {
         let lens = camera::IlTeatrinoLens { follow_entity: "Walker".into(), ..default() };
         world.entity_mut(stage.cut).insert(lens);
         // As the editor does it: the place of an actor follows the playhead at the end of an update.
-        stage.app.add_systems(PostUpdate, |state: Res<ActiveCutState>, mut all: Query<&mut GlobalTransform, With<Name>>| {
-            all.iter_mut().for_each(|mut t| *t = GlobalTransform::from_xyz(state.t * 3., 0., 0.));
+        stage.app.add_systems(
+            PostUpdate,
+            (|state: Res<ActiveCutState>, mut all: Query<&mut GlobalTransform, With<Name>>| {
+                all.iter_mut().for_each(|mut t| *t = GlobalTransform::from_xyz(state.t * 3., 0., 0.));
+            })
+            .before(TransformSystems::Propagate),
+        );
+        stage.app.init_resource::<inputs::Followed>().add_systems(PostUpdate, inputs::follow.after(TransformSystems::Propagate));
+        // Between two frames, Jackdaw has the actor where the document has it.
+        stage.app.add_systems(First, |mut all: Query<&mut GlobalTransform, With<Name>>| {
+            all.iter_mut().for_each(|mut t| *t = GlobalTransform::from_xyz(-7., 0., 0.));
         });
         stage.begin(&[]).unwrap();
         while stage.picture(1) {}
