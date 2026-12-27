@@ -959,8 +959,7 @@ def export(out, folder, project, port):
         editor.client.call('wait', frames=6)
         new = set(exports.glob('*'))-old
         stage.check('the button exports to a new folder and says where', len(new) == 1 and len(encode.read(*new)['frames']) == 3 and lines('Exported 3 frames of second'), new)
-        (project/'window').mkdir(exist_ok=True)
-        subprocess.run(['import', '-window', 'root', str(project/'window/export.png')], check=False)
+        screenshot(project/'window/export.png')
         stage.history('undo')
         mouse.press('Export frames')
         mouse.press('Export frames')
@@ -1131,7 +1130,7 @@ def order(out, folder, project, port):
         stage.history('undo')
         mouse.press('Play all')
         stage.check('the panel says what plays', lines('Playing all cuts:'))
-        subprocess.run(['import', '-window', 'root', str(project/'window/order.png')], check=False)
+        screenshot(project/'window/order.png')
         while listed()['play_all']:
             editor.client.call('wait', frames=5)
         stage.check('and nothing is written', stage.document() == document)
@@ -1296,8 +1295,7 @@ def compare(out, folder, project, port):
             # What is new is drawn a few frames later.
             editor.client.call('wait', frames=10)
             path = project/'window'/f'compare-{name}.png'
-            path.parent.mkdir(exist_ok=True)
-            subprocess.run(['import', '-window', 'root', str(path)], check=False)
+            screenshot(path)
 
         images = lambda: brp('world.query', data=dict(components=['bevy_ui::widget::image::ImageNode', Mouse.NODE]))
         stage.check('the window compares the good take with the current one', wait('Chosen: Take 1, frame 60', 'Take 2, frame 60') and shows('Actor0 character.clip: idle | wave'), [r[0] for r in mouse.labels()])
@@ -1547,8 +1545,7 @@ def files(out, folder, project, port):
         def picture(name):
             editor.client.call('wait', frames=10)
             path = project/'window'/f'files-{name}.png'
-            path.parent.mkdir(exist_ok=True)
-            subprocess.run(['import', '-window', 'root', str(path)], check=False)
+            screenshot(path)
 
         stage.check('the panel shows labels and lines to tick', wait('Remove label roof', '[x] fix the hand', '[ ] look up', '@2'), [r[0] for r in mouse.labels()])
         mouse.press('[ ] look up')
@@ -1637,6 +1634,13 @@ def wait_level(stage, level):
         if stage.read('face.inspect', entity='Actor0')['lod'] == level:
             return stage.editor.measure(10)
     raise TimeoutError(level)
+
+
+def screenshot(path):
+    """A picture of the whole screen for a person to look at, if ImageMagick is installed."""
+    if shutil.which('import'):
+        path.parent.mkdir(exist_ok=True)
+        subprocess.run(['import', '-window', 'root', str(path)], check=False)
 
 
 class Mouse:
@@ -1767,8 +1771,7 @@ def panel(stage, port):
 
     def picture(name):
         path = project/'window'/f'panel-{name}.png'
-        path.parent.mkdir(exist_ok=True)
-        subprocess.run(['import', '-window', 'root', str(path)], check=False)
+        screenshot(path)
 
     stage.check('the panel asks for a photo', wait('in no take yet'))
     mouse.press('Take photo')
@@ -1891,8 +1894,7 @@ def models(stage, port):
             editor.client.call('wait', frames=5)
         stage.check(f'{name}: the panel says it too', shown.startswith('\n'.join([*lines, last])), shown)
         path = project/'window'/f'models-{name}.png'
-        path.parent.mkdir(exist_ok=True)
-        subprocess.run(['import', '-window', 'root', str(path)], check=False)
+        screenshot(path)
     codes = [p['code'] for p in stage.read('model.validate', entity='Broken')['problems']]
     stage.check('the errors are the ones that were made', codes == ['missing_resource', 'invalid_controls'], codes)
     refused(stage, 'model.validate', 'no single model with this name', entity='nobody', path='x.json')

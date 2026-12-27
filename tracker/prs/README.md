@@ -16,7 +16,7 @@ No release version is assigned yet.
 
 ## Merged Plans
 
-A merged plan is deleted here, unless a part of it is still open, as in PR-015. First move its open items to [TASKS.md](../TASKS.md), then add it to this table. Read an old plan with `git show ecf956d:tracker/prs/PR-006.md`, `9f8fc23` for PR-007, `f28c80e` for PR-008, `0f44599` for PR-009, `7cbadca` for PR-010, `972a71c` for PR-011 or `497de23` for PR-012. PR-013, PR-014 and PR-016 are in `92bb023`, as in `git show 92bb023:tracker/prs/PR-016.md`.
+A merged plan is deleted here, unless a part of it is still open. PR-015 stays for that reason: only its first part is merged, as [#24](https://github.com/Israel-Laguan/il_teatrino/pull/24). First move its open items to [TASKS.md](../TASKS.md), then add it to this table. Read an old plan with `git show ecf956d:tracker/prs/PR-006.md`, `9f8fc23` for PR-007, `f28c80e` for PR-008, `0f44599` for PR-009, `7cbadca` for PR-010, `972a71c` for PR-011 or `497de23` for PR-012. PR-013, PR-014 and PR-016 are in `92bb023`, as in `git show 92bb023:tracker/prs/PR-016.md`.
 
 | Plan | Merged as |
 |------|-----------|

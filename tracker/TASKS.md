@@ -143,7 +143,7 @@
 - [x] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor [Done, see [frames for a video](../docs/CUTS.md#frames-for-a-video)]
 - [x] **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO [Done, see [the order of the cuts](../docs/CUTS.md#the-order-of-the-cuts)]
 - [ ] **T-127** [F-043] Search labels and notes in all scenes of the project. That needs reading scenes that are not open. [Proposed in PR-016. The maintainer has not decided yet]
-- [ ] **T-129** [F-043] Keep the contact sheet when a scene only gets another file name. [Until the scene is saved, the sheet is not found again after another scene was open. Seen in the code, not tried]
+- [ ] **T-129** [F-043] Keep the contact sheet when a scene is renamed without saving it. [Jackdaw then sends `SceneRenamed` and not `SceneSaved`, so the sheet still has the old file name. Seen in the code, not tried. A sheet from before the first save is another case, and is fixed]
 
 ---
 

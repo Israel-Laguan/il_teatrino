@@ -1,6 +1,6 @@
 # Scene, cut and take findings
 
-Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. The [decisions](#decisions) are approved. What is built since is in [Settings per cut](../docs/CUTS.md). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. All three [phases](#phases) are built: PR-013, PR-014 and PR-016 are [merged](prs/README.md#merged-plans). Only the port to the next Jackdaw is open, in [PR-015](prs/PR-015.md). Notes of 2026-12-27 say what has changed since the research.
+Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. The [decisions](#decisions) are approved. What is built since is in [Settings per cut](../docs/CUTS.md). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. The [phases](#phases) are built, except for the search across scenes: PR-013, PR-014 and PR-016 are [merged](prs/README.md#merged-plans). Only the port to the next Jackdaw is open, in [PR-015](prs/PR-015.md). Notes of 2026-12-27 say what has changed since the research.
 
 **[C]** means confirmed in documentation or source, **[I]** inferred, **[U]** unknown and **[R]** seen in the running editor. No tool was run for the research, so [C] means that a source says so, not that it was seen working.
 
@@ -153,7 +153,7 @@ Jackdaw had no release after 0.20.2, and `main` showed no sequencer work as of 2
 
 ## Phases
 
-All three were built by 2026-12-27.
+All three were built by 2026-12-27, except that the search only covers the open scene (T-127 in [TASKS.md](TASKS.md)).
 
 1. **Smallest useful version:** settings stored on the cut under permanent ids, with old scenes migrated; `cut.get`, `cut.change`, clone and erase; photos that create takes; load and choose a take; one note field; reasons on every refusal.
 2. **Next:** side-by-side compare, "scene changed" marks, "Apply to other cuts", labels and search, note ticks, contact sheet, file clean-up.
