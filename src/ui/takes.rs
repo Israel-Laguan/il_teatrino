@@ -88,12 +88,13 @@ fn label(take: u32, chosen: bool, photos: usize, changed: bool) -> String {
 pub(super) fn refresh(
     mut commands: Commands,
     mut lists: Query<(Entity, &mut TakeList)>,
-    cuts: Query<(&IlTeatrinoCut, Option<&Takes>)>,
+    cuts: Query<(Entity, &IlTeatrinoCut, Option<&Takes>)>,
     active: Res<ActiveCutState>,
     marks: Option<Res<cuts::compare::Marks>>,
     mut last: Local<(Option<String>, Takes)>,
 ) {
-    let now = cuts.iter().find(|(c, _)| Some(&c.name) == active.cut_name.as_ref()).and_then(|(_, t)| t);
+    let cut = cuts.iter().find(|(_, c, _)| Some(&c.name) == active.cut_name.as_ref());
+    let now = cut.and_then(|(.., t)| t);
     // Reading the takes of a long cut every frame would be slow.
     let same = !marks.as_ref().is_some_and(DetectChanges::is_changed) && last.0 == active.cut_name && now.map_or(last.1 == Takes::default(), |t| last.1 == *t);
     if same && lists.iter().all(|(_, l)| l.0.is_some()) {
@@ -101,7 +102,7 @@ pub(super) fn refresh(
     }
     *last = (active.cut_name.clone(), now.cloned().unwrap_or_default());
     // They can still be those of the cut before.
-    let changed = |n: u32| marks.as_ref().is_some_and(|m| m.name == active.cut_name && m.all.get(&n).is_some_and(|c| !c.is_empty()));
+    let changed = |n: u32| marks.as_ref().is_some_and(|m| m.cut == cut.map(|c| c.0) && m.all.get(&n).is_some_and(|c| !c.is_empty()));
     let shown = |(n, t): &(u32, serde_json::Value)| {
         (t["hidden"] != true).then(|| (*n, label(*n, *n == last.1.chosen, t["photos"].as_array().map_or(0, Vec::len), changed(*n)), *n == last.1.current))
     };
@@ -277,5 +278,27 @@ mod tests {
         assert_eq!(label(3, false, 1, true), "Take 3, scene changed");
         assert_eq!(label(3, true, 2, false), "Chosen: Take 3, 2 photos");
         assert_eq!(label(4, false, 0, false), "Take 4, no photo");
+    }
+
+    #[test]
+    fn marks_belong_to_their_cut_and_not_to_its_name() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::world_serialization::WorldSerializationPlugin, bevy::scene::ScenePlugin))
+            .init_asset::<Font>()
+            .init_asset::<Image>()
+            .insert_resource(ActiveCutState { cut_name: Some("a".into()), t: 0. })
+            .add_systems(Update, refresh);
+        let w = app.world_mut();
+        let takes = Takes { takes: [("1".to_owned(), r#"{"photos":[{}]}"#.to_owned())].into(), ..default() };
+        let cut = w.spawn((IlTeatrinoCut { name: "a".into(), ..default() }, takes)).id();
+        let gone = w.spawn_empty().id();
+        let list = w.spawn((TakeList::default(), Node::default())).id();
+        let shown = |app: &mut App, of: Entity| {
+            app.insert_resource(cuts::compare::Marks { cut: Some(of), all: [(1, vec!["moved".into()])].into(), ..default() });
+            app.update();
+            app.world().get::<TakeList>(list).unwrap().0.as_ref().unwrap()[0].1.clone()
+        };
+        assert_eq!(shown(&mut app, gone), "Take 1");
+        assert_eq!(shown(&mut app, cut), "Take 1, scene changed");
     }
 }

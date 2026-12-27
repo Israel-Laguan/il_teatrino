@@ -36,9 +36,25 @@ fn differences(a: &Value, b: &Value) -> Vec<Value> {
     }
     let mut out = vec![];
     compare(&mut out, None, "cut", &a["cut"], &b["cut"]);
-    // A cut without a lens has the values of a new one.
-    let lens = |take: &Value| if take["lens"].is_object() { take["lens"].clone() } else { object(&camera::IlTeatrinoLens::default(), &[]) };
-    compare(&mut out, None, "lens", &lens(a), &lens(b));
+    if a["lens"].is_object() || b["lens"].is_object() {
+        // Without a lens, the angles of the cut count.
+        let lens = |take: &Value, other: &Value| {
+            if take["lens"].is_object() {
+                return take["lens"].clone();
+            }
+            let angle = |key: &str| take["cut"][key].as_f64().unwrap_or_default() as f32;
+            let cut = IlTeatrinoCut { start_fov: angle("start_fov"), end_fov: angle("end_fov"), ..default() };
+            let mut lens = object(&camera::IlTeatrinoLens::of_cut(&cut), &[]);
+            for key in ["start_focal_length_mm", "end_focal_length_mm"] {
+                // The way from one to the other rounds.
+                if lens[key].as_f64().zip(other["lens"][key].as_f64()).is_some_and(|(x, y)| (x - y).abs() < 0.01) {
+                    lens[key] = other["lens"][key].clone();
+                }
+            }
+            lens
+        };
+        compare(&mut out, None, "lens", &lens(a, b), &lens(b, a));
+    }
     compare(&mut out, None, "post", &a["post"], &b["post"]);
     let ids: BTreeSet<_> = [a, b].into_iter().filter_map(|t| t["nodes"].as_object()).flat_map(|o| o.keys()).collect();
     for id in ids {
@@ -50,7 +66,7 @@ fn differences(a: &Value, b: &Value) -> Vec<Value> {
             let (node, first) = if a.is_object() { (a, true) } else { (b, false) };
             let sides = |v: Value, other: Value| if first { (v, other) } else { (other, v) };
             let mut row = |setting: &str, (a, b): (Value, Value)| out.push(json!({"node": name, "setting": setting, "a": a, "b": b}));
-            let always = node["fixed"].as_object().is_some_and(|f| !f.is_empty())
+            let always = node["fixed"].as_object().is_some_and(|f| f.keys().any(|k| k != "clip.content"))
                 || node["values"].as_object().is_some_and(|v| v.keys().any(|k| k.starts_with("light.")));
             if always {
                 if shown(node) {
@@ -205,10 +221,8 @@ pub fn since(world: &mut World, cut: Entity, take: &Value) -> Vec<String> {
 #[derive(Resource, Default)]
 pub struct Marks {
     pub cut: Option<Entity>,
-    /// The name inside the cut.
-    pub name: Option<String>,
     pub all: BTreeMap<u32, Vec<String>>,
-    next: u32,
+    pub(crate) next: u32,
 }
 impl Marks {
     /// Look at the next take, and at more of them for as long as this, so that a cut with many takes keeps the frame rate.
@@ -220,9 +234,6 @@ impl Marks {
             marks = Self { cut: Some(cut), ..default() };
             new = true;
         }
-        let name = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone());
-        new |= marks.name != name;
-        marks.name = name;
         let numbers: BTreeSet<u32> = world.get::<Takes>(cut).into_iter().flat_map(|t| t.takes.keys()).filter_map(|k| k.parse().ok()).collect();
         let before = marks.all.len();
         marks.all.retain(|n, _| numbers.contains(n));
@@ -452,13 +463,26 @@ mod tests {
         assert_eq!(rows(&nothing, &chair(json!({"shown": false}), json!(["shown"]))), [r#""Chair" shown null false"#]);
         let red = chair(json!({"shown": true, "material.seat": "#ff0000", "track.via_t": 0}), json!(["material.seat"]));
         assert_eq!(rows(&red, &nothing), [r##""Chair" material.seat "#ff0000" null"##]);
+        // A clip brings its keys along, which no cut can change.
+        let mut moving = chair(json!({"shown": true, "clip.name": "Slide"}), json!(["clip.name"]));
+        moving["nodes"]["7"]["fixed"] = json!({"clip.content": "print"});
+        assert_eq!(rows(&nothing, &moving), [r#""Chair" clip.name null "Slide""#]);
         // An actor or a light is always in a take, so this one was not there.
         assert_eq!(rows(&nothing, &a), [r#""Neo" in the scene false true"#]);
-        let mut lens = a.clone();
-        lens["lens"] = object(&camera::IlTeatrinoLens::default(), &[]);
-        assert!(rows(&a, &lens).is_empty());
-        lens["lens"]["seed"] = json!(4);
-        assert_eq!(rows(&a, &lens), ["null lens.seed 0 4"]);
+        // A new lens has 50 mm, and without one the angles of the cut count.
+        let with = |lens: camera::IlTeatrinoLens| {
+            let mut take = a.clone();
+            take["cut"]["start_fov"] = json!(40.);
+            take["lens"] = object(&lens, &[]);
+            take
+        };
+        let mut plain = with(default());
+        plain["lens"] = Value::Null;
+        let own = camera::IlTeatrinoLens::of_cut(&IlTeatrinoCut { start_fov: 40., end_fov: 40., ..default() });
+        assert!(rows(&plain, &with(own.clone())).is_empty());
+        assert_eq!(rows(&plain, &with(camera::IlTeatrinoLens { seed: 4, ..own })), ["null lens.seed 0 4"]);
+        let zoomed = rows(&plain, &with(default()));
+        assert!(zoomed.len() == 2 && zoomed[0].contains("lens.end_focal_length_mm 32.9") && zoomed[0].ends_with(" 50.0"), "{zoomed:?}");
         let mut moved = a.clone();
         moved["nodes"]["7"]["place"] = json!([2]);
         assert_eq!(rows(&a, &moved), [r#""Neo" place in the scene [1] [2]"#]);

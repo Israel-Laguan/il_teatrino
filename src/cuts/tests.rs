@@ -860,7 +860,7 @@ fn takes_from_before_a_scene_change_are_marked_step_by_step() {
     assert_eq!(found[&1], compare::since(app.world_mut(), shot, &take));
     // Another cut starts again.
     assert_eq!(look(&mut app, other).into_keys().collect::<Vec<_>>(), [1]);
-    assert_eq!(app.world().resource::<Marks>().name.as_deref(), Some("b"));
+    assert_eq!(app.world().resource::<Marks>().cut, Some(other));
 }
 
 #[test]
@@ -903,6 +903,11 @@ fn settings_for_other_cuts_are_listed_before_anything_changes() {
     assert!(why(json!({"lens": ["zoom"]}), None).contains("no field zoom"));
     assert!(why(json!({"nodes": {"Neo": ["character.avatar"]}}), None).contains("no such setting"));
     assert!(why(json!({"nodes": {"Neo": ["shown"], "9": ["shown"]}}), None).contains("here twice"));
+    // A note is no part of the picture, but the list was made without it.
+    let w = app.world_mut();
+    let before = spread::plan(w, all[0], &settings, &to).unwrap().code;
+    w.get_mut::<IlTeatrinoCut>(all[1]).unwrap().notes = "new".into();
+    assert_ne!(spread::plan(w, all[0], &settings, &to).unwrap().code, before);
     let broken = [("9".to_owned(), [("character.clip".to_owned(), "walk".to_owned())].into())].into();
     app.world_mut().entity_mut(all[0]).insert(CutSettings { nodes: broken });
     let mut why = |settings: Value, to: Option<&str>| {
@@ -914,4 +919,48 @@ fn settings_for_other_cuts_are_listed_before_anything_changes() {
     for bad in [json!({}), json!([]), json!({"cut": {"start_fov": 3}}), json!({"cut": []}), json!({"nodes": ["Neo"]})] {
         assert!(why(bad, None).contains("settings must be JSON"));
     }
+}
+
+#[test]
+fn a_new_lens_shows_what_the_cut_showed_before() {
+    let mut app = stage();
+    let [a, b, c] = [(1, "a"), (2, "b"), (3, "c")].map(|(i, n)| cut(&mut app, i, n));
+    let w = app.world_mut();
+    for (e, start, end) in [(a, 40., 40.), (b, 30., 20.), (c, 50., 60.)] {
+        let mut cut = w.get_mut::<IlTeatrinoCut>(e).unwrap();
+        (cut.start_fov, cut.end_fov) = (start, end);
+    }
+    w.entity_mut(a).insert(camera::IlTeatrinoLens { seed: 7, ..default() });
+    let seed = json!({"lens": ["seed"]});
+    let plan = spread::plan(w, a, &seed, &[b, c]).unwrap();
+    // The new lens is in the list, because it zooms a little differently between start and end.
+    let rows: Vec<_> = plan.rows.iter().map(|r| format!("{} {}", r["cut"].as_str().unwrap(), r["setting"].as_str().unwrap())).collect();
+    assert_eq!(
+        rows,
+        [
+            "b lens.end_focal_length_mm",
+            "b lens.seed",
+            "b lens.start_focal_length_mm",
+            "c lens.end_focal_length_mm",
+            "c lens.seed",
+            "c lens.start_focal_length_mm"
+        ]
+    );
+    assert!(plan.rows[0]["old"].is_null() && plan.rows[1]["new"] == 7);
+    for (e, (cut, changes)) in [b, c].into_iter().zip(&plan.writes) {
+        assert_eq!(*cut, e);
+        let own = w.get::<IlTeatrinoCut>(e).unwrap();
+        let lens = changes.lens.as_ref().unwrap();
+        assert_eq!(lens.seed, 7);
+        for t in [0., 1.] {
+            let [before, after] = [None, Some(lens)].map(|l| camera::sample_cut_camera(own, l, t, None).fov_deg);
+            assert!((before - after).abs() < 1e-3, "{before} {after}");
+        }
+    }
+    // The other way round, a cut without a lens gives what it shows, and not the 50 mm of a new one.
+    let plan = spread::plan(w, b, &json!({"lens": ["start_focal_length_mm"]}), &[a]).unwrap();
+    let focal = plan.rows[0]["new"].as_f64().unwrap();
+    assert!((focal - 44.785).abs() < 0.01, "{focal}");
+    // Without a change there is no new lens.
+    assert!(spread::plan(w, b, &json!({"lens": ["shake_roll_deg"]}), &[c]).is_err());
 }

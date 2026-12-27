@@ -6,7 +6,7 @@ pub struct Plan {
     pub rows: Vec<Value>,
     /// It stands for the settings, the cuts and everything that they show now.
     pub code: String,
-    writes: Vec<(Entity, change::Changes)>,
+    pub(super) writes: Vec<(Entity, change::Changes)>,
 }
 
 /// A node with its id and its name.
@@ -23,7 +23,7 @@ fn changes(world: &mut World, from: Entity, settings: &Value) -> Result<(Value, 
         list.filter(|l| !l.is_empty()).ok_or_else(|| WHAT.into())
     };
     let own = world.get::<IlTeatrinoCut>(from).cloned().ok_or("the cut is gone")?;
-    let lens = world.get::<camera::IlTeatrinoLens>(from).cloned().unwrap_or_default();
+    let lens = world.get::<camera::IlTeatrinoLens>(from).cloned().unwrap_or_else(|| camera::IlTeatrinoLens::of_cut(&own));
     let mut out = json!({});
     for (group, now) in [("cut", object(&own, &["name"])), ("lens", object(&lens, &[]))] {
         for name in all.get(group).map(words).transpose()?.into_iter().flatten() {
@@ -55,6 +55,22 @@ fn changes(world: &mut World, from: Entity, settings: &Value) -> Result<(Value, 
     }
     Ok((out, nodes))
 }
+/// The same change for a cut without a lens. It gets one that shows what the cut shows now, and none if that has the settings already.
+/// The second value is whether it gets one.
+fn with_lens(changes: &Value, own: &IlTeatrinoCut) -> (Value, bool) {
+    let mut out = changes.clone();
+    let Some(chosen) = changes["lens"].as_object() else { return (out, false) };
+    let angle = |key: &str, now: f32| changes["cut"][key].as_f64().map_or(now, |v| v as f32);
+    let cut = IlTeatrinoCut { start_fov: angle("start_fov", own.start_fov), end_fov: angle("end_fov", own.end_fov), ..own.clone() };
+    let mut lens = object(&camera::IlTeatrinoLens::of_cut(&cut), &[]);
+    if chosen.iter().all(|(k, v)| lens[k] == *v) {
+        out.as_object_mut().map(|o| o.remove("lens"));
+        return (out, false);
+    }
+    chosen.iter().for_each(|(k, v)| lens[k] = v.clone());
+    out["lens"] = lens;
+    (out, true)
+}
 /// What the cut shows for a setting, whether it sets it or the scene does.
 fn shown(world: &World, e: Entity, values: Option<&Values>, cut: &IlTeatrinoCut, setting: &str) -> Value {
     let now = state::effective(world, e, values, cut);
@@ -75,11 +91,19 @@ pub fn plan(world: &mut World, from: Entity, settings: &Value, to: &[Entity]) ->
         if let Some(reason) = change::old_form(world, &name) {
             return Err(reason.trim_start_matches("cut: ").to_owned());
         }
-        before.push(json!([compare::cut_id(world, *cut), state::read(world, *cut)["fingerprint"]]));
+        // The fingerprint is that of the picture, so notes are not in it.
+        let own = world.get::<IlTeatrinoCut>(*cut).map(|c| object(c, &[]));
+        before.push(json!([compare::cut_id(world, *cut), own, state::read(world, *cut)["fingerprint"]]));
     }
     for cut in to {
         let own = world.get::<IlTeatrinoCut>(*cut).cloned().ok_or("a cut is gone")?;
-        let lens = world.get::<camera::IlTeatrinoLens>(*cut).cloned().unwrap_or_default();
+        let lens = world.get::<camera::IlTeatrinoLens>(*cut).cloned();
+        let chosen = &changes["lens"];
+        let (changes, new_lens) = if lens.is_none() { with_lens(&changes, &own) } else { (changes.clone(), false) };
+        if changes.as_object().is_none_or(serde_json::Map::is_empty) {
+            continue;
+        }
+        let lens = lens.unwrap_or_else(|| camera::IlTeatrinoLens::of_cut(&own));
         let old = world.get::<CutSettings>(*cut).cloned().unwrap_or_default();
         let planned = change::plan(world, *cut, &changes).map_err(|e| format!("{}: {e}", own.name))?;
         let known = out.rows.len();
@@ -90,8 +114,12 @@ pub fn plan(world: &mut World, from: Entity, settings: &Value, to: &[Entity]) ->
         for (group, a, b) in
             [("cut", object(&own, &[]), object(&new, &[])), ("lens", object(&lens, &[]), planned.lens.as_ref().map_or(Value::Null, |l| object(l, &[])))]
         {
-            for field in changes[group].as_object().into_iter().flatten().map(|c| c.0).filter(|f| a[f.as_str()] != b[f.as_str()]) {
-                row(None, &format!("{group}.{field}"), [a[field].clone(), b[field].clone()], false);
+            for field in changes[group].as_object().into_iter().flatten().map(|c| c.0) {
+                // Between start and end, a lens zooms a little differently than the angles of the cut. So the list has the new one.
+                let made = group == "lens" && new_lens && chosen.get(field).is_none() && field.contains("focal");
+                if made || a[field.as_str()] != b[field.as_str()] {
+                    row(None, &format!("{group}.{field}"), [if made { Value::Null } else { a[field].clone() }, b[field].clone()], false);
+                }
             }
         }
         for (e, id, name) in &nodes {

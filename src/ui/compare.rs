@@ -331,7 +331,8 @@ fn settings(view: &View) -> Value {
 }
 /// What would change, for the window.
 fn list(w: &mut World, view: &View) -> Result<(Vec<String>, String), String> {
-    let cut = cuts::active(w)?.ok_or(NO_CUT)?;
+    // The one in the window, also if another one has just become active.
+    let cut = view.cut.filter(|cut| w.get_entity(*cut).is_ok()).ok_or(NO_CUT)?;
     let settings = settings(view);
     if settings.as_object().is_none_or(serde_json::Map::is_empty) {
         return Err("Choose a setting first".into());
@@ -512,5 +513,17 @@ mod tests {
         assert_ne!(first, write(3, 2));
         assert_ne!(first, write(900, 1));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn the_list_is_for_the_cut_in_the_window() {
+        let mut app = App::new();
+        app.insert_resource(ActiveCutState { cut_name: Some("b".into()), t: 0. });
+        let w = app.world_mut();
+        let [a, b] = [("a", 30.), ("b", 40.)].map(|(n, start_fov)| w.spawn(IlTeatrinoCut { name: n.into(), start_fov, duration_frames: 9, ..default() }).id());
+        let view = View { cut: Some(a), camera: [0].into(), to: [b].into(), ..default() };
+        assert_eq!(list(w, &view).unwrap().0, ["b: cut.start_fov: 40 -> 30"]);
+        w.despawn(a);
+        assert_eq!(list(w, &view).unwrap_err(), NO_CUT);
     }
 }

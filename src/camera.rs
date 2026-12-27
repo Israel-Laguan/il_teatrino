@@ -56,6 +56,18 @@ impl Default for IlTeatrinoLens {
     }
 }
 
+impl IlTeatrinoLens {
+    /// The lens that shows the start and the end of a cut as it is without one. A new lens has 50 mm, whatever the cut shows.
+    pub fn of_cut(cut: &IlTeatrinoCut) -> Self {
+        let new = Self::default();
+        Self {
+            start_focal_length_mm: focal_from_fov_deg(cut.start_fov, new.start_sensor_height_mm),
+            end_focal_length_mm: focal_from_fov_deg(cut.end_fov, new.end_sensor_height_mm),
+            ..new
+        }
+    }
+}
+
 /// Result of evaluating a cut camera at a normalized time `t` or zero-based frame.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CameraSample {
