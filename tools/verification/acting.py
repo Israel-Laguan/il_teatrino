@@ -5,6 +5,7 @@ python3 -m tools.verification.acting OUT scenes       The same for creating a cu
 python3 -m tools.verification.acting OUT replay       Save, close, open again, restart and change the detail level, with two actors
 python3 -m tools.verification.acting OUT cuts         One actor with different settings in two cuts: every command, undo, redo, save, close, open and restart
 python3 -m tools.verification.acting OUT takes        Photos and takes, clone and erase, and a copy of an actor
+python3 -m tools.verification.acting OUT export       A cut as numbered frames: repeated, stopped, edited meanwhile, after a restart and as a video. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT panel        Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT cast         Make a scene from nothing: actors, a cut, clips and props with the mouse in the Acting window. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT window       Use every control of the Acting window with the mouse. Needs X11 and xdotool
@@ -17,12 +18,15 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import time
 import urllib.request
 
 import numpy as np
+from PIL import Image
 
 from tools.generators import props
+from tools.rendering import encode
 from tools.verification.crowd import copy_rocketbox, rocketbox_scene
 from tools.verification.session import EMPTY, SMALL, Session
 
@@ -792,6 +796,168 @@ def takes(out, folder, project, port):
     return checks
 
 
+def pixels(path):
+    with Image.open(path) as picture:
+        return np.asarray(picture.convert('RGB')).astype(int)
+
+
+def differences(a, b):
+    """The pixels that differ between two complete exports of the same frames: file, column, row and both colours."""
+    one, two = (encode.read(f) for f in (a, b))
+    assert [f['file'] for f in one['frames']] == [f['file'] for f in two['frames']]
+    found = {}
+    for name in [f['file'] for f in one['frames']]:
+        x, y = pixels(a/name), pixels(b/name)
+        rows, columns = np.nonzero((x != y).any(axis=2))
+        if len(rows):
+            found[name] = [(int(c), int(r), x[r, c].tolist(), y[r, c].tolist()) for r, c in list(zip(rows, columns))[:20]], len(rows)
+    return found
+
+
+def setting(folder):
+    """What an export was made from, without its pictures."""
+    all = json.loads((folder/'sequence.json').read_text())
+    return {**all, 'frames': [{k: f[k] for k in ('file', 'frame', 't', 'camera', 'levels')} for f in all['frames']]}
+
+
+def export(out, folder, project, port):
+    """Frames for a video are the same pictures as photos, and a folder without `.partial` is always complete."""
+    two_cuts(project)
+    folder = Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'), dir=folder))
+    checks, size = {}, 480
+
+    def start(log):
+        editor = Session(out/'profile', 'empty.bsn', log=log, port=port, size='1500x1700')
+        return editor, Stage(editor, folder)
+    editor, stage = start('export1.log')
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
+        part = dict(cut='acting', width=size, height=size)
+        # The nodes get lasting ids with the first save, and the settings of a cut name them.
+        editor.client.call('save_scene')
+
+        def wait(what, seconds=60):
+            for _ in range(seconds*5):
+                if what(now := editor.exported()):
+                    return now
+                time.sleep(.2)
+            raise TimeoutError(now)
+        refused(stage, 'cut.export_stop', 'no export is running')
+        refused(stage, 'cut.export', 'there is no cut nobody', cut='nobody')
+        refused(stage, 'cut.export', 'from 0 to 120', cut='acting', to=121)
+        refused(stage, 'cut.export', 'must not be after', cut='acting', **{'from': 9}, to=3)
+        refused(stage, 'cut.export', 'from 1 to 4096', cut='acting', width=5000)
+        stage.show('second', 12)
+        document, t = stage.document(), editor.measure()['t']
+        said = editor.export(folder/'one', size, size, cut='acting', **{'from': 40, 'to': 59})
+        stage.check('every frame is there', said['frames'] == 20 and len(encode.read(folder/'one')['frames']) == 20 and not (folder/'one.partial').exists(), said)
+        print(f"{said['frames']} frames in {said['seconds']} s", flush=True)
+        now = editor.measure()
+        stage.check('the playhead goes back', (now['cut'], now['t']) == ('second', t), now)
+        stage.check('no take is made, and the scene is as before', stage.document() == document and state(stage, 'acting')['takes'] == [])
+        editor.export(folder/'two', size, size, cut='acting', **{'from': 40, 'to': 59})
+        hashes = lambda name: [f['sha256'] for f in encode.read(folder/name)['frames']]
+        stage.check('a repeated export is the same, byte for byte', hashes('one') == hashes('two') and setting(folder/'one') == setting(folder/'two'), differences(folder/'one', folder/'two'))
+        moving = len(set(hashes('one')))
+        stage.check('every frame is another picture', moving == 20, moving)
+        for frame in (55, 40, 47):
+            stage.show('acting', 119-frame)
+            stage.show('acting', frame)
+            editor.capture(folder/f'photo-{frame}.png', size, size)
+            stage.check(f'frame {frame} is what a photo shows', (pixels(folder/f'photo-{frame}.png') == pixels(folder/f'one/{frame:04}.png')).all())
+        refused(stage, 'cut.export', 'never replaces', path=str(folder/'one'))
+
+        # While it runs.
+        stage.show('acting', 0)
+        editor.op('cut.export', path=str(folder/'edited'), **part)
+        wait(lambda n: n['done'] >= 2)
+        for op, more in [('cut.export', {}), ('cut.apply', dict(name='second')), ('cut.goto_end', {}), ('animation.play', {}), ('canonical.apply_pose_json', dict(entity='Actor0', json='{"id": "still"}')), ('cut.capture', dict(path=str(folder/'no.png'), preview=True))]:
+            refused(stage, op, 'frames are being exported', **more)
+        stage.check('a refusal does not stop it', editor.exported()['state'] == 'running')
+        editor.op('cut.change', history=True, cut='acting', changes='{"cut":{"notes":"while it runs"}}')
+        done = editor.exported()['done']
+        wait(lambda n: n['state'] != 'running' or n['done'] >= done+2)
+        stage.check('nor does a note', editor.exported()['state'] == 'running', editor.exported())
+        stage.history('undo')
+        editor.op('hand.wrist', history=True, **ME, side='right', flexion=9., cut='acting')
+        end = wait(lambda n: n['state'] != 'running')
+        left = sorted(p.name for p in (folder/'edited.partial').iterdir())
+        why = json.loads((folder/'edited.partial/stopped.json').read_text())
+        stage.check('an edit stops it and says why', end['state'] == 'stopped' and 'edited during the export' in why['reason'], why)
+        stage.check('the frames so far stay, and nothing looks complete', left == [f'{i:04}.png' for i in range(why['done'])]+['stopped.json'] and not (folder/'edited').exists(), left)
+        try:
+            encode.encode(folder/'edited.partial', folder/'edited.mp4')
+            stage.check('no video is made of them', False)
+        except ValueError as e:
+            stage.check('no video is made of them', 'not a complete export' in str(e), e)
+        stage.history('undo')
+        editor.op('cut.export', path=str(folder/'stopped'), **part)
+        wait(lambda n: n['done'] >= 1)
+        end = report(editor.op('cut.export_stop'))
+        stage.check('it can be stopped', end['state'] == 'stopped' and (folder/'stopped.partial/stopped.json').exists() and stage.document() == document, end)
+
+        # A camera that follows an actor on its way.
+        follow = {'lens': {'follow_entity': 'Actor0'}, 'nodes': {'Actor0': {'track': {'start': [-.45, 0, 0], 'end': [1.5, 0, .5]}}}}
+        editor.op('cut.change', history=True, cut='acting', changes=json.dumps(follow))
+        editor.export(folder/'follow', size, size, cut='acting', **{'from': 58, 'to': 61})
+        stage.show('acting', 60)
+        editor.measure(6)
+        editor.capture(folder/'follow.png', size, size)
+        eyes = [f['camera']['eye'][0] for f in encode.read(folder/'follow')['frames']]
+        stage.check('a camera that follows an actor moves with it', eyes == sorted(set(eyes)) and (pixels(folder/'follow.png') == pixels(folder/'follow/0060.png')).all(), eyes)
+        stage.history('undo')
+
+        # A cut of one frame, whose end is somewhere else.
+        editor.op('cut.change', history=True, cut='second', changes='{"cut":{"duration_frames":1,"end_eye":[1,1.5,2.4]}}')
+        editor.export(folder/'single', size, size, cut='second')
+        editor.op('cut.apply', name='second', which='end')
+        editor.measure(4)
+        editor.capture(folder/'end.png', size, size)
+        stage.check('a cut of one frame shows its end', (pixels(folder/'end.png') == pixels(folder/'single/0000.png')).all())
+        stage.history('undo')
+
+        # The buttons, in the project of the scene.
+        exports = project/'exports/two'
+        old = set(exports.glob('*'))
+        stage.show('second', 0)
+        editor.op('cut.change', history=True, cut='second', changes='{"cut":{"duration_frames":3}}')
+        editor.editor_op('window.open', window_id='il_teatrino.panel')
+        editor.client.call('wait', frames=30)
+        mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+        lines = lambda words: any(words in r[0] for r in mouse.labels())
+        mouse.press('Export frames')
+        wait(lambda n: n['state'] == 'complete')
+        editor.client.call('wait', frames=6)
+        new = set(exports.glob('*'))-old
+        stage.check('the button exports to a new folder and says where', len(new) == 1 and len(encode.read(*new)['frames']) == 3 and lines('Exported 3 frames of second'), new)
+        (project/'window').mkdir(exist_ok=True)
+        subprocess.run(['import', '-window', 'root', str(project/'window/export.png')], check=False)
+        stage.history('undo')
+        mouse.press('Export frames')
+        mouse.press('Export frames')
+        stage.check('a second press is refused with a reason', lines('frames are being exported') and lines('Exporting second'))
+        mouse.press('Stop export')
+        editor.client.call('wait', frames=6)
+        stage.check('the other button stops it', editor.exported()['state'] == 'stopped' and lines('The export of second stopped'), editor.exported())
+        made = encode.encode(folder/'one', folder/'one.mp4', 240)
+        stage.check('the frames make a video', (made['nb_read_frames'], made['height'], made['avg_frame_rate']) == ('20', 240, '30/1'), made)
+        checks.update(stage.checks)
+
+    # Another session. T-005: now and then a pixel differs, and the cause is not known.
+    editor, stage = start('export2.log')
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
+        editor.export(folder/'again', size, size, cut='acting', **{'from': 40, 'to': 59})
+        found = differences(folder/'one', folder/'again')
+        print('Another session:', found or 'every pixel is equal', flush=True)
+        stage.check('another session has the same cameras, settings and files', setting(folder/'one') == setting(folder/'again'))
+        stage.check('and at most 2 other pixels, in at most 1 of 20 frames (T-005)', len(found) <= 1 and all(n <= 2 for _, n in found.values()), found)
+        checks.update(stage.checks)
+    return checks
+
+
 def wait_level(stage, level):
     for _ in range(100):
         stage.editor.measure(5)
@@ -1276,15 +1442,15 @@ def cast(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'panel', 'cast', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'panel', 'cast', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
     folder = out/'acting'/args.part
     folder.mkdir(parents=True, exist_ok=True)
     project = prepare(out)
-    if args.part in ('replay', 'cuts', 'takes'):
-        checks = dict(replay=replay, cuts=cuts, takes=takes)[args.part](out, folder, project, args.port)
+    if args.part in ('replay', 'cuts', 'takes', 'export'):
+        checks = dict(replay=replay, cuts=cuts, takes=takes, export=export)[args.part](out, folder, project, args.port)
     else:
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
         source = Path(__file__).resolve().parents[2]/'tests/assets'/MANNEQUIN

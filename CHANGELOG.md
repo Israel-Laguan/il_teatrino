@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Older scenes move to [settings per cut](docs/CUTS.md) when they open**, as one undo step, and look the same. The scene then counts as changed. Version 1.0.0 cannot read the new settings, so keep a copy for it.
 - Commands for cuts, capture, core scenes, mannequins, models, materials, lights and post-processing say why they are refused. `cut.apply` and `cut.record_key` refuse a wrong `which` instead of using the start.
 - `il_teatrino.cut.readiness` reports to its caller, not only to the log.
+- A photo works if the camera follows an actor that moves in the cut. Before, it was always cancelled.
 - **A photo from `il_teatrino.cut.capture` never replaces a file**, and keeps the settings as a [take](docs/CUTS.md#takes). Scripts that write to the same path again need `preview`, which replaces only another preview.
 - Report frame-time percentiles, load time, GPU memory, draw calls and resource counts in the crowd benchmark.
 
@@ -35,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials can have their own values.
 - `il_teatrino.cut.get` and `il_teatrino.cut.change`: read a cut with a fingerprint, and change several things as one undo step.
 - [Takes](docs/CUTS.md#takes): a photo keeps everything the cut shows. Load, choose, hide or start again from one.
+- [Frames for a video](docs/CUTS.md#frames-for-a-video): `il_teatrino.cut.export`, `il_teatrino.cut.export_stop` and buttons in the panel write a cut as numbered pictures. `tools.rendering.encode` makes an MP4 of them.
 - `il_teatrino.cut.clone`, `il_teatrino.cut.erase` and `il_teatrino.character.duplicate`, each as one undo step.
 - Takes, single frames, clone, erase and a note for the cut in the panel.
 - Cuts can play clips from Jackdaw's timeline on their playhead.

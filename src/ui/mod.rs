@@ -24,7 +24,7 @@ pub(super) fn install(app: &mut App) {
         .add_observer(acting::moved)
         .add_observer(acting::chosen)
         .add_observer(acting::press)
-        .add_systems(Update, (takes::refresh, takes::note, takes::saved).chain().after(cuts::Resolve))
+        .add_systems(Update, (takes::refresh, takes::note, takes::saved, takes::progress).chain().after(cuts::Resolve))
         .add_observer(takes::press);
 }
 

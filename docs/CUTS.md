@@ -56,13 +56,33 @@ Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while t
 - Version 1.0.0 knows nothing about takes and can still replace a photo at the same path. Do not let it write to the same folder.
 - Files such as models, textures and clips are not in a take. The `.sample.json` of a photo has their hashes.
 
+## Frames for a video
+
+`cut.export`, or **Export frames** in the panel, writes a cut as numbered pictures. Each frame goes through the same checks as a photo and looks the same, but makes no take.
+
+- **A folder is complete if its name does not end in `.partial`.** It gets its final name last, together with `sequence.json`: size, 30 frames a second, the settings, the files that were used, and a checksum of each frame.
+- Without a `path`, it is a new folder in `exports/SCENE/` of the project, for which the scene must have been saved once. An existing folder is never replaced.
+- **If the export stops, the frames so far stay** in the folder ending in `.partial`, with the reason in `stopped.json`. After a crash or on a full disk the reason can be missing. An export cannot go on later, so start it again and remove the old folder yourself.
+- **An edit that changes the picture stops it.** Notes, labels and the selection do not. Play, moving the playhead, photos, `canonical.apply_pose_json` and `canonical.play_clip` are refused while it runs. Afterwards the playhead goes back to where it was.
+- The panel and `cut.readiness` say how far it is, and about how much space it takes.
+- `from` and `to` export a part of a cut. A cut of one frame shows its end, as after Play.
+- The motion blur of post-processing does not show in photos and frames, because each one is drawn standing still.
+
+The video is made outside of the editor, with ffmpeg and ffprobe. Get a checkout of this repository, run this from its root, and give it the folder that the export named. It checks every frame first, and refuses a folder that is not complete:
+
+```bash
+python3 -m tools.rendering.encode /path/to/project/exports/SCENE/CUT-1 cut.mp4
+```
+
+The edges in the pictures are not smooth. For a better video, export at twice the size and add `--height 720`.
+
 ## Clone and erase
 
 `cut.clone` makes another cut with the same camera, lens, settings and labels. Notes and takes stay with the first. `cut.erase` removes a cut with its settings and takes, and reports the image files that stay. Each is one undo step. A cut of a core scene can be neither cloned nor erased: its cast is found by its name, and the manifest would bring it back.
 
 ## In the panel
 
-The **Il Teatrino** window has the cuts, the playhead with Play, Pause and single frames, the takes, and one note for the cut. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
+The **Il Teatrino** window has the cuts, the playhead with Play, Pause and single frames, the takes, the export of frames, and one note for the cut. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
 
 ## Older scenes
 

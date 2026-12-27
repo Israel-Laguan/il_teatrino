@@ -142,7 +142,12 @@ pub fn apply_pose_json(
     In(params): In<OperatorParameters>,
     mut commands: Commands,
     actors: Query<(Entity, Option<&Name>, Has<Selected>, Option<&CanonicalHumanoidActor>), With<IlTeatrinoPose>>,
+    exporting: Option<Res<capture::export::Exporting>>,
 ) -> OperatorResult {
+    // The settings of a cut do not have this pose, so the export would not notice.
+    if exporting.is_some_and(|e| e.running()) {
+        return cannot(&mut commands, "canonical", capture::export::RUNNING);
+    }
     let target = params.as_str("entity");
     let Some((entity, _, _, actor)) = actors.iter().find(|(_, n, sel, _)| target.map_or(*sel, |t| n.is_some_and(|n| n.as_str() == t))) else {
         return cannot(&mut commands, "canonical", NO_ACTOR);
@@ -184,7 +189,12 @@ pub fn play_clip(
     In(params): In<OperatorParameters>,
     mut commands: Commands,
     actors: Query<(Entity, Option<&Name>, Has<Selected>, Option<&CanonicalHumanoidActor>), With<IlTeatrinoPose>>,
+    exporting: Option<Res<capture::export::Exporting>>,
 ) -> OperatorResult {
+    // The settings of a cut do not have this pose, so the export would not notice.
+    if exporting.is_some_and(|e| e.running()) {
+        return cannot(&mut commands, "canonical", capture::export::RUNNING);
+    }
     let target = params.as_str("entity");
     let Some((entity, _, _, actor)) = actors.iter().find(|(_, n, sel, _)| target.map_or(*sel, |t| n.is_some_and(|n| n.as_str() == t))) else {
         return cannot(&mut commands, "canonical", NO_ACTOR);

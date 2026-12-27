@@ -11,7 +11,7 @@ Run Python modules from the repository root with `python3 -m tools.<group>.<modu
 | [canonicalize](canonicalize/) | Convert skinned humanoids. Retarget the reference suit, add canonical controls and rig metadata, and import motion | [Model tools](../docs/MODEL_TOOLS.md#canonicalize), [example avatar conversion](../docs/ROCKETBOX.md), [CMU](../docs/CMU.md) |
 | [optimize](optimize/) | Shrink any model with a checked profile. Build level-of-detail packages, textures and shared clips for the example avatars | [Model tools](../docs/MODEL_TOOLS.md#optimize), [offline conversion](../docs/ROCKETBOX_PIPELINE.md#offline-conversion) |
 | [generators](generators/) | Generate canonical mannequins, garments and props | [Skeleton contract](../docs/CANONICAL_SKELETON_V1.md) |
-| [rendering](rendering/) | Render comparison sheets using the Ragatta CLI, and the [demo scenes](../docs/VERIFICATION.md#demo-scenes) in the editor | [Rocketbox comparisons](../docs/ROCKETBOX.md) |
+| [rendering](rendering/) | Render comparison sheets using the Ragatta CLI, the [demo scenes](../docs/VERIFICATION.md#demo-scenes) in the editor, and [videos](../docs/CUTS.md#frames-for-a-video) from exported frames | [Rocketbox comparisons](../docs/ROCKETBOX.md) |
 | [experiments](experiments/) | Run Jackdaw labs, capture evidence and summarize benchmarks | [Labs](#labs) |
 | [verification](verification/) | Run portable Rust tests or manual checks of generated packages and editor behavior | [Running the checks](../README.md#running-the-checks) |
 
@@ -49,7 +49,7 @@ Check the relevant guide before generating assets. The five Python conversion te
 python3 -m unittest discover -s tools/verification -t . -p 'test_rocketbox*.py'
 ```
 
-`test_rocketbox_pack.py` needs a pack with `rig` tags. If it fails with `KeyError: 'rig'`, the pack is older than those tags. [Upgrade it](../docs/ROCKETBOX.md#upgrade-existing-glbs) or generate it again. `test_anatomy.py` needs no external files.
+`test_rocketbox_pack.py` needs a pack with `rig` tags. If it fails with `KeyError: 'rig'`, the pack is older than those tags. [Upgrade it](../docs/ROCKETBOX.md#upgrade-existing-glbs) or generate it again. `test_anatomy.py` needs no external files, and `test_encode.py` needs Pillow, ffmpeg and ffprobe.
 
 ## Labs
 

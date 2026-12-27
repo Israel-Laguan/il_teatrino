@@ -140,7 +140,7 @@
 ### M-034: Compare and Video
 - [ ] **T-106** [F-043] [PR-016] Compare takes side by side, mark takes whose scene changed, and apply a setting to other cuts
 - [ ] **T-107** [F-043] [PR-016] Add labels and search, note ticks, a contact sheet and file clean-up
-- [ ] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor
+- [x] **T-108** [F-043] [PR-016] Export a cut as numbered frames through the existing capture path. Encode outside the editor [Done, see [frames for a video](../docs/CUTS.md#frames-for-a-video)]
 - [ ] **T-109** [F-043] [PR-016] Play cuts in order, then export OpenTimelineIO
 
 ---
@@ -166,7 +166,7 @@ No plan or release version is assigned yet.
 ### M-015: Rig discovery, expressions
 - [x] **T-060** [F-033] [PR-011] Implement reusable facial rig profile with channel diagnostics, detailed capability inspection, missing-channel diagnostics [Live check: T-123]
 - [x] **T-061** [F-033] [PR-011] Add comprehensive alias handling across ARKit, FACS, SRanipal, and Headbox [Live check: T-123]
-- [ ] **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Lips, tongue, lids, jaw and asymmetry are limited and [measured](../docs/VERIFICATION.md#faces). No floating teeth were found. PR-012 reduced what was left of lip corners, closed lips and the tongue. Open: the corners in `smirking` still cross by up to 2.1 mm, because every correction showed the teeth, again in PR-013. A person reviews the faces under T-123]
+- [ ] **T-062** [F-033] [PR-011] Fix visual issues: floating teeth, lip penetration, excessive jaw opening, incorrect tongue positioning, mouth asymmetry, eyelid clipping [Lips, tongue, lids, jaw and asymmetry are limited and [measured](../docs/VERIFICATION.md#faces). No floating teeth were found. PR-012 reduced what was left of lip corners, closed lips and the tongue. Open: the corners in `smirking` still cross by up to 2.1 mm, because every correction showed the teeth, again in PR-013. A person reviewed the faces under T-123]
 
 ### M-019: Eyes and hand foundations
 - [x] **T-063** [F-030] [Files: 5] [PR-009] Diagnose existing two-handed grip failures: inspect geometry, skeleton, bind poses, skin weights, rendered frames. See [Verification](../docs/VERIFICATION.md#hands). [The review of the hand sheets is T-119]
@@ -178,13 +178,13 @@ No plan or release version is assigned yet.
 - [x] **T-075** [F-035] [PR-012] Add gaze targeting: actor's eyes, held object, world-space target, camera-directed [Live check: T-125]
 - [x] **T-076** [F-035] [PR-012] Implement coordinated neck and head movement with eye movement precedence [Live check: T-125]
 
-- [ ] **T-119** [F-030] A person reviews the phone, finger and wrist sheets from `hands` and `hand_controls`, and the palm-first grip while the hands move. [Left open by PR-009. PR-013 ran both in the editor, see [Verification](../docs/VERIFICATION.md#hands). Open: the review]
+- [x] **T-119** [F-030] A person reviews the phone, finger and wrist sheets from `hands` and `hand_controls`, and the palm-first grip while the hands move. [Left open by PR-009. PR-013 ran both in the editor, see [Verification](../docs/VERIFICATION.md#hands). Done. The maintainer accepted them on 2026-12-27]
 - [ ] **T-120** [F-030] Make `test_rocketbox_pack` pass with `RAGATTA_ROOT` set. [Left open by PR-009: an older local model file has no rig data. Without the variable the test is skipped]
 - [ ] **T-121** [F-031] Hold a bar with the palms up. [Only a prototype in `tools/verification/two_hands.py` and `palm_grip.py`]
 - [x] **T-122** [F-031] Let a hand reach a prop that the other hand carries with a hanging arm. Without `lift` it ends 2 to 25 cm short and its arm goes through the body. A person reviews `props.png` and `sheet.png`. [Left open by PR-010. PR-013 ran `hands` and `two_hands` in the editor, with undo and redo of the `grip.*` commands, see [Verification](../docs/VERIFICATION.md#shapes-holds-and-handoffs)] [Part 3 of PR-014 adds `lift`, with which `hands` passes. Done. The maintainer accepted the pictures on 2026-12-26]
-- [ ] **T-123** [F-034] A person reviews the gesture sheets and the faces. [Left open by PR-011. PR-013 ran the gestures of `hand_controls` in the editor, undo and redo of `hand.gesture`, and scores with and without `faceLimits`. Open: the review]
+- [x] **T-123** [F-034] A person reviews the gesture sheets and the faces. [Left open by PR-011. PR-013 ran the gestures of `hand_controls` in the editor, undo and redo of `hand.gesture`, and scores with and without `faceLimits`. Done. The maintainer accepted them on 2026-12-27]
 - [ ] **T-124** [F-033] Test the face names on a model that was made with only FACS or SRanipal shapes. [Left open by PR-011. PR-013 fixed the other points: limits and names without a side in `face.set`, and lips in `PP`. Three ARKit heads were also played through only their FACS or SRanipal names, which is no replacement for such a model]
-- [ ] **T-125** [F-035] A person reviews eyes, lids and head turns. [Left open by PR-012. PR-013 used every control of the Acting window with the packed extension, and saved, closed and opened a scene with `look` and `eyes`, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor). Open: the review]
+- [x] **T-125** [F-035] A person reviews eyes, lids and head turns. [Left open by PR-012. PR-013 used every control of the Acting window with the packed extension, and saved, closed and opened a scene with `look` and `eyes`, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor). Done. The maintainer accepted them on 2026-12-27]
 
 ### M-020: Natural hand gestures
 - [x] **T-072** [F-034] [PR-011] Implement gesture library with 12+ presets: relaxed, open palm, fist, pointing, pinching, thumbs up, victory, conversational, presenting, cylindrical grip, precision grip, phone grip, writing grip [Live check: T-123]
@@ -203,8 +203,8 @@ No plan or release version is assigned yet.
 - [x] **T-080** [F-038] [Files: 7] [PR-013] Ensure all authored edits are undoable, redoable, serializable, compatible with existing scenes, independent between actors and between cuts, stable after asset reload, stable across LOD changes, deterministic during rendering. [Done, see [Verification](../docs/VERIFICATION.md#acting-in-the-editor). Settings per cut came with PR-014]
 
 ### M-025: Extended shapes, evidence and benchmarks
-- [ ] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [The [scenes](../docs/SILENT_ACTING.md#example-scenes) are there. Open: a person reviews them]
-- [ ] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [The sheets are made with [demos.py](../tools/rendering/demos.py). Open: videos, and a person reviews the sheets]
+- [x] **T-081** [F-039] [Files: 5] [PR-013] Create 10 cinematic demonstration scenes combining body language, facial acting, eye contact, hand gestures, and physical interaction [The [scenes](../docs/SILENT_ACTING.md#example-scenes) are there. The maintainer accepted them on 2026-12-27]
+- [x] **T-082** [F-040] [Files: 5] [PR-013] Generate rendered evidence: PNG comparison sheets and silent MP4 demonstrations with adequate camera framing. Videos use the frame export from T-108 [The sheets and videos are made with [demos.py](../tools/rendering/demos.py). The maintainer accepted them on 2026-12-27]
 
 ### Silent acting 1.0.0 status
 - [x] 67-channel silent performance, 20 emotions and timed cues rendered on both Adult 01 rigs

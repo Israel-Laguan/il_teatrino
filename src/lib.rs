@@ -472,6 +472,8 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<capture::CaptureOp>();
         registrar.register_operator::<material_slots::SetSlotOp>();
         registrar.register_operator::<capture::ReadinessOp>();
+        registrar.register_operator::<capture::export::ExportOp>();
+        registrar.register_operator::<capture::export::ExportStopOp>();
         registrar.register_operator::<camera::SetLensOp>();
         registrar.register_operator::<stage::core_eval::LoadCoreSceneOp>();
         registrar.register_operator::<stage::core_eval::SetLightKeyOp>();
@@ -702,7 +704,7 @@ fn update_panel_status(
     time: Res<Time>,
     state: Res<ActiveCutState>,
     cuts: Query<&IlTeatrinoCut>,
-    readiness: Option<Res<capture::CaptureReadiness>>,
+    (readiness, exporting): (Option<Res<capture::CaptureReadiness>>, Option<Res<capture::export::Exporting>>),
     mut texts: Query<&mut Text, With<PanelStatusText>>,
 ) {
     let count = cuts.iter().count();
@@ -741,6 +743,8 @@ fn update_panel_status(
     if let Some(r) = readiness
         && r.pending
         && !r.blockers.is_empty()
+        // It would come and go with every frame, and move the buttons away from the pointer.
+        && !exporting.is_some_and(|e| e.running())
     {
         msg.push_str(&format!("\nCapture waiting: {}", r.blockers.join(", ")));
     }
@@ -1017,6 +1021,10 @@ fn resolve_follow_pos(lens: Option<&camera::IlTeatrinoLens>, named: &Query<(&Nam
 type ViewCamera<'w, 's> = Query<'w, 's, (&'static mut Transform, &'static mut Projection), With<jackdaw_extension::viewport::MainViewportCamera>>;
 /// Show a cut at a playhead that `at` finds from its length.
 fn show_cut(world: &mut World, name: Option<&str>, at: impl FnOnce(u32) -> f32) -> OperatorResult {
+    // A click on the wrong button would end a long export.
+    if world.get_resource::<capture::export::Exporting>().is_some_and(capture::export::Exporting::running) {
+        return refused(world, "cut", capture::export::RUNNING);
+    }
     let cut = match wanted_cut(world, name) {
         Ok(cut) => cut,
         Err(reason) => return refused(world, "cut", &reason),

@@ -47,6 +47,7 @@ python3 -m tools.verification.session dist/acting
 | Undo and redo of 34 command cases, inspecting, reasons, saving after all of them, memory | `acting dist/acting commands` | `acting/commands/` |
 | One actor in two cuts, and refused commands | `acting dist/acting cuts` | `acting/cuts/`, with a picture of each cut |
 | Photos, takes, clone, erase, and a copy of an actor | `acting dist/acting takes` | `acting/takes/`, with the photos |
+| A cut as numbered frames: repeated, edited meanwhile, stopped, after a restart, and as a video | `acting dist/acting export`, on X11 with xdotool | `acting/export/` |
 | Cuts, takes, playhead and note in the panel with the mouse, and scrolling in a small window | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
@@ -208,7 +209,7 @@ python3 -m tools.verification.two_hands dist/matrix --hold 'palms down' --actor 
 - The sharp edge of the baton cuts up to 2 mm into the skin between the measured points, mostly on the children.
 - `palms up` is a prototype. The extension does not hold a baton that way.
 
-The mannequin is a copy with a one-frame clip. The shipped file has no clip, so it gets no rig bindings and does not grip. Not tested in the editor: a prop attached to one hand while the other holds on. **The numbers cannot judge appearance, so a person still has to review the sheets.**
+The mannequin is a copy with a one-frame clip. The shipped file has no clip, so it gets no rig bindings and does not grip. Not tested in the editor: a prop attached to one hand while the other holds on. The numbers cannot judge appearance, so a person also reviewed the sheets, and accepted them on 2026-12-27.
 
 #### Shapes, holds and handoffs
 
@@ -242,7 +243,7 @@ An automated test turns the chest once around while a hand holds on to a prop th
 
 #### Gestures
 
-Fitted once to the skin of `Female_Adult_01.low.glb`, for both hands, and rendered outside the editor. `hand_controls` captured them in the editor on 2026-12-25. All 65 finger, wrist and rest states of the five bodies are within 0.05° of what was asked for. **A person still has to review the sheets.**
+Fitted once to the skin of `Female_Adult_01.low.glb`, for both hands, and rendered outside the editor. `hand_controls` captured them in the editor on 2026-12-25. All 65 finger, wrist and rest states of the five bodies are within 0.05° of what was asked for. A person reviewed the sheets and accepted them on 2026-12-27.
 
 - `fist`, `point` and `victory`: the thumb touches the fingers below it within 0.7 mm.
 - `pinch`, `precision`, `write`: the thumb touches what it holds. In `write`, thumb and index finger are about 6 mm apart, around the pen.
@@ -387,12 +388,27 @@ python3 -m tools.verification.session dist/acting
 python3 -m tools.rendering.demos capture dist/acting
 ```
 
-Repeated on 2026-12-26 at `07b5d20`: all ten sheets are equal to the ones in the manifest. The sheets are in `dist/demos/`, which stays out of git. [The manifest](../scenes/demos/manifest.json) has the checksums of the scenes, the downloads and the sheets that were looked at. The tool also prints what `contact.inspect` finds:
+Repeated on 2026-12-27 at `2ef150b`: all ten sheets are equal to the ones in the manifest. The sheets are in `dist/demos/`, which stays out of git. [The manifest](../scenes/demos/manifest.json) has the checksums of the scenes, the downloads and the sheets that were looked at. The tool also prints what `contact.inspect` finds:
 
 - `phone-read` needs 83° of twist while she reads, where a wrist has 80°. That comes from the clip. Taking the phone needed 100° until the phone lay turned and tilted.
 - `handoff` bends the wrists up to 2° too far sideways. It was 20° until the baton lay higher, nearer and tilted by 15°. Both stay as they are for now.
 - A prop cannot be held from below unless the clip turns the palm up ([T-121](../tracker/TASKS.md)).
-- There are no videos yet. They need the frame export of T-108.
+
+**Videos.** This exports every frame of the acting at 1440 by 1440 and makes a silent MP4 of 720 by 720 from it. It needs ffmpeg and ffprobe, about 150 MB for each scene while it runs, and 3 to 4 minutes for each scene on 4 virtual cores with software rendering. The videos are in `dist/demos/`, outside of git.
+
+```bash
+python3 -m tools.rendering.demos videos dist/acting
+```
+
+### Frames for a video
+
+Checked on 2026-12-27 with `acting export`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 34 checks, by hand and through MCP.
+
+- **The same as photos:** 20 frames were exported twice in one session and are equal, byte for byte. Three of them equal a preview of the same frame after a jump, pixel for pixel. The scene is unchanged and has no new take.
+- **Another session:** the same 20 frames are equal pixel for pixel. The check allows 2 other pixels in 1 of 20 frames, because of the [known difference](#determinism) whose cause is open (T-005). It prints each one, and cameras, settings and file hashes always have to be equal.
+- **A camera that follows a moving actor** moves with it, and its frame equals a photo. Before, every photo of such a cut was cancelled, because Jackdaw has the actor at its place in the document between two frames.
+- **Edited, stopped or refused:** a changed wrist ends the export and says why, and a note does not. The frames so far stay in the `.partial` folder, and no video is made of them. Play, `cut.apply`, `cut.capture` and a second export are refused while one runs.
+- **Not tested:** a full disk, a crash of the editor during an export, other graphics drivers, macOS and Windows.
 
 ## Rocketbox catalog
 

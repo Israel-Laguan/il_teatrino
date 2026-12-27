@@ -3,6 +3,7 @@
 python3 -m tools.rendering.demos assets FOLDER             Download the avatars, check them and convert them for JACKDAW_WORKSPACE=FOLDER
 python3 -m tools.rendering.demos scenes [--check]          Write the scenes to scenes/demos, or compare them with what is there
 python3 -m tools.rendering.demos capture OUT [NAME ...]    Capture them in the live editor. The sheets go to dist/demos
+python3 -m tools.rendering.demos videos OUT [NAME ...]     Export the acting of each scene as frames and make a silent MP4 of it. They go to dist/demos
 python3 -m tools.rendering.demos overview OUT              Make docs/images/acting-demos.jpg and the manifest from the last captures
 
 `capture` needs the profile that `tools.verification.session OUT` makes, and the avatars. The scenes only refer to their models, which
@@ -12,6 +13,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -20,6 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from tools.generators import props
 from tools.paths import REPO_ROOT
+from tools.rendering.encode import encode
 
 RELEASE = 'https://github.com/ch-bas/rocketbox-threejs/releases/download/v0.1.5/rocketbox-threejs-'
 KTX = 'https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.tar.bz2'
@@ -33,6 +36,8 @@ SHA256 = {
 }
 SCENES, SHEETS = REPO_ROOT/'scenes/demos', REPO_ROOT/'dist/demos'
 SIZE = 600
+# Height and width of the videos.
+VIDEO = 720
 FAMILY = dict(Female_Adult_01='female', Male_Adult_01='male', Female_Child_01='female_child', Male_Child_01='male_child')
 BATON = dict(path='models/canonical/prop_baton.glb', half=[.015, .015, .18])
 PHONE = dict(path='models/rocketbox/acting_phone.glb', half=[.036, .006, .073])
@@ -200,9 +205,8 @@ def sheet(folder, name):
     out.save(SHEETS/f'{name}.png')
 
 
-def capture(out, names, port):
+def prepare(out, names):
     from tools.verification.crowd import copy_rocketbox
-    from tools.verification.session import Session
     project, folder = out/'profile/project', out/'demos'
     folder.mkdir(parents=True, exist_ok=True)
     SHEETS.mkdir(parents=True, exist_ok=True)
@@ -210,6 +214,12 @@ def capture(out, names, port):
     props.build(project/'assets/models')
     for name in names:
         (project/'assets/scenes'/f'{name}.bsn').write_text((SCENES/f'{name}.bsn').read_text())
+    return folder
+
+
+def capture(out, names, port):
+    from tools.verification.session import Session
+    folder = prepare(out, names)
     with Session(out/'profile', 'empty.bsn', port=port, size='800x600', log=f'demos-{port}.log') as editor:
         for name in names:
             started = time.monotonic()
@@ -244,6 +254,24 @@ def capture(out, names, port):
                             report[f'Actor{i} cannot play'] = missing
             sheet(folder, name)
             print(f'{name}: {time.monotonic()-started:.0f} s', json.dumps(report, indent=1) if report else 'no problems', flush=True)
+
+
+def videos(out, names, port):
+    """The frames take much space, so they are removed once the video is checked."""
+    from tools.verification.session import Session
+    folder = prepare(out, names)
+    if old := [n for n in names if (SHEETS/f'{n}.mp4').exists()]:
+        raise SystemExit(f'{SHEETS} already has {", ".join(old)}. Move the videos away first')
+    with Session(out/'profile', 'empty.bsn', port=port, size='800x600', log=f'videos-{port}.log') as editor:
+        for name in names:
+            started = time.monotonic()
+            editor.open(f'{name}.bsn', name, len(DEMOS[name]['actors']), seconds=90)
+            frames = folder/f'{name}-video-{time.strftime("%Y%m%d-%H%M%S")}'
+            # Twice the size, because captures have no antialiasing.
+            done = editor.export(frames, VIDEO*2, VIDEO*2, cut=name)
+            encode(frames, SHEETS/f'{name}.mp4', VIDEO)
+            shutil.rmtree(frames)
+            print(f"{name}: {done['frames']} frames in {done['seconds']} s, {time.monotonic()-started:.0f} s with the video", flush=True)
 
 
 def overview(folder):
@@ -305,16 +333,20 @@ def main():
     shots.add_argument('out', type=Path)
     shots.add_argument('names', nargs='*', metavar='NAME')
     shots.add_argument('--port', type=int, default=15740)
+    films = commands.add_parser('videos')
+    films.add_argument('out', type=Path)
+    films.add_argument('names', nargs='*', metavar='NAME')
+    films.add_argument('--port', type=int, default=15740)
     commands.add_parser('overview').add_argument('out', type=Path)
     args = parser.parse_args()
     if args.command == 'overview':
         return overview(args.out.resolve()/'demos')
     if args.command == 'assets':
         return assets(args.folder.resolve())
-    if args.command == 'capture':
+    if args.command in ('capture', 'videos'):
         if unknown := set(args.names)-set(DEMOS):
             parser.error(f'there is no {", ".join(sorted(unknown))}. Use {", ".join(DEMOS)}')
-        return capture(args.out.resolve(), args.names or list(DEMOS), args.port)
+        return dict(capture=capture, videos=videos)[args.command](args.out.resolve(), list(dict.fromkeys(args.names)) or list(DEMOS), args.port)
     SCENES.mkdir(parents=True, exist_ok=True)
     for name in DEMOS:
         path = SCENES/f'{name}.bsn'

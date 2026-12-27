@@ -13,6 +13,7 @@
 
 mod cel;
 pub mod depth_pass;
+pub mod export;
 mod inputs;
 mod publish;
 pub mod semantic_id_pass;
@@ -116,7 +117,11 @@ pub fn install(app: &mut App) {
     semantic_id_pass::install(app);
     let status = PipelineStatus::default();
     app.insert_resource(status.clone());
-    app.init_resource::<CaptureReadiness>().add_systems(PreUpdate, hide_gizmos);
+    app.init_resource::<CaptureReadiness>()
+        .init_resource::<export::Exporting>()
+        .init_resource::<inputs::Followed>()
+        .add_systems(PreUpdate, (export::step, hide_gizmos).chain())
+        .add_systems(PostUpdate, inputs::follow.after(TransformSystems::Propagate));
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
         render
             .insert_resource(status)
@@ -145,7 +150,9 @@ pub fn compare(world: &mut World) {
         .filter_map(|(e, s)| Some((e, s.cut.clone(), s.frozen.as_ref()?["print"].clone())))
         .collect();
     for (e, cut, print) in waiting {
-        let now = cuts::find(world, &cut).ok().and_then(|cut| cuts::takes::freeze(world, cut));
+        // The name inside the cut, as everywhere in a request. It can be the id of another one.
+        let cut = world.query::<(Entity, &IlTeatrinoCut)>().iter(world).find(|(_, c)| c.name == cut).map(|(e, _)| e);
+        let now = cut.and_then(|cut| cuts::takes::freeze(world, cut));
         if now.is_none_or(|now| now["print"] != print)
             && let Some(mut still) = world.get_mut::<Still>(e)
         {
@@ -224,6 +231,8 @@ pub struct Still {
     /// The cut has changed since, so the picture would not be that of the take.
     edited: bool,
     preview: bool,
+    /// A frame of an export. It makes no take, and the export writes it.
+    exported: bool,
     digest_job: Option<PendingDigest>,
     /// Scene inputs drawn by the previous frame.
     seen: Option<String>,
@@ -245,6 +254,7 @@ impl Still {
             frozen: None,
             edited: false,
             preview: false,
+            exported: false,
             digest_job: None,
             seen: None,
             request: None,
@@ -424,57 +434,112 @@ fn spawn_digest_job(server: Option<&AssetServer>, roots: Vec<(String, String)>) 
     ),
     description = "Photograph the active cut offscreen at width x height to path (PNG). Its settings are kept as a take of the cut."
 )]
+pub fn capture(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
+    let request = match request(world, &params) {
+        Ok(request) => request,
+        Err(reason) => return refused(world, "capture", &reason),
+    };
+    let (cut, path) = (request.cut, request.path.clone());
+    let preview = param_bool(&params, "preview", false);
+    let Some(own) = world.get::<IlTeatrinoCut>(cut) else { return refused(world, "capture", "the cut is gone") };
+    let (name, frame) = (own.name.clone(), (request.t.clamp(0., 1.) * own.duration_frames.saturating_sub(1) as f32).round() as u32);
+    let frozen = if preview { None } else { cuts::takes::freeze(world, cut) };
+    if !preview && frozen.is_none() {
+        return refused(world, "capture", &format!("the settings of {name} cannot be kept, so there is no photo"));
+    }
+    let Some(camera) = world.run_system_cached_with(set_up, request).ok().flatten() else {
+        return refused(world, "capture", "the camera cannot be set up");
+    };
+    if let Some(frozen) = &frozen {
+        warn_poses(world, frozen);
+    }
+    if let Some(mut still) = world.get_mut::<Still>(camera) {
+        still.preview = preview;
+        still.frozen = frozen;
+    }
+    jackdaw_extension::op::report_to_caller(world, json!({"path": path, "cut": name, "frame": frame, "preview": preview}).to_string());
+    OperatorResult::Finished
+}
+/// What to photograph, or why not.
+fn request(world: &mut World, params: &OperatorParameters) -> Result<Request, String> {
+    let state = world.resource::<ActiveCutState>();
+    let (active, t) = (state.cut_name.clone(), state.t);
+    let mut all = world.query::<(Entity, &IlTeatrinoCut)>();
+    let (cut, own) = all.iter(world).find(|(_, c)| Some(&c.name) == active.as_ref()).map(|(e, c)| (e, c.clone())).ok_or(NO_CUT)?;
+    let preview = param_bool(params, "preview", false);
+    if !preview && all.iter(world).filter(|(_, c)| c.name == own.name).count() > 1 {
+        return Err("another cut has the same name inside, so the take has no clear place. Give one of them another name".into());
+    }
+    let frame = (t.clamp(0., 1.) * own.duration_frames.saturating_sub(1) as f32).round() as u32;
+    let path = match params.as_str("path") {
+        Some(path) if path.ends_with(".png") => path.to_owned(),
+        Some(_) => return Err("path must end in .png".into()),
+        None if preview => return Err("a preview needs a path".into()),
+        None => {
+            let scene = world.get_resource::<jackdaw_extension::document::SceneFilePath>().and_then(|s| s.path.clone());
+            scene.and_then(|s| publish::free_path(&s, &own.name, frame)).ok_or("save the scene first, or give a path")?
+        }
+    };
+    if world.get_resource::<export::Exporting>().is_some_and(export::Exporting::running) {
+        return Err(export::RUNNING.into());
+    }
+    if world.query::<&Still>().iter(world).next().is_some() {
+        return Err("another capture is still running".into());
+    }
+    let size = [params.as_int("width").unwrap_or(960), params.as_int("height").unwrap_or(402)];
+    if size.iter().any(|v| !(1..=4096).contains(v)) {
+        return Err("width and height must be from 1 to 4096".into());
+    }
+    let cel = param_bool(params, "cel", false);
+    publish::recover(&path)
+        .and_then(|()| publish::check_output_ownership(&path, cel))
+        .and_then(|()| publish::check_free(&path, cel, preview))
+        .map_err(|err| format!("{path} cannot be used: {err}"))?;
+    Ok(Request { cut, t, size: UVec2::new(size[0] as u32, size[1] as u32), cel, path })
+}
+/// Poses from these commands are not saved anywhere, so a take could not bring them back. Who is not in shot has no pose in the picture.
+fn warn_poses(world: &mut World, frozen: &serde_json::Value) {
+    let mut all = world.query::<(&Name, Option<&jackdaw_extension::scene::SceneNodeId>, &canonical::playback::CanonicalPlayback)>();
+    let posed = all.iter(world).filter(|(.., p)| p.pose.is_some() || p.clip.is_some());
+    let shown = posed.filter(|(_, id, _)| !id.is_some_and(|id| frozen["nodes"][cuts::key(id)]["values"]["shown"] == false));
+    let mut who: Vec<_> = shown.map(|(name, ..)| name.to_string()).collect();
+    who.sort();
+    if !who.is_empty() {
+        let who = who.join(", ");
+        jackdaw_extension::op::warn_caller(
+            world,
+            format!("the pose of {who} comes from canonical.apply_pose_json or canonical.play_clip, which is not part of a take"),
+        );
+    }
+}
+
+/// One picture of a cut at a playhead that is already set.
+struct Request {
+    cut: Entity,
+    t: f32,
+    size: UVec2,
+    cel: bool,
+    path: String,
+}
+/// Make the camera for a picture. [`readback`] does the rest, once everything is ready.
 #[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
-pub fn capture(
-    In(params): In<OperatorParameters>,
+fn set_up(
+    In(Request { cut, t, size, cel, path }): In<Request>,
     mut commands: Commands,
-    state: Res<ActiveCutState>,
     cuts: Query<(&IlTeatrinoCut, Option<&camera::IlTeatrinoLens>)>,
     named: Query<(&Name, &GlobalTransform)>,
     post: Res<post_process::ActivePostProcess>,
     mut images: ResMut<Assets<Image>>,
     mut preview: ResMut<stage::preview::PreviewLayer>,
-    pending: Query<&Still>,
     layers: Query<&bevy::camera::visibility::RenderLayers>,
     pipelines: Res<PipelineStatus>,
-    scene: Option<Res<jackdaw_extension::document::SceneFilePath>>,
-    posed: Query<(&Name, Option<&jackdaw_extension::scene::SceneNodeId>, &canonical::playback::CanonicalPlayback)>,
-) -> OperatorResult {
-    let Some((cut, lens)) = cuts.iter().find(|(c, _)| Some(c.name.as_str()) == state.cut_name.as_deref()) else {
-        return cannot(&mut commands, "capture", NO_CUT);
-    };
-    let preview_only = param_bool(&params, "preview", false);
-    if !preview_only && cuts.iter().filter(|(c, _)| c.name == cut.name).count() > 1 {
-        return cannot(&mut commands, "capture", "another cut has the same name inside, so the take has no clear place. Give one of them another name");
-    }
-    let last = cut.duration_frames.saturating_sub(1);
-    let frame = (state.t.clamp(0., 1.) * last as f32).round() as u32;
-    let path = match params.as_str("path") {
-        Some(path) if path.ends_with(".png") => path.to_owned(),
-        Some(_) => return cannot(&mut commands, "capture", "path must end in .png"),
-        None if preview_only => return cannot(&mut commands, "capture", "a preview needs a path"),
-        None => match scene.and_then(|s| publish::free_path(s.path.as_deref()?, &cut.name, frame)) {
-            Some(path) => path,
-            None => return cannot(&mut commands, "capture", "save the scene first, or give a path"),
-        },
-    };
-    let path = path.as_str();
-    let w = params.as_int("width").unwrap_or(960);
-    let h = params.as_int("height").unwrap_or(402);
-    if !pending.is_empty() {
-        return cannot(&mut commands, "capture", "another capture is still running");
-    }
-    if !(1..=4096).contains(&w) || !(1..=4096).contains(&h) {
-        return cannot(&mut commands, "capture", "width and height must be from 1 to 4096");
-    }
-    let cel = param_bool(&params, "cel", false);
-    let free = publish::recover(path).and_then(|()| publish::check_output_ownership(path, cel)).and_then(|()| publish::check_free(path, cel, preview_only));
-    if let Err(err) = free {
-        return cannot(&mut commands, "capture", &format!("{path} cannot be used: {err}"));
-    }
-    let target = images.add(Image::new_target_texture(w as u32, h as u32, TextureFormat::Rgba8UnormSrgb, None));
-    let follow_pos = resolve_follow_pos(lens, &named);
-    let cam_sample = camera::sample_cut_camera(cut, lens, state.t, follow_pos);
+    followed: Option<Res<inputs::Followed>>,
+) -> Option<Entity> {
+    let (cut, lens) = cuts.get(cut).ok()?;
+    let (w, h) = (size.x, size.y);
+    let target = images.add(Image::new_target_texture(w, h, TextureFormat::Rgba8UnormSrgb, None));
+    let follow_pos = followed.and_then(|f| f.of(&cut.name)).or_else(|| resolve_follow_pos(lens, &named));
+    let cam_sample = camera::sample_cut_camera(cut, lens, t, follow_pos);
     let required_epoch = preview.bump_epoch();
     pipelines.submit_epoch(required_epoch);
     let projection = Projection::Perspective(PerspectiveProjection { fov: cam_sample.fov_deg.to_radians(), near: 0.05, far: 500., ..default() });
@@ -502,44 +567,14 @@ pub fn capture(
             AmbientLight { brightness: 400., ..default() },
             projection.clone(),
             cam_sample.to_transform(),
-            Still::new(cut.name.clone(), state.t, required_epoch, h as u32, path.into(), settings).with_target(target),
+            Still::new(cut.name.clone(), t, required_epoch, h, path, settings).with_target(target),
         ))
         .id();
     if cel {
-        semantic_id_pass::spawn(&mut commands, cam, &mut images, UVec2::new(w as u32, h as u32), projection, &layers);
+        semantic_id_pass::spawn(&mut commands, cam, &mut images, size, projection, &layers);
     }
     post_process::apply_post_to_camera(&mut commands, cam, &post.0, cam_sample.eye.distance(cam_sample.target));
-    // These poses are not saved anywhere, so a take could not bring them back.
-    let posed: Vec<_> = posed.iter().filter(|(.., p)| p.pose.is_some() || p.clip.is_some()).map(|(n, id, _)| (n.to_string(), id.map(cuts::key))).collect();
-    let (name, path) = (cut.name.clone(), path.to_owned());
-    commands.queue(move |world: &mut World| {
-        if !preview_only {
-            let frozen = cuts::find(world, &name).ok().and_then(|cut| cuts::takes::freeze(world, cut));
-            if frozen.is_none() {
-                jackdaw_extension::op::warn_caller(world, format!("the settings of {name} cannot be kept, so there is no photo"));
-                world.despawn(cam);
-                return;
-            }
-            // Who is not in shot has no pose in the picture.
-            let hidden = |id: &String| frozen.as_ref().is_some_and(|f| f["nodes"][id]["values"]["shown"] == false);
-            let mut posed: Vec<_> = posed.into_iter().filter(|(_, id)| !id.as_ref().is_some_and(hidden)).map(|p| p.0).collect();
-            posed.sort();
-            if let Some(mut still) = world.get_mut::<Still>(cam) {
-                still.frozen = frozen;
-            }
-            if !posed.is_empty() {
-                let who = posed.join(", ");
-                jackdaw_extension::op::warn_caller(
-                    world,
-                    format!("the pose of {who} comes from canonical.apply_pose_json or canonical.play_clip, which is not part of a take"),
-                );
-            }
-        } else if let Some(mut still) = world.get_mut::<Still>(cam) {
-            still.preview = true;
-        }
-        jackdaw_extension::op::report_to_caller(world, json!({"path": path, "cut": name, "frame": frame, "preview": preview_only}).to_string());
-    });
-    OperatorResult::Finished
+    Some(cam)
 }
 
 #[operator(
@@ -547,10 +582,12 @@ pub fn capture(
     allows_undo = false,
     label = "Capture Readiness",
     params(),
-    description = "Report observable asset, digest, and GPU pipeline readiness status."
+    description = "Report observable asset, digest, and GPU pipeline readiness status, and the progress of an export."
 )]
-pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>, mut commands: Commands) -> OperatorResult {
-    let summary = serde_json::to_string(&*readiness).unwrap_or_default();
+pub fn readiness(In(_): In<OperatorParameters>, readiness: Res<CaptureReadiness>, exporting: Res<export::Exporting>, mut commands: Commands) -> OperatorResult {
+    let mut summary = json!(&*readiness);
+    summary["export"] = json!(exporting.report());
+    let summary = summary.to_string();
     commands.queue(move |world: &mut World| jackdaw_extension::op::report_to_caller(world, summary));
     OperatorResult::Finished
 }
@@ -651,7 +688,7 @@ pub fn readback(
     }
 
     for (e, mut still, passes) in &mut cameras {
-        let edited = still.edited.then(|| "the cut was edited while the photo was waiting".to_owned());
+        let edited = still.edited.then(|| format!("the cut was edited {}", if still.exported { "during the export" } else { "while the photo was waiting" }));
         let failure =
             inputs.changed(&still, &state).map(str::to_owned).or(edited).or_else(|| (still.since.elapsed() > TIMEOUT).then(|| timeout_reason(&readiness_out)));
         let mut fail = |commands: &mut Commands, path: &str, reason: String| {
@@ -681,7 +718,13 @@ pub fn readback(
                 fail(&mut commands, &still.path, "asset files changed".into());
                 continue;
             }
-            let images = request.batch.lock().unwrap().iter_mut().filter_map(Option::take).collect();
+            let mut images: Vec<_> = request.batch.lock().unwrap().iter_mut().filter_map(Option::take).collect();
+            if still.exported {
+                let (sample, image) = (request.sample.take(), images.swap_remove(0));
+                commands.entity(e).try_despawn();
+                commands.queue(move |world: &mut World| export::received(world, e, &sample, image));
+                continue;
+            }
             let sample_id = match publish::check_free(&still.path, passes.is_some(), still.preview)
                 .and_then(|()| publish::publish(&still.path, request.sample.take(), images))
             {
