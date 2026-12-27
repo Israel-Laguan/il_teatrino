@@ -20,7 +20,7 @@ No release version is assigned yet.
 
 File estimates may overlap across PRs. PR-014 to PR-016 have none yet.
 
-**Open tasks without a plan:** T-005, T-014, T-062, T-083, T-084, T-110 to T-121, and T-123 to T-125. Their remaining work is in [TASKS.md](../TASKS.md). T-119, T-123 and T-125 only wait for a review by a person.
+**Open tasks without a plan:** T-005, T-014, T-062, T-083, T-084, T-110 to T-118, T-120, T-121 and T-124. Their remaining work is in [TASKS.md](../TASKS.md).
 
 ## PR Dependencies
 

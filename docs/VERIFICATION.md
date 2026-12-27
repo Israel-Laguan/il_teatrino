@@ -209,7 +209,7 @@ python3 -m tools.verification.two_hands dist/matrix --hold 'palms down' --actor 
 - The sharp edge of the baton cuts up to 2 mm into the skin between the measured points, mostly on the children.
 - `palms up` is a prototype. The extension does not hold a baton that way.
 
-The mannequin is a copy with a one-frame clip. The shipped file has no clip, so it gets no rig bindings and does not grip. Not tested in the editor: a prop attached to one hand while the other holds on. **The numbers cannot judge appearance, so a person still has to review the sheets.**
+The mannequin is a copy with a one-frame clip. The shipped file has no clip, so it gets no rig bindings and does not grip. Not tested in the editor: a prop attached to one hand while the other holds on. The numbers cannot judge appearance, so a person also reviewed the sheets, and accepted them on 2026-12-27.
 
 #### Shapes, holds and handoffs
 
