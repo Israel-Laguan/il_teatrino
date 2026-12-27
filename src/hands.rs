@@ -320,7 +320,7 @@ fn limited<const N: usize>(world: &mut World, what: &str, params: &OperatorParam
     }
     Some(values)
 }
-fn degrees(q: Quat) -> [f32; 3] {
+pub fn degrees(q: Quat) -> [f32; 3] {
     let (x, y, z) = q.normalize().to_euler(EulerRot::XYZ);
     [x, y, z].map(f32::to_degrees)
 }

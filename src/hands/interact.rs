@@ -17,6 +17,7 @@ struct Front {
     actor: Transform,
     /// Between the hands in front of the chest, in the actor's frame.
     middle: Vec3,
+    arm: f32,
     /// How the prop is turned if each hand reaches forward with it.
     turns: [Quat; 2],
 }
@@ -259,7 +260,12 @@ fn front(world: &World, root: Entity, prop: Quat) -> Option<Front> {
         arm += (shoulder.distance(elbow) + elbow.distance(wrist)) / 2.;
         turns[i] = (grip::forward(i, hands.hand(i)) * c.rotation.inverse() * prop).normalize();
     }
-    Some(Front { actor, middle: shoulders + Vec3::new(0., -0.35, 0.65) * arm, turns })
+    Some(Front { actor, middle: shoulders + Vec3::new(0., -0.35, 0.65) * arm, arm, turns })
+}
+/// Where a prop waits for the right hand, in the actor's frame: at the height of the waist, in reach.
+pub(crate) fn waist(world: &World, root: Entity) -> Option<Vec3> {
+    let front = front(world, root, Quat::IDENTITY)?;
+    Some(front.middle + Vec3::new(-0.2, -0.27, 0.) * front.arm)
 }
 fn hand(params: &OperatorParameters) -> Result<usize, String> {
     match params.as_str("side") {
@@ -508,7 +514,7 @@ fn a_lifted_prop_lies_across_the_chest() {
     for prop in [[0.3, 1.2, 0.1], [0., -1.4, 2.], [0., 0., 0.]] {
         let actor = Transform::from_xyz(3., 0., -2.).with_rotation(Quat::from_rotation_y(1.));
         let turns = [Quat::from_euler(EulerRot::XYZ, prop[0], prop[1], prop[2]); 2];
-        let now = Now { frame: 40., prop: [[9.; 3]; 2], front: Some(Front { actor, middle: Vec3::new(0., 1.2, 0.3), turns }) };
+        let now = Now { frame: 40., prop: [[9.; 3]; 2], front: Some(Front { actor, middle: Vec3::new(0., 1.2, 0.3), arm: 0.5, turns }) };
         let mut handed = grip.clone();
         handoff(&mut handed, &now, 5., true, &json!({"approach": 20})).unwrap();
         let meet = &handed["holds"][1]["meet"];

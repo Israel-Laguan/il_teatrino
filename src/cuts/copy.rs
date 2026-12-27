@@ -4,7 +4,7 @@ use jackdaw_extension::op::CallOperatorSettings;
 use jackdaw_extension::scene::Tags;
 
 /// Some operators of Jackdaw leave their undo to the caller. Without this, a span would miss what they did.
-fn undone() -> CallOperatorSettings {
+pub(crate) fn undone() -> CallOperatorSettings {
     CallOperatorSettings { creates_history_entry: true, ..default() }
 }
 

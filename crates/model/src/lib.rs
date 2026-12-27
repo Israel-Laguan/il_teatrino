@@ -11,6 +11,7 @@ mod inventory;
 pub mod limits;
 pub mod report;
 pub mod rig;
+pub mod shelf;
 pub mod tag;
 mod uri;
 

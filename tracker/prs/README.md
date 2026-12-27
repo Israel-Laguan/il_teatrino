@@ -10,7 +10,7 @@ No release version is assigned yet.
 | PR | Title | Files | Status | Tasks | Milestones |
 |----|-------|-------|--------|-------|------------|
 | [PR-014](./PR-014.md) | Cuts and Takes | Not estimated | Merged as [#21](https://github.com/Israel-Laguan/il_teatrino/pull/21), [#22](https://github.com/Israel-Laguan/il_teatrino/pull/22) and [#23](https://github.com/Israel-Laguan/il_teatrino/pull/23). Open: one acceptance criterion | T-011, T-038, T-097-T-102, T-122 | M-032, M-003 |
-| [PR-015](./PR-015.md) | Jackdaw Update | Not estimated | Not Started; port waits for a stable release | T-103-T-105 | M-033 |
+| [PR-015](./PR-015.md) | Jackdaw Update | Not estimated | T-103 is done. The port waits for a stable release | T-103-T-105 | M-033 |
 | [PR-016](./PR-016.md) | Compare and Video | Not estimated | Not Started | T-106-T-109 | M-034 |
 
 ### v1.1.0 — Silent Acting (M-015, M-019-M-025)
@@ -33,10 +33,10 @@ PR-016
     └── Rest of PR-013: videos. Everything else does not wait
 
 Stable Jackdaw release
-    └── PR-015: T-104 and T-105, whatever else is open. T-103 can start now
+    └── PR-015: T-104 and T-105, whatever else is open
 ```
 
-**Suggested order:** T-103, PR-016, the rest of PR-013. T-104 and T-105 come first as soon as there is a stable Jackdaw after 0.20.2.
+**Suggested order:** PR-016, the rest of PR-013. T-104 and T-105 come first as soon as there is a stable Jackdaw after 0.20.2.
 
 ## Merged Plans
 

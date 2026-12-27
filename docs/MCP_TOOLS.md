@@ -29,6 +29,7 @@ The extension does **not** run its own MCP server or register each operation as 
 | Need | Operators | Purpose |
 | --- | --- | --- |
 | Frame a shot | `il_teatrino.cut.create_from_camera`, `cut.record_key`, `cut.record_start`, `cut.record_end`, `cut.apply`, `cut.set_lens`, `cut.set_light_key`, `cut.goto_start`, `cut.goto_mid`, `cut.goto_end`, `cut.get`, `cut.change`, `cut.clone`, `cut.erase`, `core.load_scene` | Create a cut from the viewport, configure optical lens/roll/follow/shake and keyed lights, load a core `scene.json` manifest for sparse `state_at` evaluation, and apply a named cut at a specific time or frame. |
+| Fill a scene | `il_teatrino.character.add`, `cut.add_actor`, `grip.add` | Add an actor from a model, put an actor in a cut, and give it a prop. See the [example](#example-start-a-scene). |
 | Keep versions of a shot | `il_teatrino.take.load`, `take.retake`, `take.choose`, `take.hide`, `take.get` | Every photo keeps the whole cut as a [take](CUTS.md#takes). Go back to one, start again from it, or mark the good one. |
 | Capture and audit a shot | `il_teatrino.cut.capture`, `cut.readiness`, `cut.write_provenance` | Render an offscreen PNG and sample sidecar, inspect readiness blockers, or write the standalone `<path>.provenance.json` sidecar. The sample is published last, once every asset is hashed and the whole batch is in place. Wait for it before using the PNG. |
 | Pose a named character | `il_teatrino.pose.set_bone`, `pose.apply_preset`, `pose.preset_seated`, `pose.preset_wave`, `pose.reset`, `pose.set_variation`, `canonical.apply_pose_json`, `canonical.play_clip` | Apply joint overrides, deterministic seeded variations, raw-name presets, or absolute-quaternion + hip-unit canonical poses/clips to a particular pose root. |
@@ -59,6 +60,29 @@ Commands for an actor change the **active cut**, the one that `cut.apply` showed
 - The model, body shape, detail level and seed of an actor are the same in every cut.
 - `material.set_slot` changes the default without a `cut`, as before.
 - `face.inspect`, `hand.inspect`, `grip.inspect` and `contact.inspect` describe what is on screen. `cut` in their files names the cut, and what it sets itself.
+
+## Example: start a scene
+
+Each of these is one undo step. Without a cut on screen, `character.add` only adds the actor to the scene.
+
+```text
+call_operator
+{"id":"il_teatrino.cut.create_from_camera","history":true,"params":{"name":"shot_01"}}
+{"id":"il_teatrino.character.add","history":true,"params":{"model":"models/rocketbox/v2/Female_Adult_01.mid.glb","name":"Ana","clip":"idle_breathe"}}
+```
+
+The new actor is selected, so the next command needs no `entity`. Its model takes a moment to load. Until then, `grip.add` is refused with `the actor has no rig bindings yet`. Let some frames pass with Jackdaw's `wait`, and call it again if needed.
+
+```text
+wait
+{"frames":30}
+call_operator
+{"id":"il_teatrino.grip.add","history":true,"params":{"path":"models/canonical/prop_baton.glb"}}
+```
+
+- `character.add` takes the avatar and the clip family from the tag of the model. It reports the name for later commands, because a taken one gets a number.
+- `cut.add_actor` puts an actor in a cut where it stands in the scene. Use it for other cuts, and for a model that was placed without settings. An actor needs this, or a `track` through `cut.change`, before it plays or takes a prop.
+- `grip.add` measures the prop and lays it down so that a hand can take it. Then use [`grip.pick_up`](#example-pick-up-a-prop). To change the prop, call `performance.reset` with the region `grip` first.
 
 ## Example: read and change a cut
 
@@ -170,7 +194,7 @@ Use `il_teatrino.face.inspect` with `entity` and a `.json` `path` to write avail
 
 ## Example: pick up a prop
 
-First load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gripL` and `gripR` tracks and without a `driver`. Then go to a frame with `cut.apply` and call one of these. Each is one undo step.
+First add the prop with [`grip.add`](#example-start-a-scene), or load a [grip](SILENT_ACTING.md#grips) with `performance.load`, without `gripL` and `gripR` tracks and without a `driver`. Then go to a frame with `cut.apply` and call one of these. Each is one undo step.
 
 | Operator | What happens at the playhead |
 | --- | --- |

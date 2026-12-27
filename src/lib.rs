@@ -5,6 +5,7 @@ mod asset_paths;
 pub mod camera;
 pub mod canonical;
 pub mod capture;
+mod cast;
 pub mod constraints;
 mod cuts;
 mod detail;
@@ -456,6 +457,9 @@ impl JackdawExtension for MyExtension {
         registrar.register_operator::<cuts::copy::CutCloneOp>();
         registrar.register_operator::<cuts::copy::CutEraseOp>();
         registrar.register_operator::<cuts::copy::DuplicateOp>();
+        registrar.register_operator::<cast::AddOp>();
+        registrar.register_operator::<cast::PutOp>();
+        registrar.register_operator::<cast::GiveOp>();
         registrar.register_operator::<cuts::takes::TakeLoadOp>();
         registrar.register_operator::<cuts::takes::TakeRetakeOp>();
         registrar.register_operator::<cuts::takes::TakeChooseOp>();

@@ -157,7 +157,7 @@ pub(super) fn needs_track(world: &World, e: Entity) -> bool {
     world.get::<stage::core_eval::CorePlacementBinding>(e).is_none() && world.get::<IlTeatrinoTrack>(e).is_none()
 }
 /// Everything that a call changes, checked before anything is written.
-pub(super) struct Changes {
+pub(crate) struct Changes {
     cut: Option<IlTeatrinoCut>,
     lens: Option<camera::IlTeatrinoLens>,
     settings: Option<CutSettings>,
@@ -166,7 +166,7 @@ pub(super) struct Changes {
     /// What a material said about a cut before settings per cut, without what is cleared.
     pub(super) materials: Vec<(Entity, material_slots::MaterialSlots)>,
 }
-pub(super) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Changes, String> {
+pub(crate) fn plan(world: &mut World, cut: Entity, changes: &Value) -> Result<Changes, String> {
     let all = changes.as_object().filter(|c| !c.is_empty()).ok_or("changes must be a JSON object with cut, lens or nodes")?;
     if let Some(other) = all.keys().find(|k| !["cut", "lens", "nodes"].contains(&k.as_str())) {
         return Err(format!("{other} is not cut, lens or nodes"));
@@ -315,20 +315,7 @@ pub fn cut_change(In(params): In<OperatorParameters>, world: &mut World) -> Oper
     };
     let was = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone());
     let renamed = changes.cut.as_ref().map(|c| c.name.clone());
-    let done = jackdaw_extension::op::with_history_span(world, "Change cut", |world| {
-        let cut = in_document(world, cut)?;
-        let placed = changes.placed.into_iter().all(|e| {
-            // It stays where it is in all other cuts.
-            write_document(world, e, &IlTeatrinoTrack { cut: EVERYWHERE.into(), ..default() }).is_finished()
-        });
-        let cleared = changes.materials.into_iter().all(|(e, v)| material_slots::write_map(world, e, "cuts", json!(v.cuts)).is_finished());
-        let written = placed
-            && cleared
-            && changes.settings.is_none_or(|v| set_component(world, cut, &v).is_finished())
-            && changes.lens.is_none_or(|v| set_component(world, cut, &v).is_finished())
-            && changes.cut.is_none_or(|v| set_component(world, cut, &v).is_finished());
-        written.then_some(cut)
-    });
+    let done = jackdaw_extension::op::with_history_span(world, "Change cut", |world| write(world, cut, changes));
     let Some(cut) = done else {
         // Undoing here could take back something else, if not even the first part was written.
         return refused(world, "cut", "the editor could not write all of the change. Look at the cut, and undo once if a part of it is there");
@@ -340,6 +327,21 @@ pub fn cut_change(In(params): In<OperatorParameters>, world: &mut World) -> Oper
     let state = state::read(world, cut);
     jackdaw_extension::op::report_to_caller(world, state.to_string());
     OperatorResult::Finished
+}
+/// Write a planned change, and return the cut in the document. The caller makes it one undo step.
+pub(crate) fn write(world: &mut World, cut: Entity, changes: Changes) -> Option<Entity> {
+    let cut = in_document(world, cut)?;
+    let placed = changes.placed.into_iter().all(|e| {
+        // It stays where it is in all other cuts.
+        write_document(world, e, &IlTeatrinoTrack { cut: EVERYWHERE.into(), ..default() }).is_finished()
+    });
+    let cleared = changes.materials.into_iter().all(|(e, v)| material_slots::write_map(world, e, "cuts", json!(v.cuts)).is_finished());
+    let written = placed
+        && cleared
+        && changes.settings.is_none_or(|v| set_component(world, cut, &v).is_finished())
+        && changes.lens.is_none_or(|v| set_component(world, cut, &v).is_finished())
+        && changes.cut.is_none_or(|v| set_component(world, cut, &v).is_finished());
+    written.then_some(cut)
 }
 /// The cut in the document. An imported one is copied there first.
 pub fn in_document(world: &mut World, cut: Entity) -> Option<Entity> {

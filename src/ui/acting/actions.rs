@@ -3,6 +3,12 @@ use super::*;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub enum Action {
+    AddActor,
+    Clip,
+    Put,
+    TakeOut,
+    AddProp,
+    NoProp,
     Expression,
     NoExpression,
     Viseme,
@@ -41,7 +47,17 @@ pub fn calls(action: Action, form: &Form, frame: f32) -> Vec<Call> {
     let remove = |channel: &str| (performance::RemoveKeyframeOp::ID, vec![("channel", words(channel)), ("frame", number(frame))]);
     let given = |keys: &[&'static str]| keys.iter().map(|k| (*k, number(form.number(k)))).collect::<Vec<_>>();
     let sided = |op, keys: &[&'static str]| hands.iter().map(|side| (op, [vec![("side", words(*side))], given(keys)].concat())).collect();
+    let chosen = |all: &[(String, String)], key: &str| all.get(form.choice(key)).map(|(_, path)| words(path));
     match action {
+        Action::AddActor => chosen(&form.actors, "avatar").map(|path| (cast::AddOp::ID, vec![("model", path)])).into_iter().collect(),
+        Action::Clip => form.clips.get(form.choice("clip")).map(|clip| (humanoid::SetAnimationOp::ID, vec![("clip", words(clip))])).into_iter().collect(),
+        Action::Put => vec![(cast::PutOp::ID, vec![])],
+        Action::TakeOut => {
+            let hide = |id: &String| json!({"nodes": {id: {"shown": false}}}).to_string();
+            form.node.iter().map(|id| (cuts::change::CutChangeOp::ID, vec![("changes", words(hide(id)))])).collect()
+        }
+        Action::AddProp => chosen(&form.props, "prop").map(|path| (cast::GiveOp::ID, vec![("path", path)])).into_iter().collect(),
+        Action::NoProp => vec![(performance::ClearTracksOp::ID, vec![("region", words("grip"))])],
         Action::Expression => vec![(performance::SetExpressionOp::ID, vec![("preset", words(preset)), ("weight", number(form.number("weight")))])],
         Action::NoExpression => vec![remove(preset)],
         Action::Viseme => {
