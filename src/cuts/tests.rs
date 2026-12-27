@@ -843,12 +843,15 @@ fn takes_from_before_a_scene_change_are_marked_step_by_step() {
         set_on(&mut app, shot, 9, &[("character.clip", json!(clip))]);
         takes.keep(&takes::freeze(app.world_mut(), shot).unwrap());
     }
-    app.world_mut().entity_mut(shot).insert(takes);
-    let marks = |app: &mut App| {
-        // Each look does at least one take.
-        (0..3).for_each(|_| Marks::look(app.world_mut(), shot));
+    let other = cut(&mut app, 2, "b");
+    app.world_mut().entity_mut(shot).insert(takes.clone());
+    app.world_mut().entity_mut(other).insert(takes);
+    let look = |app: &mut App, cut: Entity| {
+        Marks::look(app.world_mut(), cut, std::time::Duration::ZERO);
         app.world().resource::<Marks>().all.clone()
     };
+    assert_eq!(look(&mut app, shot), [(1, vec![])].into());
+    let mut marks = |app: &mut App| (0..2).map(|_| look(app, shot)).last().unwrap();
     assert_eq!(marks(&mut app), [(1, vec![]), (2, vec![])].into());
     app.world_mut().get_mut::<Transform>(actor).unwrap().rotation = Quat::from_rotation_y(1.);
     let found = marks(&mut app);
@@ -856,10 +859,8 @@ fn takes_from_before_a_scene_change_are_marked_step_by_step() {
     assert!(found[&1][0].contains("Neo was moved") && found[&1] == found[&2], "{found:?}");
     assert_eq!(found[&1], compare::since(app.world_mut(), shot, &take));
     // Another cut starts again.
-    let other = cut(&mut app, 2, "b");
-    Marks::look(app.world_mut(), other);
-    let marks = app.world().resource::<Marks>();
-    assert!(marks.all.is_empty() && marks.name.as_deref() == Some("b"));
+    assert_eq!(look(&mut app, other).into_keys().collect::<Vec<_>>(), [1]);
+    assert_eq!(app.world().resource::<Marks>().name.as_deref(), Some("b"));
 }
 
 #[test]

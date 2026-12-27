@@ -1278,6 +1278,8 @@ def compare(out, folder, project, port):
             return False
 
         def picture(name):
+            # What is new is drawn a few frames later.
+            editor.client.call('wait', frames=10)
             path = project/'window'/f'compare-{name}.png'
             path.parent.mkdir(exist_ok=True)
             subprocess.run(['import', '-window', 'root', str(path)], check=False)

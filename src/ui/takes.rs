@@ -154,7 +154,7 @@ pub(super) fn marks(w: &mut World, mut next: Local<f32>) {
     }
     let start = std::time::Instant::now();
     if let Ok(Some(cut)) = cuts::active(w) {
-        cuts::compare::Marks::look(w, cut);
+        cuts::compare::Marks::look(w, cut, std::time::Duration::from_millis(5));
     }
     *next = now + (start.elapsed().as_secs_f32() * 50.).max(0.5);
 }

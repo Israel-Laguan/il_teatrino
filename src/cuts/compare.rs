@@ -182,8 +182,8 @@ pub struct Marks {
     next: u32,
 }
 impl Marks {
-    /// Look at the next takes for a few milliseconds, so that a cut with many takes keeps the frame rate.
-    pub fn look(world: &mut World, cut: Entity) {
+    /// Look at the next take, and at more of them for as long as this, so that a cut with many takes keeps the frame rate.
+    pub fn look(world: &mut World, cut: Entity, time: std::time::Duration) {
         let start = std::time::Instant::now();
         let takes = world.get::<Takes>(cut).cloned().unwrap_or_default();
         let old = world.get_resource_or_init::<Self>();
@@ -200,7 +200,7 @@ impl Marks {
         let from = numbers.iter().position(|n| *n >= marks.next).unwrap_or(0);
         numbers.rotate_left(from);
         for (i, number) in numbers.iter().enumerate() {
-            if i > 0 && start.elapsed().as_millis() > 5 {
+            if i > 0 && start.elapsed() > time {
                 break;
             }
             marks.next = number + 1;
