@@ -136,9 +136,53 @@ python3 -m tools.rendering.encode /path/to/project/exports/SCENE/SCENE-1.otio fi
 
 `cut.clone` makes another cut with the same camera, lens, settings and labels, right behind the first. Notes and takes stay with the first. `cut.erase` removes a cut with its settings and takes, and reports the image files that stay. Each is one undo step. A cut of a core scene can be neither cloned nor erased: its cast is found by its name, and the manifest would bring it back.
 
+## Labels and search
+
+`cut.label` adds or removes a label, and so do **New label** and **Remove label** in the panel. Labels are Jackdaw's own tags: ASCII letters, digits, `_`, `-` and `.`, without spaces.
+
+**Find** above the cuts shows only those with these letters in their name, beat, note or labels. The active cut always stays. `cut.list` takes the same as `text`, and a whole label as `label`. The order, **Play all** and the timeline always have all cuts. Only the open scene is searched.
+
+## Notes with ticks
+
+A line of the note that starts with `[ ]` can be ticked, and `[x]` is done. A frame at its end, as in `[ ] fix the hand @48`, says where. Everything is plain text in the note of the cut, so notes from before stay as they are.
+
+- The panel lists these lines. A click ticks one, **@48** goes to its frame, and **New line to tick** adds one.
+- `cut.note` does the same with `add` and `frame`, `tick` and `remove`. It changes one line and no other.
+- Notes are in no take, so a tick never makes a take look out of date.
+- Lines with a frame are markers in the [timeline for a video editor](#for-a-video-editor), red if they are open and green if they are done.
+
+## Contact sheet
+
+**Make contact sheet** in the **Compare** window, or `cut.contact_sheet`, writes one picture of all cuts in their order. Each has the newest photo of its chosen take, or else its newest photo. A cut without a photo gets an empty tile, because the sheet takes no photos itself. The font has only basic letters, so others become question marks. The report lists which tile is which cut.
+
+## Clean up files
+
+Photos and exports stay on the disk when you undo, erase a cut or export again. In the **Compare** window, or with `files.list`, `files.clean` and `files.empty_trash`:
+
+1. **List unused files** shows them with the reason and the size. Nothing is changed yet.
+2. **Move to trash** moves them to `photos/.trash` and `exports/.trash` in the project. Until the next step, you can move them back by hand.
+3. **List trash** shows what is in there, for the whole project. **Delete for good** deletes exactly that. No other step deletes anything, and undo does not bring files back.
+
+If anything changes after a list, the next step is refused. Make the list again.
+
+**Unused are:**
+
+- photos that no take has, with their other images and `.sample.json`, and previews
+- exports that stopped, and those that a crash interrupted more than an hour ago
+- complete exports, if there is a newer one of the same cut, frames and size
+
+**In doubt, a file counts as used:**
+
+- Only the folders of the open scene are looked at, `photos/SCENE` and `exports/SCENE`.
+- A photo or export stays if any saved scene (`.bsn`) or timeline (`.otio`) of the project names it, or a take in the open scene that is not saved yet. If one of these files cannot be read, nothing is listed.
+- Files that Il Teatrino did not write or that were edited since stay, and so do saved comparisons and contact sheets. Links are never followed.
+- A timeline outside of the project is not found. Keep it inside, or export again.
+
+If undo brings back a take after its photo went to the trash, the take still works and only the picture is missing.
+
 ## In the panel
 
-The **Il Teatrino** window has the cuts in their order, the playhead with Play, Play all, Pause and single frames, the takes with **Check files**, the export of frames and of the timeline, and one note for the cut. The **Compare** window has [two takes side by side](#compare-two-takes) and [settings for other cuts](#settings-for-other-cuts). A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
+The **Il Teatrino** window has the cuts in their order, the playhead with Play, Play all, Pause and single frames, the takes with **Check files**, the export of frames and of the timeline, and the note, the ticks and the labels of the cut. The **Compare** window has [two takes side by side](#compare-two-takes) [settings for other cuts](#settings-for-other-cuts), the contact sheet and the unused files. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
 
 ## Older scenes
 

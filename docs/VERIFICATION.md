@@ -50,6 +50,7 @@ python3 -m tools.verification.session dist/acting
 | A cut as numbered frames: repeated, edited meanwhile, stopped, after a restart, and as a video | `acting dist/acting export`, on X11 with xdotool | `acting/export/` |
 | The order of the cuts, playing all of them, and the timeline for a video editor | `acting dist/acting order`, on X11 with xdotool and `pip install opentimelineio==0.18.1` | `acting/order/` |
 | Two takes side by side, takes from an older scene, and settings for other cuts | `acting dist/acting compare`, on X11 with xdotool | `acting/compare/`, with pictures in `profile/project/window/` |
+| Labels, notes with ticks, the contact sheet and the clean-up of files | `acting dist/acting files`, on X11 with xdotool and `pip install opentimelineio==0.18.1`. It empties `photos/` and `exports/` of its profile first | `acting/files/`, with pictures in `profile/project/window/` |
 | Cuts, takes, playhead and note in the panel with the mouse, and scrolling in a small window | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
@@ -433,6 +434,16 @@ Checked on 2026-12-27 with `acting compare`, in Jackdaw 0.20.2 with the packed a
 - **Other cuts:** the list has every old and new value and changes nothing. The code writes them as one undo step, and is refused after any other change. Takes stay as they are. `acting scenes` also does it with cuts of a core scene.
 - **Cost:** with 30 actors and 10 takes, looking for scene changes in all takes took less than 80 ms. The panel does it take by take, at most twice a second.
 - **Not tested:** cuts with hundreds of takes, other graphics drivers, macOS and Windows.
+
+### Labels, notes, contact sheet and clean-up
+
+Checked on 2026-12-27 with `acting files`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 52 checks, by hand and through MCP.
+
+- **Clean-up:** it counts all files of the project before and after each step. Exactly the listed ones go to the trash, and exactly those are deleted. A photo that only another scene names, an export in a timeline, photos of takes and the last exports stay. A scene that starts to use a photo after the list makes the code invalid.
+- **Labels and ticks** are one undo step each, and no take looks out of date after them. The official OpenTimelineIO library reads a line with a frame as a marker.
+- **Contact sheet:** every cut in its order, with the chosen take, and nothing else is written.
+- **Not tested:** projects with thousands of files, network drives, other graphics drivers, macOS and Windows.
+- **Known:** at about ten frames a second, a space typed directly before a key with Shift can get lost in any text field. That is in Bevy 0.20.
 
 ## Rocketbox catalog
 
