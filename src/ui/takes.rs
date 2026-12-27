@@ -292,7 +292,7 @@ pub(super) fn fields(
             if w.resource::<acting::Form>().note.is_empty()
                 && let Some(mut text) = w.get_mut::<EditableText>(e)
             {
-                text.editor_mut().set_text("");
+                text.clear();
             }
         });
     }
@@ -350,6 +350,12 @@ pub(super) fn press_one(event: On<Activate>, buttons: Query<&One>, mut commands:
     commands.queue(move |w: &mut World| run(w, "Cuts", vec![call]));
 }
 
+/// Another text in a field. Its cursor has to go there too: behind the end of a shorter text, the next key would end the editor.
+fn replace(field: &mut EditableText, words: &str) {
+    field.clear();
+    field.editor_mut().set_text(words);
+    field.queue_edit(bevy::text::TextEdit::TextEnd(false));
+}
 /// Keep the field at the note of the active cut, and write what was typed when the field is left or Enter is pressed.
 pub(super) fn note(
     mut commands: Commands,
@@ -386,7 +392,7 @@ pub(super) fn note(
         // What is typed stays until it is written, also if another cut comes on screen.
         let busy = focused && (field.cut == name || typed != field.note);
         if (field.cut != name || field.note != note) && !busy {
-            text.editor_mut().set_text(note);
+            replace(&mut text, note);
             field.cut = name.to_owned();
             field.note = note.to_owned();
         }
@@ -430,5 +436,19 @@ mod tests {
         // For a moment, there are two after the first change of a cut from a manifest. The one in the document counts.
         app.world_mut().entity_mut(imported).insert(IlTeatrinoCut { name: "a".into(), ..default() });
         assert_eq!(shown(&mut app, cut), "Take 1, scene changed");
+    }
+
+    #[test]
+    fn a_shorter_text_takes_the_cursor_along() {
+        use bevy::text::{FontCx, LayoutCx, TextEdit};
+        let (mut fonts, mut layouts, mut clipboard) = (FontCx::default(), LayoutCx::default(), bevy::clipboard::Clipboard::default());
+        let mut field = EditableText::new("a long note");
+        let mut apply = |field: &mut EditableText| field.apply_pending_edits(&mut fonts, &mut layouts, &mut clipboard, |_| true);
+        field.queue_edit(TextEdit::TextEnd(false));
+        apply(&mut field);
+        replace(&mut field, "é");
+        field.queue_edit(TextEdit::Insert("b".into()));
+        apply(&mut field);
+        assert_eq!(field.value().to_string(), "éb");
     }
 }
