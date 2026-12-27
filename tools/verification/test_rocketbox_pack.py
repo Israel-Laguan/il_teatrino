@@ -21,6 +21,8 @@ class PackTests(unittest.TestCase):
                 self.assertEqual(info['morphs'],175 if tier=='full' else 67)
                 doc,blob,_=load_asset(OUT/info['file'])
                 tag=doc['scenes'][0]['extras']['il_teatrino']
+                # Packs from before rig tags still load in the editor, but this test is about new ones.
+                self.assertIn('rig',tag,f'{OUT/info["file"]} is too old: it has no rig data. Make a new pack with rocketbox_pack.py. An upgrade as in docs/ROCKETBOX.md is enough for the editor, but leaves old checksums in the catalog')
                 self.assertEqual(tag['rig'],rig_profile(doc,actor['family']))
                 if tier=='full':
                     targets={n for m in doc['meshes'] for n in m.get('extras',{}).get('targetNames',[])}

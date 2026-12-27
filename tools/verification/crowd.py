@@ -2,6 +2,7 @@
 
 python3 -m tools.verification.crowd OUT time | draws | report     92 and 336 CROSSWALK actors
 python3 -m tools.verification.crowd OUT mixed | retention         25 and 50 Rocketbox actors at mixed detail
+python3 -m tools.verification.crowd OUT playing                   50 of them while they play: who is held still to save time, and what faces and hands cost
 """
 import argparse
 import csv
@@ -9,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -192,6 +194,59 @@ def mixed(out):
     (folder/'mixed.json').write_text(json.dumps(dict(warmup_frames=WARMUP, measured_frames=FRAMES, trials=trials), indent=1)+'\n')
 
 
+PLAYING = 50
+
+
+def playing(out):
+    """Actors far away or out of sight keep their pose for some frames while a cut plays, and never while it is scrubbed. Needs only `session`."""
+    folder = out/'crowd'
+    folder.mkdir(exist_ok=True)
+    project = out/'profile/project'
+    copy_rocketbox(project)
+    # The software driver has no room for the shapes of all four avatars at every level.
+    names, rows, scene = list(AVATARS)[:2], np.geomspace(2., 34., PLAYING//5), 'playing'
+    actors = [(names[i % 2], ['idle', 'walk', 'talk', 'listen'][i//4 % 4], ((i % 5-2)*rows[i//5]*.19, 0., -rows[i//5]), 'auto', i+1) for i in range(PLAYING)]
+    # One stands behind the camera.
+    actors[0] = (*actors[0][:2], (0., 0., 6.), *actors[0][3:])
+    rocketbox_scene(project, scene, actors, (0., 1.3, 0.), (0., .9, -4.))
+    # Long enough for a slow computer.
+    path = project/f'assets/scenes/{scene}.bsn'
+    path.write_text(path.read_text().replace('duration_frames: 121', 'duration_frames: 100000'))
+    with Session(out/'profile', 'empty.bsn', log='playing.log', size='1024x600') as editor:
+        editor.open(f'{scene}.bsn', scene, PLAYING)
+        levels = settle(editor, PLAYING)
+        ask = lambda n, **how: editor.measure(n, 5, **how)
+        plain = ask(40, advance=True)
+        # Half of them act with face and hands.
+        score = dict(version=3, faceLimits=True, look=[dict(frame=0, at='camera')], tracks=dict(happy=[[0, 0], [50, 1]], autoBlink=[[0, 1]]),
+                     gestures=dict(R=[dict(frame=0, pose='relaxed'), dict(frame=40, pose='point')], L=[dict(frame=0, pose='talk')]))
+        for i in range(0, PLAYING, 2):
+            editor.op('performance.load', entity=f'Actor{i}', json=json.dumps(score))
+        editor.measure(10)
+        acting = ask(40, advance=True)
+        editor.op('animation.play')
+        played = ask(120)
+        editor.op('animation.pause')
+    share = {a['name']: a['held_frames']/played['frame_ms']['count'] for a in played['lod']}
+    size = {a['name']: a['pixels'] for a in played['lod']}
+    # The limits of an actor that has none of its own.
+    kinds = {'below 100 pixels': ([n for n in size if n != 'Actor0' and size[n] < 100], 3/4),
+             'below 300 pixels': ([n for n in size if n != 'Actor0' and 100 <= size[n] < 300], 1/2), 'close': ([n for n in size if n != 'Actor0' and size[n] >= 300], 0.)}
+    held = {k: (len(names), wanted, float(np.mean([share[n] for n in names]))) for k, (names, wanted) in kinds.items() if names}
+    checks = {f'{k}: {wanted:.0%} of the frames are left out': abs(got-wanted) < .05 for k, (_, wanted, got) in held.items()}
+    # After a second out of sight, an actor is not animated at all.
+    checks['the one behind the camera is suspended'] = played['suspended'] == 1
+    checks['nobody is held while a cut is scrubbed'] = not any(a['held_frames'] for s in (plain, acting) for a in s['lod'])
+    checks['there are actors at every distance'] = len(held) == len(kinds)
+    costs = {k: {p: round(s[p]['p50'], 3) for p in ('frame_ms', 'animation_ms', 'faces_ms', 'hands_ms')} for k, s in dict(no_scores=plain, half_act=acting, playing=played).items()}
+    (folder/'playing.json').write_text(json.dumps(dict(actors=PLAYING, levels=levels, held=held, p50=costs, checks=checks), indent=1)+'\n')
+    print(json.dumps(dict(levels=levels, held=held, p50=costs), indent=1))
+    failed = [k for k, ok in checks.items() if not ok]
+    print(f'{len(checks)-len(failed)} of {len(checks)} checks passed')
+    if failed:
+        raise SystemExit(f'Failed: {failed}')
+
+
 def growth(samples, key):
     """MiB per unload between the medians of the first and last third. The first load fills caches, and single samples vary by more than 100 MiB."""
     values = [s[key] for s in samples][1:]
@@ -237,10 +292,10 @@ def retention(out):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out', type=Path)
-    parser.add_argument('step', choices=['time', 'draws', 'report', 'mixed', 'retention'])
+    parser.add_argument('step', choices=['time', 'draws', 'report', 'mixed', 'playing', 'retention'])
     args = parser.parse_args()
     out = args.out.resolve()
     if args.step in ('time', 'draws'):
         (timing if args.step == 'time' else draws)(out, scenes(out))
     else:
-        dict(report=report, mixed=mixed, retention=retention)[args.step](out)
+        dict(report=report, mixed=mixed, playing=playing, retention=retention)[args.step](out)

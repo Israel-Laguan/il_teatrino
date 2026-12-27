@@ -9,13 +9,39 @@ pub(crate) mod acting;
 pub(crate) mod compare;
 mod cut_selector;
 mod frame_scrubber;
+mod kit;
+pub(crate) mod panel;
 mod pose_sliders;
 pub(crate) mod takes;
 
 pub(super) fn install(app: &mut App) {
     app.init_resource::<pose_sliders::JointSelection>()
-        .add_systems(Update, (cut_selector::refresh, frame_scrubber::refresh, pose_sliders::refresh))
+        .init_resource::<cut_selector::Everywhere>()
+        .init_resource::<kit::Listening>()
+        .add_systems(
+            Update,
+            (
+                cut_selector::rename_follows,
+                cut_selector::forget,
+                cut_selector::look,
+                cut_selector::arrive,
+                cut_selector::scope,
+                cut_selector::refresh,
+                cut_selector::name,
+            )
+                .chain()
+                .after(panel::build),
+        )
+        .add_systems(Update, (frame_scrubber::refresh, pose_sliders::refresh).after(panel::build))
+        .add_systems(Update, (panel::build, panel::status, panel::about, panel::only).chain())
+        .add_systems(Update, cut_selector::keep_in_view)
+        .add_systems(PostUpdate, (kit::dim, kit::close_gaps).before(bevy::ui::UiSystems::Layout))
+        .add_systems(Last, kit::hear)
+        .add_observer(kit::outline)
+        .add_observer(kit::listen)
+        .add_observer(panel::open_acting)
         .add_observer(cut_selector::select)
+        .add_observer(cut_selector::press)
         .add_observer(frame_scrubber::scrub)
         .add_observer(pose_sliders::step)
         .add_observer(pose_sliders::edit)
@@ -40,6 +66,7 @@ pub(super) fn install(app: &mut App) {
                 compare::refresh,
             )
                 .chain()
+                .after(panel::build)
                 .after(cuts::Resolve),
         )
         .add_observer(takes::press)
@@ -49,31 +76,36 @@ pub(super) fn install(app: &mut App) {
         .add_observer(compare::press);
 }
 
-/// The panel is longer than most windows once an actor is selected.
-pub(super) fn scrolling() -> Node {
-    Node { width: percent(100), overflow: Overflow::scroll_y(), ..default() }
+/// Find and choose a cut, and give it another name.
+pub(super) fn cuts(c: &mut Commands, body: Entity) {
+    let row = c.spawn((Node { flex_wrap: FlexWrap::NoWrap, ..kit::wrapping() }, ChildOf(body))).id();
+    takes::field(c, row, "Find", takes::Field::Search);
+    c.spawn((cut_selector::ScopeRow::default(), Node { column_gap: px(4), flex_shrink: 0., ..default() }, ChildOf(row)));
+    kit::line(c, body, kit::MUTED, cut_selector::Looked);
+    kit::line(c, body, kit::WARNING, cut_selector::Unread);
+    // With many cuts, the playhead and the photo stay where they are.
+    c.spawn((cut_selector::CutList::default(), Node { max_height: px(156), overflow: Overflow::scroll_y(), ..kit::wrapping() }, ChildOf(body)));
+    let row = c.spawn((Node { flex_wrap: FlexWrap::NoWrap, ..kit::wrapping() }, ChildOf(body))).id();
+    kit::label(c, row, "Name");
+    c.spawn((cut_selector::NameRow, takes::stretched(), ChildOf(row)));
+    c.spawn((kit::quiet(ButtonProps::new("Rename")), cut_selector::Rename, ChildOf(row)));
+}
+pub(super) fn playhead(c: &mut Commands, body: Entity) {
+    c.spawn((frame_scrubber::FrameRow, Node { align_items: AlignItems::Center, column_gap: px(4), ..default() }, ChildOf(body)));
 }
 
-pub(super) fn cuts(col: &mut ChildSpawner) {
-    takes::field(col, "Find", takes::Field::Search);
-    col.spawn((Text::new(""), cut_selector::Found));
-    col.spawn((cut_selector::CutList::default(), Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }));
-    col.spawn((frame_scrubber::FrameRow, Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }));
-}
-
-pub(super) fn poses(col: &mut ChildSpawner) {
-    col.spawn(Node { align_items: AlignItems::Center, column_gap: px(6), ..default() }).with_children(|row| {
-        row.spawn((button(ButtonProps::new("‹")), pose_sliders::Step(-1)));
-        row.spawn((Text::new("Select a pose actor"), pose_sliders::JointLabel, Node { flex_grow: 1., ..default() }));
-        row.spawn((button(ButtonProps::new("›")), pose_sliders::Step(1)));
-    });
+pub(super) fn poses(c: &mut Commands, body: Entity) {
+    let row = c.spawn((Node { align_items: AlignItems::Center, column_gap: px(6), ..default() }, ChildOf(body))).id();
+    c.spawn((kit::quiet(ButtonProps::new("‹")), pose_sliders::Step(-1), ChildOf(row)));
+    c.spawn((Text::new("Select a pose actor"), kit::small(), pose_sliders::JointLabel, Node { flex_grow: 1., ..default() }, ChildOf(row)));
+    c.spawn((kit::quiet(ButtonProps::new("›")), pose_sliders::Step(1), ChildOf(row)));
     for axis in 0..3 {
-        col.spawn((pose_sliders::AxisRow(axis), Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }));
+        c.spawn((pose_sliders::AxisRow(axis), Node { align_items: AlignItems::Center, column_gap: px(4), ..default() }, ChildOf(body)));
     }
 }
 
 fn slider(commands: &mut Commands, parent: Entity, label: &str, min: f32, max: f32, tag: impl Component) {
-    commands.spawn((Text::new(label), ChildOf(parent)));
+    kit::label(commands, parent, label);
     commands
         .spawn_scene(bsn! {
             @FeathersSlider { @min: {min}, @max: {max} }
@@ -99,10 +131,12 @@ mod tests {
             .insert_resource(ActiveCutState { cut_name: Some("A".into()), t: 1. });
         install(&mut app);
         let world = app.world_mut();
-        world.spawn(Node::default()).with_children(|col| {
-            cuts(col);
-            poses(col);
-        });
+        let col = world.spawn(Node::default()).id();
+        let mut commands = world.commands();
+        cuts(&mut commands, col);
+        playhead(&mut commands, col);
+        poses(&mut commands, col);
+        world.flush();
         world.spawn(IlTeatrinoCut { name: "A".into(), duration_frames: 48, ..default() });
         world.spawn(IlTeatrinoCut { name: "B".into(), duration_frames: 1, ..default() });
         let root = world.spawn((Selected, IlTeatrinoPose { bone_overrides: "head=10,15,-20".into(), ..default() })).id();

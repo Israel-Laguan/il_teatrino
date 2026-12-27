@@ -15,8 +15,15 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+/// All of the report.
 #[derive(Component)]
 pub(crate) struct ModelReportText;
+/// The report in one line.
+#[derive(Component)]
+pub(crate) struct ReportLine;
+/// What is wrong with the model, in short.
+#[derive(Component)]
+pub(crate) struct ReportProblems;
 
 /// The report of the selected model. Only one is kept.
 #[derive(Resource, Default)]
@@ -97,7 +104,27 @@ fn summary(file: &str, report: &ModelReport, loaded: Option<&Loaded>) -> String 
     text
 }
 
+/// `canonical_humanoid, 17 of 17 controls, 2 problems`, and one short line for each problem.
+fn brief(report: &ModelReport, loaded: Option<&Loaded>) -> (String, Vec<String>) {
+    let kind = report.claim.kind.as_deref().unwrap_or("no Il Teatrino tag");
+    let controls = loaded.map_or_else(|| "no rig bindings".into(), |l| format!("{} of 17 controls", l.bound_controls));
+    let other = report.capabilities.iter().filter(|(_, c)| c.status != Status::Verified);
+    let mut problems: Vec<_> = other.map(|(name, c)| format!("{name} {}: {}", c.status.label(), c.evidence)).collect();
+    problems.extend(report.problems.iter().map(|p| p.message.clone()));
+    if let Some(l) = loaded {
+        let joints = [("Controls", l.missing_controls.join(", ")), ("Finger joints", l.missing_finger_joints.join(", "))];
+        problems.extend(joints.into_iter().filter(|j| !j.1.is_empty()).map(|(what, names)| format!("{what} not in the scene: {names}")));
+    }
+    let count = match problems.len() {
+        0 => "no problems".into(),
+        1 => "1 problem".into(),
+        n => format!("{n} problems"),
+    };
+    (format!("{kind}, {controls}, {count}"), problems)
+}
+
 /// Inspect the selected model once, again after a replacement or a reload of the file.
+#[expect(clippy::type_complexity, reason = "Bevy system parameters")]
 pub(crate) fn refresh(
     selected: Models,
     server: Option<Res<AssetServer>>,
@@ -105,10 +132,10 @@ pub(crate) fn refresh(
     weights: Query<&MorphWeights>,
     mut events: MessageReader<AssetEvent<WorldAsset>>,
     mut state: ResMut<Inspected>,
-    mut texts: Query<&mut Text, With<ModelReportText>>,
+    mut texts: Query<(&mut Text, Has<ReportLine>, Has<ReportProblems>), Or<(With<ModelReportText>, With<ReportLine>, With<ReportProblems>)>>,
 ) {
     let reloaded: Vec<_> = events.read().filter_map(|e| if let AssetEvent::Modified { id } = e { Some(*id) } else { None }).collect();
-    let mut msg = String::new();
+    let (mut msg, mut line, mut problems) = (String::new(), String::new(), vec![]);
     if let (Ok((root, rig, profile, hands)), Some(server)) = (selected.single(), server)
         && let Some(path) = root.0.path()
     {
@@ -123,19 +150,35 @@ pub(crate) fn refresh(
         }
         let file = path.path().display();
         msg = match &state.report {
-            None => format!("Model {file}: reading"),
-            Some(Err(e)) => format!("Model {file}: {e}"),
+            None => {
+                line = "reading".into();
+                format!("Model {file}: reading")
+            }
+            Some(Err(e)) => {
+                line = "1 problem".into();
+                problems.push(e.clone());
+                format!("Model {file}: {e}")
+            }
             Some(Ok(report)) => {
                 let loaded = rig.map(|rig| loaded(rig, profile, hands, |e| morph_names(weights.get(e).ok()?, meshes.as_deref()?)));
+                (line, problems) = brief(report, loaded.as_ref());
                 summary(&file.to_string(), report, loaded.as_ref())
             }
         };
     } else if state.model.is_some() {
         *state = Inspected::default();
     }
-    for mut text in &mut texts {
-        if text.0 != msg {
-            text.0 = msg.clone();
+    let problems = problems.join("\n");
+    for (mut text, is_line, is_problems) in &mut texts {
+        let words = if is_line {
+            &line
+        } else if is_problems {
+            &problems
+        } else {
+            &msg
+        };
+        if text.0 != *words {
+            text.0.clone_from(words);
         }
     }
 }

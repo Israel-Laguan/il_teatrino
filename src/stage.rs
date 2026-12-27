@@ -648,3 +648,25 @@ fn absolute_samples_and_transitions() {
     assert_eq!(blend(-1., 0.), 0.);
     assert_eq!(blend(0., 0.), 1.);
 }
+
+/// Saved scenes have such clips, so this has to stay as it is (T-118).
+#[test]
+fn a_seed_makes_a_one_shot_clip_start_partway() {
+    let samples = [(bevy::animation::graph::AnimationNodeIndex::new(1), 2.)];
+    let at = |c: &humanoid::IlTeatrinoCharacter, elapsed: f32| seek(&mut AnimationPlayer::default(), &samples, elapsed, Some(c), false);
+    let mut c = humanoid::IlTeatrinoCharacter { once: true, seed: 7, ..default() };
+    let start = c.phase() * 2.;
+    assert!(start > 0.1 && start < 1.9, "{start}");
+    // The seed shifts it as it shifts a loop. It ends earlier, and then stays at its last pose.
+    assert_eq!([at(&c, 0.), at(&c, 0.05)], [start, start + 0.05]);
+    assert_eq!([at(&c, 2. - start), at(&c, 2.), at(&c, 9.)], [2.; 3]);
+    c.once = false;
+    assert!(at(&c, 0.) == start && (at(&c, 2.) - start).abs() < 1e-5);
+    // Without a seed, or backwards, all of it plays.
+    c.once = true;
+    c.speed = -1.;
+    assert_eq!([at(&c, 0.), at(&c, 2.)], [2., 0.]);
+    c.speed = 1.;
+    c.seed = 0;
+    assert_eq!([at(&c, 0.), at(&c, 1.5), at(&c, 9.)], [0., 1.5, 2.]);
+}

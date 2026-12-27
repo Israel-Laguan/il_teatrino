@@ -6,6 +6,11 @@ pub(super) struct JointSelection {
     names: Vec<String>,
     index: usize,
 }
+impl JointSelection {
+    pub(super) fn name(&self) -> Option<&str> {
+        self.names.get(self.index).map(String::as_str)
+    }
+}
 #[derive(Component)]
 pub(super) struct AxisRow(pub usize);
 #[derive(Component)]

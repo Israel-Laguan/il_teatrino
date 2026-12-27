@@ -1,14 +1,46 @@
 //! Optional in-process frame sampler. No file I/O during the measurement window.
 use super::*;
 use bevy::animation::graph::{AnimationGraph, AnimationGraphHandle};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
+
+/// What takes a part of a frame.
+#[derive(Clone, Copy)]
+pub enum Part {
+    /// Shapes, eyes and the turn of the head.
+    Faces,
+    /// Fingers, grips and the props in them.
+    Hands,
+}
+static MEASURING: AtomicBool = AtomicBool::new(false);
+static SPENT: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+/// Counts until it is dropped, and does nothing without a measurement.
+pub struct Clock(Option<(Part, Instant)>);
+pub fn clock(part: Part) -> Clock {
+    Clock(MEASURING.load(Ordering::Relaxed).then(|| (part, Instant::now())))
+}
+impl Drop for Clock {
+    fn drop(&mut self) {
+        if let Some((part, start)) = self.0 {
+            SPENT[part as usize].fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        }
+    }
+}
+/// The time since the last call, in milliseconds. Systems can run side by side, so this is work and not waiting.
+fn spent() -> [f64; 2] {
+    [0, 1].map(|i| SPENT[i].swap(0, Ordering::Relaxed) as f64 / 1e6)
+}
 
 #[derive(Resource, Default)]
 pub struct Probe {
     start: Option<Instant>,
     last: Option<Instant>,
     animation_ms: f64,
-    samples: Vec<[f64; 2]>,
+    /// The frame, the animation systems, faces and hands, in milliseconds.
+    samples: Vec<[f64; 4]>,
+    /// For how many of these frames the clips of an actor stood still, to save time.
+    held: HashMap<Entity, u32>,
     remaining: usize,
     warmup: usize,
     advance: bool,
@@ -40,7 +72,7 @@ pub fn install(app: &mut App) {
         advance(bool, default = false, doc = "Advance the active cut at 30 fps")
     ),
     writes_disk,
-    description = "Write frame and animation-system timings to a JSON path. frames=1..10000 after warmup=0..1000 discarded frames. advance=true advances the active cut at 30 Hz."
+    description = "Write frame, animation, face and hand timings to a JSON path, and for how many frames each actor was held still to save time. frames=1..10000 after warmup=0..1000 discarded frames. advance=true advances the active cut at 30 Hz."
 )]
 pub fn sample(In(args): In<OperatorParameters>, mut commands: Commands, mut probe: ResMut<Probe>) -> OperatorResult {
     let Some(path) = args.as_str("path").filter(|p| p.ends_with(".json")) else { return cannot(&mut commands, "sample", "path must end in .json") };
@@ -54,6 +86,7 @@ pub fn sample(In(args): In<OperatorParameters>, mut commands: Commands, mut prob
     }
     *probe =
         Probe { path: path.into(), remaining: (n + warmup) as usize + 1, warmup: warmup as usize, advance: param_bool(&args, "advance", false), ..default() };
+    MEASURING.store(true, Ordering::Relaxed);
     OperatorResult::Finished
 }
 fn advance(probe: Res<Probe>, mut state: ResMut<ActiveCutState>, cuts: Query<&IlTeatrinoCut>) {
@@ -79,7 +112,7 @@ fn record(
     mut probe: ResMut<Probe>,
     actors: Query<(&Shown<IlTeatrinoTrack>, Option<&BoundTrack>)>,
     state: Res<ActiveCutState>,
-    details: Query<(&Name, &detail::Detail)>,
+    details: Query<(Entity, &Name, &detail::Detail, Option<&BoundTrack>)>,
     suspended: Query<(), With<stage::suspend::Suspended>>,
     rigs: Query<(), With<humanoid::RigBindings>>,
     clips: Res<Assets<AnimationClip>>,
@@ -97,12 +130,25 @@ fn record(
     }
     if let Some(t) = probe.last.replace(Instant::now()) {
         let ms = probe.animation_ms;
-        probe.samples.push([t.elapsed().as_secs_f64() * 1000., ms]);
+        let frame = t.elapsed().as_secs_f64() * 1000.;
+        let [faces, hands] = spent();
+        probe.samples.push([frame, ms, faces, hands]);
+        if probe.samples.len() > probe.warmup {
+            for (e, _, _, bound) in &details {
+                let player = bound.and_then(|b| b.players.first()).and_then(|p| players.get(*p).ok());
+                if player.is_some_and(|p| p.playing_animations().next().is_some() && p.playing_animations().all(|(_, a)| a.weight() == 0.)) {
+                    *probe.held.entry(e).or_default() += 1;
+                }
+            }
+        }
+    } else {
+        spent();
     }
     probe.remaining -= 1;
     if probe.remaining > 0 {
         return;
     }
+    MEASURING.store(false, Ordering::Relaxed);
     let mut triangles = 0;
     let mut visible = 0;
     let seen = view.meshes();
@@ -117,11 +163,14 @@ fn record(
     let bound = actors.iter().filter(|(a, b)| Some(&a.cut) == state.cut_name.as_ref() && b.is_some_and(|b| !b.players.is_empty())).count();
     let lod: Vec<_> = details
         .iter()
-        .map(|(name, d)| json!({"name":name.as_str(),"level":d.current,"desired":d.wanted,"ready":d.ready,"pixels":d.pixels,"error":d.error}))
+        .map(|(e, name, d, _)| {
+            let held = probe.held.get(&e).copied().unwrap_or(0);
+            json!({"name":name.as_str(),"level":d.current,"desired":d.wanted,"ready":d.ready,"pixels":d.pixels,"error":d.error,"held_frames":held})
+        })
         .collect();
     let warmup = probe.warmup;
     let samples = probe.samples.split_off(warmup);
-    let data = json!({"lod":lod,"warmup_frames":warmup,"frame_ms":summary(samples.iter().map(|s| s[0])),"animation_ms":summary(samples.iter().map(|s| s[1])),"version":env!("CARGO_PKG_VERSION"),"frames_ms_animation_ms":samples,"cut":state.cut_name,"t":state.t,
+    let data = json!({"lod":lod,"warmup_frames":warmup,"frame_ms":summary(samples.iter().map(|s| s[0])),"animation_ms":summary(samples.iter().map(|s| s[1])),"faces_ms":summary(samples.iter().map(|s| s[2])),"hands_ms":summary(samples.iter().map(|s| s[3])),"version":env!("CARGO_PKG_VERSION"),"frames_ms_animation_ms":samples.iter().map(|s| [s[0], s[1]]).collect::<Vec<_>>(),"cut":state.cut_name,"t":state.t,
         "bound":bound,"suspended":suspended.iter().count(),"rigs":rigs.iter().count(),"clips":clips.len(),"sheen_materials":sheens.map_or(0, |s| s.len()),
         "players":players.iter().count(),"graphs":graphs.len(),"meshes":meshes.len(),"materials":materials.len(),
         "images":images.len(),"visible_skinned_primitives":visible,"visible_triangles":triangles});
@@ -236,6 +285,25 @@ fn sizes_count_every_level_and_morph() {
     assert_eq!(texture_bytes(&image), (2 + 1 + 1 + 1) * 16);
     let cube = Mesh::from(Cuboid::default());
     assert_eq!(mesh_bytes(&cube), 24 * 32 + 36 * 4);
+}
+#[test]
+fn faces_and_hands_are_counted_apart_and_only_during_a_measurement() {
+    // Other tests can run systems with a clock meanwhile, which only adds to these.
+    let wait = |part| {
+        let _time = clock(part);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    MEASURING.store(false, Ordering::Relaxed);
+    assert!(clock(Part::Faces).0.is_none());
+    MEASURING.store(true, Ordering::Relaxed);
+    spent();
+    wait(Part::Hands);
+    let [faces, hands] = spent();
+    assert!(hands >= 5. && faces < hands, "{faces} {hands}");
+    wait(Part::Faces);
+    let [faces, hands] = spent();
+    assert!(faces >= 5. && hands < faces, "{faces} {hands}");
+    MEASURING.store(false, Ordering::Relaxed);
 }
 #[test]
 fn percentiles_use_nearest_rank() {

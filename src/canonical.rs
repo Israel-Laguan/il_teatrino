@@ -2210,17 +2210,17 @@ pub fn update_canonical_panel(
             node.display = display;
         }
     }
-    if let Some((actor, wardrobe)) = found {
-        for (control, mut node) in &mut controls {
-            let shown = match control {
-                CanonicalControl::Package => wardrobe.and_then(|w| Package::from_actor(w)).is_some(),
-                CanonicalControl::Slot(slot) => actor.supports(slot),
-            };
-            let display = if shown { Display::Flex } else { Display::None };
-            if node.display != display {
-                node.display = display;
-            }
+    for (control, mut node) in &mut controls {
+        let shown = found.is_some_and(|(actor, wardrobe)| match control {
+            CanonicalControl::Package => wardrobe.and_then(|w| Package::from_actor(w)).is_some(),
+            CanonicalControl::Slot(slot) => actor.supports(slot),
+        });
+        let display = if shown { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
         }
+    }
+    if let Some((actor, wardrobe)) = found {
         let h = wardrobe.map_or(1.0, |w| w.height_scale);
         let mesh = wardrobe.and_then(|w| std::path::Path::new(&w.base_mesh).file_name()).and_then(|name| name.to_str()).unwrap_or("scene");
         let wt = wardrobe.map_or("average", |w| w.weight_preset.as_str());

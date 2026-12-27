@@ -143,6 +143,7 @@ pub struct Limited {
 }
 /// Keep the weights of `face.set` apart. A performance has limits of its own.
 pub fn limit(actors: Query<&Limited, Without<stage::suspend::Suspended>>, mut holders: Query<&mut MorphWeights>) {
+    let _time = metrics::clock(metrics::Part::Faces);
     for face in actors.iter().flat_map(|a| &a.faces) {
         if let (Ok(mut holder), Some(limits)) = (holders.get_mut(face.mesh), &face.limits) {
             limits.apply(holder.weights_mut());
@@ -524,6 +525,7 @@ pub fn apply(
         let shift = s.saccade(c, f);
         // How far the jaw is open, for its joints.
         let mut jaw = 0f32;
+        let time = metrics::clock(metrics::Part::Faces);
         for face in &s.faces {
             let Ok(mut holder) = holders.get_mut(face.mesh) else { continue };
             for ((name, slot), side) in face.names.iter().zip(holder.weights_mut()).zip(&face.balance) {
@@ -589,6 +591,8 @@ pub fn apply(
                 jaw = jaw.max(limits.apply(holder.weights_mut()));
             }
         }
+        drop(time);
+        let _time = metrics::clock(metrics::Part::Hands);
         let poses = [0, 1].map(|i| il_teatrino_core::gesture::at(&s.gestures[i], f, |g| hands.map_or(g.bends(), |h| h.gesture(i, g))));
         for (id, rest, n, role) in &s.bones {
             let Ok(mut t) = bones.get_mut(*id) else { continue };

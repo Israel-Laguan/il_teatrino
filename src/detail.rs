@@ -18,9 +18,11 @@ pub struct Detail {
     checked: Option<(Tick, Option<Tick>)>,
     tick: u32,
     pending: Vec<(Entity, Handle<Mesh>, Handle<StandardMaterial>)>,
-    prefetch: Option<Handle<bevy::gltf::Gltf>>,
+    /// The next level, with its meshes and materials.
+    prefetch: Option<(String, Parts)>,
     labels: Vec<(Entity, String, String)>,
 }
+type Parts = Vec<(Handle<Mesh>, Handle<StandardMaterial>)>;
 const LEVELS: [&str; 4] = ["low", "mid", "high", "cinematic"];
 
 fn select(c: &Character, pixels: f32, current: &str, capture: bool) -> String {
@@ -41,6 +43,19 @@ fn select(c: &Character, pixels: f32, current: &str, capture: bool) -> String {
         }
     }
     LEVELS[rank].into()
+}
+
+/// The meshes and materials of a level. This never asks for the whole file: Bevy would read it again, and then replace every actor that
+/// was made from it.
+fn parts<'a>(
+    server: &'a AssetServer,
+    d: &'a Detail,
+    rig: &RigBindings,
+    avatar: &str,
+    level: &str,
+) -> impl Iterator<Item = (Entity, Handle<Mesh>, Handle<StandardMaterial>)> {
+    let (geo, tex) = asset_paths::tier_paths(&rig.asset_dir, avatar, level);
+    d.labels.iter().map(move |(e, m, a)| (*e, server.load(format!("{geo}#{m}")), server.load(format!("{tex}#{a}"))))
 }
 
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
@@ -134,8 +149,8 @@ pub fn update(
             d.error.clear();
             d.wanted = wanted.clone();
             d.tint = c.tint.clone();
-            let (geo, tex) = asset_paths::tier_paths(&rig.asset_dir, &c.avatar, &wanted);
-            d.pending = d.labels.iter().map(|(e, m, a)| (*e, server.load(format!("{geo}#{m}")), server.load(format!("{tex}#{a}")))).collect();
+            let pending = parts(&server, &d, &rig, &c.avatar, &wanted).collect();
+            d.pending = pending;
             d.prefetch = None;
         }
         if d.ready {
@@ -144,7 +159,10 @@ pub fn update(
                     .into_iter()
                     .find(|(p, _, _)| (d.pixels / p - 1.).abs() < c.hysteresis + 0.05)
                     .map(|(_, lo, hi)| if d.current == lo { hi } else { lo });
-                d.prefetch = next.map(|tier| server.load(asset_paths::tier_paths(&rig.asset_dir, &c.avatar, tier).0));
+                if d.prefetch.as_ref().map(|p| p.0.as_str()) != next {
+                    let next = next.map(|level| (level.to_owned(), parts(&server, &d, &rig, &c.avatar, level).map(|(_, m, a)| (m, a)).collect()));
+                    d.prefetch = next;
+                }
             }
             continue;
         }
@@ -199,6 +217,7 @@ pub fn expressions(
     mut faces: Query<&mut MorphWeights>,
     meshes: Res<Assets<Mesh>>,
 ) {
+    let _time = metrics::clock(metrics::Part::Faces);
     for (c, rig, track, profile) in &actors {
         let profile = RigProfile::or_empty(profile);
         let t = track.map_or(0., |tr| tr.seconds(state.t)) + c.phase() * 4.;
@@ -243,4 +262,64 @@ fn capture_has_no_lod_history() {
     assert_eq!(select(&c, 99., "mid", false), "mid");
     assert_eq!(select(&c, 101., "low", true), "mid");
     assert_eq!(select(&c, 720., "low", true), "cinematic");
+}
+
+/// An actor is made from one of its levels. Loading that level in advance must not make the actor anew.
+#[test]
+fn the_next_level_does_not_replace_the_actors_of_its_file() {
+    use bevy::asset::io::{AssetSourceBuilder, AssetSourceId, file::FileAssetReader};
+    let dir = std::env::temp_dir().join(format!("il-teatrino-detail-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/assets/models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb");
+    std::fs::copy(model, dir.join("Extra.low.glb")).unwrap();
+    let mut app = App::new();
+    let assets = dir.clone();
+    app.register_asset_source(AssetSourceId::Default, AssetSourceBuilder::new(move || Box::new(FileAssetReader::new(&assets))))
+        .add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::world_serialization::WorldSerializationPlugin, bevy::mesh::MeshPlugin))
+        .add_plugins((bevy::image::ImagePlugin::default(), bevy::gltf::GltfPlugin::default()))
+        .init_asset::<StandardMaterial>()
+        .init_resource::<Assets<AnimationClip>>()
+        .init_resource::<Assets<bevy::animation::graph::AnimationGraph>>()
+        .init_resource::<ActiveCutState>()
+        .add_systems(Update, update);
+    app.finish();
+    app.cleanup();
+    // A body of 1.75 m at 100 pixels, where low and middle detail meet.
+    let far = 1080. * 1.75 / (2. * 99. * 0.5f32.tan());
+    let camera = (Transform::from_xyz(0., 0.875, far), Projection::from(PerspectiveProjection { fov: 1., ..default() }), Camera::default());
+    app.world_mut().spawn((camera, jackdaw_extension::viewport::MainViewportCamera));
+    let scene = app.world().resource::<AssetServer>().load("Extra.low.glb#Scene0");
+    let root = app.world_mut().spawn((WorldAssetRoot(scene), Shown(Character { avatar: "Extra".into(), ..default() }), GlobalTransform::default())).id();
+    let start = std::time::Instant::now();
+    let mesh = loop {
+        app.update();
+        let mut meshes = app.world_mut().query::<(Entity, &Mesh3d)>();
+        if let Some((e, mesh)) = meshes.iter(app.world()).next() {
+            let label = mesh.0.path().and_then(|p| p.label()).unwrap().to_owned();
+            break (e, label);
+        }
+        assert!(start.elapsed().as_secs() < 20, "the model does not load");
+        std::thread::yield_now();
+    };
+    app.world_mut().entity_mut(root).insert(RigBindings { primitives: vec![mesh.0], ..default() });
+    app.update();
+    let near = Detail { current: "mid".into(), wanted: "mid".into(), ready: true, labels: vec![(mesh.0, mesh.1, "Material0".into())], ..default() };
+    app.world_mut().entity_mut(root).insert(near);
+    let mut replaced = 0;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while std::time::Instant::now() < end {
+        app.update();
+        replaced += app
+            .world()
+            .resource::<Messages<AssetEvent<WorldAsset>>>()
+            .iter_current_update_messages()
+            .filter(|e| matches!(e, AssetEvent::Modified { .. }))
+            .count();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let w = app.world();
+    let d = w.get::<Detail>(root).unwrap();
+    assert!(d.prefetch.as_ref().is_some_and(|p| p.0 == "low"), "{} pixels, wants {}", d.pixels, d.wanted);
+    assert!(replaced == 0 && w.get_entity(mesh.0).is_ok(), "the scene was replaced {replaced} times");
+    std::fs::remove_dir_all(dir).unwrap();
 }

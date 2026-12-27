@@ -32,6 +32,7 @@ pub fn fit(
     binds: Res<Assets<SkinnedMeshInverseBindposes>>,
     mut known: Local<Known>,
 ) {
+    let _time = metrics::clock(metrics::Part::Hands);
     for (root, score, rig, profile, detail, mut hands) in &mut actors {
         // Every beat of a hand is known beforehand, so all its gestures are fitted at once.
         let poses: [Vec<Gesture>; 2] = [0, 1].map(|i| {

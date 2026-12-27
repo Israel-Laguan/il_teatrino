@@ -403,6 +403,7 @@ pub fn apply(
     mut holders: Query<&mut MorphWeights>,
     mut bones: Query<&mut Transform>,
 ) {
+    let _time = metrics::clock(metrics::Part::Faces);
     let Some(cut) = cuts.iter().find(|c| Some(&c.name) == state.cut_name.as_ref()) else { return };
     let frame = state.t * cut.duration_frames.saturating_sub(1) as f32;
     let parents = &scene.parents;
