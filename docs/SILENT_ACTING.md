@@ -24,9 +24,9 @@ Sliders of the actor save when you let them go. The other settings wait for thei
 
 An actor whose model has no clips, such as the mannequin, cannot hold a prop.
 
-In the **Il Teatrino** panel, the **Performance** buttons key the current frame, and **Clear tracks** removes the actor's score. Use the Inspector performance field or MCP for precise edits.
+In the **Il Teatrino** panel, the buttons under **Quick keys at the playhead** key the current frame, and **Clear tracks** there removes the actor's score. **Open Acting** opens the window with everything else. Use the Inspector performance field or MCP for precise edits.
 
-Ten [example scenes](#example-scenes) show what is possible. The other scenes and helper scripts below belong to an [external workspace](../tools/README.md#external-workspace). Planned work is in the [1.1.0 roadmap](../tracker/FEATURES.md#v110-roadmap).
+Ten [example scenes](#example-scenes) show what is possible. The other scenes and helper scripts below belong to an [external workspace](../tools/README.md#external-workspace).
 
 ## Authoring
 
@@ -303,5 +303,7 @@ The scenes refer to avatars and props, which are not in this repository. [Get or
 **To let someone read a phone,** lay it on its screen (`"rotation": [0, 0, 180]`), because a hand takes a prop from above. Then let the hand carry it in the `phone_text` clip, which turns the palm and the screen up.
 
 ## Limitations
+
+**Two things stay as they are:** nothing holds a bar from below, with the palms up, unless the clip turns the palm up. And in `smirking`, the lips cross by up to 2.1 mm at their corners, because every correction showed the teeth.
 
 Grips use a two-bone arm. Props have no physics: nothing falls, and hands do not collide with anything but their own prop. Only one actor holds a prop, so actors cannot pass it to each other. If two hands on a prop are in each other's way, the panel and the provenance file say how deep. The hands are not moved. A hand without finger joints rests on the prop with straight fingers. The forearm takes half of the twist, and less beyond 120°. If a grip needs more than a wrist can do, the panel and the provenance file name the angle. The hand stays on the prop. An `elbow.L` or `elbow.R` target in `contact.set` can lower the twist, but bends the wrist further sideways. [Measured results](VERIFICATION.md#hands) show both. Props in actor mode follow root motion. Unreachable points clamp to available reach. If a hand cannot reach the place where it takes or leaves the prop, there is a gap between them at that frame, as large as `contact_residuals` reports. It closes and opens within `settle` frames. When a hand reaches back over the shoulder behind the neck, its elbow can swing around within a few frames. The older `gaze` has fixed limits and leaves the head alone. The windows cover common actions. Grip shapes, carry places and blended gestures use JSON or MCP. Repeated presets are independent tracks. Use explicit zero keys to clear previous contributions. The new path requires IlTeatrinoCharacter and a cut track. Existing legacy CMU scenes retain their original path. The shipped mannequin has no finger joints and no clip, and a grip needs a clip in the model file. [canonicalize](MODEL_TOOLS.md#canonicalize) adds one, but refuses models that are already tagged, like the mannequin. Export it from Blender with any clip and with [Custom Properties](CANONICAL_SKELETON_V1.md#blender-io_scene_gltf2-export-rules) on, or it loses its tag.

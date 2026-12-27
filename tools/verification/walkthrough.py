@@ -7,24 +7,40 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import urllib.request
 
 from tools.paths import REPO_ROOT
 from tools.verification.crowd import EMPTY
 from tools.verification.matrix import SMALL, sha
 from tools.verification.session import Session
 
-# shortcut: positions belong to a 1920x1080 window with one cut in the list, update them when the panel layout changes.
-# The first and the pose slider are below the model report, which shows while the mannequin is selected.
-CREATE, SECOND_CUT, FIRST_CUT = (382, 598), (438, 374), (342, 374)
-RECORD_END, START, MID, END = (447, 460), (327, 488), (380, 488), (430, 488)
-FRAME = (375, 1425, 403)
-AXIS_X = (883, 795)
 MODEL = 'models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb'
 
 
 class Walk:
     def __init__(self, editor, out, checks):
         self.editor, self.client, self.out, self.checks = editor, editor.client, out, checks
+
+    def find(self, label):
+        """The middle of a label in the dock, and how wide it is."""
+        text, place, node = 'bevy_ui::widget::text::Text', 'bevy_ui::ui_transform::UiGlobalTransform', 'bevy_ui::ui_node::ComputedNode'
+        body = json.dumps(dict(jsonrpc='2.0', id=1, method='world.query', params=dict(data=dict(components=[text, place, node])))).encode()
+        request = urllib.request.Request('http://127.0.0.1:15740/', body, {'Content-Type': 'application/json'})
+        rows = [r['components'] for r in json.loads(urllib.request.urlopen(request, timeout=20).read())['result']]
+        # The menus and the viewport above the panel have some of these words too.
+        found = sorted((c[place][5], c[place][4], c[node]['size'][0]) for c in rows if c[text] == label and c[node]['size'][0] > 0 and c[place][5] > 60 and 300 < c[place][4] < 1440)
+        if not found:
+            raise LookupError(label)
+        y, x, wide = found[0]
+        return x, y, wide
+
+    def press(self, label):
+        self.click(self.find(label)[:2])
+
+    def slider(self, label, way=0):
+        """A place on the slider beside a label."""
+        x, y, wide = self.find(label)
+        return x+wide/2+20+way, y
 
     def pointer(self, action, at, **params):
         self.editor.editor_op('input.pointer', action=action, x=float(at[0]), y=float(at[1]), **params)
@@ -91,14 +107,14 @@ bevy_camera::visibility::Visibility::Inherited
         c.call('wait', frames=60)
         # The panel shows no frame slider and no cut list until a cut exists.
         self.look(0., 1.5, 4.)
-        self.click(CREATE)
+        self.press('Create Cut from Camera')
         c.call('wait', frames=20)
         self.picture('cut')
         self.check('create a cut from the dock', 'il_teatrino::IlTeatrinoCut' in self.document() and self.state()[0] == 'CUT-01')
 
         before = self.field('end_eye')
         self.look(2., 1.7, 3.)
-        self.click(RECORD_END)
+        self.press('Record End')
         after = self.field('end_eye')
         self.check('record the end', after != before)
         self.history('undo')
@@ -113,13 +129,13 @@ bevy_camera::visibility::Visibility::Inherited
             self.history('redo')
         self.check('redo the cut and its recording', self.field('end_eye') == after)
         seen = []
-        for button in (START, MID, END):
-            self.click(button)
+        for button in ('Start', 'Mid', 'End'):
+            self.press(button)
             seen.append(self.state()[1])
         self.check('start, mid and end buttons', seen[0] == 0 and abs(seen[1]-.5) < .01 and seen[2] == 1)
 
-        left, right, y = FRAME
-        self.click(START)
+        self.press('Start')
+        left, y = self.slider('Frame')
         text = self.document()
         self.pointer('press', (left, y))
         times = []
@@ -133,7 +149,9 @@ bevy_camera::visibility::Visibility::Inherited
         # Adding the cut selected it.
         c.call('select', names=['Mannequin'])
         c.call('wait', frames=20)
-        self.drag(AXIS_X, (AXIS_X[0]+150, AXIS_X[1]))
+        self.press('Pose of single joints')
+        c.call('wait', frames=20)
+        self.drag(self.slider('X°', 400), self.slider('X°', 550))
         posed = self.overrides()
         self.picture('pose')
         self.check('drag a pose slider', 'head=' in posed)
@@ -172,9 +190,9 @@ bevy_camera::visibility::Visibility::Inherited
         self.look(-2., 1.5, 3.)
         e.op('cut.create_from_camera', history=True, name='CUT-02')
         c.call('wait', frames=20)
-        self.click(FIRST_CUT)
+        self.press('CUT-01')
         chosen = [self.state()[0]]
-        self.click(SECOND_CUT)
+        self.press('CUT-02')
         chosen.append(self.state()[0])
         self.check('choose cuts in the dock', chosen == ['CUT-01', 'CUT-02'])
 

@@ -12,7 +12,7 @@
 | Pose sliders disappeared and the panel says `Select a rigged pose actor` | Creating a cut selects the new cut. Select the actor again in the outliner. |
 | A cut disappeared after the scene was reopened | An older version did not write cuts from **Create Cut from Camera** to the scene file. Update the extension and create the cut again. |
 | Character controls disappeared after undo | An older version lost them when undo rewrote the actor. Update the extension, or reopen the scene. |
-| Panel reports `Unmapped pose joints` or missing core bones | Check the selected actor's rig naming against `il_teatrino_humanoid_v1` crosswalk names or raw glTF joint names. Missing bones are ignored during pose application; FK coverage and max angular error appear in the dock status line and capture sidecar. |
+| Panel reports `Unmapped pose joints` or missing core bones | Check the selected actor's rig naming against `il_teatrino_humanoid_v1` crosswalk names or raw glTF joint names. Missing bones are ignored during pose application; FK coverage and max angular error appear under **Selected actor** in the panel and in the capture sidecar. |
 | `cut.readiness` reports `missing_assets:N` | The listed glTF sources, external buffers or images, garments, props or textures could not be read through Bevy's configured asset source. Nothing is published until they can. Restore the files and capture again. A sample record with `digest_status: "incomplete"` was written by an older version. |
 
 For download or signature failures, use [installation errors](INSTALLATION_ERRORS.md). For system-specific setup, use the [platform guides](../TROUBLESHOOTING.md#troubleshooting).

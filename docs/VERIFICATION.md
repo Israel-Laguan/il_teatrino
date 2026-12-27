@@ -30,6 +30,7 @@ python3 -m tools.verification.matrix dist/matrix install
 | Crowds | `crowd dist/matrix time`, then `draws`, then `report` | `crowd/` |
 | Rocketbox crowds at mixed detail | `crowd dist/matrix mixed` | `crowd/mixed.json` |
 | Memory over repeated loads | `crowd dist/matrix retention` | `crowd/retention.json` |
+| A crowd while it plays | `crowd dist/acting playing`, after `session` | `crowd/playing.json` |
 | Rocketbox heads | `heads dist/matrix` | `heads/`, with `sheet.png` to look at |
 | Grips, elbows and reach | `hands dist/matrix --label NAME` | `hands/NAME/`, with `sheet.png`, `props.png` and `arms.png` to look at |
 | Finger and wrist controls, gestures | `hand_controls dist/matrix` | `hands/controls/`, with sheets of Female_Adult_01, Female_Child_01 and the mannequin to look at, and `*-gestures.png` |
@@ -52,6 +53,8 @@ python3 -m tools.verification.session dist/acting
 | Two takes side by side, takes from an older scene, and settings for other cuts | `acting dist/acting compare`, on X11 with xdotool | `acting/compare/`, with pictures in `profile/project/window/` |
 | Labels, notes with ticks, the contact sheet and the clean-up of files | `acting dist/acting files`, on X11 with xdotool and `pip install opentimelineio==0.18.1`. It first empties `profile/project/photos/` and `profile/project/exports/` | `acting/files/`, with pictures in `profile/project/window/` |
 | Cuts, takes, playhead and note in the panel with the mouse, and scrolling in a small window | `acting dist/acting panel`, on X11 with xdotool | `acting/panel/`, with pictures in `profile/project/window/` |
+| The three windows at 640 and 1000 pixels: what is in sight, a long name, many cuts, an actor and a refusal | `acting dist/acting layout`, on X11 with xdotool | `acting/layout/`, with pictures in `profile/project/window/` |
+| Cuts in all saved scenes, and a click that opens one | `acting dist/acting search`, on X11 with xdotool | `acting/search/`, with pictures in `profile/project/window/` |
 | The model report in the panel and through MCP, compared with the `inspect` tool | `acting dist/acting models`, on X11 with xdotool | `acting/models/`, with pictures in `profile/project/window/` |
 | Creating a cut, changing a model, cuts of a core scene | `acting dist/acting scenes` | `acting/scenes/` |
 | Save, close, open, restart, detail levels, two actors | `acting dist/acting replay` | `acting/replay/` |
@@ -94,6 +97,10 @@ Errors and differences are in 8-bit channel steps. `metrics.json` lists every fr
 
 - Repeated captures within one session are identical.
 - **Cold runs are not always identical.** Between two editor sessions, 2 to 5 of 120 files differed across three comparisons. The differences come from one pixel of RED-LOOK frame 0 and, once, one pixel of CROSSWALK frame 24. The semantic ID of the RED-LOOK pixel can change too, so a different surface wins it. Surfaces at equal depth drawn in a different order would explain this, but the cause is not proven.
+- **Tried on 2026-12-27, for a limited time,** in a small scene on software Vulkan: two actors in exactly the same place, one tinted red and one blue, and 24 captures in 12 sessions.
+  - **The semantic ID image does change at equal depth.** Between the two captures of one session, 5,951 pixels went from one actor to the other. So that pass has no fixed order for such surfaces, which explains a semantic ID that changes.
+  - The colour and depth images were equal in all 24 captures. So a colour pixel that changes is still not explained.
+  - A small depth offset for each actor in the semantic pass would give it a fixed order, but could change single pixels of other pictures. It was not done. Trying it on RED-LOOK needs the Matrix models.
 
 ### Lifecycle and tutorials
 
@@ -145,6 +152,26 @@ Measured on 2026-12-24. 25 and 50 actors use the four packaged avatars, their ow
 - Animation takes under 3 ms of the frame, so the slow frames come from somewhere else. This check does not show where.
 - The scene differs from the one measured for 0.5.0, so the numbers cannot be compared with it.
 - Other programs were running.
+
+- **These numbers are from before a fix of 2026-12-27.** Until then, an actor near the size where its detail changes made Bevy replace all actors of the same file, every few frames, see below.
+
+<a id="crowds-that-play"></a>
+### Crowds that play
+
+Measured on 2026-12-27 with `crowd playing`, on software Vulkan and 4 virtual cores, so only compare the numbers with each other. 50 actors, two avatars, automatic detail, every second one with a score for face, eyes and hands.
+
+| Actor | Frames in which it keeps its pose, wanted | Measured |
+| --- | --- | --- |
+| Below 100 pixels high | 75% | 75% |
+| Below 300 pixels | 50% | 50% |
+| Closer | 0% | 0% |
+| Behind the camera | Not animated at all after 30 frames | The same |
+
+- Nobody is held still while a cut is scrubbed.
+- **An old error was found this way.** To load the next detail level early, the extension asked for its whole file. If the actors were made from that file, Bevy read it again and replaced all of them, about every sixth frame. The pauses were cut short, and a frame of this crowd took about 165 ms. Now it asks only for the meshes and materials, and the frame takes about 111 ms.
+- **Cost of a frame,** p50: 1.8 ms for the 50 faces without scores, for blinking and `face.set`, and 4.3 ms with 25 scores. Hands take 0.05 ms and 1.9 ms. The animation systems, which include parts of both, take 2.2 and 3.8 ms.
+- **Rig profiles are not shared between actors.** One has about 4 KB, and making it takes 0.2 ms at loading, or 9 ms for a full head, in an unoptimized build. After that, nothing in a frame depends on it. For 50 actors, sharing would save 0.2 MB.
+- **Known:** with all four avatars at every detail level, 50 actors need a buffer above the 128 MiB that software Vulkan allows, and Bevy then ends the editor. The version before did the same.
 
 ### Memory over repeated loads
 
@@ -213,7 +240,7 @@ python3 -m tools.verification.two_hands dist/matrix --hold 'palms down' --actor 
 - No wrist passes its limits. The earlier grip needed a twist of 84° to 91° here, and now it is 61° to 72°.
 - Wrists arch by 29° to 38°.
 - The sharp edge of the baton cuts up to 2 mm into the skin between the measured points, mostly on the children.
-- `palms up` is a prototype. The extension does not hold a baton that way.
+- `palms up` is a prototype. The extension does not hold a baton that way, and it is [not planned](SILENT_ACTING.md#limitations).
 
 The mannequin is a copy with a one-frame clip. The shipped file has no clip, so it gets no rig bindings and does not grip. Not tested in the editor: a prop attached to one hand while the other holds on. The numbers cannot judge appearance, so a person also reviewed the sheets, and accepted them on 2026-12-27.
 
@@ -294,7 +321,7 @@ Measured on 2026-12-25 on the full heads of the [v0.1.5 archives](ROCKETBOX_PIPE
 - **Not fixed:** `smirking`. Every correction that was tried parts the lips and shows the teeth, which looks worse in the renders than the hidden overlap. For PR-013, every shape of the mouth was tried as a correction. The two best ones, `MouthUpperUpRight` and `MouthLowerDownRight`, showed a white line of teeth on both heads that were rendered.
 - **Not found:** floating teeth. They stayed behind the lips in the renders of two heads.
 - `face.set` has these limits only with `limits`.
-- The mannequin has no facial morphs. Its face is under [T-110 to T-113](../tracker/TASKS.md#m-035-mannequin-quality).
+- The mannequin has no facial morphs. Its face is in the [mannequin plan](../tracker/prs/PR-017.md).
 
 Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently. No model that was made with only FACS or SRanipal shapes was available.
 
@@ -363,9 +390,9 @@ What got in the way:
 | A new actor needs `IlTeatrinoCharacter`, with the exact names of avatar, family and clip | Typed in the Inspector, without a list | Written as BSN text |
 | A prop starts as a grip in the performance JSON, with its size and grip points | Typed into one line of the Inspector | `performance.load` |
 | The panel did not scroll, so takes and note were out of reach with an actor selected | Fixed | |
-| The model report takes half of the panel while an actor is selected | Deselect the actor to see the takes | |
-| Copies are named `CUT-01-2-2`, and the panel cannot rename a cut | Only in the Inspector (not tried) | `cut.change` (not tried here) |
-| Panel and Acting window open in front of the viewport | Drag them beside it once | |
+| The model report takes half of the panel while an actor is selected | Fixed: it is one line | |
+| Copies are named `CUT-01-2-2`, and the panel cannot rename a cut | Fixed: the panel has a field for the name | `cut.change` |
+| Panel and Acting window open in front of the viewport | Drag them beside it once. Jackdaw 0.20.2 can give a window another place, but its extension crate does not export the type for it, and the places at the sides are too narrow | |
 | Jackdaw closed twice while a file name was typed into the search of its Assets. It does the same without Il Teatrino, in two of three runs | Scroll to the file. Save often | |
 | Actors cannot pass a prop to each other | [Known limit](SILENT_ACTING.md#limitations) | The same |
 
@@ -398,7 +425,7 @@ Repeated on 2026-12-27 at `2ef150b`: all ten sheets are equal to the ones in the
 
 - `phone-read` needs 83° of twist while she reads, where a wrist has 80°. That comes from the clip. Taking the phone needed 100° until the phone lay turned and tilted.
 - `handoff` bends the wrists up to 2° too far sideways. It was 20° until the baton lay higher, nearer and tilted by 15°. Both stay as they are for now.
-- A prop cannot be held from below unless the clip turns the palm up ([T-121](../tracker/TASKS.md)).
+- A prop cannot be held from below unless the clip turns the palm up. That is a [known limit](SILENT_ACTING.md#limitations).
 
 **Videos.** This exports every frame of the acting at 1440 by 1440 and makes a silent MP4 of 720 by 720 from it. It needs ffmpeg and ffprobe, about 150 MB for each scene while it runs, and 3 to 4 minutes for each scene on 4 virtual cores with software rendering. The videos are in `dist/demos/`, outside of git.
 
@@ -442,9 +469,20 @@ Checked on 2026-12-27 with `acting files`, in Jackdaw 0.20.2 with the packed and
 
 - **Clean-up:** it counts all files of the project before and after each step. Exactly the listed ones go to the trash, and exactly those are deleted. A photo that only another scene names, an export in a timeline, photos of takes and the last exports stay. If a scene starts to use a photo after the list, the move is refused until there is a new list.
 - **Labels and ticks** are one undo step each, and no take looks out of date after them. The official OpenTimelineIO library reads a line with a frame as a marker.
-- **Contact sheet:** every cut in its order, with its chosen take or newest photo, or an empty tile without one. Nothing else is written. A sheet that was made before the first save of its scene is there again after another scene was open.
+- **Contact sheet:** every cut in its order, with its chosen take or newest photo, or an empty tile without one. Nothing else is written. A sheet that was made before the first save of its scene is there again after another scene was open, and so is that of a scene that Jackdaw renamed but could not save.
 - **Not tested:** projects with thousands of files, network drives, other graphics drivers, macOS and Windows.
 - **Known:** at about ten frames a second, a space typed directly before a key with Shift can get lost in any text field. That is in Bevy 0.20.
+
+### The windows
+
+Checked on 2026-12-27 with `acting layout`, `acting panel` and `acting search`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display.
+
+- **At 640 and at 1000 pixels**, in an editor that is 900 high, the cuts, the playhead and **Take photo** are in sight without scrolling: in a plain scene, with an actor selected, and with 43 cuts. The active cut is then in sight too.
+- A name of 77 letters is shortened, nothing is wider than its window, and a refusal moves no button. The report of the model is one line, with its problems below it.
+- **Every operator of the old panel still has its button.** A test compares the list of all 123.
+- **A cut gets another name** with Enter and with the button. Undo gives the old one back, and the cut stays on screen. A name that is taken is refused.
+- **All scenes:** cuts of closed scenes are found by name, beat, note and label, by hand and through MCP. A broken file is named. No file is written, and nothing that was not saved is lost: a click opens another scene, and the next click comes back to the edited one.
+- **Not tested:** projects with thousands of scenes, a screen with another scale, other graphics drivers, macOS and Windows.
 
 ### Model report
 

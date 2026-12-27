@@ -42,9 +42,21 @@ The report keeps the tag's claims apart from what the file proves. Each capabili
 | `problems` | Each with a code, a message and a fix |
 | `needs_scene` | Facts only the editor can check |
 
+### Files from other programs
+
+Tried on 2026-12-27 with files that are free to use. None of them is in this repository.
+
+| File | Made with | Result |
+| --- | --- | --- |
+| Xbot, Soldier and Michelle, from the [three.js examples](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf) | Characters from Mixamo, turned into GLB by others | Converted: 17 controls, 10 fingers, and all 13 clips within 0.1 mm. They play in the editor |
+| [AvatarSample_A](https://github.com/madjin/vrm-samples) | VRoid Studio 0.14, as VRM 0 | Converted: 17 controls and 10 fingers. The arms and the head can be posed in the editor. Its face shapes have names of their own, so none is mapped |
+| [VRM1_Constraint_Twist_Sample](https://github.com/pixiv/three-vrm) and [Seed-san](https://github.com/vrm-c/vrm-specification) | VRM 1.0 samples | Refused, and rightly: their arms or fingers do not rest in the pose that the skin was bound in. They are off by up to 2° and 72° |
+
+An FBX as Mixamo itself exports it has to become a GLB first, for example in Blender.
+
 ### In Jackdaw
 
-Select an actor to see the same report in the Il Teatrino panel, with the controls and morph targets the scene has bound. It refreshes when the model is replaced or its file changes. Rig bindings need an `IlTeatrinoCharacter` component, a skin and an animation player, which any clip in the file adds. If they are absent, the panel says so.
+Select an actor to see the same report in the Il Teatrino panel, with the controls and morph targets the scene has bound. **Model** has it in one line, such as `canonical_humanoid, 17 of 17 controls, 2 problems`. A click opens all of it, and the problems are always visible. It refreshes when the model is replaced or its file changes. Rig bindings need an `IlTeatrinoCharacter` component, a skin and an animation player, which any clip in the file adds. If they are absent, the panel says so.
 
 Three [MCP operators](MCP_TOOLS.md#example-inspect-a-model) each write one view of this report to a file: all of it, the capabilities, or the validation result.
 
@@ -98,7 +110,7 @@ Use `--dry-run` to see the losses first and `--json` for the full reports before
 - a clip would exceed its error
 - `--simplify` would miss its triangle budget by more than 10%. This happens on meshes that are already small. For example, the Rocketbox test character cannot use `cinematic --simplify`
 
-**Check `background --simplify` by eye.** On the two test models it keeps the outline, but shading becomes uneven on collars, necks and mouths. Use it for distant characters only.
+**Check `--simplify` by eye.** On the test models it keeps the outline, also while they walk. Shading becomes uneven: with `background` on collars, necks and mouths, and with `midground` on collars, where parts of the inside show as dark patches. Use `background` for distant characters only, and `midground` where nobody sees the collar up close. A person has not reviewed this yet.
 
 KTX2 textures lose their largest levels and are not compressed again, so one without smaller levels is refused if it is too large.
 
@@ -148,5 +160,5 @@ Every model that the WASM version wrote here is byte-identical to that of the lo
 
 ## Limits
 
-- The naming conventions are tested on the two [included models](PROJECT_MODELS.md#test-models-included-in-git) and on renamed, turned and rescaled copies of them. No file downloaded from Mixamo and no VRM file has been tested.
+- The automatic tests of the naming conventions use the two [included models](PROJECT_MODELS.md#test-models-included-in-git) and renamed, turned and rescaled copies of them. [Real files](#files-from-other-programs) were tried by hand.
 - Rocketbox release archives still go through the [Python pipeline](ROCKETBOX_PIPELINE.md#offline-conversion), which also builds the detail levels and shared motion packages.

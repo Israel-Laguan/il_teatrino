@@ -50,4 +50,4 @@ Contact positions are actor-local joint pivots in metres. Windows are inclusive 
 - Ground contact, furniture collision and foot sliding are measured offline, but not detected or corrected in the editor. Use explicit contact windows.
 - Mannequin garments do not fit these bodies.
 
-Open work is under [0.5.0 follow-up](../tracker/TASKS.md#050-follow-up).
+Open work is in the [tracker](../tracker/TASKS.md).
