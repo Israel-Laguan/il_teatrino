@@ -44,8 +44,10 @@ pub(super) struct View {
     /// What would change, with the code for it, or why nothing can.
     list: Option<Result<(Vec<String>, String), String>>,
     drawn: Vec<Item>,
-    /// The pictures on screen, by their paths. None for one that cannot be read.
-    pictures: BTreeMap<String, Option<Handle<Image>>>,
+    /// The pictures on screen. None for one that cannot be read.
+    pictures: BTreeMap<Photo, Option<Handle<Image>>>,
+    /// The takes that are not hidden, and what they were read from. Reading many takes again and again would be slow.
+    visible: (Takes, Vec<u32>),
     next: f32,
 }
 /// One row of the window. It is only built again if something in it is new.
@@ -58,11 +60,24 @@ enum Item {
     /// What the last command said.
     Note,
 }
+/// A photo as it is on the disk. Another program can put another one at the same path.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+struct Photo {
+    path: String,
+    bytes: u64,
+    written: Option<std::time::SystemTime>,
+}
+impl Photo {
+    fn at(path: &str) -> Option<Self> {
+        let about = std::fs::metadata(path).ok()?;
+        Some(Self { path: path.to_owned(), bytes: about.len(), written: about.modified().ok() })
+    }
+}
 #[derive(Clone, PartialEq, Debug, Default)]
 struct Side {
     take: u32,
     title: String,
-    photo: Option<String>,
+    photo: Option<Photo>,
     lines: Vec<String>,
 }
 #[derive(Component, Clone, PartialEq, Debug)]
@@ -117,10 +132,14 @@ fn sides(view: &View, takes: &Takes, visible: &[u32]) -> Option<[u32; 2]> {
     let right = right.or_else(|| visible.iter().rev().copied().find(|n| *n != left))?;
     Some([left, right])
 }
-fn takes_part(w: &mut World, view: &View, cut: Entity) -> Vec<Item> {
+fn takes_part(w: &mut World, view: &mut View, cut: Entity) -> Vec<Item> {
     let takes = w.get::<Takes>(cut).cloned().unwrap_or_default();
-    let visible: Vec<u32> = takes.all().into_iter().filter(|(_, t)| t["hidden"] != true).map(|t| t.0).collect();
-    let Some(chosen) = sides(view, &takes, &visible) else {
+    if view.visible.0 != takes {
+        let visible = takes.all().into_iter().filter(|(_, t)| t["hidden"] != true).map(|t| t.0).collect();
+        view.visible = (takes.clone(), visible);
+    }
+    let visible = &view.visible.1;
+    let Some(chosen) = sides(view, &takes, visible) else {
         return vec![Item::Text("Two takes are needed. Each photo of changed settings makes one".into())];
     };
     let mut out = vec![];
@@ -139,7 +158,12 @@ fn takes_part(w: &mut World, view: &View, cut: Entity) -> Vec<Item> {
         let star = if takes.chosen == take { "Chosen: " } else { "" };
         let title = side["frame"].as_u64().map_or(format!("{star}Take {take}, no photo"), |f| format!("{star}Take {take}, frame {f}"));
         let since = marks.all.get(&take).filter(|_| marks.cut == Some(cut)).cloned().unwrap_or_default();
-        Side { take, title, photo: side["photo"].as_str().map(str::to_owned), lines: short(since.into_iter().map(|l| format!("Scene changed: {l}")).collect()) }
+        Side {
+            take,
+            title,
+            photo: side["photo"].as_str().and_then(Photo::at),
+            lines: short(since.into_iter().map(|l| format!("Scene changed: {l}")).collect()),
+        }
     });
     out.push(Item::Sides(both));
     out.push(Item::Buttons(vec![("Save side by side".into(), None, Act::Save)]));
@@ -185,7 +209,8 @@ fn spread_part(w: &mut World, view: &View, cut: Entity, name: &str) -> Vec<Item>
         None => {}
         Some(Err(reason)) => out.push(Item::Text(reason.clone())),
         Some(Ok((lines, _))) => {
-            out.push(Item::Text(short(lines.clone()).join("\n")));
+            // All of them, because the next button changes them all.
+            out.push(Item::Text(lines.join("\n")));
             out.push(Item::Buttons(vec![(format!("Change all {}", lines.len()), None, Act::Apply)]));
         }
     }
@@ -241,11 +266,11 @@ pub(super) fn refresh(w: &mut World) {
     let mut view = std::mem::take(&mut *w.resource_mut::<View>());
     let items = items(w, &mut view);
     if items != view.drawn || empty {
-        let photos: Vec<String> =
+        let photos: Vec<Photo> =
             items.iter().filter_map(|i| if let Item::Sides(sides) = i { Some(sides) } else { None }).flatten().filter_map(|s| s.photo.clone()).collect();
-        view.pictures.retain(|path, _| photos.contains(path));
-        for path in photos {
-            view.pictures.entry(path).or_insert_with_key(|path| load(w, path));
+        view.pictures.retain(|photo, _| photos.contains(photo));
+        for photo in photos {
+            view.pictures.entry(photo).or_insert_with_key(|photo| load(w, &photo.path));
         }
         let pictures = view.pictures.clone();
         w.entity_mut(panel).despawn_children().with_children(|col| items.iter().for_each(|item| build(col, item, &pictures)));
@@ -254,7 +279,7 @@ pub(super) fn refresh(w: &mut World) {
     view.next = now + (start.elapsed().as_secs_f32() * 50.).max(0.25);
     *w.resource_mut::<View>() = view;
 }
-fn build(col: &mut ChildSpawner, item: &Item, pictures: &BTreeMap<String, Option<Handle<Image>>>) {
+fn build(col: &mut ChildSpawner, item: &Item, pictures: &BTreeMap<Photo, Option<Handle<Image>>>) {
     let small = || TextFont { font_size: FontSize::Px(12.), ..default() };
     match item {
         Item::Title(words) => _ = col.spawn(Text::new(words)),
@@ -470,5 +495,22 @@ mod tests {
         w.resource_mut::<View>().next = 0.;
         refresh(w);
         assert!(ticked(w));
+    }
+
+    #[test]
+    fn a_photo_that_was_replaced_is_read_again() {
+        let path = std::env::temp_dir().join(format!("il-teatrino-window-{}.png", std::process::id())).to_string_lossy().into_owned();
+        assert_eq!(Photo::at(&path), None);
+        let write = |width: u32, day: u64| {
+            image::RgbImage::new(width, 2).save(&path).unwrap();
+            let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(day * 86400);
+            std::fs::File::options().write(true).open(&path).unwrap().set_modified(when).unwrap();
+            Photo::at(&path).unwrap()
+        };
+        let first = write(3, 1);
+        assert_eq!(first, write(3, 1));
+        assert_ne!(first, write(3, 2));
+        assert_ne!(first, write(900, 1));
+        std::fs::remove_file(path).unwrap();
     }
 }

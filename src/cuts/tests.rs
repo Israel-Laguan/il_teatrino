@@ -903,6 +903,14 @@ fn settings_for_other_cuts_are_listed_before_anything_changes() {
     assert!(why(json!({"lens": ["zoom"]}), None).contains("no field zoom"));
     assert!(why(json!({"nodes": {"Neo": ["character.avatar"]}}), None).contains("no such setting"));
     assert!(why(json!({"nodes": {"Neo": ["shown"], "9": ["shown"]}}), None).contains("here twice"));
+    let broken = [("9".to_owned(), [("character.clip".to_owned(), "walk".to_owned())].into())].into();
+    app.world_mut().entity_mut(all[0]).insert(CutSettings { nodes: broken });
+    let mut why = |settings: Value, to: Option<&str>| {
+        let w = app.world_mut();
+        spread::others(w, all[0], to).and_then(|to| spread::plan(w, all[0], &settings, &to)).map(|p| p.rows.len()).unwrap_err()
+    };
+    // Reading it as nothing would clear the clip in the other cuts.
+    assert!(why(json!({"nodes": {"Neo": ["character.clip"]}}), None).contains("Neo character.clip: its value in this cut is damaged"));
     for bad in [json!({}), json!([]), json!({"cut": {"start_fov": 3}}), json!({"cut": []}), json!({"nodes": ["Neo"]})] {
         assert!(why(bad, None).contains("settings must be JSON"));
     }

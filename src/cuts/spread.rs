@@ -46,8 +46,8 @@ fn changes(world: &mut World, from: Entity, settings: &Value) -> Result<(Value, 
                 if !change::exists(&setting) {
                     return Err(format!("{name} {setting}: a cut has no such setting"));
                 }
-                let value = values.nodes.get(&id).and_then(|v| v.get(&setting)).and_then(|v| serde_json::from_str(v).ok());
-                out["nodes"][&id][&setting] = value.unwrap_or_default();
+                let value = values.nodes.get(&id).and_then(|v| v.get(&setting)).map(|v| serde_json::from_str(v)).transpose();
+                out["nodes"][&id][&setting] = value.map_err(|e| format!("{name} {setting}: its value in this cut is damaged: {e}"))?.unwrap_or_default();
             }
             let name = world.get::<Name>(e).map_or_else(|| id.clone(), |n| n.to_string());
             nodes.push((e, id, name));

@@ -214,31 +214,32 @@ impl Marks {
     /// Look at the next take, and at more of them for as long as this, so that a cut with many takes keeps the frame rate.
     pub fn look(world: &mut World, cut: Entity, time: std::time::Duration) {
         let start = std::time::Instant::now();
-        let takes = world.get::<Takes>(cut).cloned().unwrap_or_default();
-        let old = world.get_resource_or_init::<Self>();
-        let mut marks = Self { cut: old.cut, name: old.name.clone(), all: old.all.clone(), next: old.next };
-        let before = (marks.name.clone(), marks.all.clone());
+        let mut marks = std::mem::take(world.get_resource_or_init::<Self>().bypass_change_detection());
+        let mut new = false;
         if marks.cut != Some(cut) {
             marks = Self { cut: Some(cut), ..default() };
+            new = true;
         }
-        let mut numbers: Vec<u32> = takes.takes.keys().filter_map(|k| k.parse().ok()).collect();
-        numbers.sort_unstable();
-        marks.name = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone());
+        let name = world.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone());
+        new |= marks.name != name;
+        marks.name = name;
+        let numbers: BTreeSet<u32> = world.get::<Takes>(cut).into_iter().flat_map(|t| t.takes.keys()).filter_map(|k| k.parse().ok()).collect();
+        let before = marks.all.len();
         marks.all.retain(|n, _| numbers.contains(n));
+        new |= marks.all.len() != before;
         // After the last one, it goes on with the first.
-        let from = numbers.iter().position(|n| *n >= marks.next).unwrap_or(0);
-        numbers.rotate_left(from);
-        for (i, number) in numbers.iter().enumerate() {
-            if i > 0 && start.elapsed() > time {
+        let order = numbers.range(marks.next..).chain(numbers.range(..marks.next)).copied().collect::<Vec<_>>();
+        for (i, number) in order.into_iter().enumerate() {
+            if i > 0 && start.elapsed() >= time {
                 break;
             }
             marks.next = number + 1;
-            let Some(take) = takes.get(*number) else { continue };
+            let Some(take) = world.get::<Takes>(cut).and_then(|t| t.get(number)) else { continue };
             let found = since(world, cut, &take);
-            marks.all.insert(*number, found);
+            new |= marks.all.get(&number) != Some(&found);
+            marks.all.insert(number, found);
         }
         // Only something new wakes the panel.
-        let new = before != (marks.name.clone(), marks.all.clone());
         let mut own = world.resource_mut::<Self>();
         *own.bypass_change_detection() = marks;
         if new {

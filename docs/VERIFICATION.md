@@ -57,6 +57,8 @@ python3 -m tools.verification.session dist/acting
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
 | Hands and grips | `hands dist/acting`, `two_hands dist/acting` and `hand_controls dist/acting` | `hands/` |
 
+The checks with the mouse also save pictures of the window for a person to look at, if `import` of ImageMagick is installed. They pass without it.
+
 `old_scores` compares two versions of the extension frame by frame, in a scene of two cuts that a newer version first moves to its own form. It needs no editor and only the avatar in this repository. With several full heads, run it once for each, because every app watches its files and Linux limits how many can:
 
 ```bash
