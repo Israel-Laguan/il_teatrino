@@ -7,6 +7,7 @@ python3 -m tools.verification.acting OUT cuts         One actor with different s
 python3 -m tools.verification.acting OUT takes        Photos and takes, clone and erase, and a copy of an actor
 python3 -m tools.verification.acting OUT export       A cut as numbered frames: repeated, stopped, edited meanwhile, after a restart and as a video. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT order        Move cuts, play all of them, and write a timeline for a video editor. Needs X11, xdotool and opentimelineio
+python3 -m tools.verification.acting OUT compare      Two takes side by side, takes from an older scene, and settings for other cuts. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT panel        Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT cast         Make a scene from nothing: actors, a cut, clips and props with the mouse in the Acting window. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT window       Use every control of the Acting window with the mouse. Needs X11 and xdotool
@@ -1134,6 +1135,212 @@ def order(out, folder, project, port):
     return checks
 
 
+def compare(out, folder, project, port):
+    """Two takes side by side, takes whose scene or files changed, and settings for other cuts after a list. By MCP and with the mouse."""
+    two_cuts(project)
+    folder = Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'), dir=folder))
+    for old in (project/'photos/two').glob('*'):
+        old.unlink()
+    editor = Session(out/'profile', 'empty.bsn', log='compare.log', port=port, size='1500x1700')
+    stage = Stage(editor, folder)
+    change = lambda target, **all: editor.op('cut.change', history=True, cut=target, changes=json.dumps(all))
+
+    def photo(name, frame):
+        stage.show('acting', frame)
+        editor.op('cut.capture', path=str(folder/f'{name}.png'), width=240, height=160)
+        editor.wait_file(folder/f'{name}.png.sample.json', 60)
+        editor.measure(5)
+
+    def brp(method, **params):
+        body = json.dumps(dict(jsonrpc='2.0', id=1, method=method, params=params)).encode()
+        answer = json.loads(urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/', body, {'Content-Type': 'application/json'}), timeout=20).read())
+        return answer['result'] if 'result' in answer else answer
+
+    def files():
+        """What the check of the files finds, once it is done."""
+        editor.op('take.check', files=True)
+        for _ in range(200):
+            found = report(editor.op('take.check'))['files']
+            if found['state'] == 'done':
+                return found['takes']
+            editor.client.call('wait', frames=5)
+        raise TimeoutError('the check of the files')
+
+    with editor:
+        editor.open('two.bsn', 'acting', 2)
+        editor.measure(10)
+        refused(stage, 'take.compare', 'no take is chosen')
+        refused(stage, 'take.check', 'the cut has no takes yet')
+        photo('a30', 30)
+        photo('a60', 60)
+        change('acting', cut=dict(end_fov=20), nodes=dict(Actor0={'character.clip': 'wave', 'character.face': 'smile=1'}))
+        photo('b60', 60)
+        photo('b90', 90)
+        editor.op('cut.set_lens', history=True, start_focal_mm=80., end_focal_mm=80.)
+        photo('c10', 10)
+        refused(stage, 'take.compare', 'name two different takes', a=2, b=2)
+        refused(stage, 'take.compare', 'there is no take 9', a=1, b=9)
+        refused(stage, 'take.compare', 'must end in .png', a=1, b=2, path=str(folder/'both.jpg'))
+        document = stage.document()
+
+        # Compare.
+        both = folder/'new/both.png'
+        said = report(editor.op('take.compare', a=1, b=2, path=str(both)))
+        rows = {(d['node'], d['setting']): (d['a'], d['b']) for d in said['differences']}
+        stage.check('it finds what differs, and nothing else', set(rows) == {(None, 'cut.end_fov'), ('Actor0', 'character.clip'), ('Actor0', 'character.face')} and rows['Actor0', 'character.clip'] == ('idle', 'wave'), rows)
+        stage.check('and photos of the same frame', said['same_frame'] and [(said[k]['photo'], said[k]['frame']) for k in 'ab'] == [(str(folder/'a60.png'), 60), (str(folder/'b60.png'), 60)], said)
+        joined = np.asarray(Image.open(both).convert('RGB'))
+        left, right = (np.asarray(Image.open(folder/f'{n}60.png').convert('RGB')) for n in 'ab')
+        stage.check('one picture has both', joined.shape == (160, 488, 3) and np.array_equal(joined[:, :240], left) and np.array_equal(joined[:, 248:], right) and not np.array_equal(left, right), joined.shape)
+        refused(stage, 'take.compare', 'never replaces a file', a=1, b=2, path=str(both))
+        said = report(editor.op('take.compare', a=1, b=3))
+        stage.check('it says that frames differ', not said['same_frame'] and any('different ones' in n for n in said['notes']) and 'path' not in said, said['notes'])
+        said = report(editor.op('take.check'))
+        stage.check('nothing has changed yet', [t['changed'] for t in said['scene']] == [[]]*3 and said['files'] is None, said)
+        stage.check('comparing and checking change nothing', stage.document() == document)
+
+        # The files.
+        found = files()
+        stage.check('the files are as they were', [(t['changed'], t['unknown']) for t in found] == [([], [])]*3, found)
+        assets = json.loads((folder/'a30.png.sample.json').read_text())['assets']
+        name = next(n for n, a in assets.items() if a['role'] == 'clip')
+        file = project/'assets'/name
+        original = file.read_bytes()
+        try:
+            file.write_bytes(original+b'\0')
+            found = files()
+            stage.check('a changed file is named', any(name in w and 'was changed' in w for w in found[0]['changed']), found)
+        finally:
+            file.write_bytes(original)
+        old = folder/'b90.png.sample.json'
+        text = old.read_text()
+        old.write_text(json.dumps({k: v for k, v in json.loads(text).items() if k != 'models'}))
+        found = files()
+        stage.check('an old photo says what it does not know', found[1]['changed'] == [] and 'another model since b90.png' in ' '.join(found[1]['unknown']), found)
+        old.write_text(text)
+        source = 'jackdaw_scene_types::types::GltfSource'
+        actor = next(r for r in brp('world.query', data=dict(components=[source, 'bevy_ecs::name::Name'])) if r['components']['bevy_ecs::name::Name'] == 'Actor2')
+        path = actor['components'][source]['path']
+        brp('world.mutate_components', entity=actor['entity'], component=source, path='.path', value='models/other.glb')
+        found = files()
+        stage.check('another model is named', all(any('Actor2 has the model models/other.glb' in w for w in t['changed']) for t in found), found)
+        brp('world.mutate_components', entity=actor['entity'], component=source, path='.path', value=path)
+        editor.measure(20)
+
+        # Settings for other cuts.
+        change('second', cut=dict(end_fov=44), nodes=dict(Actor0={'shown': True, 'character.clip': 'talk'}, Actor1={'shown': True, 'character.face': 'smile=0.5'}))
+        editor.op('cut.clone', history=True, cut='second', name='third')
+        change('third', nodes=dict(Actor0={'character.clip': 'wave'}))
+        stage.show('acting', 0)
+        takes = {c: state(stage, c)['takes'] for c in ('acting', 'second', 'third')}
+        document = stage.document()
+        ask = dict(cut='acting', settings=json.dumps(dict(cut=['end_fov'], nodes=dict(Actor0=['character.clip'], Actor1=['character.face']))))
+        listed = report(editor.op('cut.spread', **ask))
+        rows = [(r['cut'], r['node'], r['setting'], r['old'], r['new'], r['from_the_scene']) for r in listed['changes']]
+        wanted = [('second', None, 'cut.end_fov', 44, 20, False), ('second', 'Actor0', 'character.clip', 'talk', 'wave', False), ('second', 'Actor1', 'character.face', 'smile=0.5', '', True),
+                  ('third', None, 'cut.end_fov', 44, 20, False), ('third', 'Actor1', 'character.face', 'smile=0.5', '', True)]
+        stage.check('the list has every old and new value', rows == wanted and not listed['done'] and listed['cuts'] == 2, rows)
+        stage.check('and changes nothing', stage.document() == document)
+        refused(stage, 'cut.spread', 'something changed since the list', **ask, confirm='0123456789abcdef')
+        refused(stage, 'cut.spread', 'something changed since the list', **ask, to='second', confirm=listed['confirm'])
+        change('third', cut=dict(start_fov=50))
+        refused(stage, 'cut.spread', 'something changed since the list', **ask, confirm=listed['confirm'])
+        stage.history('undo')
+        stage.check('a refusal changes nothing', stage.document() == document)
+        done = report(editor.op('cut.spread', history=True, **ask, confirm=listed['confirm']))
+        editor.measure(3)
+        now = {c: {n['name']: n['now']['character'] for n in state(stage, c)['nodes'] if n['name'] in ('Actor0', 'Actor1')} for c in ('acting', 'second', 'third')}
+        stage.check('with the code it is done', done['done'] and now['second'] == now['third'] and [now[c]['Actor0']['clip'] for c in now] == ['wave']*3 and now['second']['Actor1']['face'] == '' and state(stage, 'third')['cut']['end_fov'] == 20, now)
+        stage.check('no take is touched', {c: state(stage, c)['takes'] for c in takes} == takes)
+        after = stage.document()
+        stage.history('undo')
+        stage.check('it is one undo step', stage.document() == document)
+        stage.history('redo')
+        stage.check('and is redone', stage.document() == after)
+        refused(stage, 'cut.spread', 'have these settings already', **ask)
+        stage.history('undo')
+
+        # The window.
+        editor.op('take.choose', history=True, cut='acting', take=1)
+        editor.op('take.load', history=True, cut='acting', take=2)
+        document = stage.document()
+        editor.client.call('select', names=['Actor0'])
+        editor.editor_op('window.open', window_id='il_teatrino.compare')
+        editor.client.call('wait', frames=40)
+        mouse = Mouse(stage, port, ('Takes of ',), 1000)
+        shows = lambda *words: all(any(w in r[0] for r in mouse.labels()) for w in words)
+
+        def wait(*words):
+            for _ in range(60):
+                if shows(*words):
+                    return True
+                editor.client.call('wait', frames=5)
+            return False
+
+        def picture(name):
+            path = project/'window'/f'compare-{name}.png'
+            path.parent.mkdir(exist_ok=True)
+            subprocess.run(['import', '-window', 'root', str(path)], check=False)
+
+        images = lambda: brp('world.query', data=dict(components=['bevy_ui::widget::image::ImageNode', Mouse.NODE]))
+        stage.check('the window compares the good take with the current one', wait('Chosen: Take 1, frame 60', 'Take 2, frame 60') and shows('Actor0 character.clip: idle | wave'), [r[0] for r in mouse.labels()])
+        sizes = [r['components'][Mouse.NODE]['size'] for r in images()]
+        stage.check('with both pictures', len([s for s in sizes if s[0] > 300 and abs(s[0]/s[1]-1.5) < .02]) == 2, sizes)
+        picture('takes')
+        below = mouse.find('Right')[2]
+        mouse.press('Take 3', below)
+        stage.check('another take is a click', wait('Take 3, frame 10', 'show different ones'))
+        mouse.press('Take 2', below)
+        wait('Take 2, frame 60')
+        mouse.press('Save side by side')
+        stage.check('the button writes the picture and says where', wait('Both photos are in') and (project/'photos/two/acting-takes-1-2-1.png').is_file())
+        stage.check('so far nothing is written to the scene', stage.document() == document)
+        mouse.press('Choose take 2')
+        stage.check('a take is chosen below its picture', wait('Chosen: Take 2') and wait('Choose take 1'))
+        stage.history('undo')
+        wait('Chosen: Take 1')
+        mouse.press('List changes')
+        stage.check('the list needs a setting', wait('Choose a setting first'))
+        mouse.press('Camera at the end')
+        mouse.press('Actor0 character.clip')
+        mouse.press('List changes')
+        stage.check('and a cut', wait('Choose a cut to change first'))
+        mouse.press('All cuts')
+        mouse.press('List changes')
+        stage.check('then it shows what would change', wait('second: Actor0 character.clip: talk -> wave', 'Change all 3') and stage.document() == document, [r[0] for r in mouse.labels()])
+        picture('spread')
+        mouse.press('Change all 3')
+        editor.client.call('wait', frames=10)
+        stage.check('and one more click does it', state(stage, 'second')['cut']['end_fov'] == 20 and not shows('Change all 3'))
+        stage.history('undo')
+        stage.check('as one undo step', stage.document() == document)
+        mouse.press('List changes')
+        wait('Change all 3')
+        change('second', cut=dict(start_fov=51))
+        mouse.press('Change all 3')
+        stage.check('an old list is refused with the reason', wait('something changed since the list') and state(stage, 'second')['cut']['end_fov'] == 44)
+        stage.history('undo')
+
+        # The marks.
+        wait('Take 1, frame 60')
+        stage.check('a take of this scene has no mark', not shows('Scene changed'))
+        editor.client.call('apply_bsn', source='#Stone\nbevy_transform::components::transform::Transform\n')
+        stage.check('a take from before a scene change says so', wait('Scene changed: other objects of the scene were added'), [r[0] for r in mouse.labels()])
+        picture('changed')
+        said = report(editor.op('take.check'))
+        loaded = report(editor.op('take.load', history=True, take=1))['loaded']['problems']
+        stage.check('with the words of loading it', said['scene'][0]['changed'] == loaded != [], (said['scene'], loaded))
+        stage.history('undo')
+        editor.editor_op('window.open', window_id='il_teatrino.panel')
+        editor.client.call('wait', frames=40)
+        mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+        stage.check('the panel marks the takes', wait('Take 1, 2 photos, scene changed', 'Take 3, scene changed'), [r[0] for r in mouse.labels()])
+        mouse.press('Check files')
+        stage.check('and checks their files', wait('The files of all photos are as they were'))
+        picture('panel')
+    return stage.checks
+
+
 def wait_level(stage, level):
     for _ in range(100):
         stage.editor.measure(5)
@@ -1618,15 +1825,15 @@ def cast(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'panel', 'cast', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'compare', 'panel', 'cast', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
     folder = out/'acting'/args.part
     folder.mkdir(parents=True, exist_ok=True)
     project = prepare(out)
-    if args.part in ('replay', 'cuts', 'takes', 'export', 'order'):
-        checks = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order)[args.part](out, folder, project, args.port)
+    if args.part in ('replay', 'cuts', 'takes', 'export', 'order', 'compare'):
+        checks = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order, compare=compare)[args.part](out, folder, project, args.port)
     else:
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
         source = Path(__file__).resolve().parents[2]/'tests/assets'/MANNEQUIN
