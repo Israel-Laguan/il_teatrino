@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials can have their own values.
 - `il_teatrino.cut.get` and `il_teatrino.cut.change`: read a cut with a fingerprint, and change several things as one undo step.
 - [Takes](docs/CUTS.md#takes): a photo keeps everything the cut shows. Load, choose, hide or start again from one.
+- [Frames for a video](docs/CUTS.md#frames-for-a-video): `il_teatrino.cut.export`, `il_teatrino.cut.export_stop` and buttons in the panel write a cut as numbered pictures. `tools.rendering.encode` makes an MP4 of them.
 - `il_teatrino.cut.clone`, `il_teatrino.cut.erase` and `il_teatrino.character.duplicate`, each as one undo step.
 - Takes, single frames, clone, erase and a note for the cut in the panel.
 - Cuts can play clips from Jackdaw's timeline on their playhead.

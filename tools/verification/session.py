@@ -176,6 +176,24 @@ class Session:
         self.wait_file(manifest, 60)
         return json.loads(manifest.read_text())
 
+    def exported(self):
+        """How far the export of frames is, or how the last one ended."""
+        return json.loads(json.loads(self.op('cut.readiness'))['reports'][0])['export']
+
+    def export(self, folder, width, height, seconds=30, **params):
+        """Write a cut as numbered frames and wait until the folder is complete. `seconds` is for each frame."""
+        self.op('cut.export', path=str(folder), width=width, height=height, **params)
+        done, since = 0, clock()
+        while (now := self.exported())['state'] == 'running':
+            if now['done'] != done:
+                done, since = now['done'], clock()
+            if clock()-since > seconds:
+                raise TimeoutError(now)
+            time.sleep(.2)
+        if now['state'] != 'complete':
+            raise RuntimeError(now)
+        return now
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

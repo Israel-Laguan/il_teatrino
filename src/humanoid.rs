@@ -601,7 +601,16 @@ pub fn inspect_contacts(In(a): In<OperatorParameters>, w: &mut World) -> Operato
     write_json(w, &a, "contacts", &data)
 }
 #[operator(id = "il_teatrino.animation.play", allows_undo = false, label = "Play", params(), description = "Play active cut at 30 authored frames per second.")]
-pub fn play(_: In<OperatorParameters>, mut t: ResMut<Transport>, mut state: ResMut<ActiveCutState>) -> OperatorResult {
+pub fn play(
+    _: In<OperatorParameters>,
+    mut t: ResMut<Transport>,
+    mut state: ResMut<ActiveCutState>,
+    exporting: Option<Res<capture::export::Exporting>>,
+    mut commands: Commands,
+) -> OperatorResult {
+    if exporting.is_some_and(|e| e.running()) {
+        return cannot(&mut commands, "play", capture::export::RUNNING);
+    }
     if state.t >= 1. {
         state.t = 0.
     }

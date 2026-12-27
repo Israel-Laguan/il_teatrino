@@ -80,26 +80,33 @@ pub(super) fn check_free(out: &str, cel: bool, preview: bool) -> std::io::Result
     }
     Ok(())
 }
-/// A name for the next photo: `photos/SCENE/CUT-fFRAME-NUMBER.png` in the project of the scene.
-pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {
+/// A name for a file, whatever the scene or the cut is called.
+pub(super) fn clean(name: &str) -> String {
+    name.chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '_' }).collect()
+}
+/// `KIND/SCENE` in the project of the scene.
+pub(super) fn project_folder(scene: &str, kind: &str) -> Option<std::path::PathBuf> {
     let scene = Path::new(scene);
     let project = scene.ancestors().find(|a| a.file_name().is_some_and(|n| n == "assets")).and_then(Path::parent).or(scene.parent())?;
-    let clean = |s: &str| s.chars().map(|c| if c.is_alphanumeric() || "-_".contains(c) { c } else { '_' }).collect::<String>();
-    let folder = project.join("photos").join(clean(&scene.file_stem()?.to_string_lossy()));
+    Some(project.join(kind).join(clean(&scene.file_stem()?.to_string_lossy())))
+}
+/// A name for the next photo: `photos/SCENE/CUT-fFRAME-NUMBER.png` in the project of the scene.
+pub(super) fn free_path(scene: &str, cut: &str, frame: u32) -> Option<String> {
+    let folder = project_folder(scene, "photos")?;
     fs::create_dir_all(&folder).ok()?;
     // Free for all images, so that it does not matter which ones the photo has.
     let free = |p: &String| check_free(p, true, false).is_ok() && check_output_ownership(p, true).is_ok() && !Path::new(&journal_path(p)).exists();
     (1..10_000).map(|i| folder.join(format!("{}-f{frame:03}-{i}.png", clean(cut))).to_string_lossy().into_owned()).find(free)
 }
 
-fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {
+pub(super) fn write_synced(path: &str, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = fs::File::create(path)?;
     file.write_all(bytes)?;
     file.sync_all()
 }
 
 /// Make earlier renames in the output directory durable.
-fn sync_directory(out: &str) {
+pub(super) fn sync_directory(out: &str) {
     #[cfg(unix)]
     {
         let dir = Path::new(out).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));

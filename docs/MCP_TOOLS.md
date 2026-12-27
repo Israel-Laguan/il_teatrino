@@ -119,6 +119,15 @@ The blocks below are **MCP tool calls**, expressed as a tool name and JSON argum
 
 Frames are zero-based: a 48-frame cut has frames 0–47. `cut.apply` also accepts `t` in the range 0–1 or `which` as `start`, `mid`, or `end`. Capture dimensions default to 960 × 402, are limited to 1–4096 pixels per side, and the path must end in `.png`. See [src/lib.rs](../src/lib.rs) and [src/capture.rs](../src/capture.rs).
 
+## Example: export frames for a video
+
+```text
+call_operator
+{"id":"il_teatrino.cut.export","history":false,"params":{"cut":"CUT-01","width":1440,"height":1440}}
+```
+
+It reports the `folder` and the number of `frames`, and returns at once. Ask `il_teatrino.cut.readiness` for `export` until its `state` is no longer `running`. `complete` means that every frame is in the folder. `stopped` comes with a `reason`, and with the folder ending in `.partial` that has the frames so far. `il_teatrino.cut.export_stop` stops it. Meanwhile, do not edit the cut: a change of the picture ends the export. See [frames for a video](CUTS.md#frames-for-a-video).
+
 ## Example: key an actor's performance
 
 With an active cut and a compatible, uniquely named `IlTeatrinoCharacter` actor `Actor0`, key a facial channel at an absolute frame:

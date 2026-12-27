@@ -12,6 +12,8 @@ pub(super) enum Do {
     Clone,
     Erase,
     Photo,
+    Export,
+    StopExport,
     Choose,
     Hide,
     Retake,
@@ -26,6 +28,9 @@ pub(super) struct TakeList(Option<Vec<(u32, String, bool)>>);
 /// Which take has what the cut shows now.
 #[derive(Component)]
 pub(super) struct Now;
+/// How far the export of frames is.
+#[derive(Component)]
+pub(super) struct Progress;
 #[derive(Component)]
 pub(super) struct NoteRow;
 /// The note field, with the cut and the note that it shows.
@@ -56,6 +61,9 @@ pub(crate) fn section(col: &mut ChildSpawner) {
     col.spawn((TakeList::default(), Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }));
     row(col, &[("Take photo", Do::Photo), ("Choose take", Do::Choose), ("Retake", Do::Retake), ("Hide take", Do::Hide)]);
     col.spawn((Text::new(""), TextColor(Color::srgb(1., 0.6, 0.4)), acting::Line::Note));
+    col.spawn(Text::new("Frames for a video"));
+    row(col, &[("Export frames", Do::Export), ("Stop export", Do::StopExport)]);
+    col.spawn((Text::new(""), Progress));
     col.spawn(Text::new("Note of the cut"));
     col.spawn((NoteRow, Node { min_width: px(160), ..default() }));
 }
@@ -126,6 +134,13 @@ pub(super) fn saved(w: &mut World, mut next: Local<f32>) {
     }
 }
 
+pub(super) fn progress(exporting: Option<Res<capture::export::Exporting>>, mut lines: Query<&mut Text, With<Progress>>) {
+    let Some(exporting) = exporting else { return };
+    for mut line in &mut lines {
+        line.set_if_neq(Text(exporting.line()));
+    }
+}
+
 pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Commands, mut transport: ResMut<humanoid::Transport>) {
     let Ok(what) = buttons.get(event.entity).copied() else { return };
     if let Do::Step(_) = what {
@@ -137,6 +152,8 @@ pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Comm
             Do::Clone => (cuts::copy::CutCloneOp::ID, vec![]),
             Do::Erase => (cuts::copy::CutEraseOp::ID, vec![]),
             Do::Photo => (capture::CaptureOp::ID, vec![]),
+            Do::Export => (capture::export::ExportOp::ID, vec![]),
+            Do::StopExport => (capture::export::ExportStopOp::ID, vec![]),
             Do::Choose => (takes::TakeChooseOp::ID, vec![]),
             Do::Hide => (takes::TakeHideOp::ID, vec![]),
             Do::Retake => (takes::TakeRetakeOp::ID, vec![]),
