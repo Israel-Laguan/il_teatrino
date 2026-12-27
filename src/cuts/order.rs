@@ -152,9 +152,7 @@ impl Reel {
         self.on
     }
     pub fn stop(&mut self) {
-        if self.on {
-            *self = Self::default();
-        }
+        *self = Self::default();
     }
     pub fn line(&self) -> String {
         self.words.clone()
@@ -232,10 +230,14 @@ pub fn play(world: &mut World) {
         return show(world, cut, sequence::frame(t, frames) / sequence::FPS);
     }
     if let Some(since) = world.resource::<Reel>().waiting {
-        if !world.run_system_cached_with(capture::cast_ready, name.clone()).unwrap_or(true) {
+        // Until the cut is resolved, the actors are still those of the one before.
+        let resolved = world.get_resource::<OnStage>().is_none_or(|s| s.cut.as_ref() == Some(&name));
+        if !resolved || !world.run_system_cached_with(capture::cast_ready, name.clone()).unwrap_or(true) {
             if since.elapsed() > LOADING {
-                end(world, format!("Stopped at {name}: its actors did not load"));
+                return end(world, format!("Stopped at {name}: its actors did not load"));
             }
+            // The camera can follow an actor that only now gets to its place.
+            _ = world.run_system_cached_with(apply_cut_at, (cut, t));
             return;
         }
         // The first frame is on screen now, and its time starts.
@@ -323,6 +325,34 @@ mod tests {
     }
 
     #[test]
+    fn it_does_not_count_the_actors_of_the_cut_before() {
+        let mut app = stage(&[("a", 31, 0), ("b", 31, 0)]);
+        // The command can come after the cut of this update was resolved.
+        app.insert_resource(OnStage { cut: Some("b".into()), ..default() });
+        assert!(play_all(In(default()), app.world_mut()).is_finished());
+        after(&mut app, 0.);
+        assert!(app.world().resource::<Reel>().waiting.is_some());
+        app.insert_resource(OnStage { cut: Some("a".into()), ..default() });
+        after(&mut app, 0.);
+        assert!(app.world().resource::<Reel>().waiting.is_none());
+    }
+
+    #[test]
+    fn the_camera_follows_an_actor_while_the_cut_loads() {
+        let mut app = stage(&[("a", 31, 0)]);
+        let cut = find(app.world_mut(), "a").unwrap();
+        app.world_mut().entity_mut(cut).insert(camera::IlTeatrinoLens { follow_entity: "Walker".into(), ..default() });
+        let walker = app.world_mut().spawn((Name::new("Walker"), GlobalTransform::IDENTITY)).id();
+        let view = app.world_mut().spawn((jackdaw_extension::viewport::MainViewportCamera, Transform::IDENTITY, Projection::default())).id();
+        app.world_mut().spawn(Shown(IlTeatrinoTrack { cut: "a".into(), ..default() }));
+        assert!(play_all(In(default()), app.world_mut()).is_finished());
+        *app.world_mut().get_mut::<GlobalTransform>(walker).unwrap() = GlobalTransform::from_xyz(5., 0., 0.);
+        after(&mut app, 0.);
+        assert!(app.world().resource::<Reel>().waiting.is_some());
+        assert_eq!(app.world().get::<Transform>(view).unwrap().translation.x, 5.);
+    }
+
+    #[test]
     fn it_waits_for_actors_and_follows_other_commands() {
         let mut app = stage(&[("a", 31, 0), ("b", 31, 0)]);
         let actor = app.world_mut().spawn(Shown(IlTeatrinoTrack { cut: "b".into(), ..default() })).id();
@@ -352,6 +382,8 @@ mod tests {
         app.world_mut().resource_mut::<Reel>().waiting = std::time::Instant::now().checked_sub(LOADING * 2);
         after(&mut app, 0.);
         assert!(app.world().resource::<Reel>().line().contains("Stopped at b"));
+        app.world_mut().resource_mut::<Reel>().stop();
+        assert_eq!(app.world().resource::<Reel>().line(), "");
         assert!(!app.world().resource::<humanoid::Transport>().0);
     }
 }

@@ -413,7 +413,7 @@ Checked on 2026-12-27 with `acting export`, in Jackdaw 0.20.2 with the packed an
 
 ### Order and timeline
 
-Checked on 2026-12-27 with `acting order`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 38 checks, by hand and through MCP.
+Checked on 2026-12-27 with `acting order`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 39 checks, by hand and through MCP.
 
 - **Order:** an old scene shows its cuts by name and is not changed. A move is one undo step, is there after a restart, and leaves the fingerprint and the take of a cut as they were.
 - **Play all** showed three cuts in their order, through the camera of each, and stopped at the end. Pause and Play end it, and it is refused during an export. The scene is unchanged.

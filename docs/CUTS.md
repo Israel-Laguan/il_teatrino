@@ -85,7 +85,7 @@ Cuts have an order, which the panel shows. **Earlier** and **Later** move the ac
 - The order is in no take, so moving a cut never makes a take look out of date.
 - The first move in a core scene copies the cameras of its cuts to the document, like [every first change](#cuts-of-a-core-scene).
 
-**Play all** plays the cuts one after the other through their cameras, for as long as their exported frames would. It waits at each cut until its actors are loaded. If they do not load in 30 seconds, it stops and says at which cut. **Pause**, the slider or a click on a cut stop it. **Play** still plays only the active cut, and leaves the viewport where it is.
+**Play all** plays the cuts one after the other through their cameras, for as long as their exported frames would. It waits at each cut until its actors are loaded. If they do not load in 30 seconds, it stops and says at which cut. **Pause**, the slider, **Earlier**, **Later** or a click on a cut stop it. **Play** still plays only the active cut, and leaves the viewport where it is.
 
 `cut.list` reports the order with lengths, labels and takes.
 
@@ -94,8 +94,8 @@ Cuts have an order, which the panel shows. **Earlier** and **Later** move the ac
 **Export timeline**, or `cut.export_otio`, writes the order as [OpenTimelineIO](https://opentimelineio.readthedocs.io/), with one clip for each cut at 30 frames a second. Video editors that read it can go on from there.
 
 - Each clip points to the newest complete export of its cut in `exports/SCENE/`. So [export the frames](#frames-for-a-video) first, without a `path` of your own.
-- An export counts only if it has the whole cut as it is now, with the current post-processing. The report and the panel name every cut without one, and that clip has no media.
-- The paths are relative, so move the file and the exports together. A file is never replaced.
+- An export counts only if it has the whole cut as it is now, with the current post-processing, and every frame with its size. The tool that makes the film also compares the checksums. The report and the panel name every cut without one, and that clip has no media.
+- The paths are relative, so move the file and the exports together. Only if they are on different drives, the paths are whole, and moving breaks them. A file is never replaced.
 
 To make one film from all cuts, give the timeline to the same tool. All exports need the same size.
 

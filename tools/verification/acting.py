@@ -1119,6 +1119,11 @@ def order(out, folder, project, port):
         while listed()['play_all']:
             editor.client.call('wait', frames=5)
         stage.check('and nothing is written', stage.document() == document)
+        stage.show('acting', 0)
+        editor.op('animation.play_all', **{'from': 'acting'})
+        mouse.press('Later')
+        editor.client.call('wait', frames=6)
+        stage.check('moving a cut stops it', listed()['play_all'] is None)
         checks.update(stage.checks)
     editor = Session(out/'profile', 'empty.bsn', log='order2.log', port=port, size=SMALL)
     stage = Stage(editor, folder)

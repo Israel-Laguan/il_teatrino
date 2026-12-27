@@ -104,11 +104,13 @@ class Encode(unittest.TestCase):
         path = write(clip('../my%20shot%232/'), clip('../shot-1/', 1, 3))
         self.assertEqual(encode.encode(path, self.work/'film.mp4')['nb_read_frames'], '8')
         encode.subprocess.run(['ffmpeg', '-v', 'error', '-i', self.work/'film.mp4', self.work/'film-%d.png'], check=True)
-        red = []
+        seen = []
         for i in range(1, 9):
             with Image.open(self.work/f'film-{i}.png') as picture:
-                red.append(picture.convert('RGB').getpixel((30, 15))[0])
-        self.assertTrue(max(red[:5]) < 40 and red[5] < red[6] < red[7] and red[5] > 90, red)
+                seen.append(picture.convert('RGB').getpixel((30, 15))[:2])
+        # Five green frames, and then the red ones 4 to 6. A video changes colours a little.
+        for (red, green), wanted in zip(seen, [(0, 200)]*5+[(120, 0), (150, 0), (180, 0)], strict=True):
+            self.assertTrue(abs(red-wanted[0]) < 15 and abs(green-wanted[1]) < 15, seen)
         for words, bad in [('no exported frames', clip('', schema='MissingReference.1')), ('needs 6 frames', clip('../shot-1/', 0, 6)), ('not a complete export', clip('../nobody/'))]:
             with self.assertRaisesRegex(ValueError, words):
                 encode.encode(write(bad), self.work/'other.mp4')

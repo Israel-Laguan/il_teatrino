@@ -23,7 +23,9 @@ fn exports(parent: &Path) -> Vec<Media> {
         let sequence: Value = serde_json::from_slice(&fs::read(&list).ok()?).ok()?;
         let frames = sequence["frames"].as_array()?;
         let whole = sequence["from"] == 0 && sequence["to"].as_u64()? + 1 == sequence["duration_frames"].as_u64()?.max(1);
-        let there = |f: &Value| f["file"].as_str().is_some_and(|name| folder.join(name).is_file());
+        // Checksums of all frames would take long. The tool that makes the video compares them.
+        let there =
+            |f: &Value| fs::metadata(folder.join(f["file"].as_str().unwrap_or_default())).is_ok_and(|m| m.is_file() && Some(m.len()) == f["bytes"].as_u64());
         let written = fs::metadata(&list).and_then(|m| m.modified()).ok()?;
         (whole && frames.len() as u64 == sequence["to"].as_u64()? + 1 && frames.iter().all(there)).then_some(Media { folder, written, sequence })
     };
@@ -165,7 +167,7 @@ mod tests {
     fn sequence(dir: &Path, name: &str, change: impl FnOnce(&mut Value)) {
         let folder = dir.join(name);
         fs::create_dir_all(&folder).unwrap();
-        let mut all = json!({"node": "2", "cut": "shot", "settings": "now", "from": 0, "to": 1, "duration_frames": 2, "frames": [{"file": "0000.png"}, {"file": "0001.png"}]});
+        let mut all = json!({"node": "2", "cut": "shot", "settings": "now", "from": 0, "to": 1, "duration_frames": 2, "frames": [{"file": "0000.png", "bytes": 1}, {"file": "0001.png", "bytes": 1}]});
         change(&mut all);
         ["0000.png", "0001.png"].iter().for_each(|f| fs::write(folder.join(f), "x").unwrap());
         fs::write(folder.join("sequence.json"), all.to_string()).unwrap();
@@ -182,6 +184,7 @@ mod tests {
         sequence(&dir, "other", |s| s["node"] = json!("3"));
         sequence(&dir, "gone", |_| {});
         fs::remove_file(dir.join("gone/0001.png")).unwrap();
+        sequence(&dir, "cut-short", |s| s["frames"][1]["bytes"] = json!(2));
         assert_eq!(find("now"), Err("it has no complete export"));
         sequence(&dir, "old", |s| s["settings"] = json!("before"));
         assert_eq!(find("now"), Err("it was changed since its last export"));

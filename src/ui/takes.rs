@@ -161,7 +161,8 @@ pub(super) fn progress(exporting: Option<Res<capture::export::Exporting>>, mut l
 
 pub(super) fn press(event: On<Activate>, buttons: Query<&Do>, mut commands: Commands, mut transport: ResMut<humanoid::Transport>) {
     let Ok(what) = buttons.get(event.entity).copied() else { return };
-    if let Do::Step(_) = what {
+    // Which cut is active changes while all of them play.
+    if let Do::Step(_) | Do::Move(_) = what {
         transport.0 = false;
     }
     commands.queue(move |w: &mut World| {
