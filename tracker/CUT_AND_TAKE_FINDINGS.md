@@ -1,6 +1,6 @@
 # Scene, cut and take findings
 
-Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. The [decisions](#decisions) are approved. What is built since is in [Settings per cut](../docs/CUTS.md). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. The [phases](#phases) are built, except for the search across scenes: PR-013, PR-014 and PR-016 are [merged](prs/README.md#merged-plans). Only the port to the next Jackdaw is open, in [PR-015](prs/PR-015.md). Notes of 2026-12-27 say what has changed since the research.
+Research notes and a design proposal, checked 2026-12-24 against Jackdaw 0.20.2 and Il Teatrino `ecf956d`. The [decisions](#decisions) are approved. What is built since is in [Settings per cut](../docs/CUTS.md). The two spikes, [T-095](#spike-t-095) and [T-096](#spike-t-096), were run on 2026-12-25 against `1b5cf6a` and **both passed**. The [phases](#phases) are built, except for the search across scenes: PR-013, PR-014 and PR-016 are [merged](prs/README.md#merged-plans). The port to the next Jackdaw is open, in [PR-015](prs/PR-015.md), and what else is open is in [TASKS.md](TASKS.md). Notes of 2026-12-27 say what has changed since the research.
 
 **[C]** means confirmed in documentation or source, **[I]** inferred, **[U]** unknown and **[R]** seen in the running editor. No tool was run for the research, so [C] means that a source says so, not that it was seen working.
 
@@ -153,7 +153,7 @@ Jackdaw had no release after 0.20.2, and `main` showed no sequencer work as of 2
 
 ## Phases
 
-All three were built by 2026-12-27, except that the search only covers the open scene (T-127 in [TASKS.md](TASKS.md)).
+All three were built by 2026-12-27, except that the search only covers the open scene (T-127 in [TASKS.md](TASKS.md)). A contact sheet is also lost after a rename without saving (T-129).
 
 1. **Smallest useful version:** settings stored on the cut under permanent ids, with old scenes migrated; `cut.get`, `cut.change`, clone and erase; photos that create takes; load and choose a take; one note field; reasons on every refusal.
 2. **Next:** side-by-side compare, "scene changed" marks, "Apply to other cuts", labels and search, note ticks, contact sheet, file clean-up.
@@ -187,7 +187,16 @@ All three were built by 2026-12-27, except that the search only covers the open 
 - **`smirking` stays as it is (T-062).** Every correction showed the teeth again.
 - **Large pictures stay out of git.** The scenes, the tool and a manifest with checksums are in it.
 
-**Kept from the plan of PR-016:** [otio.rs](../src/cuts/otio.rs) writes the JSON of the timeline itself, so that nothing new is linked.
+**Approved for PR-016 on 2026-12-27.** [Settings per cut](../docs/CUTS.md) describes them:
+
+1. A cut of one frame keeps showing its end after Play, and an export shows its end too.
+2. Ticks on notes go into the text of the note. Old notes stay as they are.
+3. An export that stops keeps its frames in a folder ending in `.partial`.
+4. The clean-up lists files first, and moves them to a trash folder. Emptying it is a second listed step.
+5. The place of a cut in the order gets its own component. A new field of `IlTeatrinoCut` would change the print of every take.
+6. Search across scenes is not part of it (T-127).
+
+One choice of the code is not explained there: [otio.rs](../src/cuts/otio.rs) writes the JSON of the timeline itself, so that nothing new is linked.
 
 ## Riskiest assumptions
 

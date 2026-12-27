@@ -450,7 +450,7 @@ Checked on 2026-12-27 with `acting files`, in Jackdaw 0.20.2 with the packed and
 
 Checked on 2026-12-27 with `acting models`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 23 checks of four models: an avatar, the mannequin, a crate without a rig, and an avatar without a head joint and with a missing texture.
 
-- **The same report everywhere:** `model.inspect`, `model.capabilities` and `model.validate` say the same as the `inspect` tool, for a named actor and for the selected one. So does the panel, line by line.
+- **The same report everywhere:** `model.inspect`, `model.capabilities` and `model.validate` say the same as the `inspect` tool. The first and the last were called with a name, and `model.capabilities` for the selected actor. So does the panel, line by line.
 - **One known difference:** the 16th digit of a decimal number in the tag of a model can differ, because the tool reads decimals more exactly than the editor.
 - **From the scene:** 17 of 17 controls for the avatar, 16 for the one without a head, and none for the two models without a clip, as [documented](MODEL_TOOLS.md#in-jackdaw).
 - **Not tested:** replacing a model file while the editor runs, other graphics drivers, macOS and Windows.
