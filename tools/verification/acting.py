@@ -368,10 +368,22 @@ def replay(out, folder, project, port):
 
 def faces(out, folder, project, port):
     """Mannequins far from each other, each with a cut and an expression of its own. A cut to one has to look like a scene that opens on it."""
-    with tempfile.TemporaryDirectory() as made:
-        # The parts of a face are not in the repository.
-        subprocess.run([sys.executable, '-m', 'tools.generators.gen_canonical_v1'], cwd=REPO_ROOT, env=os.environ | dict(JACKDAW_WORKSPACE=made), check=True, capture_output=True)
-        shutil.copytree(Path(made)/'demo-project/assets/models/canonical', project/'assets/models/canonical', dirs_exist_ok=True)
+    models, scene = project/'assets/models/canonical', project/'assets/scenes/faces.bsn'
+    before = set(models.rglob('*'))
+    try:
+        with tempfile.TemporaryDirectory() as made:
+            # The parts of a face are not in the repository.
+            subprocess.run([sys.executable, '-m', 'tools.generators.gen_canonical_v1'], cwd=REPO_ROOT, env=os.environ | dict(JACKDAW_WORKSPACE=made), check=True, capture_output=True)
+            shutil.copytree(Path(made)/'demo-project/assets/models/canonical', models, dirs_exist_ok=True)
+        return enter(out, folder, port, scene)
+    finally:
+        # The other checks list the models and search the scenes of the project.
+        scene.unlink(missing_ok=True)
+        for path in sorted(set(models.rglob('*'))-before, reverse=True):
+            path.rmdir() if path.is_dir() else path.unlink()
+
+
+def enter(out, folder, port, scene):
     looks = dict(first='happy', second='surprised', third='angry', fourth='crying')
     vec = lambda *v: 'glam::Vec3 { x: %.4f, y: %.4f, z: %.4f }' % v
     pieces = ['''#Key
@@ -386,7 +398,7 @@ bevy_camera::visibility::Visibility::Inherited''', f'''#Shot{i}
 il_teatrino::IlTeatrinoCut {{
  name: "{cut}", duration_frames: 2, start_eye: {eye}, end_eye: {eye}, start_target: {target}, end_target: {target}, start_fov: 14.0, end_fov: 14.0,
 }}''']
-    (project/'assets/scenes/faces.bsn').write_text(EMPTY+'bevy_ecs::hierarchy::Children [\n'+'\n--\n'.join(pieces)+'\n]\n')
+    scene.write_text(EMPTY+'bevy_ecs::hierarchy::Children [\n'+'\n--\n'.join(pieces)+'\n]\n')
     checks, opened = {}, {}
 
     def picture(editor, name):
