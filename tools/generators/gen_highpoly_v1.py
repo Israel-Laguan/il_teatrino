@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from tools.generators import face_parts
+from tools.generators import face_parts, hair_parts
 
 
 def generate_mannequin_matte_texture(tex_dir: Path) -> bytes:
@@ -1164,15 +1164,6 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
     cavity_rgba = [0.055, 0.012, 0.016, 1.0]
     brow_rgba = [0.22, 0.16, 0.12, 1.0]
 
-    hair_styles = {
-        "straight": ([([0.0, top_y + 0.014, cz], [w_outer, 0.036, d_outer], None), ([0.0, cy + hh * 0.06, cz - d_outer * 0.50 - 0.012], [w_outer, hh * 0.92, 0.032], None), ([w_outer * 0.50 + 0.004, cy + hh * 0.08, cz - 0.015], [0.024, hh * 0.80, d_outer * 0.58], None), ([-(w_outer * 0.50 + 0.004), cy + hh * 0.08, cz - 0.015], [0.024, hh * 0.80, d_outer * 0.58], None)], ["hair_top", "hair_back", "hair_side", "hair_side"]),
-        "semibald": ([([w_outer * 0.50 + 0.005, cy - hh * 0.04, cz - 0.025], [0.026, hh * 0.42, d_outer * 0.58], None), ([-(w_outer * 0.50 + 0.005), cy - hh * 0.04, cz - 0.025], [0.026, hh * 0.42, d_outer * 0.58], None), ([0.0, cy - hh * 0.08, cz - d_outer * 0.50 - 0.010], [w_outer + 0.010, hh * 0.44, 0.030], None)], ["hair_fringe", "hair_fringe", "hair_fringe"]),
-        "ponytail": ([([0.0, top_y + 0.012, cz], [w_outer, 0.032, d_outer], None), ([0.0, cy + hh * 0.14, cz - d_outer * 0.50 - 0.008], [w_outer * 0.96, hh * 0.72, 0.026], None), ([0.0, cy + hh * 0.02, cz - d_outer * 0.50 - 0.038], [0.056, 0.040, 0.040], None), ([0.0, cy - hh * 0.36, cz - d_outer * 0.50 - 0.050], [0.052, 0.15, 0.048], None)], ["hair_top", "hair_top", "hair_top", "hair_tail"]),
-        "twintails": ([([0.0, top_y + 0.006, cz - 0.025], [w_outer * 0.98, 0.085, d_outer * 0.88], None), ([0.0, cy + hh * 0.28, cz + 0.025], [w_outer * 0.78, 0.05, 0.035], None), ([w_outer * 0.46, cy + hh * 0.15, cz - 0.045], [0.055, 0.055, 0.07], None), ([-w_outer * 0.46, cy + hh * 0.15, cz - 0.045], [0.055, 0.055, 0.07], None), ([w_outer * 0.48, cy - 0.015, cz - 0.075], [0.070, 0.11, 0.078], None), ([w_outer * 0.58, cy - 0.105, cz - 0.090], [0.075, 0.12, 0.080], None), ([w_outer * 0.43, cy - 0.195, cz - 0.060], [0.062, 0.09, 0.070], None), ([-w_outer * 0.48, cy - 0.015, cz - 0.075], [0.070, 0.11, 0.078], None), ([-w_outer * 0.58, cy - 0.105, cz - 0.090], [0.075, 0.12, 0.080], None), ([-w_outer * 0.43, cy - 0.195, cz - 0.060], [0.062, 0.09, 0.070], None)], ["hair_top", "hair_fringe", "hair_tie", "hair_tie", "hair_tail", "hair_tail", "hair_tail", "hair_tail", "hair_tail", "hair_tail"]),
-        # Rounded crown and temple puffs sit behind the forehead plane.
-        "afro": ([([0.0, top_y + 0.035, cz - 0.055], [hw + 0.10, 0.16, hd + 0.01], None), ([0.0, cy + 0.085, cz - 0.072], [hw + 0.12, 0.17, 0.17], None), ([0.0, cy + 0.125, cz + 0.025], [hw + 0.06, 0.075, 0.055], None), ([hw * 0.50 + 0.035, cy + 0.055, cz - 0.060], [0.07, hh * 0.66, 0.15], None), ([-(hw * 0.50 + 0.035), cy + 0.055, cz - 0.060], [0.07, hh * 0.66, 0.15], None)], ["hair_puff", "hair_puff", "hair_puff", "hair_puff", "hair_puff"]),
-        "curly": ([([0.0, top_y + 0.028, cz], [w_outer + 0.036, 0.058, d_outer + 0.028], None), ([w_outer * 0.50 + 0.018, cy + 0.035, cz - 0.015], [0.048, hh * 0.72, 0.078], None), ([-(w_outer * 0.50 + 0.018), cy + 0.035, cz - 0.015], [0.048, hh * 0.72, 0.078], None), ([0.0, cy + 0.015, cz - d_outer * 0.50 - 0.022], [w_outer + 0.042, hh * 0.78, 0.062], None)], ["hair_top", "hair_curl", "hair_curl", "hair_curl"]),
-    }
     facial_styles = {
         "light_stubble": ([([0.0, 0.022, face_z + 0.002], [hw * 0.88, 0.060, 0.008], None), ([0.0, 0.048, face_z + 0.002], [hw * 0.54, 0.016, 0.008], None)], stubble_rgba),
         "mustache": ([([0.0, 0.050, face_z + 0.008], [0.096, 0.022, 0.018], None), ([0.048, 0.044, face_z + 0.006], [0.018, 0.022, 0.016], None), ([-0.048, 0.044, face_z + 0.006], [0.018, 0.022, 0.016], None)], hair_rgba),
@@ -1194,16 +1185,18 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
         "sweat": ([([0.068, 0.148, face_z + 0.002], [0.014, 0.022, 0.010], None), ([0.068, 0.132, face_z + 0.003], [0.020, 0.016, 0.012], None)], [0.55, 0.86, 0.98, 1.0]),
     }
 
-    faces = [face_parts.Face(build_hp_regions(helpers["ADULT"], helpers["ADULT_RIG"], helpers["_morph_scales"], detail)["body_head"][0][0], helpers["ADULT_RIG"]["world_pos"]["head"]) for detail in ("lod0", "lod1")]
+    heads = [build_hp_regions(helpers["ADULT"], helpers["ADULT_RIG"], helpers["_morph_scales"], detail)["body_head"][0][0] for detail in ("lod0", "lod1")]
+    joint = helpers["ADULT_RIG"]["world_pos"]["head"]
+    faces, skulls = [face_parts.Face(rings, joint) for rings in heads], [hair_parts.Skull(rings, joint) for rings in heads]
     eye_colors = {"eye_sclera": white_rgba, "eye_iris": iris_rgba, "skin": skin_rgba, "eye_lash": lash_rgba, "eye_pupil": [0.025, 0.025, 0.035, 1.0], "eye_highlight": [1.0, 1.0, 1.0, 1.0]}
     result = {}
     for lod_idx, (u_segs, v_segs, suffix) in [(0, (18, 10, "")), (1, (10, 6, "_lod1"))]:
         hm, fm, nm, em, mm, fxm = {}, {}, {}, {}, {}, {}
-        for sid, (boxes, tags) in hair_styles.items():
+        for sid in hair_parts.GROWTH:
             rel = f"highpoly/hair/hair_{sid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"Hair_{sid}", [(boxes, hair_rgba, tags)],
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "hair", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, morph_targets=["hair_length"], mat_names=["hair"], roughness=0.72, exp=0.72 if sid == "afro" else 0.50)
+            face_parts.write(out_dir / rel, f"Hair_{sid}", hair_parts.build({"rest": skulls[lod_idx]}, sid, hair_rgba, lod_idx),
+                             {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "hair", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
+                             helpers, ["hair_length"], {"": 0.72})
             hm[sid] = f"models/canonical/{rel}"
         for sid, (boxes, rgba) in facial_styles.items():
             rel = f"highpoly/hair/facial_{sid}{suffix}.glb"
