@@ -83,7 +83,7 @@ Environment: Jackdaw 0.20.2, Intel Lunar Lake integrated GPU, Mesa 26.1.4, Linux
 
 ### Matrix and CelOutline
 
-**Not accepted yet. A person has to review the comparison sheets.** The numbers describe the difference, and no threshold grants acceptance.
+**The maintainer accepted the comparison sheets of 2026-12-28.** They were made before captures were drawn in the [order of the scene](#determinism). The numbers describe the difference, and no threshold grants acceptance.
 
 Both renderers drew the same evaluated camera, placement, lighting, pose and materials. All 12 cuts were compared at start, quarter, midpoint, three-quarter and end.
 
@@ -105,7 +105,7 @@ Both renderers drew the same evaluated camera, placement, lighting, pose and mat
 
 The worst frames are all from WALK-WIDE, where single pixels along the edge of the road differ. The editor needs 11 to 45 s for each sample there. Close everything else, because a capture gives up after 30 s.
 
-Errors and differences are in 8-bit channel steps. `metrics.json` lists every frame with its hashes. Its `accepted` field is empty: the review is not a part of the tool. The maintainer accepted the sheets of 2026-12-28.
+Errors and differences are in 8-bit channel steps. `metrics.json` lists every frame with its hashes. Its `accepted` field is empty, because the review is not a part of the tool.
 
 ### Determinism
 
