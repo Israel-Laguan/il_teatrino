@@ -110,7 +110,7 @@ Use `--dry-run` to see the losses first and `--json` for the full reports before
 - a clip would exceed its error
 - `--simplify` would miss its triangle budget by more than 10%. This happens on meshes that are already small. For example, the Rocketbox test character cannot use `cinematic --simplify`
 
-**Check `--simplify` by eye.** On the test models it keeps the outline, also while they walk. Shading becomes uneven: with `background` on collars, necks and mouths, and with `midground` on collars, where parts of the inside show as dark patches. Use `background` for distant characters only, and `midground` where nobody sees the collar up close. A person has not reviewed this yet.
+**Check `--simplify` by eye.** On the test models it keeps the outline, also while they walk. Shading becomes uneven: with `background` on collars, necks and mouths, and with `midground` on collars, where parts of the inside show as dark patches. So use both for distant characters only. The maintainer reviewed them for that on 2026-12-28, not for close shots.
 
 KTX2 textures lose their largest levels and are not compressed again, so one without smaller levels is refused if it is too large.
 
