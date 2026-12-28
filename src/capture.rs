@@ -13,6 +13,7 @@
 
 mod cel;
 pub mod depth_pass;
+mod draw_order;
 pub mod export;
 mod inputs;
 mod publish;
@@ -119,6 +120,7 @@ struct ExtractedEpoch(u64);
 pub fn install(app: &mut App) {
     use bevy::render::{Extract, ExtractSchedule, Render, RenderApp, RenderSystems, render_resource::PipelineCache};
     semantic_id_pass::install(app);
+    draw_order::install(app);
     let status = PipelineStatus::default();
     app.insert_resource(status.clone());
     app.init_resource::<CaptureReadiness>()
@@ -575,6 +577,7 @@ fn set_up(
             Camera { order: -5, clear_color: ClearColorConfig::Custom(Color::srgb(0.62, 0.68, 0.74)), ..default() },
             RenderTarget::from(target.clone()),
             Msaa::Off,
+            bevy::render::view::NoIndirectDrawing,
             AmbientLight { brightness: 400., ..default() },
             projection.clone(),
             cam_sample.to_transform(),
