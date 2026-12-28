@@ -107,7 +107,9 @@ def generate(shots, project, only=None, suffix=''):
 
     only limits the characters, for benchmarks.
     """
-    library = {a['id']: a for a in json.loads((SPIKE/'library.json').read_text())}
+    library = json.loads((SPIKE/'library.json').read_text())
+    # Older checkouts write the bare list.
+    library = {a['id']: a for a in (library['assets'] if isinstance(library, dict) else library)}
     models = project/'assets/models/matrix'
     (models/'shared').mkdir(parents=True, exist_ok=True)
     (project/'assets/scenes').mkdir(parents=True, exist_ok=True)

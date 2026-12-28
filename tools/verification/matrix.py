@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from tools.paths import RAGATTA_ROOT
 from tools.verification import matrix_scenes
-from tools.verification.session import Session, create_profile, install_extension, memory
+from tools.verification.session import SMALL as WINDOW, Session, create_profile, install_extension, memory
 
 CLI = RAGATTA_ROOT/'target/debug/ragatta-cli'
 SMALL, LARGE = (960, 402), (1920, 804)
@@ -91,7 +91,7 @@ def capture(out, only, label):
                 groups.setdefault(seg['scene'], []).append((seg, sample, sizes([s for _, s in pairs], sample)))
     log = []
     first = next(iter(groups))
-    with Session(out/'profile', first, log=f'{label}.log') as editor:
+    with Session(out/'profile', first, size=WINDOW, log=f'{label}.log') as editor:
         for scene, items in groups.items():
             seg = items[0][0]
             scene_sha256 = sha(out/'profile/project/assets/scenes'/scene)

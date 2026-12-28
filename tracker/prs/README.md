@@ -3,7 +3,7 @@
 | Plan | Status |
 | --- | --- |
 | [PR-015](PR-015.md) Jackdaw Update | Waits for the first stable Jackdaw after 0.20.2. Then it comes before anything else |
-| [PR-017](PR-017.md) Mannequin Quality | Not started |
+| [PR-017](PR-017.md) Mannequin Quality | Next |
 
 Single tasks need no plan. They are in [TASKS.md](../TASKS.md).
 
