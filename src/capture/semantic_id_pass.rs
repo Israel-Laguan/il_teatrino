@@ -33,7 +33,7 @@ impl AuxiliaryPasses {
 }
 
 #[derive(Component)]
-struct Proxy(Entity);
+pub(super) struct Proxy(pub(super) Entity);
 #[derive(Component)]
 pub(crate) struct DataCamera;
 
@@ -60,6 +60,7 @@ pub(super) fn spawn(commands: &mut Commands, still: Entity, images: &mut Assets<
             RenderTarget::from(target.clone()),
             projection.clone(),
             Msaa::Off,
+            bevy::render::view::NoIndirectDrawing,
             Tonemapping::None,
             DebandDither::Disabled,
             layers[index].clone(),
