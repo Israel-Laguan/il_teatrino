@@ -3,6 +3,7 @@
 python3 -m tools.verification.acting OUT commands     Each command is one undo step, undo and redo bring everything back, and inspecting changes nothing
 python3 -m tools.verification.acting OUT scenes       The same for creating a cut, changing a model and editing the cut of a core scene
 python3 -m tools.verification.acting OUT replay       Save, close, open again, restart and change the detail level, with two actors
+python3 -m tools.verification.acting OUT faces        Mannequins who come into view with a cut show their own face
 python3 -m tools.verification.acting OUT cuts         One actor with different settings in two cuts: every command, undo, redo, save, close, open and restart
 python3 -m tools.verification.acting OUT takes        Photos and takes, clone and erase, and a copy of an actor
 python3 -m tools.verification.acting OUT export       A cut as numbered frames: repeated, stopped, edited meanwhile, after a restart and as a video. Needs X11 and xdotool
@@ -21,10 +22,12 @@ It looks at the document, at the joints that the editor shows and at its answers
 import argparse
 import difflib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -360,6 +363,64 @@ def replay(out, folder, project, port):
         editor.measure(10)
         compare(stage, 'the scene is the same after a restart', first, look(stage))
         checks.update(stage.checks)
+    return checks
+
+
+def faces(out, folder, project, port):
+    """Mannequins far from each other, each with a cut and an expression of its own. A cut to one has to look like a scene that opens on it."""
+    with tempfile.TemporaryDirectory() as made:
+        # The parts of a face are not in the repository.
+        subprocess.run([sys.executable, '-m', 'tools.generators.gen_canonical_v1'], cwd=REPO_ROOT, env=os.environ | dict(JACKDAW_WORKSPACE=made), check=True, capture_output=True)
+        shutil.copytree(Path(made)/'demo-project/assets/models/canonical', project/'assets/models/canonical', dirs_exist_ok=True)
+    looks = dict(first='happy', second='surprised', third='angry', fourth='crying')
+    vec = lambda *v: 'glam::Vec3 { x: %.4f, y: %.4f, z: %.4f }' % v
+    pieces = ['''#Key
+bevy_light::directional_light::DirectionalLight { illuminance: 8000.0 }
+bevy_transform::components::transform::Transform { rotation: glam::Quat { x: -0.35, y: 0.35, z: 0.14, w: 0.85 } }''']
+    for i, cut in enumerate(looks):
+        eye, target = vec(40*i, 1.62, 1.6), vec(40*i, 1.62, 0)
+        pieces += [f'''#Actor{i}
+jackdaw_scene_types::types::GltfSource {{ path: "{MANNEQUIN}", scene_index: 0 }}
+bevy_transform::components::transform::Transform {{ translation: {vec(40*i, 0, 0)} }}
+bevy_camera::visibility::Visibility::Inherited''', f'''#Shot{i}
+il_teatrino::IlTeatrinoCut {{
+ name: "{cut}", duration_frames: 2, start_eye: {eye}, end_eye: {eye}, start_target: {target}, end_target: {target}, start_fov: 14.0, end_fov: 14.0,
+}}''']
+    (project/'assets/scenes/faces.bsn').write_text(EMPTY+'bevy_ecs::hierarchy::Children [\n'+'\n--\n'.join(pieces)+'\n]\n')
+    checks, opened = {}, {}
+
+    def picture(editor, name):
+        editor.capture(folder/f'{name}.png', 320, 320)
+        return pixels(folder/f'{name}.png')
+
+    with Session(out/'profile', 'empty.bsn', log='faces.log', port=port, size=SMALL) as editor:
+        editor.open('faces.bsn', 'first', 0)
+        editor.measure(60)
+        for i, look in enumerate(looks.values()):
+            dress = lambda op, **params: editor.op(f'canonical.{op}', history=True, entity=f'Actor{i}', **params)
+            dress('set_quality', quality='midground')
+            for part in ('eye', 'mouth', 'nose'):
+                dress(f'set_{part}_style', style=dict(nose='straight').get(part, 'standard'))
+            dress('set_expression', preset=look, cut='scene')
+        editor.measure(30)
+        editor.client.call('save_scene')
+    for cut in looks:
+        with Session(out/'profile', 'empty.bsn', log='faces.log', port=port, size=SMALL) as editor:
+            stage = Stage(editor, folder)
+            editor.open('faces.bsn', cut, 0)
+            # Nothing reports when a mannequin has all its parts.
+            editor.measure(90)
+            opened[cut] = picture(editor, f'{cut}-opened')
+            if cut == 'fourth':
+                differ = [int((opened[a] != opened[b]).any(axis=2).sum()) for a in looks for b in looks if a < b]
+                stage.check('each expression is another one', min(differ) > 200, differ)
+                # Every cut twice, so that each actor also leaves the picture and returns.
+                for visit in (1, 2):
+                    for other in looks:
+                        stage.show(other, 0)
+                        seen = int((picture(editor, f'{other}-cut-{visit}') != opened[other]).any(axis=2).sum())
+                        stage.check(f'{other}: visit {visit} looks like the opened scene', seen == 0, f'{seen} other pixels')
+            checks.update(stage.checks)
     return checks
 
 
@@ -976,7 +1037,7 @@ def export(out, folder, project, port):
         stage.check('the frames make a video', (made['nb_read_frames'], made['height'], made['avg_frame_rate']) == ('20', 240, '30/1'), made)
         checks.update(stage.checks)
 
-    # Another session. T-005: now and then a pixel differs, and the cause is not known.
+    # Another session.
     editor, stage = start('export2.log')
     with editor:
         editor.open('two.bsn', 'acting', 2)
@@ -985,7 +1046,7 @@ def export(out, folder, project, port):
         found = differences(folder/'one', folder/'again')
         print('Another session:', found or 'every pixel is equal', flush=True)
         stage.check('another session has the same cameras, settings and files', setting(folder/'one') == setting(folder/'again'))
-        stage.check('and at most 2 other pixels, in at most 1 of 20 frames (T-005)', len(found) <= 1 and all(n <= 2 for _, n in found.values()), found)
+        stage.check('and the same pixels', not found, found)
         checks.update(stage.checks)
     return checks
 
@@ -2507,14 +2568,14 @@ def cast(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'compare', 'files', 'search', 'layout', 'panel', 'models', 'cast', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'faces', 'cuts', 'takes', 'export', 'order', 'compare', 'files', 'search', 'layout', 'panel', 'models', 'cast', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
     folder = out/'acting'/args.part
     folder.mkdir(parents=True, exist_ok=True)
     project = prepare(out)
-    parts = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order, compare=compare, files=files, search=search, layout=layout)
+    parts = dict(replay=replay, faces=faces, cuts=cuts, takes=takes, export=export, order=order, compare=compare, files=files, search=search, layout=layout)
     if args.part in parts:
         if args.part in ('search', 'layout'):
             two_cuts(project)

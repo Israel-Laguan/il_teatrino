@@ -13,6 +13,7 @@ mod hands;
 pub mod humanoid;
 mod metrics;
 mod model_report;
+mod morph_slots;
 mod performance;
 pub use performance::material_slots;
 pub mod post_process;
@@ -99,6 +100,7 @@ impl JackdawExtension for MyExtension {
             cuts::install(app);
             metrics::install(app);
             capture::install(app);
+            morph_slots::install(app);
             app.add_observer(canonical::detect_canonical_actors)
                 .add_observer(stage::preview::on_scene_opened)
                 .add_observer(stage::preview::on_scene_saved)

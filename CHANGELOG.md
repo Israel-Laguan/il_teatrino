@@ -82,6 +82,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **Mannequins that come into view with a cut show their own face.** Their eyes, mouth, brows and hair stood still, or showed the expression of another mannequin, until something about them changed. Scenes with several mannequins can look different for that reason: they show the expressions that were set.
+- **Captures of the same frame are equal in every editor session.** Where two surfaces have the same depth in a pixel, the picture could depend on which model loaded first. Such pixels can differ once from captures of earlier versions. [What was measured](docs/VERIFICATION.md#determinism).
 - **Crowds with automatic detail run faster.** An actor near the size where its detail changes made the editor replace all actors of the same file, every few frames.
 - The contact sheet stays in the Compare window when its scene gets another name after another tab was open.
 - The records of photos and exports list their actors in the same order in every session. The order could change between two starts.
