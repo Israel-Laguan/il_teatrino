@@ -1,6 +1,6 @@
 # Cut and take findings
 
-Why cuts, takes and labels work as they do. How to use them is in [Settings per cut](../docs/CUTS.md). All phases of the design are built, the search in all scenes last, on 2026-12-27.
+Why cuts, takes and labels work as they do. How to use them is in [Settings per cut](../docs/CUTS.md). All phases of the design are built. The search in all scenes was the last one, on 2026-12-27.
 
 The research of 2026-12-24 is in git: `git show 19db29e:tracker/CUT_AND_TAKE_FINDINGS.md`. It compares eleven tools with links, and has the proposed design, the journeys, the tables of what to build or reuse, the setup of both spikes, and what was not checked.
 

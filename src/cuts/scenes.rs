@@ -27,7 +27,11 @@ pub struct Found {
 impl Library {
     /// Look at the files again. Those that are as they were are not read again.
     pub fn look(&self, project: &Path) -> Self {
-        let (files, problems) = files::walk(project, &["bsn"], |folder| files::name(folder).starts_with('.'));
+        let (files, problems) = files::walk(project, &["bsn"], |folder| {
+            let name = files::name(folder);
+            // What tools make, also in a crate further down. A folder of assets can have any name.
+            name.starts_with('.') || ["target", "node_modules"].contains(&name.as_str()) && !folder.starts_with(project.join("assets"))
+        });
         let mut out: BTreeMap<_, _> = problems.into_iter().map(|(path, e)| (path, (0, None, Err(e.to_string())))).collect();
         for path in files {
             let about = std::fs::metadata(&path).ok();
@@ -380,14 +384,19 @@ impl Reader {
         }
         let part = |name: &str| parts.get(name);
         let Some((fields, _)) = part(std::any::type_name::<IlTeatrinoCut>()) else { return Ok(()) };
-        let text = |key: &str| if let Some(Item::Text(text)) = fields.get(key) { text.clone() } else { String::new() };
+        // A field that is not there is empty, but one of another kind means that this reader does not know the file.
+        let text = |key: &str| match fields.get(key) {
+            None => Ok(String::new()),
+            Some(Item::Text(text)) => Ok(text.clone()),
+            Some(_) => Err(format!("the {key} of a cut is not a text")),
+        };
         let whole = |fields: &BTreeMap<String, Item>, key: &str| match fields.get(key) {
             None => Ok(0),
             Some(Item::Number(n)) => n.parse::<u32>().map_err(|_| format!("the {key} of a cut is {n}, which is not a whole number")),
             Some(_) => Err(format!("the {key} of a cut is not a number")),
         };
         let cut =
-            IlTeatrinoCut { name: text("name"), beat: text("beat"), notes: text("notes"), duration_frames: whole(fields, "duration_frames")?, ..default() };
+            IlTeatrinoCut { name: text("name")?, beat: text("beat")?, notes: text("notes")?, duration_frames: whole(fields, "duration_frames")?, ..default() };
         let list = part(jackdaw_extension::scene::TAGS_TYPE_PATH).and_then(|t| t.1.first());
         let mut tags = Tags::default();
         if let Some(Item::List(all)) = list {
@@ -485,6 +494,7 @@ il_teatrino::IlTeatrinoCut { name: \"no\" }",
             ("a::B\n$", "line 2: '$' does not belong there"),
             ("/* a", "line 1: a comment does not end"),
             ("a::B { x: 1.2.3 }", "line 1: a number is missing"),
+            ("il_teatrino::IlTeatrinoCut { name: 7 }", "the name of a cut is not a text"),
             ("il_teatrino::IlTeatrinoCut { duration_frames: 1.5 }", "the duration_frames of a cut is 1.5, which is not a whole number"),
             ("il_teatrino::IlTeatrinoCut { duration_frames: -1 }", "the duration_frames of a cut is -1, which is not a whole number"),
             ("il_teatrino::IlTeatrinoCut { duration_frames: \"x\" }", "the duration_frames of a cut is not a number"),
@@ -518,26 +528,30 @@ il_teatrino::IlTeatrinoCut { name: \"no\" }",
         // Copies that a tool keeps are no scenes of the project.
         write(".jackdaw/a.bsn", SCENE);
         write("target/a.bsn", SCENE);
+        write("game/target/a.bsn", SCENE);
+        write("web/node_modules/b/a.bsn", SCENE);
+        write("assets/scenes/target/c.bsn", "#A\nil_teatrino::IlTeatrinoCut { name: \"goal\" }");
         let library = Library::default().look(&dir);
         let found = |library: &Library, s: &labels::Search| {
             let name = |f: &Found| f.cuts.iter().map(|c| format!("{}: {} {}", inside(&dir, &f.path), c.0, c.1.cut.name)).collect::<Vec<_>>();
             library.find(s).iter().flat_map(name).collect::<Vec<_>>()
         };
+        let goal = "assets/scenes/target/c.bsn: 1 goal";
         let [first, rain, other] = ["assets/scenes/a.bsn: 1 first", "assets/scenes/a.bsn: 2 rain \"one\"", "assets/scenes/more/b.bsn: 1 other"];
-        assert_eq!(found(&library, &search("", None)), [first, rain, other]);
+        assert_eq!(found(&library, &search("", None)), [first, rain, other, goal]);
         // By label and note, name, beat, and a whole label.
         assert_eq!(found(&library, &search("night", None)), [rain, other]);
         assert_eq!(found(&library, &search("RAIN", None)), [rain]);
         assert_eq!(found(&library, &search(" dawn ", None)), [first]);
         assert_eq!(found(&library, &search("", Some("night"))), [rain]);
-        assert_eq!(library.count(), 3);
+        assert_eq!(library.count(), 4);
         let problems: Vec<_> = library.problems().map(|(p, why)| (inside(&dir, p), why.as_str())).collect();
         assert_eq!(problems, [("assets/scenes/bad.bsn".to_owned(), "line 1: a name is missing")]);
         // A file that changed is read again, and one that is gone is not found any more.
         write("assets/scenes/bad.bsn", "#A\nil_teatrino::IlTeatrinoCut { name: \"good now\" }");
         std::fs::remove_file(dir.join("assets/scenes/a.bsn")).unwrap();
         let library = library.look(&dir);
-        assert_eq!(found(&library, &search("", None)), ["assets/scenes/bad.bsn: 1 good now", other]);
+        assert_eq!(found(&library, &search("", None)), ["assets/scenes/bad.bsn: 1 good now", other, goal]);
         assert_eq!(library.problems().count(), 0);
         std::fs::remove_dir_all(dir).unwrap();
     }

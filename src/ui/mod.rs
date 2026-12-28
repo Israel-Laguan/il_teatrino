@@ -78,14 +78,14 @@ pub(super) fn install(app: &mut App) {
 
 /// Find and choose a cut, and give it another name.
 pub(super) fn cuts(c: &mut Commands, body: Entity) {
-    let row = c.spawn((Node { flex_wrap: FlexWrap::NoWrap, ..kit::wrapping() }, ChildOf(body))).id();
+    let row = kit::row(c, body);
     takes::field(c, row, "Find", takes::Field::Search);
     c.spawn((cut_selector::ScopeRow::default(), Node { column_gap: px(4), flex_shrink: 0., ..default() }, ChildOf(row)));
     kit::line(c, body, kit::MUTED, cut_selector::Looked);
     kit::line(c, body, kit::WARNING, cut_selector::Unread);
     // With many cuts, the playhead and the photo stay where they are.
     c.spawn((cut_selector::CutList::default(), Node { max_height: px(156), overflow: Overflow::scroll_y(), ..kit::wrapping() }, ChildOf(body)));
-    let row = c.spawn((Node { flex_wrap: FlexWrap::NoWrap, ..kit::wrapping() }, ChildOf(body))).id();
+    let row = kit::row(c, body);
     kit::label(c, row, "Name");
     c.spawn((cut_selector::NameRow, takes::stretched(), ChildOf(row)));
     c.spawn((kit::quiet(ButtonProps::new("Rename")), cut_selector::Rename, ChildOf(row)));

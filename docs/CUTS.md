@@ -150,7 +150,7 @@ python3 -m tools.rendering.encode /path/to/project/exports/SCENE/SCENE-1.otio fi
 
 - **Only saved files are searched**, and the answer says so. If a scene is open with changes that are not saved, the search finds what its file has.
 - Nothing is opened or changed by searching. A file that cannot be read is named, with the reason. That includes scenes in Jackdaw's binary form.
-- The project is the folder around `assets`, so save the open scene once first. Folders whose name starts with a dot are left out, and so are `target` and `node_modules`.
+- The project is the folder around `assets`, so save the open scene once first. Scenes in linked folders count too, also if the link leads out of the project. Folders whose name starts with a dot are left out, and so are `target` and `node_modules` outside of `assets`.
 - If the cut is not in the open tab any more, the panel says so. Then its file is older than the tab.
 
 ## Notes with ticks

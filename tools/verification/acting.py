@@ -1963,9 +1963,11 @@ def layout(out, folder, project, port):
                 rows = mouse.labels()
                 # The tabs of the editor end above the window.
                 top = 60
+                # The title stands after the arrow of its card.
+                left = mouse.left-30
                 # The asset browser starts below the window.
                 end = next(r[2]-r[4] for r in rows if r[0] == 'Assets')
-                inside = lambda r: top <= r[2]-r[4]/2 and r[2]+r[4]/2 < end and mouse.left <= r[1]-r[3]/2 and r[1]+r[3]/2 <= mouse.right
+                inside = lambda r: top <= r[2]-r[4]/2 and r[2]+r[4]/2 < end and left <= r[1]-r[3]/2 and r[1]+r[3]/2 <= mouse.right
                 return all(any(r[0] == label and inside(r) for r in rows) for label in labels)
 
             need = ('Cuts', 'Frame', 'Play', 'Take photo')

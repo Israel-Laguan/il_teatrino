@@ -62,6 +62,8 @@ pub(super) struct Everywhere {
     library: Option<Library>,
     task: Option<Task<Library>>,
     project: Option<Result<PathBuf, String>>,
+    /// The scene that the project was found by.
+    front: Option<String>,
     /// Counts the times that the files were looked at.
     version: u32,
     /// When to look at the files again, in seconds.
@@ -72,6 +74,19 @@ pub(super) struct Everywhere {
 /// Look at the files in the background, and again every few seconds while the search is on.
 pub(super) fn look(lists: Query<(), With<CutList>>, scene: Option<Res<SceneFilePath>>, time: Option<Res<Time<Real>>>, mut all: ResMut<Everywhere>) {
     let (Some(time), false) = (time, lists.is_empty() || !all.on) else { return };
+    let front = scene.as_ref().and_then(|s| s.path.clone());
+    if all.project.is_none() || all.front != front {
+        let project = scenes::project(front.as_deref());
+        all.front = front;
+        if all.project.as_ref() != Some(&project) {
+            // Another project has other files, and what was read of the one before must not arrive any more.
+            all.library = None;
+            all.task = None;
+            all.project = Some(project);
+            all.version += 1;
+        }
+        all.next = 0.;
+    }
     if let Some(library) = all.task.as_mut().and_then(|t| block_on(poll_once(t))) {
         all.task = None;
         all.library = Some(library);
@@ -82,14 +97,7 @@ pub(super) fn look(lists: Query<(), With<CutList>>, scene: Option<Res<SceneFileP
         return;
     }
     all.next = now + 3.;
-    let project = scenes::project(scene.as_ref().and_then(|s| s.path.as_deref()));
-    if all.project.as_ref() != Some(&project) {
-        // Another project has other files.
-        all.library = None;
-        all.project = Some(project.clone());
-        all.version += 1;
-    }
-    if let Ok(project) = &project {
+    if let Some(Ok(project)) = &all.project {
         let (library, project) = (all.library.clone().unwrap_or_default(), project.clone());
         all.task = Some(IoTaskPool::get().spawn(async move { library.look(&project) }));
     }
@@ -149,7 +157,14 @@ pub(super) fn refresh(
     let names = order.names();
     let count = names.len();
     let is_active = |name: &String| active.cut_name.as_ref() == Some(name);
-    let mut found = if count == 1 { "1 cut".into() } else { format!("{count} cuts") };
+    let mut found = if all.on {
+        // The line below the search says how many.
+        "all scenes".into()
+    } else if count == 1 {
+        "1 cut".into()
+    } else {
+        format!("{count} cuts")
+    };
     let (current, looked, unread) = if all.on {
         // Reading all notes again in every frame would be slow in a large project.
         let asked = (all.version, search.text.clone());
@@ -424,7 +439,16 @@ mod tests {
     fn another_project_does_not_show_the_cuts_of_the_one_before() {
         IoTaskPool::get_or_init(Default::default);
         let mut app = App::new();
-        let old = Everywhere { on: true, library: Some(Library::default()), project: Some(Ok("/films/one".into())), ..default() };
+        let mut old = Everywhere {
+            on: true,
+            library: Some(Library::default()),
+            project: Some(Ok("/films/one".into())),
+            front: Some("/films/one/assets/scenes/a.bsn".into()),
+            next: 1e9,
+            ..default()
+        };
+        // Files of the old one that are still being read.
+        old.task = Some(IoTaskPool::get().spawn(async { Library::default() }));
         app.insert_resource(old).init_resource::<Time<Real>>().add_systems(Update, look);
         app.insert_resource(SceneFilePath { path: Some("/films/two/assets/scenes/a.bsn".into()), ..default() });
         app.world_mut().spawn(CutList::default());

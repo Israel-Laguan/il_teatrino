@@ -44,7 +44,7 @@ The report keeps the tag's claims apart from what the file proves. Each capabili
 
 ### Files from other programs
 
-Tried on 2026-12-27 with files that are free to use. None of them is in this repository.
+Tried on 2026-12-27 with files that can be downloaded without paying. Each has its own terms, so read them before you use or share a file: [Mixamo](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) for its characters, those of VRoid Studio for its sample avatars, and the [VRM Public License 1.0](https://vrm.dev/licenses/1.0/) for the two VRM 1.0 samples. None of the files is in this repository.
 
 | File | Made with | Result |
 | --- | --- | --- |

@@ -45,6 +45,14 @@ fn select(c: &Character, pixels: f32, current: &str, capture: bool) -> String {
     LEVELS[rank].into()
 }
 
+/// The level that comes next, if the actor is near the size where it changes.
+fn next(c: &Character, pixels: f32, current: &str) -> Option<&'static str> {
+    [(c.far, "low", "mid"), (c.medium, "mid", "high"), (c.near, "high", "cinematic")]
+        .into_iter()
+        .find(|(p, _, _)| (pixels / p - 1.).abs() < c.hysteresis + 0.05)
+        .map(|(_, lo, hi)| if current == lo { hi } else { lo })
+}
+
 /// The meshes and materials of a level. This never asks for the whole file: Bevy would read it again, and then replace every actor that
 /// was made from it.
 fn parts<'a>(
@@ -155,10 +163,7 @@ pub fn update(
         }
         if d.ready {
             if c.lod == "auto" && capture.is_none() {
-                let next = [(c.far, "low", "mid"), (c.medium, "mid", "high"), (c.near, "high", "full")]
-                    .into_iter()
-                    .find(|(p, _, _)| (d.pixels / p - 1.).abs() < c.hysteresis + 0.05)
-                    .map(|(_, lo, hi)| if d.current == lo { hi } else { lo });
+                let next = next(&c, d.pixels, &d.current);
                 if d.prefetch.as_ref().map(|p| p.0.as_str()) != next {
                     let next = next.map(|level| (level.to_owned(), parts(&server, &d, &rig, &c.avatar, level).map(|(_, m, a)| (m, a)).collect()));
                     d.prefetch = next;
@@ -262,6 +267,17 @@ fn capture_has_no_lod_history() {
     assert_eq!(select(&c, 99., "mid", false), "mid");
     assert_eq!(select(&c, 101., "low", true), "mid");
     assert_eq!(select(&c, 720., "low", true), "cinematic");
+}
+
+#[test]
+fn the_level_that_is_loaded_early_is_the_one_that_comes() {
+    let c = Character::default();
+    for (at, low, high) in [(c.far, "low", "mid"), (c.medium, "mid", "high"), (c.near, "high", "cinematic")] {
+        for (current, wanted, pixels) in [(low, high, at * 1.2), (high, low, at * 0.8)] {
+            assert_eq!((next(&c, at, current), select(&c, pixels, current, false).as_str()), (Some(wanted), wanted));
+        }
+    }
+    assert_eq!(next(&c, c.far * 1.7, "mid"), None);
 }
 
 /// An actor is made from one of its levels. Loading that level in advance must not make the actor anew.

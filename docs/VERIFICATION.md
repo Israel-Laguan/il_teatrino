@@ -158,7 +158,7 @@ Measured on 2026-12-24. 25 and 50 actors use the four packaged avatars, their ow
 <a id="crowds-that-play"></a>
 ### Crowds that play
 
-Measured on 2026-12-27 with `crowd playing`, on software Vulkan and 4 virtual cores, so only compare the numbers with each other. 50 actors, two avatars, automatic detail, every second one with a score for face, eyes and hands.
+Measured on 2026-12-28 with `crowd playing`, on software Vulkan and 4 virtual cores, so only compare the numbers with each other. 50 actors, two avatars, automatic detail, every second one with a score for face, eyes and hands.
 
 | Actor | Frames in which it keeps its pose, wanted | Measured |
 | --- | --- | --- |
@@ -168,8 +168,8 @@ Measured on 2026-12-27 with `crowd playing`, on software Vulkan and 4 virtual co
 | Behind the camera | Not animated at all after 30 frames | The same |
 
 - Nobody is held still while a cut is scrubbed.
-- **An old error was found this way.** To load the next detail level early, the extension asked for its whole file. If the actors were made from that file, Bevy read it again and replaced all of them, about every sixth frame. The pauses were cut short: 33% instead of 75%, and 17% instead of 50%. Now it asks only for the meshes and materials. In three rounds that took turns between both versions, a frame of the playing crowd took 169 to 184 ms before and 120 to 138 ms after. Frame times differ a lot between runs here, so compare versions only in turns on an otherwise idle machine. Run `jd build` before `session`, which only packs the last build.
-- **Cost of a frame,** p50: 1.8 ms for the 50 faces without scores, for blinking and `face.set`, and 4.3 ms with 25 scores. Hands take 0.05 ms and 1.9 ms. The animation systems, which include parts of both, take 2.2 and 3.8 ms.
+- **An old error was found this way.** To load the next detail level early, the extension asked for its whole file. If the actors were made from that file, Bevy read it again and replaced all of them, about every sixth frame. The pauses were cut short: 40% instead of 75%, and 20% instead of 50%. Now it asks only for the meshes and materials. In three rounds that took turns between both versions, a frame of the playing crowd took 174 to 186 ms before and 148 to 149 ms after. Frame times differ a lot between runs here, so compare versions only in turns on an otherwise idle machine. Run `jd build` before `session`, which only packs the last build.
+- **Cost of a frame,** p50: 1.9 ms for the 50 faces without scores, for blinking and `face.set`, and 4.5 ms with 25 scores. Hands take 0.05 ms and 1.7 ms. The animation systems, which include parts of both, take 2.3 and 3.9 ms.
 - **Rig profiles are not shared between actors.** One has about 4 KB, and making it takes 0.2 ms at loading, or 9 ms for a full head, in an unoptimized build. After that, nothing in a frame depends on it. For 50 actors, sharing would save 0.2 MB.
 - **Known:** with all four avatars at every detail level, 50 actors need a buffer above the 128 MiB that software Vulkan allows, and Bevy then ends the editor. The version before did the same.
 
@@ -486,6 +486,7 @@ Checked on 2026-12-27 with `acting layout`, `acting panel` and `acting search`, 
 - **Every operator of the old panel still has its button.** A test compares the list of all 123.
 - **A cut gets another name** with Enter and with the button. Undo gives the old one back, and the cut stays on screen. A name that is taken is refused.
 - **All scenes:** cuts of closed scenes are found by name, beat, note and label, by hand and through MCP. A broken file is named. No file is written, and nothing that was not saved is lost: a click opens another scene, and the next click comes back to the edited one.
+- **A search in 1,000 small scenes** takes 0.4 s in an unoptimized build. The panel does it in the background. `cut.list` holds the editor for that time.
 - **Not tested:** projects with thousands of scenes, a screen with another scale, other graphics drivers, macOS and Windows.
 
 ### Model report
