@@ -9,7 +9,9 @@ You need:
 - Jackdaw 0.20.2 with its SDK, and a display.
 - A Vulkan driver. Draw counts also need Mesa's `VK_LAYER_MESA_overlay`.
 - Python 3 with NumPy and Pillow.
-- A Ragatta checkout with `ragatta-cli` built, the Matrix spike, and its reference models. The [tools guide](../tools/README.md) lists the environment variables that locate them.
+- A [Ragatta](https://github.com/Israel-Laguan/ragatta) checkout with `cargo build -p ragatta-cli`, and the [six models](#assets-and-attribution) of the Matrix scenes. The [tools guide](../tools/README.md) lists the environment variables that locate them.
+
+In the Ragatta checkout, `tools/sketchfab/sketchfab_dl.py UID --out input/sketchfab` downloads each model with a free Sketchfab token, and `python3 -I spikes/s011-matrix-stress/gen_scenes.py` writes the scenes and their library.
 
 Build the extension with `jd build` in the SDK environment first. Then, from the repository root:
 
@@ -91,16 +93,27 @@ Both renderers drew the same evaluated camera, placement, lighting, pose and mat
 | CelOutline | 960×402 | 60 | 0.0188 | 178 | 0.0324% |
 | CelOutline | 1920×804 | 12 midpoints | 0.0128 | 172 | 0.0168% |
 
+**Repeated on 2026-12-28** on software Vulkan, for both renderers, with models downloaded again:
+
+| Output | Size | Frames | Worst mean RGB error | Largest channel difference | Most pixels differing by more than 10 |
+| --- | --- | --- | --- | --- | --- |
+| PBR | 960×402 | 60 | 0.0040 | 95 | 0.0104% |
+| PBR | 1920×804 | 12 midpoints | 0.0033 | 113 | 0.0069% |
+| CelOutline | 960×402 | 60 | 0.0532 | 179 | 0.0425% |
+| CelOutline | 1920×804 | 12 midpoints | 0.0344 | 172 | 0.0280% |
+
+The worst frames are all from WALK-WIDE, where single pixels along the edge of the road differ. The editor needs 11 to 45 s for each sample there. Close everything else, because a capture gives up after 30 s.
+
 Errors and differences are in 8-bit channel steps. `metrics.json` lists every frame with its hashes. Its `accepted` field is empty until the review.
 
 ### Determinism
 
 - Repeated captures within one session are identical.
-- **Cold runs are not always identical.** Between two editor sessions, 2 to 5 of 120 files differed across three comparisons. The differences come from one pixel of RED-LOOK frame 0 and, once, one pixel of CROSSWALK frame 24. The semantic ID of the RED-LOOK pixel can change too, so a different surface wins it. Surfaces at equal depth drawn in a different order would explain this, but the cause is not proven.
-- **Tried on 2026-12-27, for a limited time,** in a small scene on software Vulkan: two actors in exactly the same place, one tinted red and one blue, and 24 captures in 12 sessions.
-  - **The semantic ID image does change at equal depth.** Between the two captures of one session, 5,951 pixels went from one actor to the other. So that pass has no fixed order for such surfaces, which explains a semantic ID that changes.
-  - The colour and depth images were equal in all 24 captures. So a colour pixel that changes is still not explained.
-  - A small depth offset for each actor in the semantic pass would give it a fixed order, but could change single pixels of other pictures. It was not done. Trying it on RED-LOOK needs the Matrix models.
+- **Cold runs are not always identical.** Between two editor sessions, one or two pixels can differ. In the comparisons of 2026-12-22 that was one pixel of RED-LOOK frame 0 and, once, one of CROSSWALK frame 24.
+- **The cause was found on 2026-12-28.** A pixel changes where two surfaces cut through each other exactly in its middle. In RED-LOOK, that is where the side of a window meets its wall: both are 5.532971 m away, and differ by 0.00007 mm. That is less than a depth buffer can hold, so the surface that is drawn last wins, and the order depends on how the models finish loading. The same two boxes explain both pixels that changed in six sessions, in the colour, ID and cel pictures.
+- **Tried: a small depth offset for each object in the ID picture,** as a temporary patch. Three cold sessions were then equal in all 30 files. But 4 to 23 pixels of each ID picture and 6 to 45 of each cel picture were different from before, and it cannot fix the colour picture.
+- Two actors in exactly the same place do the same on a larger scale. On 2026-12-27, 5,951 pixels of the ID picture went from one actor to the other between two captures of one session.
+- **Not tested again:** CROSSWALK in several cold sessions. Its first cel capture takes longer than the limit of 30 s on software Vulkan.
 
 ### Lifecycle and tutorials
 
@@ -323,7 +336,14 @@ Measured on 2026-12-25 on the full heads of the [v0.1.5 archives](ROCKETBOX_PIPE
 - `face.set` has these limits only with `limits`.
 - The mannequin has no facial morphs. Its face is in the [mannequin plan](../tracker/prs/PR-017.md).
 
-Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently. No model that was made with only FACS or SRanipal shapes was available.
+Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently.
+
+**A head with only FACS shapes**, tested on 2026-12-28 in the editor, with the packed and signed extension. The head of [face-shape](https://github.com/sunsided/face-shape) (EUPL-1.2) is not a real person: its author built it from code, with 16 action units named `au01` to `au43`. Its jaw is a joint, so its opening was added as `au26`. The head was put on the CC0 mannequin of the [Universal Animation Library](MODEL_TOOLS.md#files-from-other-programs) and converted.
+
+- 15 of the 17 shapes got a channel by their name alone. `au23` (lips tightened) and `au25` (lips apart) have no close match and keep their names.
+- All 20 expressions were played with `face.set`, and moved the right shapes. The pictures were looked at: smile, frown, brows, blink, wide eyes, pucker and jaw go the right way.
+- The shapes have no sides, so an expression of one side, such as `smirking`, plays on both sides with half the weight. Channels that the head lacks do nothing: `angry` has no `MouthPress`, and `confused` no `MouthLeft`.
+- **Not tested:** a head with only SRanipal shapes. None was found with a licence that allows it. The search covered Sketchfab, GitHub, Hugging Face, OpenGameArt and Quaternius. Poly Pizza, Kenney and itch.io refuse automatic access.
 
 ### Eyes
 
@@ -361,6 +381,8 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 - **Acting window:** every list, slider, number and button was used with the mouse. Each change was one undo step, and a refused button said why.
 - **Older scores:** 25 scores of versions 1, 2 and 3 play exactly as before PR-013, except for the jaw in `PP` with `faceLimits`.
 - **Not tested:** other graphics drivers, macOS and Windows.
+
+- **All parts repeated on 2026-12-28**, with the same extension as before. Some failed at first, because the checks opened a scene in the first second after the start. The editor brings its start tab forward in one of its first frames, and a scene opened before that is then behind it. Nothing is lost, and a click shows it. This happened in 3 of 10 starts with the extension, which makes the first frames slower, and in none of 36 starts without it. The checks now wait for 30 frames, and it did not happen in 26 starts.
 
 ### Settings per cut
 
@@ -531,7 +553,7 @@ All avatars bind with 17 controls and 10 fingers: 112 with 80 joints, Police_Fem
 
 ## Assets and attribution
 
-The repository contains none of the Matrix models or rendered comparisons. Download each model from its page, or use a Ragatta checkout that already holds them; its `spikes/s011-matrix-stress/library.json` records the sources. The models are under CC Attribution:
+The repository contains none of the Matrix models or rendered comparisons. Download each model from its page, or with the [tool of Ragatta](#run-the-checks), whose `spikes/s011-matrix-stress/gen_scenes.py` names the sources. The models are under CC Attribution:
 
 | Author | Models |
 | --- | --- |
