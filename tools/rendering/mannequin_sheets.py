@@ -72,7 +72,7 @@ class Stage:
         return name
 
     def shot(self, body, view, *, hair='', length=0., nose='straight', eyes='standard', mouth='standard', eye='open', lips='neutral', brow='neutral',
-             fx=(), morphs=None, pose=None, zoom=1.):
+             fx=(), morphs=None, pose=None, zoom=1., aim=.55):
         path = self.body(body)
         doc, _, _ = load_asset(path)
         tag = doc['scenes'][0]['extras']['il_teatrino']
@@ -105,7 +105,7 @@ class Stage:
         if pose:
             middle, height = np.array([x, tag['hip_height_m']*1.02, .05]), tag['hip_height_m']*2.35/zoom
         else:
-            middle, height = np.array([x, head[1]+size*.55, head[2]+.01]), size*2.25/zoom
+            middle, height = np.array([x, head[1]+size*aim, head[2]+.01]), size*2.25/zoom
         focal, turn = 85., np.radians(VIEWS[view])
         away = height*focal/24.
         eye_at = middle+[np.sin(turn)*away, height*.04, np.cos(turn)*away]
@@ -151,7 +151,7 @@ def rows(kind, stage):
             yield style, [(f'{s}, {v}', stage.shot('mannequin', v, eyes=style, eye=s, zoom=2.4)) for s in EYE_STATES for v in ('front', 'three_quarter')]
     elif kind == 'mouths':
         for style in MOUTHS:
-            yield style, [(f'{s}, {v}', stage.shot('mannequin', v, mouth=style, lips=s, zoom=2.4)) for s in MOUTH_STATES for v in ('front', 'three_quarter')]
+            yield style, [(f'{s}, {v}', stage.shot('mannequin', v, mouth=style, lips=s, zoom=3., aim=.24)) for s in MOUTH_STATES for v in ('front', 'three_quarter')]
     elif kind == 'hair':
         for style in HAIR:
             for length in (0., 1.):
@@ -176,7 +176,7 @@ def sheet(path, title, table, pictures, size):
     print(path, flush=True)
 
 
-SHEETS = dict(heads=(240, 270), shapes=(200, 225), faces=(280, 280), eyes=(200, 170), mouths=(200, 170), hair=(260, 320), bodies=(200, 270))
+SHEETS = dict(heads=(240, 270), shapes=(200, 225), faces=(280, 280), eyes=(200, 170), mouths=(220, 190), hair=(260, 320), bodies=(200, 270))
 
 
 def compare(before, after, out):

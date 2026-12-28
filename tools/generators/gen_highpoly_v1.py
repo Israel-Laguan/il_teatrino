@@ -1161,7 +1161,7 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
     iris_rgba = [0.16, 0.24, 0.36, 1.0]
     lash_rgba = [0.10, 0.08, 0.07, 1.0]
     lip_rgba = [0.68, 0.34, 0.32, 1.0]
-    cavity_rgba = [0.22, 0.06, 0.08, 1.0]
+    cavity_rgba = [0.055, 0.012, 0.016, 1.0]
     brow_rgba = [0.22, 0.16, 0.12, 1.0]
 
     hair_styles = {
@@ -1187,7 +1187,6 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
         "aquiline": [([0.0, 0.100, face_z + 0.018], [0.024, 0.028, 0.036], None), ([0.0, 0.082, face_z + 0.023], [0.024, 0.028, 0.040], None), ([0.0, 0.067, face_z + 0.018], [0.028, 0.016, 0.030], None)],
         "flat": [([0.0, 0.088, face_z + 0.006], [0.034, 0.038, 0.012], None), ([0.0, 0.074, face_z + 0.008], [0.046, 0.014, 0.014], None)],
     }
-    mouth_specs = {"standard": (0.048, 0.008), "full": (0.052, 0.013), "thin": (0.050, 0.005), "small_anime": (0.028, 0.006), "comic": (0.068, 0.009)}
     brow_boxes = [([0.028, 0.145, face_z + 0.006], [0.022, 0.007, 0.006], None), ([0.048, 0.145, face_z + 0.006], [0.020, 0.007, 0.006], None), ([-0.028, 0.145, face_z + 0.006], [0.022, 0.007, 0.006], None), ([-0.048, 0.145, face_z + 0.006], [0.020, 0.007, 0.006], None)]
     fx_specs = {
         "blush": ([([0.050, 0.086, face_z + 0.003], [0.032, 0.016, 0.004], None), ([-0.050, 0.086, face_z + 0.003], [0.032, 0.016, 0.004], None)], [0.92, 0.45, 0.48, 1.0]),
@@ -1224,14 +1223,11 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
                              {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "eyes", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
                              helpers, helpers["EYE_EXPR_MORPHS"], {"": 0.45, "skin": 0.44, "eye_lash": 0.70})
             em[sid] = f"models/canonical/{rel}"
-        for sid, (mw, lh) in mouth_specs.items():
-            my = 0.036
-            lips = [([0.0, my + lh * 0.45, face_z + 0.004], [mw, lh, 0.006], None), ([0.0, my - lh * 0.45, face_z + 0.004], [mw, lh, 0.006], None)]
-            cavity = [([0.0, my, face_z + 0.002], [mw * 0.96, lh * 0.6, 0.005], None)]
+        for sid in face_parts.MOUTHS:
             rel = f"highpoly/face/mouth_{sid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"Mouth_{sid}", [(lips, lip_rgba, ["lip_up", "lip_lo"]), (cavity, cavity_rgba, ["cavity"])],
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "mouth", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, morph_targets=helpers["MOUTH_EXPR_MORPHS"], mat_names=["lips", "mouth_cavity"], roughness=0.50, exp=0.70)
+            face_parts.write(out_dir / rel, f"Mouth_{sid}", face_parts.mouth(faces[lod_idx], sid, helpers["MOUTH_EXPR_MORPHS"], {"lips": lip_rgba, "mouth_cavity": cavity_rgba}, lod_idx),
+                             {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "mouth", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
+                             helpers, helpers["MOUTH_EXPR_MORPHS"], {"": 0.50, "mouth_cavity": 0.85})
             mm[sid] = f"models/canonical/{rel}"
         brows_rel = f"highpoly/face/eyebrows{suffix}.glb"
         _write_smooth_prop_glb(out_dir / brows_rel, "Eyebrows", [(brow_boxes, brow_rgba, ["brow_in", "brow_out", "brow_in", "brow_out"])],

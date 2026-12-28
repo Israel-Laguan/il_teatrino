@@ -376,7 +376,7 @@ def generate_midground_accessories(out_dir: Path, helpers):
     iris_rgba = [0.18, 0.28, 0.42, 1.0]
     lash_rgba = [0.10, 0.07, 0.06, 1.0]
     lip_rgba = [0.74, 0.38, 0.36, 1.0]
-    cavity_rgba = [0.24, 0.06, 0.08, 1.0]
+    cavity_rgba = [0.055, 0.012, 0.016, 1.0]
     brow_rgba = [0.20, 0.14, 0.10, 1.0]
 
     hair_styles = {
@@ -418,7 +418,6 @@ def generate_midground_accessories(out_dir: Path, helpers):
         "aquiline": nose_with_wings(0.098, 0.024, 0.042, 0.036, 0.068, 0.026, 0.018, 0.032, 0.015),
         "flat": nose_with_wings(0.089, 0.032, 0.038, 0.014, 0.074, 0.034, 0.014, 0.016, 0.019),
     }
-    mouth_specs = {"standard": (0.048, 0.009), "full": (0.052, 0.014), "thin": (0.050, 0.006), "small_anime": (0.028, 0.007), "comic": (0.068, 0.010)}
     brow_boxes = [([0.028, 0.146, face_z + 0.007], [0.022, 0.007, 0.006], None), ([0.048, 0.145, face_z + 0.006], [0.020, 0.006, 0.006], None), ([-0.028, 0.146, face_z + 0.007], [0.022, 0.007, 0.006], None), ([-0.048, 0.145, face_z + 0.006], [0.020, 0.006, 0.006], None)]
     fx_specs = {
         "blush": ([([0.050, 0.086, face_z + 0.004], [0.032, 0.016, 0.004], None), ([-0.050, 0.086, face_z + 0.004], [0.032, 0.016, 0.004], None)], [0.92, 0.45, 0.48, 1.0]),
@@ -455,14 +454,11 @@ def generate_midground_accessories(out_dir: Path, helpers):
                              {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "eyes", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
                              helpers, helpers["EYE_EXPR_MORPHS"], {"": 0.45, "skin": 0.56, "eye_lash": 0.70})
             em[sid] = f"models/canonical/{rel}"
-        for sid, (mw, lh) in mouth_specs.items():
-            my = 0.036
-            lips = [([0.0, my + lh * 0.55, face_z + 0.005], [mw * 0.72, lh, 0.007], None), ([0.0, my - lh * 0.55, face_z + 0.005], [mw * 0.74, lh * 1.15, 0.007], None), ([mw * 0.44, my, face_z + 0.005], [mw * 0.22, lh * 0.9, 0.006], None), ([-mw * 0.44, my, face_z + 0.005], [mw * 0.22, lh * 0.9, 0.006], None)]
-            cavity = [([0.0, my, face_z + 0.003], [mw * 0.72, lh * 0.6, 0.005], None)]
+        for sid in face_parts.MOUTHS:
             rel = f"midground/face/mouth_{sid}{suffix}.glb"
-            hp._write_smooth_prop_glb(out_dir / rel, f"Mouth_{sid}", [(lips, lip_rgba, ["lip_up", "lip_lo", "lip_l", "lip_r"]), (cavity, cavity_rgba, ["cavity"])],
-                                      {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "mouth", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                      helpers, u_segs, v_segs, morph_targets=helpers["MOUTH_EXPR_MORPHS"], mat_names=["lips", "mouth_cavity"], roughness=0.48, exp=0.72)
+            face_parts.write(out_dir / rel, f"Mouth_{sid}", face_parts.mouth(faces[lod_idx], sid, helpers["MOUTH_EXPR_MORPHS"], {"lips": lip_rgba, "mouth_cavity": cavity_rgba}, lod_idx),
+                             {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "mouth", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
+                             helpers, helpers["MOUTH_EXPR_MORPHS"], {"": 0.48, "mouth_cavity": 0.85})
             mm[sid] = f"models/canonical/{rel}"
         brows_rel = f"midground/face/eyebrows{suffix}.glb"
         hp._write_smooth_prop_glb(out_dir / brows_rel, "Eyebrows", [(brow_boxes, brow_rgba, ["brow_in", "brow_out", "brow_in", "brow_out"])],

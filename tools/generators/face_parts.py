@@ -1,4 +1,4 @@
-"""Face parts that lie on the generated head: eyes with lids that close over one eyeball surface.
+"""Face parts that lie on the generated head: eyes with lids that close over one eyeball surface, and mouths with one opening.
 
 Positions are metres in the space of the `head` joint of the adult. The extension scales the parts with `head_scale`, and the heads of
 the other bodies are the same shape at that scale.
@@ -204,6 +204,86 @@ def eyes(face, style, targets, colors, lod):
             if upper:
                 parts['eye_lash'].add(lash, grid(3, columns))
     return [parts[k].finish('open') for k in ('eye_sclera', 'eye_iris', 'skin', 'eye_lash', 'eye_pupil', 'eye_highlight')]
+
+
+# Width, heights of the upper and the lower lip, how far they stand out, and how deep the bow in the upper lip is.
+MOUTHS = {
+    'standard': dict(width=.049, upper=.0062, lower=.0078, out=.0044, bow=.24),
+    'full': dict(width=.050, upper=.0092, lower=.0112, out=.0062, bow=.22),
+    'thin': dict(width=.050, upper=.0034, lower=.0044, out=.0026, bow=.16),
+    'small_anime': dict(width=.026, upper=.0036, lower=.0044, out=.0028, bow=.10),
+    'comic': dict(width=.066, upper=.0060, lower=.0082, out=.0046, bow=.12),
+}
+MOUTH_Y = .036
+# Each state moves the corners outwards and up, by side, and the middle of both lips. In metres, on a mouth 5 cm wide.
+MOUTH_STATES = {
+    'neutral': dict(),
+    'mouth_smile': dict(corners=[(.0060, .0068)]*2, middle=(-.0012, -.0014)),
+    'mouth_sad': dict(corners=[(-.0010, -.0062)]*2, middle=(.0020, .0016)),
+    'mouth_open': dict(corners=[(-.0040, -.0010)]*2, middle=(.0030, -.0135)),
+    'mouth_shout': dict(corners=[(-.0005, .0006)]*2, middle=(.0056, -.0210)),
+    # One side only, as before: the right one of the actor.
+    'mouth_smirk': dict(corners=[(0., -.0004), (.0062, .0082)], middle=(.0002, .0002)),
+}
+
+
+def mouth(face, style, targets, colors, lod):
+    """Lips that share their corners, and the inside of the mouth between them. The same few controls move all three."""
+    m = MOUTHS[style]
+    columns, rows = (41, 9) if lod == 0 else (17, 5)
+    phi = np.linspace(0, np.pi, columns)
+    half, scale = m['width']/2, m['width']/.05
+    lips, inside = Part('lips', colors['lips']), Part('mouth_cavity', colors['mouth_cavity'])
+
+    def place(state, s, upper):
+        """The edge of one lip along the opening, and the border of the lip on the skin."""
+        move = MOUTH_STATES[state]
+        left, right = move.get('corners', [(0., 0.)]*2)
+        up, down = move.get('middle', (0., 0.))
+        out = np.where(s > 0, left[0], right[0])*np.abs(s)*np.sign(s)*scale
+        lift = np.where(s > 0, left[1], right[1])*np.abs(s)**2.2*scale
+        # Lips part in an arch that ends in the corners.
+        arch = np.sqrt(np.maximum(1-s**2, 0))
+        middle = (up if upper else down)*scale
+        opened = middle*arch if (up-down)*scale > .006 else middle*(1-s**2)
+        x = s*half+out
+        inner = MOUTH_Y+lift+opened+.0010*scale*(1-np.abs(s)**1.5)*np.cos(s*np.pi*1.5)*.5
+        taper = np.maximum(1-np.abs(s)**2.4, 0)**.75
+        if upper:
+            tall = m['upper']*taper*(1-m['bow']*np.exp(-(s/.17)**2)+.10*np.exp(-((np.abs(s)-.30)/.16)**2))
+        else:
+            tall = -m['lower']*taper
+        # An open mouth stretches the lips a little.
+        return x, inner, inner+tall*(1-.12*min((up-down)/.02, 1.)), taper
+
+    states = ['neutral', *targets]
+    for upper in (True, False):
+        s = np.cos(phi) if upper else -np.cos(phi)
+        shape = {}
+        for state in states:
+            x, inner, outer, taper = place(state, s, upper)
+            border_x = x+np.sign(s)*np.abs(s)**8*.0016*scale
+            # From the inside of the lip over its edge to the skin.
+            k = np.concatenate([[-.10, 0.], np.linspace(0, 1, rows)[1:]])[:, None]
+            f = np.clip(k, 0, 1)
+            px, py = x+(border_x-x)*f, inner+(outer-inner)*k
+            swell = m['out']*(.18+.82*taper)
+            rise = np.where(f < .45, .62+.38*np.sin(np.pi/2*np.minimum(f/.45, 1)), np.cos(np.pi/2*np.clip((f-.45)/.55, 0, 1))**.85)
+            z = face.z(px, py)+swell*rise-SUNK*f**3
+            z[0] = face.z(px[0], py[0])+(.0012 if lod == 0 else .0017)
+            shape[state] = np.stack([px, py, z], -1).reshape(-1, 3)
+        lips.add(shape, grid(rows+1, columns))
+    s = np.cos(phi)
+    dark = {}
+    for state in states:
+        (x, top, rim, _), (_, bottom, low, _) = place(state, s, True), place(state, s, False)
+        k = np.linspace(0, 1, 9 if lod == 0 else 7)[:, None]
+        # The edges hide behind the lips.
+        a, b = bottom+(low-bottom)*.25, top+(rim-top)*.25
+        px, py = np.broadcast_to(x*.985, (len(k), columns)), a+(b-a)*k
+        dark[state] = np.stack([px, py, face.z(px, py)+(.0010 if lod == 0 else .0015)], -1).reshape(-1, 3)
+    inside.add(dark, grid(len(k), columns))
+    return [lips.finish('neutral'), inside.finish('neutral')]
 
 
 def skin_color(png):
