@@ -110,7 +110,7 @@ Errors and differences are in 8-bit channel steps. `metrics.json` lists every fr
 ### Determinism
 
 - Repeated captures within one session are identical.
-- **Captures are the same in every editor session** since 2026-12-28. On software Vulkan, all cold sessions were equal: 10 of RED-LOOK, 8 of CROSSWALK and 4 of WALK-WIDE.
+- **Captures do not depend on the order of loading** since 2026-12-28, except for transparent meshes. On software Vulkan, all cold sessions were equal: 10 of RED-LOOK, 8 of CROSSWALK and 4 of WALK-WIDE.
 - **The cause before:** where two surfaces have the same stored depth in a pixel, the last one drawn wins, and Bevy's order depends on which model loads first. In RED-LOOK a window box cuts through its wall, in CROSSWALK two pedestrians touch, and in WALK-WIDE tiles of the road overlap. There, two sessions differed by up to 131 pixels in a colour or ID picture and 253 in a cel picture. Captures now draw their opaque meshes in the order of the scene.
 - **Some pixels changed once** with that. Over all 12 cuts, with 72 pictures of each kind, it was 412 pixels in colour, 256 in ID and 483 in cel pictures, almost all of them in WALK-WIDE. Its frame 48 changed most, by 369 cel pixels. No other cut has a picture with more than 6. The tables above are from before the change.
 - **Not tested:** a real GPU, and the other nine cuts in more than one session with the change. Transparent meshes are not sorted, so two at exactly the same distance can still swap.
