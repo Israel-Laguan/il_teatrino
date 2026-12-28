@@ -383,6 +383,7 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 - **Older scores:** 25 scores of versions 1, 2 and 3 play exactly as before PR-013, except for the jaw in `PP` with `faceLimits`.
 - **Not tested:** other graphics drivers, macOS and Windows.
 
+- **Mannequins that come into view:** four mannequins 40 m apart, each with an expression and a cut of its own. A cut to one gives the same picture as opening the scene on it, for each of them and also when they come back. Before, all eight of these pictures were different by 1,900 to 2,600 of 102,400 pixels, because the face did not move. Rocketbox avatars and the body of the mannequin were not affected.
 - **All parts repeated on 2026-12-28**, with the same extension as before. Some failed at first, because the checks opened a scene in the first second after the start. The editor brings its start tab forward in one of its first frames, and a scene opened before that is then behind it. Nothing is lost, and a click shows it. This happened in 3 of 10 starts with the extension, which makes the first frames slower, and in none of 36 starts without it. The checks now wait for 30 frames, and it did not happen in 26 starts.
 
 ### Settings per cut
