@@ -84,6 +84,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - **Crowds with automatic detail run faster.** An actor near the size where its detail changes made the editor replace all actors of the same file, every few frames.
 - The contact sheet stays in the Compare window when its scene gets another name after another tab was open.
+- The records of photos and exports list their actors in the same order in every session. The order could change between two starts.
 - The Il Teatrino panel scrolls. Before, takes and the note were out of reach in a window of usual height once an actor was selected.
 - Edits to the cuts of a loaded core scene can be undone and are saved. The first edit copies the camera of the cut into the document.
 - Treat the native right blink of Rocketbox heads as a blink, so that it is not added to other blinks. [Upgrade existing GLBs](docs/ROCKETBOX.md#upgrade-existing-glbs) to get this.
