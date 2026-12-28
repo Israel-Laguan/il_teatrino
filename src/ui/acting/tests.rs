@@ -278,6 +278,6 @@ fn a_refused_command_says_why() {
     assert!(!world.run_system_with(refuses, OperatorParameters::default()).unwrap().is_finished());
     assert_eq!(world.resource::<OperatorWarnings>().0, ["il-teatrino look: eyes needs a name"]);
     let refused = std::mem::take(&mut world.resource_mut::<OperatorWarnings>().0);
-    assert_eq!(note(false, &refused), "il-teatrino look: eyes needs a name");
+    assert_eq!(note(false, &refused), "eyes needs a name");
     assert!(note(false, &[]).starts_with("This does not work here") && note(true, &[]).is_empty());
 }

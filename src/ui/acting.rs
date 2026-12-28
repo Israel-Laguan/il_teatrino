@@ -9,7 +9,8 @@ use il_teatrino_model::channels::{EXPRESSIONS, VISEMES};
 use il_teatrino_model::face;
 use jackdaw_extension::op::{OperatorWarnings, with_history_span};
 use jackdaw_extension::scene::{GltfSource, PropertyValue, SceneNodeId};
-use jackdaw_extension::ui::{InspectorCardOpts, spawn_inspector_card, spawn_inspector_field_row};
+use jackdaw_extension::ui::spawn_inspector_field_row;
+use kit::{card, text};
 use std::collections::HashMap;
 
 pub(super) mod actions;
@@ -92,6 +93,10 @@ pub(super) enum Line {
     Note,
     Missing,
     Prop,
+    /// Whether the actor is in the cut, for a closed card.
+    Cast,
+    /// Whether the face plays everything, for the same.
+    Face,
 }
 /// A slider or number that waits for a button.
 #[derive(Component, Clone, Copy)]
@@ -115,31 +120,9 @@ pub(super) struct Targets;
 pub(super) struct Entries(&'static str);
 
 pub(crate) fn window(window: &mut ChildSpawner) {
-    window.spawn((
-        Panel,
-        Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: px(6),
-            padding: UiRect::all(px(8)),
-            width: percent(100),
-            overflow: Overflow::scroll_y(),
-            ..default()
-        },
-    ));
+    kit::window(window, Panel);
 }
 
-fn text(commands: &mut Commands, parent: Entity, words: &str) -> Entity {
-    commands.spawn((Text::new(words), TextFont { font_size: FontSize::Px(12.), ..default() }, ChildOf(parent))).id()
-}
-fn row(commands: &mut Commands, parent: Entity) -> Entity {
-    commands.spawn((Node { flex_wrap: FlexWrap::Wrap, align_items: AlignItems::Center, column_gap: px(6), row_gap: px(4), ..default() }, ChildOf(parent))).id()
-}
-fn card(commands: &mut Commands, parent: Entity, title: &str, collapsed: bool) -> Entity {
-    let opts = InspectorCardOpts { icon: None, removable: false, collapsible: true, collapsed };
-    let body = spawn_inspector_card(commands, parent, title, &Handle::default(), opts).body;
-    commands.entity(body).entry::<Node>().and_modify(|mut node| node.row_gap = px(4));
-    body
-}
 fn range(commands: &mut Commands, body: Entity, label: &str, [min, max]: [f32; 2], tag: impl Component) {
     let slot = spawn_inspector_field_row(commands, body, label);
     let digits = if max - min > 10. { 0 } else { 2 };
@@ -181,10 +164,17 @@ fn entries(commands: &mut Commands, body: Entity, label: &str, key: &'static str
     let slot = spawn_inspector_field_row(commands, body, label);
     commands.entity(slot).insert(Entries(key));
 }
+/// The main button of each card.
+const MAIN: [Action; 5] = [Action::AddActor, Action::Expression, Action::Look, Action::Gesture, Action::PickUp];
 fn buttons(commands: &mut Commands, body: Entity, actions: &[(&str, Action)]) {
-    let row = row(commands, body);
+    let row = kit::row(commands, body);
     for (label, action) in actions {
-        commands.spawn((button(ButtonProps::new(*label)), *action, ChildOf(row)));
+        let props = ButtonProps::new(*label);
+        if MAIN.contains(action) {
+            commands.spawn((kit::main(props), *action, ChildOf(row)));
+        } else {
+            commands.spawn((kit::quiet(props), *action, ChildOf(row)));
+        }
     }
 }
 
@@ -194,23 +184,20 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
         let c = &mut commands;
         let line = text(c, panel, "Select an actor");
         c.entity(line).insert(Line::Actor);
-        let line = text(c, panel, "");
-        c.entity(line).insert((Line::Note, TextColor(Color::srgb(1., 0.6, 0.4))));
 
-        let body = card(c, panel, "Actor", false);
+        let body = kit::card_with(c, panel, "Actor", false, "", Line::Cast);
         entries(c, body, "Avatar", "avatar");
         buttons(c, body, &[("Add actor", Action::AddActor)]);
         entries(c, body, "Clip", "clip");
         buttons(c, body, &[("Set clip", Action::Clip), ("Put in this cut", Action::Put), ("Take out of this cut", Action::TakeOut)]);
 
-        let body = card(c, panel, "Face", false);
+        let body = kit::card_with(c, panel, "Face", false, "", Line::Face);
         list(c, body, "Expression", "preset", &EXPRESSIONS.iter().map(|e| e.0).collect::<Vec<_>>(), &form);
         range(c, body, "Strength", [0., 1.], Number("weight"));
         list(c, body, "Speech", "viseme", &VISEMES, &form);
         range(c, body, "Strength", [0., 1.], Number("viseme weight"));
         buttons(c, body, &[("Key expression", Action::Expression), ("Key speech", Action::Viseme), ("Remove expression key", Action::NoExpression)]);
-        let line = text(c, body, "");
-        c.entity(line).insert(Line::Missing);
+        kit::line(c, body, kit::WARNING, Line::Missing);
         for (i, (title, _)) in SHAPES.iter().enumerate() {
             let shapes = card(c, body, title, true);
             c.entity(shapes).insert(Shapes(i));
@@ -223,7 +210,8 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
         range(c, body, "Head turns", [0., 1.], Number("head"));
         numbers(c, body, "Eyes, head", &["ease", "follow"], &form);
         buttons(c, body, &[("Key look", Action::Look), ("Remove look key", Action::NoLook)]);
-        text(c, body, "Move the eyes from there, from -1 to 1 of their range");
+        let eyes = card(c, body, "Move the eyes from there", true);
+        text(c, eyes, "From -1 to 1 of their range");
         for (label, track) in [
             ("Both, side", "gazeX"),
             ("Both, up", "gazeY"),
@@ -232,7 +220,7 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
             ("Right, side", "gazeXR"),
             ("Right, up", "gazeYR"),
         ] {
-            range(c, body, label, [-1., 1.], Live::Track(track));
+            range(c, eyes, label, [-1., 1.], Live::Track(track));
         }
         let limits = card(c, body, "Limits in degrees", true);
         for (label, key) in [("Inward", "inward"), ("Outward", "outward"), ("Up", "up"), ("Down", "down")] {
@@ -254,9 +242,7 @@ pub(super) fn build(mut commands: Commands, panels: Query<Entity, Added<Panel>>,
         numbers(c, fingers, "Wrist", &["flexion", "deviation", "twist"], &form);
         buttons(c, fingers, &[("Set wrist", Action::Wrist)]);
 
-        let body = card(c, panel, "Grips", true);
-        let line = text(c, body, "");
-        c.entity(line).insert(Line::Prop);
+        let body = kit::card_with(c, panel, "Grips", true, "", Line::Prop);
         entries(c, body, "Prop", "prop");
         buttons(c, body, &[("Add prop", Action::AddProp), ("Remove prop", Action::NoProp)]);
         list(c, body, "Hand", "grip hand", &SIDES[..2], &form);
@@ -442,8 +428,14 @@ pub(super) fn refresh(
     let frame = (state.t * last.unwrap_or(0) as f32).round();
     // The actor plays only in its own cut.
     let score = actor.filter(|a| a.2.is_some_and(|t| Some(&t.cut) == state.cut_name.as_ref())).and_then(|a| a.1);
+    let here = |track: Option<&Shown<IlTeatrinoTrack>>| track.is_some_and(|t| Some(&t.cut) == state.cut_name.as_ref());
     for (line, mut text) in &mut lines {
         let words = match line {
+            Line::Cast => match (actor, last) {
+                (Some(a), Some(_)) if here(a.2) => "in this cut".into(),
+                (Some(_), Some(_)) => "does not play in this cut".into(),
+                _ => String::new(),
+            },
             Line::Actor => match (actor, last) {
                 (None, _) => "Select an actor".into(),
                 (Some(_), None) => "Choose a cut".into(),
@@ -457,10 +449,10 @@ pub(super) fn refresh(
             },
             Line::Note => form.note.clone(),
             Line::Prop => match score.and_then(|s| s.grip.as_ref()) {
-                Some(grip) => grip.path.clone(),
+                Some(grip) => grip.path.rsplit('/').next().unwrap_or_default().to_owned(),
                 None => "No prop. Choose one and press Add prop".into(),
             },
-            Line::Missing => continue,
+            Line::Missing | Line::Face => continue,
         };
         text.set_if_neq(Text(words));
     }
@@ -484,20 +476,26 @@ pub(super) fn refresh(
 /// Say what the face cannot play, when the actor or its performance changes.
 pub(super) fn missing(w: &mut World, mut shown: Local<Option<Entity>>) {
     let mut lines = w.query::<(&Line, Entity)>();
-    let Some(line) = lines.iter(w).find(|(l, _)| matches!(l, Line::Missing)).map(|l| l.1) else { return };
+    let mut of = |wanted: fn(&Line) -> bool| lines.iter(w).find(|(l, _)| wanted(l)).map(|l| l.1);
+    let [Some(line), Some(short)] = [of(|l| matches!(l, Line::Missing)), of(|l| matches!(l, Line::Face))] else { return };
     let mut actors = w.query_filtered::<(Entity, Ref<Shown<IlTeatrinoCharacter>>, Ref<RigBindings>, Option<Ref<performance::Score>>), With<Selected>>();
     let found = actors.single(w).ok().map(|(e, c, rig, score)| (e, c.is_changed() || rig.is_changed() || score.is_some_and(|s| s.is_changed())));
     let now = found.map(|f| f.0);
     let same = std::mem::replace(&mut *shown, now) == now;
-    if same && found.is_some_and(|(_, changed)| !changed) && w.get::<Text>(line).is_some_and(|t| !t.0.is_empty()) {
+    if same && found.is_some_and(|(_, changed)| !changed) && w.get::<Text>(short).is_some_and(|t| !t.0.is_empty()) {
         return;
     }
-    let words = found.map_or_else(String::new, |(e, _)| {
-        let missing = performance::missing(w, e);
-        if missing.is_empty() { "This face plays everything that is keyed".into() } else { format!("Cannot play: {}", missing.join("; ")) }
-    });
-    if let Some(mut text) = w.get_mut::<Text>(line) {
-        text.set_if_neq(Text(words));
+    let missing = found.map(|(e, _)| performance::missing(w, e));
+    let words = missing.as_ref().filter(|m| !m.is_empty()).map(|m| format!("Cannot play: {}", m.join("; "))).unwrap_or_default();
+    let brief = match missing {
+        None => "",
+        Some(m) if m.is_empty() => "plays everything that is keyed",
+        Some(_) => "cannot play everything that is keyed",
+    };
+    for (line, words) in [(line, words), (short, brief.into())] {
+        if let Some(mut text) = w.get_mut::<Text>(line) {
+            text.set_if_neq(Text(words));
+        }
     }
 }
 

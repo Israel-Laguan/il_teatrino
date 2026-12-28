@@ -27,7 +27,7 @@ const LINES: usize = 40;
 #[derive(Component)]
 pub(super) struct Panel;
 pub(crate) fn window(window: &mut ChildSpawner) {
-    window.spawn((Panel, Node { flex_direction: FlexDirection::Column, row_gap: px(6), padding: UiRect::all(px(8)), ..scrolling() }));
+    kit::window(window, Panel);
 }
 
 /// The lines of a list and the code to confirm it, or why there is none.
@@ -54,6 +54,8 @@ pub(super) struct View {
     drawn: Vec<Item>,
     /// The pictures on screen. None for one that cannot be read.
     pictures: BTreeMap<Photo, Option<Handle<Image>>>,
+    /// The cards that are open or closed, by their key, if someone changed them.
+    cards: BTreeMap<&'static str, bool>,
     /// The takes that are not hidden, and what they were read from. Reading many takes again and again would be slow.
     visible: (Takes, Vec<u32>),
     next: f32,
@@ -61,14 +63,23 @@ pub(super) struct View {
 /// One row of the window. It is only built again if something in it is new.
 #[derive(Clone, PartialEq, Debug)]
 enum Item {
-    Title(String),
+    /// What follows is in this card: its key, its title and the words in its header.
+    Card(&'static str, String, String),
     Text(String),
+    Warning(String),
     Buttons(Vec<(String, Option<bool>, Act)>),
+    /// The same, with a name before them.
+    Named(String, Vec<(String, Option<bool>, Act)>),
+    /// The button of a card that most people want.
+    Main(String, Act),
     Sides([Side; 2]),
     Picture(Photo),
-    /// What the last command said.
-    Note,
 }
+/// Cards that start closed.
+const CLOSED: [&str; 2] = ["sheet", "files"];
+/// What a card has in it, to find out whether it is open before it is built again.
+#[derive(Component)]
+pub(super) struct Body(&'static str);
 /// A photo as it is on the disk. Another program can put another one at the same path.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 struct Photo {
@@ -88,6 +99,8 @@ struct Side {
     title: String,
     photo: Option<Photo>,
     lines: Vec<String>,
+    /// All takes to choose from, and whether each is this one.
+    takes: Vec<(u32, bool)>,
 }
 #[derive(Component, Clone, PartialEq, Debug)]
 pub(super) enum Act {
@@ -157,16 +170,21 @@ fn takes_part(w: &mut World, view: &mut View, cut: Entity) -> Vec<Item> {
         return vec![Item::Text("Two takes are needed. Each photo of changed settings makes one".into())];
     };
     let mut out = vec![];
-    for (i, name) in ["Left", "Right"].into_iter().enumerate() {
-        out.push(Item::Text(name.into()));
-        out.push(Item::Buttons(visible.iter().map(|n| (format!("Take {n}"), Some(chosen[i] == *n), Act::Take(i, *n))).collect()));
-    }
     let report = match cuts::compare::report(w, cut, chosen) {
         Ok(report) => report,
-        Err(reason) => return [out, vec![Item::Text(reason)]].concat(),
+        // Another take can still be chosen.
+        Err(reason) => {
+            let side = |i: usize| Side {
+                take: chosen[i],
+                title: format!("Take {}", chosen[i]),
+                takes: visible.iter().map(|n| (*n, *n == chosen[i])).collect(),
+                ..default()
+            };
+            return vec![Item::Warning(reason), Item::Sides([side(0), side(1)])];
+        }
     };
     let marks = w.resource::<Marks>();
-    let both = ["a", "b"].map(|key| {
+    let both = [("a", chosen[0]), ("b", chosen[1])].map(|(key, own)| {
         let side = &report[key];
         let take = side["take"].as_u64().unwrap_or_default() as u32;
         let star = if takes.chosen == take { "Chosen: " } else { "" };
@@ -177,28 +195,37 @@ fn takes_part(w: &mut World, view: &mut View, cut: Entity) -> Vec<Item> {
             title,
             photo: side["photo"].as_str().and_then(Photo::at),
             lines: short(since.into_iter().map(|l| format!("Scene changed: {l}")).collect()),
+            takes: visible.iter().map(|n| (*n, *n == own)).collect(),
         }
     });
     out.push(Item::Sides(both));
-    out.push(Item::Buttons(vec![("Save side by side".into(), None, Act::Save)]));
-    let said = w.resource::<Files>().said.clone();
-    if !said.is_empty() {
-        out.push(Item::Text(said));
+    let notes: Vec<_> = report["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(sentence).collect();
+    if !notes.is_empty() {
+        out.push(Item::Warning(notes.join("\n")));
     }
-    let notes = report["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned);
     let rows = report["differences"].as_array().into_iter().flatten().map(|d| format!("{}: {} | {}", what(d), plain(&d["a"]), plain(&d["b"])));
     let lines = short(rows.collect());
-    out.push(Item::Text(notes.chain(lines).collect::<Vec<_>>().join("\n")));
+    out.push(Item::Text(if lines.is_empty() { "The settings are the same".into() } else { lines.join("\n") }));
+    out.push(Item::Main("Save side by side".into(), Act::Save));
+    let said = w.resource::<Files>().said.clone();
+    if !said.is_empty() {
+        out.push(Item::Text(kit::near(&said, view.scene.as_deref())));
+    }
     out
 }
+/// A note with a big first letter, as every other line has one.
+fn sentence(words: &str) -> String {
+    let mut rest = words.chars();
+    rest.next().map(|first| first.to_uppercase().chain(rest).collect()).unwrap_or_default()
+}
 fn spread_part(w: &mut World, view: &View, cut: Entity, name: &str) -> Vec<Item> {
-    let mut out = vec![Item::Title(format!("Use settings of {name} in other cuts"))];
+    let mut out = vec![Item::Card("spread", "Use settings in other cuts".into(), format!("from {}", kit::short(name)))];
     let others: Vec<_> = cuts::order::all(w).into_iter().filter(|c| c.0 != cut).collect();
     if others.is_empty() {
         out.push(Item::Text("There is no other cut".into()));
         return out;
     }
-    out.push(Item::Buttons(CAMERA.iter().enumerate().map(|(i, c)| (c.0.into(), Some(view.camera.contains(&i)), Act::Camera(i))).collect()));
+    out.push(Item::Named("Camera".into(), CAMERA.iter().enumerate().map(|(i, c)| (c.0.into(), Some(view.camera.contains(&i)), Act::Camera(i))).collect()));
     // What this cut or another one sets on the selected node. What is ticked stays, also if another node is selected.
     let mut rows = view.nodes.clone();
     let selected: Vec<String> = w.query_filtered::<&SceneNodeId, With<Selected>>().iter(w).map(key).collect();
@@ -212,49 +239,61 @@ fn spread_part(w: &mut World, view: &View, cut: Entity, name: &str) -> Vec<Item>
         out.push(Item::Text("Select an actor, a light or an object to see what the cuts set on it".into()));
     } else {
         let label = |id: &String, setting: &String| format!("{} {setting}", names.get(id).unwrap_or(id));
-        out.push(Item::Buttons(rows.iter().map(|r| (label(&r.0, &r.1), Some(view.nodes.contains(r)), Act::Setting(r.0.clone(), r.1.clone()))).collect()));
+        out.push(Item::Named(
+            "Selected".into(),
+            rows.iter().map(|r| (label(&r.0, &r.1), Some(view.nodes.contains(r)), Act::Setting(r.0.clone(), r.1.clone()))).collect(),
+        ));
     }
-    out.push(Item::Text("In these cuts".into()));
-    let mut to: Vec<_> = others.iter().map(|(e, name)| (name.clone(), Some(view.to.contains(e)), Act::To(*e))).collect();
+    let mut to: Vec<_> = others.iter().map(|(e, name)| (kit::short(name), Some(view.to.contains(e)), Act::To(*e))).collect();
     to.push(("All cuts".into(), None, Act::All));
-    out.push(Item::Buttons(to));
-    out.push(Item::Buttons(vec![("List changes".into(), None, Act::List)]));
+    out.push(Item::Named("In cuts".into(), to));
+    // Once there is a list, the button that uses it is the main one.
+    let listed = matches!(view.list, Some(Ok(_)));
+    let again = Act::List;
+    out.push(if listed { Item::Buttons(vec![("List changes".into(), None, again)]) } else { Item::Main("List changes".into(), again) });
     match &view.list {
         None => {}
-        Some(Err(reason)) => out.push(Item::Text(reason.clone())),
+        Some(Err(reason)) => out.push(Item::Warning(reason.clone())),
         Some(Ok((lines, _))) => {
             // All of them, because the next button changes them all.
             out.push(Item::Text(lines.join("\n")));
-            out.push(Item::Buttons(vec![(format!("Change all {}", lines.len()), None, Act::Apply)]));
+            out.push(Item::Main(format!("Change all {}", lines.len()), Act::Apply));
         }
     }
     out
 }
 /// What is about the whole scene, and not about the active cut.
 fn scene_part(w: &World, view: &View) -> Vec<Item> {
-    let mut out = vec![Item::Title("Contact sheet".into()), Item::Buttons(vec![("Make contact sheet".into(), None, Act::Sheet)])];
-    if let Some(path) = cuts::sheet::shown(w) {
-        out.push(Item::Text(format!("The contact sheet is in {}", path.display())));
+    let near = |words: &str| kit::near(words, view.scene.as_deref());
+    let sheet = cuts::sheet::shown(w);
+    let name = sheet.and_then(std::path::Path::file_name).map(|n| n.to_string_lossy().into_owned());
+    let mut out = vec![
+        Item::Card("sheet", "Contact sheet".into(), name.unwrap_or_else(|| "one picture of all cuts".into())),
+        Item::Main("Make contact sheet".into(), Act::Sheet),
+    ];
+    if let Some(path) = sheet {
+        out.push(Item::Text(near(&format!("The contact sheet is in {}", path.display()))));
         out.extend(Photo::at(&path.to_string_lossy()).map(Item::Picture));
     }
-    out.push(Item::Title("Files".into()));
-    out.push(Item::Buttons(vec![("List unused files".into(), None, Act::Files(false)), ("List trash".into(), None, Act::Files(true))]));
+    out.push(Item::Card("files", "Files".into(), "unused files and the trash".into()));
+    out.push(Item::Main("List unused files".into(), Act::Files(false)));
+    out.push(Item::Buttons(vec![("List trash".into(), None, Act::Files(true))]));
     for (list, trash) in view.files.iter().zip([false, true]) {
         match list {
             None => {}
-            Some(Err(reason)) => out.push(Item::Text(reason.clone())),
+            Some(Err(reason)) => out.push(Item::Warning(near(reason))),
             Some(Ok((lines, _, used, _))) if lines.is_empty() && used.is_empty() => {
                 out.push(Item::Text(if trash { "The trash is empty" } else { "There are no unused files" }.into()))
             }
             Some(Ok((lines, _, used, count))) => {
                 if !used.is_empty() {
-                    out.push(Item::Text(format!("Used again, so these stay. Move them back by hand:\n{}", used.join("\n"))));
+                    out.push(Item::Text(format!("Used again, so these stay. Move them back by hand:\n{}", near(&used.join("\n")))));
                 }
                 if lines.is_empty() {
                     continue;
                 }
                 // All of them, because the next button is for all of them.
-                out.push(Item::Text(lines.join("\n")));
+                out.push(Item::Text(near(&lines.join("\n"))));
                 let words = if trash { format!("Delete {} for good", plural(*count)) } else { format!("Move {} to trash", plural(*count)) };
                 out.push(Item::Buttons(vec![(words, None, Act::Clean(trash))]));
             }
@@ -289,14 +328,13 @@ fn items(w: &mut World, view: &mut View) -> Vec<Item> {
     }
     let mut out = cut_items(w, view);
     out.extend(scene_part(w, view));
-    out.push(Item::Note);
     out
 }
 fn cut_items(w: &mut World, view: &mut View) -> Vec<Item> {
     let (cut, name) = match cuts::active(w) {
         Ok(Some(cut)) => (cut, w.get::<IlTeatrinoCut>(cut).map(|c| c.name.clone()).unwrap_or_default()),
-        Ok(None) => return vec![Item::Text("Choose a cut".into())],
-        Err(reason) => return vec![Item::Text(reason)],
+        Ok(None) => return vec![Item::Card("takes", "Takes".into(), String::new()), Item::Text("Choose a cut".into())],
+        Err(reason) => return vec![Item::Card("takes", "Takes".into(), String::new()), Item::Warning(reason)],
     };
     if view.cut != Some(cut) {
         // What was chosen and said was for the cut before.
@@ -306,6 +344,7 @@ fn cut_items(w: &mut World, view: &mut View) -> Vec<Item> {
             drawn: std::mem::take(&mut view.drawn),
             pictures: std::mem::take(&mut view.pictures),
             files: std::mem::take(&mut view.files),
+            cards: std::mem::take(&mut view.cards),
             scene: view.scene.take(),
             ..default()
         };
@@ -317,8 +356,11 @@ fn cut_items(w: &mut World, view: &mut View) -> Vec<Item> {
     if view.to.len() != before {
         view.list = None;
     }
-    let mut out = vec![Item::Title(format!("Takes of {name}"))];
-    out.extend(takes_part(w, view, cut));
+    let takes = takes_part(w, view, cut);
+    let count = view.visible.1.len();
+    let status = if count == 1 { "1 take".into() } else { format!("{count} takes") };
+    let mut out = vec![Item::Card("takes", format!("Takes of {}", kit::short(&name)), status)];
+    out.extend(takes);
     out.extend(spread_part(w, view, cut, &name));
     out
 }
@@ -336,6 +378,9 @@ fn load(w: &mut World, path: &str) -> Option<Handle<Image>> {
 /// new while a cut plays.
 pub(super) fn refresh(w: &mut World) {
     let Some(panel) = w.query_filtered::<Entity, With<Panel>>().iter(w).next() else { return };
+    // What someone opened or closed stays that way, also when the window is closed and opened again.
+    let cards: Vec<_> = w.query::<(&Body, &Node)>().iter(w).map(|(body, node)| (body.0, node.display == Display::None)).collect();
+    w.resource_mut::<View>().cards.extend(cards);
     let now = w.resource::<Time>().elapsed_secs();
     let empty = w.get::<Children>(panel).is_none();
     let (next, shown) = (w.resource::<View>().next, w.resource::<View>().cut);
@@ -359,25 +404,53 @@ pub(super) fn refresh(w: &mut World) {
             view.pictures.entry(photo).or_insert_with_key(|photo| load(w, &photo.path));
         }
         let pictures = view.pictures.clone();
-        w.entity_mut(panel).despawn_children().with_children(|col| items.iter().for_each(|item| build(col, item, &pictures)));
+        w.entity_mut(panel).despawn_children();
+        let mut commands = w.commands();
+        let mut body = panel;
+        for item in &items {
+            if let Item::Card(key, title, words) = item {
+                let closed = view.cards.get(key).copied().unwrap_or(CLOSED.contains(key));
+                body = kit::card_with(&mut commands, panel, title, closed, words, ());
+                commands.entity(body).insert(Body(key));
+            } else {
+                commands.entity(body).with_children(|col| build(col, item, &pictures));
+            }
+        }
+        w.flush();
         view.drawn = items;
     }
     view.next = now + (start.elapsed().as_secs_f32() * 50.).max(0.25);
     *w.resource_mut::<View>() = view;
 }
-fn build(col: &mut ChildSpawner, item: &Item, pictures: &BTreeMap<Photo, Option<Handle<Image>>>) {
-    let small = || TextFont { font_size: FontSize::Px(12.), ..default() };
+fn build(col: &mut ChildSpawnerCommands, item: &Item, pictures: &BTreeMap<Photo, Option<Handle<Image>>>) {
+    let small = kit::small;
+    let choices = |row: &mut ChildSpawnerCommands, all: &[(String, Option<bool>, Act)]| {
+        for (label, on, act) in all {
+            match on {
+                Some(on) => _ = row.spawn((button(ButtonProps::new(label).with_left_radio(*on)), act.clone())),
+                None => _ = row.spawn((kit::quiet(ButtonProps::new(label)), act.clone())),
+            }
+        }
+    };
     match item {
-        Item::Title(words) => _ = col.spawn(Text::new(words)),
+        // The caller makes these.
+        Item::Card(..) => {}
         Item::Text(words) => _ = col.spawn((Text::new(words), small())),
-        Item::Note => _ = col.spawn((Text::new(""), TextColor(Color::srgb(1., 0.6, 0.4)), acting::Line::Note)),
-        Item::Buttons(all) => {
-            col.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }).with_children(|row| {
-                for (label, on, act) in all {
-                    let props = ButtonProps::new(label);
-                    row.spawn((button(if let Some(on) = on { props.with_left_radio(*on) } else { props }), act.clone()));
-                }
+        Item::Warning(words) => _ = col.spawn((Text::new(words), small(), TextColor(kit::WARNING))),
+        Item::Buttons(all) => _ = col.spawn(kit::wrapping()).with_children(|row| choices(row, all)),
+        Item::Named(name, all) => {
+            col.spawn(Node { column_gap: px(4), ..default() }).with_children(|row| {
+                row.spawn((
+                    Text::new(name),
+                    small(),
+                    TextColor(kit::MUTED),
+                    Node { min_width: px(64), flex_shrink: 0., margin: UiRect::top(px(4)), ..default() },
+                ));
+                row.spawn(Node { flex_grow: 1., flex_basis: px(0), min_width: px(0), ..kit::wrapping() }).with_children(|row| choices(row, all));
             });
+        }
+        Item::Main(label, act) => {
+            col.spawn(kit::wrapping()).with_child((kit::main(ButtonProps::new(label)), act.clone()));
         }
         Item::Picture(photo) => match pictures.get(photo).cloned().flatten() {
             Some(picture) => _ = col.spawn((ImageNode::new(picture), Node { width: percent(100), ..default() })),
@@ -385,9 +458,13 @@ fn build(col: &mut ChildSpawner, item: &Item, pictures: &BTreeMap<Photo, Option<
         },
         Item::Sides(sides) => {
             col.spawn(Node { column_gap: px(8), width: percent(100), ..default() }).with_children(|row| {
-                for side in sides {
+                for (i, side) in sides.iter().enumerate() {
                     let node = Node { flex_direction: FlexDirection::Column, row_gap: px(4), flex_basis: px(0), flex_grow: 1., min_width: px(0), ..default() };
                     row.spawn(node).with_children(|col| {
+                        col.spawn((Text::new(["Left", "Right"][i]), small(), TextColor(kit::MUTED)));
+                        // Both sides have the same buttons, so the pictures below them stand side by side.
+                        let takes: Vec<_> = side.takes.iter().map(|(n, on)| (format!("Take {n}"), Some(*on), Act::Take(i, *n))).collect();
+                        col.spawn(kit::wrapping()).with_children(|row| choices(row, &takes));
                         col.spawn((Text::new(&side.title), small()));
                         match side.photo.as_ref().map(|p| pictures.get(p).cloned().flatten()) {
                             Some(Some(picture)) => _ = col.spawn((ImageNode::new(picture), Node { width: percent(100), ..default() })),
@@ -395,8 +472,8 @@ fn build(col: &mut ChildSpawner, item: &Item, pictures: &BTreeMap<Photo, Option<
                             None => {}
                         }
                         // The label tells the two buttons apart.
-                        col.spawn((button(ButtonProps::new(format!("Choose take {}", side.take))), Act::Choose(side.take)));
-                        side.lines.iter().for_each(|line| _ = col.spawn((Text::new(line), small())));
+                        col.spawn(kit::wrapping()).with_child((kit::quiet(ButtonProps::new(format!("Choose take {}", side.take))), Act::Choose(side.take)));
+                        side.lines.iter().for_each(|line| _ = col.spawn((Text::new(line), small(), TextColor(kit::WARNING))));
                     });
                 }
             });
@@ -578,6 +655,9 @@ mod tests {
     #[test]
     fn the_window_follows_the_cut_while_all_of_them_play() {
         let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), bevy::world_serialization::WorldSerializationPlugin, bevy::scene::ScenePlugin))
+            .init_asset::<Font>()
+            .init_asset::<Image>();
         app.insert_resource(ActiveCutState { cut_name: Some("a".into()), t: 0. })
             .init_resource::<Files>()
             .init_resource::<Marks>()
@@ -590,15 +670,27 @@ mod tests {
         ["a", "b"].iter().for_each(|n| _ = w.spawn(IlTeatrinoCut { name: (*n).into(), ..default() }));
         let title = |w: &World| w.resource::<View>().drawn.first().cloned();
         refresh(w);
-        assert_eq!(title(w), Some(Item::Title("Takes of a".into())));
+        assert_eq!(title(w), Some(Item::Card("takes", "Takes of a".into(), "0 takes".into())));
+        // A card that is closed stays closed when the window is closed and opened again.
+        let takes = |w: &mut World| w.query::<(Entity, &Body)>().iter(w).find(|b| b.1.0 == "takes").unwrap().0;
+        let body = takes(w);
+        w.get_mut::<Node>(body).unwrap().display = Display::None;
+        refresh(w);
+        let panel = w.query_filtered::<Entity, With<Panel>>().single(w).unwrap();
+        w.despawn(panel);
+        refresh(w);
+        w.spawn(Node::default()).with_children(window);
+        refresh(w);
+        let body = takes(w);
+        assert_eq!(w.get::<Node>(body).unwrap().display, Display::None);
         w.resource_mut::<ActiveCutState>().cut_name = Some("b".into());
         refresh(w);
-        assert_eq!(title(w), Some(Item::Title("Takes of b".into())));
+        assert_eq!(title(w), Some(Item::Card("takes", "Takes of b".into(), "0 takes".into())));
         // Buttons still work.
         w.resource_mut::<View>().camera.insert(0);
         refresh(w);
         let ticked =
-            |w: &World| w.resource::<View>().drawn.iter().any(|i| matches!(i, Item::Buttons(b) if b[0] == (CAMERA[0].0.into(), Some(true), Act::Camera(0))));
+            |w: &World| w.resource::<View>().drawn.iter().any(|i| matches!(i, Item::Named(_, b) if b[0] == (CAMERA[0].0.into(), Some(true), Act::Camera(0))));
         assert!(!ticked(w));
         w.resource_mut::<View>().next = 0.;
         refresh(w);

@@ -70,43 +70,42 @@ pub(super) struct NoteField {
     focused: bool,
 }
 
-fn row(col: &mut ChildSpawner, all: &[(&str, Do)]) {
-    col.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }).with_children(|row| {
-        for (label, what) in all {
-            row.spawn((button(ButtonProps::new(*label)), *what));
-        }
-    });
+pub(super) fn whole_cuts(c: &mut Commands, row: Entity) {
+    for (label, what) in [("Clone cut", Do::Clone), ("Erase cut", Do::Erase), ("Earlier", Do::Move(-1)), ("Later", Do::Move(1))] {
+        c.spawn((kit::quiet(ButtonProps::new(label)), what, ChildOf(row)));
+    }
 }
-pub(crate) fn whole_cuts(row: &mut ChildSpawner) {
-    row.spawn((button(ButtonProps::new("Clone cut")), Do::Clone));
-    row.spawn((button(ButtonProps::new("Erase cut")), Do::Erase));
-    row.spawn((button(ButtonProps::new("Earlier")), Do::Move(-1)));
-    row.spawn((button(ButtonProps::new("Later")), Do::Move(1)));
+pub(super) fn step(c: &mut Commands, row: Entity, label: &str, frames: i32) {
+    c.spawn((kit::quiet(ButtonProps::new(label)), Do::Step(frames), ChildOf(row)));
 }
-pub(crate) fn step(row: &mut ChildSpawner, label: &str, frames: i32) {
-    row.spawn((button(ButtonProps::new(label)), Do::Step(frames)));
+/// A field fills this from side to side.
+pub(super) fn stretched() -> Node {
+    Node { flex_direction: FlexDirection::Column, flex_grow: 1., flex_basis: px(0), min_width: px(160), ..default() }
 }
-pub(super) fn field(col: &mut ChildSpawner, label: &str, what: Field) {
-    col.spawn(Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }).with_children(|row| {
-        row.spawn((Text::new(label), TextFont { font_size: FontSize::Px(14.), ..default() }));
-        row.spawn((FieldRow(what), Node { min_width: px(160), ..default() }));
-    });
+pub(super) fn field(c: &mut Commands, row: Entity, label: &str, what: Field) {
+    kit::label(c, row, label);
+    c.spawn((FieldRow(what), stretched(), ChildOf(row)));
 }
-pub(crate) fn section(col: &mut ChildSpawner) {
-    col.spawn(Text::new("Takes"));
-    col.spawn((Text::new(""), Now));
-    col.spawn((TakeList::default(), Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() }));
-    row(col, &[("Take photo", Do::Photo), ("Choose take", Do::Choose), ("Retake", Do::Retake), ("Hide take", Do::Hide), ("Check files", Do::Check)]);
-    col.spawn((Text::new(""), TextColor(Color::srgb(1., 0.6, 0.4)), acting::Line::Note));
-    col.spawn((Text::new(""), Checked));
-    col.spawn(Text::new("Frames for a video"));
-    row(col, &[("Export frames", Do::Export), ("Stop export", Do::StopExport), ("Export timeline", Do::Timeline)]);
-    col.spawn((Text::new(""), Progress));
-    col.spawn(Text::new("Note of the cut"));
-    col.spawn((NoteRow, Node { min_width: px(160), ..default() }));
-    field(col, "New line to tick", Field::Tick);
-    field(col, "New label", Field::Label);
-    col.spawn((About::default(), Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() }));
+pub(super) fn card(c: &mut Commands, panel: Entity) {
+    let body = kit::card_with(c, panel, "Takes and photo", false, "", Now);
+    let row = kit::row(c, body);
+    c.spawn((kit::main(ButtonProps::new("Take photo")), Do::Photo, ChildOf(row)));
+    for (label, what) in [("Choose take", Do::Choose), ("Retake", Do::Retake), ("Hide take", Do::Hide), ("Check files", Do::Check)] {
+        c.spawn((kit::quiet(ButtonProps::new(label)), what, ChildOf(row)));
+    }
+    c.spawn((TakeList::default(), Node { max_height: px(130), overflow: Overflow::scroll_y(), ..kit::wrapping() }, ChildOf(body)));
+    kit::line(c, body, Color::WHITE, Checked);
+    kit::line(c, body, kit::MUTED, panel::About::Photo);
+}
+pub(super) fn notes_card(c: &mut Commands, panel: Entity) {
+    let body = kit::card_with(c, panel, "Notes and labels", true, "", panel::Status::Notes);
+    kit::text(c, body, "Note of the cut");
+    c.spawn((NoteRow, Node { flex_direction: FlexDirection::Column, ..default() }, ChildOf(body)));
+    for (label, what) in [("New line to tick", Field::Tick), ("New label", Field::Label)] {
+        let row = c.spawn((Node { align_items: AlignItems::Center, column_gap: px(8), ..default() }, ChildOf(body))).id();
+        field(c, row, label, what);
+    }
+    c.spawn((About::default(), Node { flex_direction: FlexDirection::Column, row_gap: px(4), ..default() }, ChildOf(body)));
 }
 
 /// What a button says about a take.
@@ -168,7 +167,7 @@ pub(super) fn saved(w: &mut World, mut next: Local<f32>) {
             let print = takes::freeze(w, cut).map(|f| f["print"].clone()).unwrap_or_default();
             match w.get::<Takes>(cut).and_then(|t| t.with(&print)) {
                 Some(n) => format!("The cut is as in take {n}"),
-                None => "The settings are in no take yet. A photo keeps them".into(),
+                None => "The settings are in no take yet".into(),
             }
         }
         Ok(None) => "Choose a cut".into(),
@@ -208,9 +207,6 @@ pub(super) fn checked(w: &mut World) {
 /// What playing all cuts does.
 #[derive(Component)]
 pub(super) struct Playing;
-pub(crate) fn playing(col: &mut ChildSpawner) {
-    col.spawn((Text::new(""), Playing));
-}
 pub(super) fn reel(reel: Option<Res<cuts::order::Reel>>, mut lines: Query<&mut Text, With<Playing>>) {
     let Some(reel) = reel else { return };
     for mut line in &mut lines {
@@ -218,10 +214,14 @@ pub(super) fn reel(reel: Option<Res<cuts::order::Reel>>, mut lines: Query<&mut T
     }
 }
 
-pub(super) fn progress(exporting: Option<Res<capture::export::Exporting>>, mut lines: Query<&mut Text, With<Progress>>) {
+pub(super) fn progress(
+    exporting: Option<Res<capture::export::Exporting>>,
+    scene: Option<Res<jackdaw_extension::document::SceneFilePath>>,
+    mut lines: Query<&mut Text, With<Progress>>,
+) {
     let Some(exporting) = exporting else { return };
     for mut line in &mut lines {
-        line.set_if_neq(Text(exporting.line()));
+        line.set_if_neq(Text(kit::near(&exporting.line(), scene.as_ref().and_then(|s| s.path.as_deref()))));
     }
 }
 
@@ -309,7 +309,7 @@ pub(super) fn fields(
     }
 }
 /// A command for the cut that a button or field is for. Its parameter for that has another name in some commands.
-fn run_for(w: &mut World, of: &Of, key: &'static str, (id, mut params): Call) {
+pub(super) fn run_for(w: &mut World, of: &Of, key: &'static str, (id, mut params): Call) {
     if let Some(cut) = &of.0 {
         // The commands take ids and names, and another cut could have this id as its name.
         let gone = match cuts::find(w, cut) {
@@ -344,35 +344,35 @@ pub(super) fn about(mut commands: Commands, mut rows: Query<(Entity, &mut About)
         shown.0.clone_from(&now);
         let (of, labels, ticks) = now.clone().unwrap_or_default();
         commands.entity(entity).despawn_children().with_children(|col| {
-            let line = || Node { flex_wrap: FlexWrap::Wrap, column_gap: px(4), row_gap: px(4), ..default() };
+            let line = kit::wrapping;
             for tick in ticks {
                 col.spawn(line()).with_children(|row| {
                     let words = if tick.text.is_empty() { "(no words)" } else { &tick.text };
                     let words = format!("{} {words}", if tick.done { "[x]" } else { "[ ]" });
                     row.spawn((button(ButtonProps::new(words)), One::Tick(tick.line), of.clone()));
                     if let Some(frame) = tick.frame {
-                        row.spawn((button(ButtonProps::new(format!("@{frame}"))), One::Frame(frame), of.clone()));
+                        row.spawn((kit::quiet(ButtonProps::new(format!("@{frame}"))), One::Frame(frame), of.clone()));
                     }
-                    row.spawn((button(ButtonProps::new(format!("Remove line {}", tick.line))), One::Remove(tick.line), of.clone()));
+                    row.spawn((kit::quiet(ButtonProps::new(format!("Remove line {}", tick.line))), One::Remove(tick.line), of.clone()));
                 });
             }
             if !labels.is_empty() {
                 col.spawn(line()).with_children(|row| {
                     for label in labels {
-                        row.spawn((button(ButtonProps::new(format!("Remove label {label}"))), One::Unlabel(label), of.clone()));
+                        row.spawn((kit::quiet(ButtonProps::new(format!("Remove label {label}"))), One::Unlabel(label), of.clone()));
                     }
                 });
             }
         });
     }
 }
-type AboutCut = (
+pub(super) type AboutCut = (
     &'static IlTeatrinoCut,
     Option<&'static jackdaw_extension::scene::Tags>,
     Has<stage::core_eval::ImportedCut>,
     Option<&'static jackdaw_extension::scene::SceneNodeId>,
 );
-fn active_cut<'a>(
+pub(super) fn active_cut<'a>(
     cuts: &'a Query<AboutCut>,
     active: &ActiveCutState,
 ) -> Option<(&'a IlTeatrinoCut, Option<&'a jackdaw_extension::scene::Tags>, bool, Option<&'a jackdaw_extension::scene::SceneNodeId>)> {
@@ -380,7 +380,7 @@ fn active_cut<'a>(
 }
 impl Of {
     /// One that is not in the document yet has only its name.
-    fn active(cuts: &Query<AboutCut>, active: &ActiveCutState) -> Self {
+    pub(super) fn active(cuts: &Query<AboutCut>, active: &ActiveCutState) -> Self {
         match active_cut(cuts, active) {
             Some((.., Some(id))) => Self(Some(cuts::key(id)), true),
             Some((cut, ..)) => Self(Some(cut.name.clone()), false),
@@ -406,7 +406,7 @@ pub(super) fn press_one(event: On<Activate>, buttons: Query<(&One, &Of)>, mut co
 }
 
 /// Another text in a field, from its first line on. The cursor has to go there too: behind the end of a shorter text, the next key would end the editor.
-fn replace(field: &mut EditableText, words: &str) {
+pub(super) fn replace(field: &mut EditableText, words: &str) {
     field.clear();
     field.editor_mut().set_text(words);
 }
@@ -520,10 +520,10 @@ mod tests {
         for (name, id) in [("a", 5), ("b", 6)] {
             w.spawn((jackdaw_extension::scene::SceneNodeId(id), IlTeatrinoCut { name: name.into(), notes: format!("[ ] of {name} @3"), ..default() }));
         }
-        w.spawn(Node::default()).with_children(|col| {
-            field(col, "New", Field::Tick);
-            col.spawn((About::default(), Node::default()));
-        });
+        let col = w.spawn(Node::default()).id();
+        field(&mut w.commands(), col, "New", Field::Tick);
+        w.spawn((About::default(), Node::default(), ChildOf(col)));
+        w.flush();
         (0..3).for_each(|_| app.update());
         let field = app.world_mut().query_filtered::<Entity, With<Field>>().single(app.world()).unwrap();
         let typed_for = |app: &App| app.world().get::<Of>(field).unwrap().0.clone().unwrap();

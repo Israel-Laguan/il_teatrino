@@ -9,7 +9,7 @@ Il Teatrino releases from validated source changes pushed to `main`:
 1. **Release preparation PR to `main`**: Update the project version and dated changelog section
 2. **Merge to `main`**: The release workflow runs for release-relevant source, build, and release files; documentation-only changes do not trigger it
 3. **Automated CI/CD**: GitHub Actions validates the version and source, builds and verifies all platform bundles, then creates the matching `vX.Y.Z` tag and GitHub Release
-4. **Manual verification**: Verify the published release assets
+4. **Manual verification**: Verify the published release assets, and [install one on a fresh runner](#fresh-runner-installation-evidence)
 
 ## Prerequisites
 
@@ -204,7 +204,7 @@ jd extension abi --json
 
 ### Fresh-runner installation evidence
 
-The release workflow verifies and installs each bundle on the runner that built it. Collect separate evidence on a clean, disposable runner for each platform before marking release verification complete:
+The release workflow verifies and installs each bundle on the runner that built it. This is a step of every release, and no task waits for it in the tracker. Collect separate evidence on a clean, disposable runner. Linux is required for now, and Windows and macOS are not:
 
 1. Start a fresh runner or VM with the matching Jackdaw version and no local Il Teatrino build or installation.
 2. Download the published bundle and its checksum file from the same GitHub Release. Verify the checksum and run `jd extension verify <bundle>`.

@@ -31,7 +31,7 @@ use serde_json::json;
 use stage::{BoundTrack, IlTeatrinoTrack};
 
 /// A named camera cut with Start/End keyframes and duration in frames.
-#[derive(Component, Reflect, Default, Clone)]
+#[derive(Component, Reflect, Default, Clone, PartialEq, Debug)]
 #[reflect(Component, Default)]
 pub struct IlTeatrinoCut {
     pub name: String,
@@ -77,9 +77,6 @@ pub struct ActiveCutState {
     pub t: f32,
 }
 
-#[derive(Component)]
-struct PanelStatusText;
-
 #[derive(Default)]
 pub struct MyExtension;
 
@@ -106,6 +103,8 @@ impl JackdawExtension for MyExtension {
                 .add_observer(stage::preview::on_scene_opened)
                 .add_observer(stage::preview::on_scene_saved)
                 .add_observer(cuts::sheet::on_scene_saved)
+                .add_observer(cuts::sheet::on_scene_renamed)
+                .add_observer(cuts::sheet::on_scene_opened)
                 .register_type::<humanoid::IlTeatrinoCharacter>()
                 .register_type::<camera::IlTeatrinoLens>()
                 .register_type::<stage::core_eval::CorePlacementBinding>()
@@ -171,7 +170,6 @@ impl JackdawExtension for MyExtension {
                         stage::stage_tracks.after(stage::core_eval::sync_core_placements),
                         (capture::compare, capture::readback).chain().after(material_slots::apply),
                         post_process::sync_viewport_post_process,
-                        update_panel_status,
                         canonical::sync_garment_slots,
                         canonical::rebind_pending_garments.after(canonical::sync_garment_slots),
                         canonical::sync_body_region_masks,
@@ -193,263 +191,7 @@ impl JackdawExtension for MyExtension {
     fn register(&self, registrar: &mut ExtensionRegistrar<'_>) {
         registrar.register_window(WindowDescriptor::new("il_teatrino.acting").with_name("Acting").with_build(ui::acting::window));
         registrar.register_window(WindowDescriptor::new("il_teatrino.compare").with_name("Compare").with_build(ui::compare::window));
-        registrar.register_window(WindowDescriptor::new("il_teatrino.panel").with_name("Il Teatrino").with_build(|window| {
-            window
-                .spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), padding: UiRect::all(Val::Px(8.0)), ..ui::scrolling() })
-                .with_children(|col| {
-                    col.spawn(Text::new("Il Teatrino — Cuts & Poses"));
-                    col.spawn((Text::new("No active cut"), PanelStatusText));
-                    col.spawn((Text::new(""), model_report::ModelReportText));
-
-                    col.spawn(Text::new("Performance · key current frame"));
-                    col.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<performance::SetExpressionOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<performance::SetVisemeOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<performance::SetChannelOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<performance::GestureOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<performance::ClearTracksOp>()));
-                    });
-                    col.spawn(Text::new("Character direction"));
-                    col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::SelectOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::WaveOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::UpperWaveOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::SmileOp>()));
-                    });
-                    col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::TravelOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::BlinkOp>()));
-                    });
-                    col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::SetLodOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<humanoid::CloseUpOp>()));
-                    });
-                    col.spawn(Text::new("Cuts"));
-                    ui::cuts(col);
-                    col.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), ..default() }).with_children(
-                        |row| {
-                            row.spawn(button(ButtonProps::from_operator::<humanoid::PlayOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<cuts::order::PlayAllOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<humanoid::PauseOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<GotoStartOp>()));
-                            ui::takes::step(row, "- 1 frame", -1);
-                            ui::takes::step(row, "+ 1 frame", 1);
-                            row.spawn(button(ButtonProps::from_operator::<GotoMidOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<GotoEndOp>()));
-                        },
-                    );
-                    ui::takes::playing(col);
-                    col.spawn(Node { flex_direction: FlexDirection::Row, flex_wrap: FlexWrap::Wrap, column_gap: Val::Px(4.0), ..default() }).with_children(
-                        |row| {
-                            row.spawn(button(ButtonProps::from_operator::<CreateCutFromCameraOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<RecordStartOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<RecordEndOp>()));
-                            ui::takes::whole_cuts(row);
-                        },
-                    );
-                    ui::takes::section(col);
-
-                    col.spawn(Text::new("Poses"));
-                    ui::poses(col);
-                    col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<PresetSeatedOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<PresetWaveOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<ResetPoseOp>()));
-                    });
-
-                    col.spawn(Text::new("Post-Process"));
-                    col.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostOffOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostPortraitOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostCinematicOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostActionOp>()));
-                        row.spawn(button(ButtonProps::from_operator::<post_process::PostStylizedOp>()));
-                    });
-
-                    col.spawn((
-                        Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), display: Display::None, ..default() },
-                        canonical::CanonicalControlsSection,
-                    ))
-                    .with_children(|sec| {
-                        sec.spawn((Text::new("Canonical: none"), canonical::CanonicalStatusText));
-                        sec.spawn((Text::new("LOD / Quality"), canonical::CanonicalControl::Package));
-                        sec.spawn((Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }, canonical::CanonicalControl::Package))
-                            .with_children(|row| {
-                                row.spawn(button(ButtonProps::from_operator::<canonical::Lod0Op>()));
-                                row.spawn(button(ButtonProps::from_operator::<canonical::Lod1Op>()));
-                                row.spawn(button(ButtonProps::from_operator::<canonical::Lod2Op>()));
-                                row.spawn(button(ButtonProps::from_operator::<canonical::QualityLowpolyOp>()));
-                                row.spawn(button(ButtonProps::from_operator::<canonical::QualityHighpolyOp>()));
-                                row.spawn(button(ButtonProps::from_operator::<canonical::QualityMidgroundOp>()));
-                            });
-                        sec.spawn(Text::new("Canonical Poses"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::PoseTposeOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::PoseIdleOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::PoseSeatedOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::PoseAimOp>()));
-                        });
-                        sec.spawn((Text::new("Top Slot"), canonical::CanonicalControl::Slot("top")));
-                        sec.spawn((
-                            Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() },
-                            canonical::CanonicalControl::Slot("top"),
-                        ))
-                        .with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::TopNoneOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::TopTunicOp>())).insert(canonical::CanonicalControl::Package);
-                            row.spawn(button(ButtonProps::from_operator::<canonical::TopJacketOp>())).insert(canonical::CanonicalControl::Package);
-                        });
-                        sec.spawn((Text::new("Bottom Slot"), canonical::CanonicalControl::Slot("bottom")));
-                        sec.spawn((
-                            Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() },
-                            canonical::CanonicalControl::Slot("bottom"),
-                        ))
-                        .with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BottomNoneOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BottomTrousersOp>())).insert(canonical::CanonicalControl::Package);
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BottomShortsOp>())).insert(canonical::CanonicalControl::Package);
-                        });
-                        sec.spawn(Text::new("Hands (HP)"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HandsOvoidOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HandsFingersOp>()));
-                        });
-                        sec.spawn((Text::new("Hand R Prop"), canonical::CanonicalControl::Slot("hand_r")));
-                        sec.spawn((
-                            Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() },
-                            canonical::CanonicalControl::Slot("hand_r"),
-                        ))
-                        .with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::PropNoneOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::PropBatonOp>())).insert(canonical::CanonicalControl::Package);
-                        });
-                        sec.spawn(Text::new("Height"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HeightChildOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HeightStdOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HeightTallOp>()));
-                        });
-                        sec.spawn(Text::new("Weight / Build"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::WeightSlimOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::WeightAvgOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::WeightHeavyOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::WeightMuscularOp>()));
-                        });
-                        sec.spawn(Text::new("Hair"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HairBaldOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HairShortOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HairMedOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HairLongOp>()));
-                        });
-                        sec.spawn(Text::new("Hair Style"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HstyleBaldOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HstyleStraightOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HstyleSemibaldOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HstylePonytailOp>()));
-                        });
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HstyleTwintailsOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HstyleAfroOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::HstyleCurlyOp>()));
-                        });
-                        sec.spawn(Text::new("Facial Hair (M)"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FhairNoneOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FhairStubbleOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FhairMustacheOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FhairGoateeOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FhairChinOp>()));
-                        });
-                        sec.spawn(Text::new("Face Shape"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FaceDefaultOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FaceRoundOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FacePointyOp>()));
-                        });
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FaceDoubleChinOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FaceWideOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FaceSquareOp>()));
-                        });
-                        sec.spawn(Text::new("Nose"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::NoseNoneOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::NoseStraightOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::NoseButtonOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::NoseWideOp>()));
-                        });
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::NoseLongOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::NoseAquilineOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::NoseFlatOp>()));
-                        });
-                        sec.spawn(Text::new("Expression"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::ExprNeutralOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::ExprHappyOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::ExprSadOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::ExprAngryOp>()));
-                        });
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::ExprSleepyOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::ExprCryingOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::ExprEmbarrassedOp>()));
-                        });
-                        sec.spawn(Text::new("Eye Style"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::EyeStdOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::EyeAnimeOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::EyeAlmondOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::EyeComicOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::EyeBoredOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::EyeRoundOp>()));
-                        });
-                        sec.spawn(Text::new("Mouth & FX"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::MouthStdOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::MouthFullOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::MouthThinOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::MouthAnimeOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::MouthComicOp>()));
-                        });
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FxToggleBlushOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FxToggleTearsOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::FxToggleSweatOp>()));
-                        });
-                        sec.spawn(Text::new("Skin PNG"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::SkinDefaultOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::SkinFairOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::SkinTanOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::SkinDarkOp>()));
-                        });
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::SkinFrecklesOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::SkinTattoosOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::SkinCyberOp>()));
-                        });
-                        sec.spawn(Text::new("Skin Sheen / Rim"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<sheen::SheenOffOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<sheen::SheenStudioOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<sheen::SheenSssOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<sheen::SheenRimOp>()));
-                        });
-                        sec.spawn(Text::new("Waist / Bust (F)"));
-                        sec.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(4.0), ..default() }).with_children(|row| {
-                            row.spawn(button(ButtonProps::from_operator::<canonical::WaistStdOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::WaistCinchOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BustSOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BustMOp>()));
-                            row.spawn(button(ButtonProps::from_operator::<canonical::BustLOp>()));
-                        });
-                    });
-                });
-        }));
+        registrar.register_window(WindowDescriptor::new("il_teatrino.panel").with_name("Il Teatrino").with_build(ui::panel::window));
 
         registrar.register_operator::<CreateCutFromCameraOp>();
         registrar.register_operator::<RecordKeyOp>();
@@ -684,7 +426,7 @@ fn unmapped_pose_joints<'a>(pose: &'a IlTeatrinoPose, rig: &humanoid::RigBinding
 }
 
 #[cfg(test)]
-mod pose_diagnostics_tests {
+mod edit_tests {
     use super::*;
 
     #[test]
@@ -698,76 +440,6 @@ mod pose_diagnostics_tests {
         for bad in [json!({"clip": "run", "fade": f32::INFINITY}), json!({"clip": "run", "eye": [0., f32::NAN, 0.]})] {
             assert!(changed_fields(Some(old.clone()), bad.clone()).is_none(), "{bad}");
             assert!(changed_fields(None, bad).is_none());
-        }
-    }
-
-    #[test]
-    fn reports_unmapped_pose_joints_once_in_sorted_order() {
-        let pose = IlTeatrinoPose { bone_overrides: "wrist=0,0,0;head=1,2,3;ankle=0,0,0;wrist=1,2,3".into(), ..default() };
-        let mut rig = humanoid::RigBindings::default();
-        rig.bones.insert("head".into(), Entity::PLACEHOLDER);
-        assert_eq!(unmapped_pose_joints(&pose, &rig), ["ankle", "wrist"]);
-    }
-}
-
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
-fn update_panel_status(
-    characters: Query<(&Name, &detail::Detail, &Shown<humanoid::IlTeatrinoCharacter>), With<Selected>>,
-    poses: Query<
-        (&Shown<IlTeatrinoPose>, Option<&humanoid::RigBindings>, Option<&canonical::diagnostics::FkDiagnostics>, Option<&constraints::ConstraintDiagnostics>),
-        With<Selected>,
-    >,
-    graphs: Res<Assets<bevy::animation::graph::AnimationGraph>>,
-    time: Res<Time>,
-    state: Res<ActiveCutState>,
-    cuts: Query<&IlTeatrinoCut>,
-    (readiness, exporting): (Option<Res<capture::CaptureReadiness>>, Option<Res<capture::export::Exporting>>),
-    mut texts: Query<&mut Text, With<PanelStatusText>>,
-) {
-    let count = cuts.iter().count();
-    let mut msg = match &state.cut_name {
-        Some(name) => format!("Active: {name} (t={:.2}) | {count} cut(s)", state.t),
-        None => format!("Active: none | {count} cut(s) in scene"),
-    };
-    if let Ok((name, d, c)) = characters.single() {
-        msg.push_str(&format!(
-            "\n{} · {} · {} · {:.0}px\n{:.1} ms · {} graphs {}",
-            name,
-            c.clip,
-            d.current,
-            d.pixels,
-            time.delta_secs() * 1000.,
-            graphs.len(),
-            d.error
-        ));
-    }
-    if let Ok((pose, rig, fk_diag, contacts)) = poses.single() {
-        if let Some(diag) = fk_diag {
-            msg.push('\n');
-            msg.push_str(&diag.summary_line());
-        } else if let Some(rig) = rig {
-            let unmapped = unmapped_pose_joints(pose, rig);
-            if !unmapped.is_empty() {
-                msg.push_str(&format!("\nUnmapped pose joints: {}", unmapped.join(", ")));
-            }
-        } else if characters.single().is_ok() {
-            msg.push_str("\nRig bindings are not ready");
-        }
-        if let Some(problems) = contacts.map(|d| &d.contact_problems).filter(|p| !p.is_empty()) {
-            msg.push_str(&format!("\nContacts not applied: {}", problems.join("; ")));
-        }
-    }
-    if let Some(r) = readiness
-        && r.pending
-        && !r.blockers.is_empty()
-        // It would come and go with every frame, and move the buttons away from the pointer.
-        && !exporting.is_some_and(|e| e.running())
-    {
-        msg.push_str(&format!("\nCapture waiting: {}", r.blockers.join(", ")));
-    }
-    for mut text in &mut texts {
-        if text.0 != msg {
-            text.0 = msg.clone();
         }
     }
 }

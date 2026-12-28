@@ -7,24 +7,40 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import urllib.request
 
 from tools.paths import REPO_ROOT
 from tools.verification.crowd import EMPTY
 from tools.verification.matrix import SMALL, sha
 from tools.verification.session import Session
 
-# shortcut: positions belong to a 1920x1080 window with one cut in the list, update them when the panel layout changes.
-# The first and the pose slider are below the model report, which shows while the mannequin is selected.
-CREATE, SECOND_CUT, FIRST_CUT = (382, 598), (438, 374), (342, 374)
-RECORD_END, START, MID, END = (447, 460), (327, 488), (380, 488), (430, 488)
-FRAME = (375, 1425, 403)
-AXIS_X = (883, 795)
 MODEL = 'models/canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb'
 
 
 class Walk:
     def __init__(self, editor, out, checks):
         self.editor, self.client, self.out, self.checks = editor, editor.client, out, checks
+
+    def find(self, label):
+        """The middle of a label in the dock, and how wide it is."""
+        text, place, node = 'bevy_ui::widget::text::Text', 'bevy_ui::ui_transform::UiGlobalTransform', 'bevy_ui::ui_node::ComputedNode'
+        body = json.dumps(dict(jsonrpc='2.0', id=1, method='world.query', params=dict(data=dict(components=[text, place, node])))).encode()
+        request = urllib.request.Request('http://127.0.0.1:15740/', body, {'Content-Type': 'application/json'})
+        rows = [r['components'] for r in json.loads(urllib.request.urlopen(request, timeout=20).read())['result']]
+        # The menus and the viewport above the panel have some of these words too.
+        found = sorted((c[place][5], c[place][4], c[node]['size'][0]) for c in rows if c[text] == label and c[node]['size'][0] > 0 and c[place][5] > 60 and 300 < c[place][4] < 1440)
+        if not found:
+            raise LookupError(label)
+        y, x, wide = found[0]
+        return x, y, wide
+
+    def press(self, label):
+        self.click(self.find(label)[:2])
+
+    def slider(self, label, way=0):
+        """A place on the slider beside a label."""
+        x, y, wide = self.find(label)
+        return x+wide/2+20+way, y
 
     def pointer(self, action, at, **params):
         self.editor.editor_op('input.pointer', action=action, x=float(at[0]), y=float(at[1]), **params)
@@ -53,9 +69,15 @@ class Walk:
     def field(self, name):
         return re.search(rf'{name}: (.*?),?\n', self.document())[1]
 
+    def setting(self, name):
+        """What the cut sets on the mannequin. An edit with a cut on screen goes there and not to the actor."""
+        text = json.loads(self.client.call('scene_bsn'))['bsn']
+        found = re.search(rf'\("{re.escape(name)}", "(.*?)"\)', text)
+        # The value is JSON inside of a text.
+        return json.loads(found[1].replace('\\"', '"')) if found else None
+
     def overrides(self):
-        found = re.search(r'bone_overrides: "([^"]*)"', self.document())
-        return found[1] if found else ''
+        return self.setting('pose.bone_overrides') or ''
 
     def state(self):
         s = self.editor.measure()
@@ -91,14 +113,14 @@ bevy_camera::visibility::Visibility::Inherited
         c.call('wait', frames=60)
         # The panel shows no frame slider and no cut list until a cut exists.
         self.look(0., 1.5, 4.)
-        self.click(CREATE)
+        self.press('Create Cut from Camera')
         c.call('wait', frames=20)
         self.picture('cut')
         self.check('create a cut from the dock', 'il_teatrino::IlTeatrinoCut' in self.document() and self.state()[0] == 'CUT-01')
 
         before = self.field('end_eye')
         self.look(2., 1.7, 3.)
-        self.click(RECORD_END)
+        self.press('Record End')
         after = self.field('end_eye')
         self.check('record the end', after != before)
         self.history('undo')
@@ -113,13 +135,13 @@ bevy_camera::visibility::Visibility::Inherited
             self.history('redo')
         self.check('redo the cut and its recording', self.field('end_eye') == after)
         seen = []
-        for button in (START, MID, END):
-            self.click(button)
+        for button in ('Start', 'Mid', 'End'):
+            self.press(button)
             seen.append(self.state()[1])
         self.check('start, mid and end buttons', seen[0] == 0 and abs(seen[1]-.5) < .01 and seen[2] == 1)
 
-        left, right, y = FRAME
-        self.click(START)
+        self.press('Start')
+        left, y = self.slider('Frame')
         text = self.document()
         self.pointer('press', (left, y))
         times = []
@@ -133,7 +155,13 @@ bevy_camera::visibility::Visibility::Inherited
         # Adding the cut selected it.
         c.call('select', names=['Mannequin'])
         c.call('wait', frames=20)
-        self.drag(AXIS_X, (AXIS_X[0]+150, AXIS_X[1]))
+        # Without the cards above it, the card with the joints is in sight.
+        above = ('Takes and photo', 'Playhead', 'Cuts')
+        for card in above:
+            self.press(card)
+        self.press('Pose of single joints')
+        c.call('wait', frames=20)
+        self.drag(self.slider('X°', 400), self.slider('X°', 550))
         posed = self.overrides()
         self.picture('pose')
         self.check('drag a pose slider', 'head=' in posed)
@@ -141,19 +169,21 @@ bevy_camera::visibility::Visibility::Inherited
         self.check('one undo reverts the whole drag', not self.overrides())
         self.history('redo')
         self.check('redo the drag', self.overrides() == posed)
+        for card in reversed(above):
+            self.press(card)
 
         e.op('cut.set_lens', history=True, name='CUT-01', start_focal_mm=35., end_focal_mm=50.)
         e.op('cut.set_light_key', history=True, entity='Key', start_intensity=2000., end_intensity=6000.)
         e.op('pose.set_variation', history=True, entity='Mannequin', seed=7, max_deg=2.)
         text = self.document()
-        self.check('lens, light key and variation reach the document', all(k in text for k in ('IlTeatrinoLens', 'IlTeatrinoLightKey', 'IlTeatrinoPoseVariation')))
+        self.check('lens, light key and variation reach the document', 'IlTeatrinoLens' in text and self.setting('light.start_intensity') == 2000 and self.setting('variation.seed') == 7)
         self.history('undo')
-        self.check('undo removes only the variation', 'IlTeatrinoPoseVariation' not in self.document() and 'IlTeatrinoLightKey' in self.document())
+        self.check('undo removes only the variation', self.setting('variation.seed') is None and self.setting('light.start_intensity') == 2000)
         self.check('undo keeps the character controls', 'CanonicalHumanoidActor' in c.call('scene_tree', filter='Mannequin'))
         self.history('redo')
 
         e.op('canonical.set_sheen', history=True, entity='Mannequin', preset='rim_hero')
-        sheen = 'sheen_preset: "rim_hero"' in self.document()
+        sheen = self.setting('wardrobe.sheen_preset') == 'rim_hero'
         self.history('undo')
         self.check('the sheen reaches the document and one undo removes it', sheen and self.document() == text)
 
@@ -172,9 +202,9 @@ bevy_camera::visibility::Visibility::Inherited
         self.look(-2., 1.5, 3.)
         e.op('cut.create_from_camera', history=True, name='CUT-02')
         c.call('wait', frames=20)
-        self.click(FIRST_CUT)
+        self.press('CUT-01')
         chosen = [self.state()[0]]
-        self.click(SECOND_CUT)
+        self.press('CUT-02')
         chosen.append(self.state()[0])
         self.check('choose cuts in the dock', chosen == ['CUT-01', 'CUT-02'])
 

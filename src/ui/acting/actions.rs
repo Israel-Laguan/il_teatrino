@@ -137,8 +137,12 @@ pub fn note(done: bool, said: &[String]) -> String {
     match (done, said) {
         (true, []) => String::new(),
         (false, []) => "This does not work here. Select one actor that is in this cut".into(),
-        _ => said.join("; "),
+        _ => said.iter().map(|s| plain(s)).collect::<Vec<_>>().join("; "),
     }
+}
+/// A reason without the `il-teatrino take: ` that the log needs before it.
+pub fn plain(said: &str) -> String {
+    said.strip_prefix("il-teatrino ").and_then(|rest| rest.split_once(": ")).map_or_else(|| said.to_owned(), |(_, rest)| rest.to_owned())
 }
 
 pub fn press(event: On<Activate>, buttons: Query<&Action>, mut commands: Commands) {

@@ -72,7 +72,7 @@ fn inside(project: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
     all.sort();
     Ok(all)
 }
-fn name(path: &Path) -> String {
+pub(super) fn name(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 fn json_file(path: &Path) -> Option<Value> {
@@ -86,48 +86,78 @@ fn ours(record: &Value) -> bool {
     record["extension"].as_str().is_some_and(|e| e.starts_with("il-teatrino "))
 }
 
+/// All files of the project with one of these endings, and what could not be looked at. `skip` leaves out a folder.
+pub(super) fn walk(project: &Path, ends: &[&str], skip: impl Fn(&Path) -> bool) -> (Vec<PathBuf>, Vec<(PathBuf, std::io::Error)>) {
+    let (mut files, mut problems, mut open, mut seen) = (vec![], vec![], vec![project.to_owned()], BTreeSet::new());
+    while let Some(folder) = open.pop() {
+        // Links count here, because a scene can be in a linked folder. Each folder is read once, so links in a circle end.
+        match fs::canonicalize(&folder) {
+            Ok(real) if !seen.insert(real.clone()) => continue,
+            Ok(_) => {}
+            Err(e) => {
+                problems.push((folder, e));
+                continue;
+            }
+        }
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(e) => {
+                problems.push((folder, e));
+                continue;
+            }
+        };
+        for entry in entries {
+            let path = match entry {
+                Ok(entry) => entry.path(),
+                Err(e) => {
+                    problems.push((folder.clone(), e));
+                    continue;
+                }
+            };
+            match fs::metadata(&path) {
+                Ok(about) if about.is_dir() => {
+                    if (folder != project || ![".git", "target", "node_modules"].contains(&name(&path).as_str())) && !skip(&path) {
+                        open.push(path);
+                    }
+                }
+                Ok(_) => {
+                    if path.extension().is_some_and(|e| ends.iter().any(|end| e.eq_ignore_ascii_case(end))) {
+                        files.push(path);
+                    }
+                }
+                // Gone since the folder was read.
+                Err(_) if fs::symlink_metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) => {}
+                // A link that leads nowhere now can be a folder with scenes on another drive, whatever its name is.
+                Err(e) => problems.push((path, e)),
+            }
+        }
+    }
+    files.sort();
+    (files, problems)
+}
 /// The text of all scenes and timelines of the project. A photo or an export that one of them names is used.
 struct Mentions(Vec<Vec<u8>>);
 impl Mentions {
     fn read(place: &Place) -> Result<Self, String> {
-        let bad = |path: &Path, e: std::io::Error| format!("{} cannot be read, so nothing can be called unused: {e}", path.display());
-        let (mut texts, mut open, mut seen) = (vec![], vec![place.project.clone()], BTreeSet::new());
-        while let Some(folder) = open.pop() {
-            // Links count here, because a scene can be in a linked folder. Each folder is read once, so links in a circle end.
-            if !seen.insert(fs::canonicalize(&folder).map_err(|e| bad(&folder, e))?) {
-                continue;
+        let bad = |path: &Path, e: &dyn std::fmt::Display| format!("{} cannot be read, so nothing can be called unused: {e}", path.display());
+        let (files, problems) = walk(&place.project, &["bsn", "otio"], |_| false);
+        if let Some((path, e)) = problems.first() {
+            return Err(bad(path, e));
+        }
+        let mut texts = vec![];
+        for path in files {
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("bsn")) && place.is_shared_with(&path) {
+                return Err(format!(
+                    "{} has the same folders for photos and exports as this scene, because its name is the same. So nothing can be called unused. Rename one of the two files",
+                    path.display()
+                ));
             }
-            for entry in fs::read_dir(&folder).map_err(|e| bad(&folder, e))? {
-                let path = entry.map_err(|e| bad(&folder, e))?.path();
-                let end = path.extension().map(|e| e.to_string_lossy().to_lowercase());
-                let text = matches!(end.as_deref(), Some("bsn" | "otio"));
-                match fs::metadata(&path) {
-                    Ok(about) if about.is_dir() => {
-                        if folder != place.project || ![".git", "target", "node_modules"].contains(&name(&path).as_str()) {
-                            open.push(path);
-                        }
-                    }
-                    Ok(_) if !text => {}
-                    Ok(_) => {
-                        if end.as_deref() == Some("bsn") && place.is_shared_with(&path) {
-                            return Err(format!(
-                                "{} has the same folders for photos and exports as this scene, because its name is the same. So nothing can be called unused. Rename one of the two files",
-                                path.display()
-                            ));
-                        }
-                        let text = fs::read(&path).map_err(|e| bad(&path, e))?;
-                        let plain = [spelled_out(&text), Some(text)].into_iter().flatten().flat_map(|t| [without_percent(&t), Some(t)]);
-                        for text in plain.flatten() {
-                            // On macOS and Windows, large and small letters are the same file.
-                            texts.push(String::from_utf8_lossy(&text).to_lowercase().into_bytes());
-                            texts.push(text);
-                        }
-                    }
-                    // Gone since the folder was read.
-                    Err(_) if fs::symlink_metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) => {}
-                    // A link that leads nowhere now can be a folder with scenes on another drive, whatever its name is.
-                    Err(e) => return Err(bad(&path, e)),
-                }
+            let text = fs::read(&path).map_err(|e| bad(&path, &e))?;
+            let plain = [spelled_out(&text), Some(text)].into_iter().flatten().flat_map(|t| [without_percent(&t), Some(t)]);
+            for text in plain.flatten() {
+                // On macOS and Windows, large and small letters are the same file.
+                texts.push(String::from_utf8_lossy(&text).to_lowercase().into_bytes());
+                texts.push(text);
             }
         }
         Ok(Self(texts))

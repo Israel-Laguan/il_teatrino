@@ -22,6 +22,8 @@ A light goes back to its own values in a cut that sets none. One with a light ke
 
 Camera, lens, length and notes are on the cut itself. The model, body shape, detail level and `seed` of an actor are the same everywhere. The seed of its `variation` is another one.
 
+**An actor with a `seed` starts a clip with `once` partway.** The seed shifts every clip, so that a crowd does not move as one, and a clip that plays once then ends earlier. With a negative `speed`, it starts at its end and plays whole. Set `seed` to 0 to see all of it. Saved scenes depend on this, so it stays.
+
 Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while the cut is active, or [`cut.change`](MCP_TOOLS.md#example-read-and-change-a-cut) for several things at once.
 
 ## Who is in shot
@@ -87,7 +89,7 @@ To use settings of the active cut elsewhere, open the **Compare** window:
 
 ## Frames for a video
 
-`cut.export`, or **Export frames** in the panel, writes a cut as numbered pictures. Each frame goes through the same checks as a photo and looks the same, but makes no take.
+`cut.export`, or **Export frames** in the **Export** card, writes a cut as numbered pictures. Each frame goes through the same checks as a photo and looks the same, but makes no take.
 
 - **A folder is complete if its name does not end in `.partial`.** It gets its final name last, together with `sequence.json`: size, 30 frames a second, the settings, the files that were used, and a checksum of each frame.
 - Without a `path`, it is a new folder in `exports/SCENE/` of the project, for which the scene must have been saved once. An existing folder is never replaced.
@@ -138,9 +140,18 @@ python3 -m tools.rendering.encode /path/to/project/exports/SCENE/SCENE-1.otio fi
 
 ## Labels and search
 
-`cut.label` adds or removes a label, and so do **New label** and **Remove label** in the panel. Labels are Jackdaw's own tags: ASCII letters, digits, `_`, `-` and `.`, without spaces.
+`cut.label` adds or removes a label, and so do **New label** and **Remove label** under **Notes and labels** in the panel. Labels are Jackdaw's own tags: ASCII letters, digits, `_`, `-` and `.`, without spaces.
 
-**Find** above the cuts shows only those with these letters in their name, beat, note or labels. The active cut always stays. `cut.list` takes the same as `text`, and a whole label as `label`. The order, **Play all** and the timeline always have all cuts. Only the open scene is searched.
+**Find** above the cuts shows only those with these letters in their name, beat, note or labels. The active cut always stays. `cut.list` takes the same as `text`, and a whole label as `label`. The order, **Play all** and the timeline always have all cuts.
+
+### In all scenes
+
+**All scenes** beside **Find** looks in every saved scene of the project, by the same words. `cut.list` does it with `all_scenes`. A click on a cut opens its scene in a tab of its own, at that cut. What you have not saved in another tab stays there.
+
+- **Only saved files are searched**, and the answer says so. If a scene is open with changes that are not saved, the search finds what its file has.
+- Nothing is opened or changed by searching. A file that cannot be read is named, with the reason. That includes scenes in Jackdaw's binary form.
+- The project is the folder around `assets`, so save the open scene once first. Scenes in linked folders count too, also if the link leads out of the project. Folders whose name starts with a dot are left out, and so are `target` and `node_modules` outside of `assets`.
+- If the cut is not in the open tab any more, the panel says so. Then its file is older than the tab.
 
 ## Notes with ticks
 
@@ -153,7 +164,7 @@ A line of the note that starts with `[ ]` can be ticked, and `[x]` is done. A fr
 
 ## Contact sheet
 
-**Make contact sheet** in the **Compare** window, or `cut.contact_sheet`, writes one picture of all cuts in their order. Each has the newest photo of its chosen take, or else its newest photo. A cut without a photo gets an empty tile, because the sheet takes no photos itself. The font has only basic letters, so others become question marks. The report lists which tile is which cut.
+**Make contact sheet** in the **Compare** window, or `cut.contact_sheet`, writes one picture of all cuts in their order. Each has the newest photo of its chosen take, or else its newest photo. A cut without a photo gets an empty tile, because the sheet takes no photos itself. The font has only basic letters, so others become question marks. The report lists which tile is which cut. The sheet stays in the window when you save its scene under another name, or if Jackdaw gives it a new name and cannot save it.
 
 ## Clean up files
 
@@ -184,7 +195,24 @@ If undo brings back a take after its photo went to the trash, the take still wor
 
 ## In the panel
 
-The **Il Teatrino** window has the cuts in their order, the playhead with Play, Play all, Pause and single frames, the takes with **Check files**, the export of frames and of the timeline, and the note, the ticks and the labels of the cut. The **Compare** window has [two takes side by side](#compare-two-takes), [settings for other cuts](#settings-for-other-cuts), the contact sheet and the unused files. A click on a take is a retake from it, so unsaved work is kept. The note is written with Enter or when you leave the field. If a button is refused, the reason is below the takes.
+The **Il Teatrino** window has one card for each step, from top to bottom. A card opens and closes with a click on its header, which says what matters while it is closed.
+
+| Card | What it has |
+| --- | --- |
+| **Cuts** | The search, the cuts in their order, the name of the active one, and new, clone, erase and move |
+| **Playhead** | The frame, Play, Pause, Play all, single frames, and the camera at the start and the end |
+| **Takes and photo** | Take photo, the takes, and **Check files** |
+| **Notes and labels** | The note, the lines to tick and the labels |
+| **Export** | Frames and the timeline |
+| **Picture look** | Post-processing |
+| **Selected actor** | What the model can do, quick keys, motion, detail, joints, and the body of a mannequin. **Open Acting** opens the [Acting window](SILENT_ACTING.md) |
+
+The **Compare** window has [two takes side by side](#compare-two-takes), [settings for other cuts](#settings-for-other-cuts), the contact sheet and the unused files.
+
+- **To rename a cut,** change **Name** and press Enter or **Rename**. Leaving the field changes nothing. The note is written with Enter or when you leave the field.
+- A click on a take is a retake from it, so unsaved work is kept.
+- **If a button is refused, the reason stands at the bottom of the window**, until the next button or cut. A button that is dark has nothing to do now.
+- In a scene with many cuts, their list scrolls, so that the playhead and the photo stay in place.
 
 ## Older scenes
 

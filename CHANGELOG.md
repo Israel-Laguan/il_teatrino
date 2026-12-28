@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- **The Il Teatrino, Acting and Compare windows are built from cards** that open and close. The Il Teatrino panel follows the [order of the work](docs/CUTS.md#in-the-panel): cuts, playhead, takes and photo, notes and labels, export, picture look, and tools for the selected actor. No button or command is gone.
+- The report of a model is one line in the panel, and opens with a click. Its problems are always visible.
+- The reason of a refused button stands at the bottom of each window, also for buttons that only wrote it to the log before.
+- An actor with a seed starts a clip with `once` partway, as before. That is [documented](docs/CUTS.md#what-a-cut-can-set) now.
 - Maintain the cut evaluation crate in this repository instead of fetching it from Ragatta.
 - Capture publishes a complete batch or nothing. It refuses missing asset digests, cancels when the sample changes, and writes the sample record last.
 - Share material variants between actors, skip unchanged poses, and suspend actors that no camera or shadow has needed for 30 frames.
@@ -32,6 +36,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- **Search [all saved scenes](docs/CUTS.md#in-all-scenes) of the project** for a cut by name, beat, note or label, in the panel and with `all_scenes` of `il_teatrino.cut.list`. A click opens the scene at that cut.
+- A field in the panel gives a cut another name.
+- `il_teatrino.performance.sample` reports the time for faces and for hands, and how often each actor was held still while a cut played.
 - [Start a scene](docs/SILENT_ACTING.md#start-a-scene) without typing names or JSON: the Acting window lists the avatars, clips and props of the project, and adds actors and props. For MCP, `il_teatrino.character.add`, `il_teatrino.cut.add_actor` and `il_teatrino.grip.add`.
 - [Settings per cut](docs/CUTS.md): one actor can have another place, clip, pose, outfit, face, performance, contacts and prop in each cut, and lights and materials can have their own values.
 - `il_teatrino.cut.get` and `il_teatrino.cut.change`: read a cut with a fingerprint, and change several things as one undo step.
@@ -75,6 +82,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- **Crowds with automatic detail run faster.** An actor near the size where its detail changes made the editor replace all actors of the same file, every few frames.
+- The contact sheet stays in the Compare window when its scene gets another name after another tab was open.
+- The records of photos and exports list their actors in the same order in every session. The order could change between two starts.
 - The Il Teatrino panel scrolls. Before, takes and the note were out of reach in a window of usual height once an actor was selected.
 - Edits to the cuts of a loaded core scene can be undone and are saved. The first edit copies the camera of the cut into the document.
 - Treat the native right blink of Rocketbox heads as a blink, so that it is not added to other blinks. [Upgrade existing GLBs](docs/ROCKETBOX.md#upgrade-existing-glbs) to get this.

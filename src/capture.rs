@@ -652,6 +652,12 @@ fn actor_ready(
         && (character.is_none_or(|c| c.avatar.is_empty()) || detail.is_some_and(|d| d.ready))
         && (character.is_none_or(|c| c.performance.is_empty()) || score.is_some())
 }
+/// Actors by their permanent id. The engine keeps them in an order that can change from one start to the next.
+fn by_id<'a, T>(all: impl Iterator<Item = T>, id: impl Fn(&T) -> Option<&'a jackdaw_extension::scene::SceneNodeId>) -> Vec<T> {
+    let mut all: Vec<_> = all.collect();
+    all.sort_by_key(|a| id(a).map_or(u64::MAX, |id| id.0));
+    all
+}
 /// Whether the actors of a cut that is on screen are loaded.
 #[expect(clippy::type_complexity, reason = "Bevy query")]
 pub fn cast_ready(
@@ -713,6 +719,7 @@ pub fn readback(
         Option<&performance::Score>,
         Option<&constraints::ConstraintDiagnostics>,
         Option<&canonical::diagnostics::FkDiagnostics>,
+        Option<&jackdaw_extension::scene::SceneNodeId>,
     )>,
 ) {
     if cameras.is_empty() {
@@ -793,7 +800,7 @@ pub fn readback(
         }
 
         let mut blockers = Vec::new();
-        let actors_ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score, _, _)| actor_ready(b, c, d, score));
+        let actors_ready = actors.iter().filter(|(t, ..)| t.cut == still.cut).all(|(_, b, c, d, score, ..)| actor_ready(b, c, d, score));
         if !actors_ready {
             blockers.push("actors_not_ready".to_owned());
         }
@@ -913,18 +920,17 @@ pub fn readback(
         }
 
         still.dispatched = true;
+        let actors = by_id(actors.iter().filter(|(t, ..)| t.cut == still.cut), |a| a.7);
         let levels: Vec<_> = actors
             .iter()
-            .filter(|(t, ..)| t.cut == still.cut)
-            .filter_map(|(_, b, c, d, _, _, _)| {
-                let d = d?;
-                Some(json!({"avatar": c?.avatar, "level": d.current, "pixels": d.pixels, "seconds": b?.seconds}))
+            .filter_map(|(_, b, c, d, ..)| {
+                let (b, c, d) = ((*b)?, (*c)?, (*d)?);
+                Some(json!({"avatar": c.avatar, "level": d.current, "pixels": d.pixels, "seconds": b.seconds}))
             })
             .collect();
         let constraint_report: Vec<_> = actors
             .iter()
-            .filter(|(t, ..)| t.cut == still.cut)
-            .filter_map(|(_, _, _, _, _, diag, _)| {
+            .filter_map(|(_, _, _, _, _, diag, ..)| {
                 diag.map(|d| {
                     json!({
                         "socket_gaps_m": d.socket_gaps_m,
@@ -939,8 +945,7 @@ pub fn readback(
             .collect();
         let fk_report: Vec<_> = actors
             .iter()
-            .filter(|(t, ..)| t.cut == still.cut)
-            .filter_map(|(_, _, _, _, _, _, fk)| {
+            .filter_map(|(_, _, _, _, _, _, fk, _)| {
                 fk.map(|f| {
                     json!({
                         "mapped_core": f.mapped_core,
@@ -1001,6 +1006,14 @@ pub fn readback(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_record_has_its_actors_in_the_same_order_in_every_session() {
+        let [a, b] = [3, 8].map(jackdaw_extension::scene::SceneNodeId);
+        for all in [[Some(&a), None, Some(&b)], [None, Some(&b), Some(&a)]] {
+            assert_eq!(by_id(all.into_iter(), |id| *id).iter().map(|id| id.map(|id| id.0)).collect::<Vec<_>>(), [Some(3), Some(8), None]);
+        }
+    }
 
     #[test]
     fn only_participating_meshes_wait_for_and_digest_slot_textures() {

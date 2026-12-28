@@ -39,6 +39,7 @@ pub fn measure(
     parents: Query<&ChildOf>,
     transforms: Query<&Transform>,
 ) {
+    let _time = metrics::clock(metrics::Part::Hands);
     let removed: Vec<_> = removed.read().collect();
     for (root, rig, profile) in &actors {
         if !rig.is_changed() && !profile.as_ref().is_some_and(|p| p.is_changed()) && !removed.contains(&root) {
@@ -137,6 +138,7 @@ pub fn place(
     parents: Query<&ChildOf>,
     mut transforms: Query<&mut Transform>,
 ) {
+    let _time = metrics::clock(metrics::Part::Hands);
     for (root, mut hands, rig, track) in &mut actors {
         if Some(&track.cut) != state.cut_name.as_ref() {
             continue;
@@ -171,6 +173,7 @@ pub fn sync(
     actors: Query<(Entity, &Score, &RigBindings, &HandRig)>,
     mut props: Query<(Entity, &mut Held, &mut Transform, &ChildOf)>,
 ) {
+    let _time = metrics::clock(metrics::Part::Hands);
     let mut kept = vec![];
     for (e, mut held, mut transform, parent) in &mut props {
         let grip = actors.get(held.root).ok().and_then(|(root, s, r, hands)| Some((s.grip.as_ref()?, root, r, hands)));

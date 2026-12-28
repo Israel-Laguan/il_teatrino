@@ -451,7 +451,7 @@ fn an_invalid_seed_is_refused_and_a_missing_one_changes_nothing() {
         transition(f64, doc = "Transition start in seconds"),
         fade(f64, doc = "Crossfade duration in seconds"),
         speed(f64, doc = "Playback multiplier"),
-        once(bool, doc = "Stop at the last sample"),
+        once(bool, doc = "Stop at the last sample. An actor with a seed starts partway and ends earlier, unless the speed is negative"),
         in_place(bool, doc = "Suppress root motion"),
         seed(i64, doc = "Shifts the clip, blinks and acting so that a crowd does not move in step. 0 is no shift")
     ),

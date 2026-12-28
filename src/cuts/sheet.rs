@@ -2,7 +2,7 @@
 use super::*;
 use ab_glyph::{Font, FontRef, ScaleFont};
 use image::{Rgb, RgbImage};
-use jackdaw_extension::document::{SceneFilePath, SceneSaved};
+use jackdaw_extension::document::{SceneFilePath, SceneOpened, SceneRenamed, SceneSaved};
 use std::path::{Path, PathBuf};
 use takes::Takes;
 
@@ -30,6 +30,22 @@ pub fn shown(world: &World) -> Option<&Path> {
 }
 /// A scene gets its file with the first save, or another one. The sheet goes along if it shows cuts of this scene.
 pub fn on_scene_saved(_: On<SceneSaved>, sheet: Option<ResMut<Sheet>>, scene: Res<SceneFilePath>, cuts: Query<(), With<IlTeatrinoCut>>) {
+    follow(sheet, &scene, &cuts);
+}
+/// Jackdaw renames a scene without saving it, and then only says this.
+pub fn on_scene_renamed(_: On<SceneRenamed>, sheet: Option<ResMut<Sheet>>, scene: Res<SceneFilePath>, cuts: Query<(), With<IlTeatrinoCut>>) {
+    follow(sheet, &scene, &cuts);
+}
+/// A scene that comes to the front again has new cuts. Its sheet has to know them, or it would stay behind at the next new name.
+pub fn on_scene_opened(_: On<SceneOpened>, sheet: Option<ResMut<Sheet>>, scene: Res<SceneFilePath>, cuts: Query<Entity, With<IlTeatrinoCut>>) {
+    if let Some(made) = sheet.and_then(|s| s.into_inner().0.as_mut())
+        && made.file.is_some()
+        && made.file == scene.path
+    {
+        made.cuts = cuts.iter().collect();
+    }
+}
+fn follow(sheet: Option<ResMut<Sheet>>, scene: &SceneFilePath, cuts: &Query<(), With<IlTeatrinoCut>>) {
     if let Some(made) = sheet.and_then(|s| s.into_inner().0.as_mut())
         && made.cuts.iter().any(|c| cuts.contains(*c))
     {
@@ -262,6 +278,41 @@ mod tests {
         assert_eq!(sheet(&w), None);
         // The first one again, with new cuts.
         w.resource_mut::<SceneFilePath>().path = Some("a.bsn".into());
+        assert_eq!(sheet(&w), Some("a.png".into()));
+    }
+
+    #[test]
+    fn a_sheet_goes_along_when_its_scene_is_renamed() {
+        let mut w = World::new();
+        w.init_resource::<SceneFilePath>();
+        w.add_observer(on_scene_renamed);
+        let rename = |w: &mut World, path: &str| {
+            w.resource_mut::<SceneFilePath>().path = Some(path.into());
+            w.trigger(SceneRenamed { path: path.into() });
+        };
+        let sheet = |w: &World| shown(w).map(Path::to_owned);
+        let cut = w.spawn(IlTeatrinoCut::default()).id();
+        w.insert_resource(Sheet(Some(Made { path: "a.png".into(), file: Some("a.bsn".into()), cuts: vec![cut] })));
+        rename(&mut w, "b.bsn");
+        // Opened again later, with new cuts.
+        w.despawn(cut);
+        w.spawn(IlTeatrinoCut::default());
+        assert_eq!(sheet(&w), Some("a.png".into()));
+        // Another scene that takes a new name does not take the sheet.
+        rename(&mut w, "c.bsn");
+        assert_eq!(sheet(&w), None);
+        let open = |w: &mut World, path: &str| {
+            w.resource_mut::<SceneFilePath>().path = Some(path.into());
+            w.trigger(SceneOpened { path: Some(path.into()) });
+        };
+        w.add_observer(on_scene_opened);
+        open(&mut w, "b.bsn");
+        assert_eq!(sheet(&w), Some("a.png".into()));
+        // Its cuts are new ones now, and it still goes along.
+        rename(&mut w, "d.bsn");
+        assert_eq!(sheet(&w), Some("a.png".into()));
+        w.query_filtered::<Entity, With<IlTeatrinoCut>>().iter(&w).collect::<Vec<_>>().into_iter().for_each(|e| _ = w.despawn(e));
+        open(&mut w, "d.bsn");
         assert_eq!(sheet(&w), Some("a.png".into()));
     }
 

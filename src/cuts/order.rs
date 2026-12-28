@@ -13,7 +13,7 @@ pub struct CutOrder {
 }
 
 /// Cuts with a place come first, then those of a core scene as its manifest has them, and then the others by name.
-fn sort<T>(mut cuts: Vec<(T, String, u32, u64)>, core: Option<&CoreSceneSource>) -> Vec<(T, String)> {
+pub(super) fn sort<T>(mut cuts: Vec<(T, String, u32, u64)>, core: Option<&CoreSceneSource>) -> Vec<(T, String)> {
     let scene = core.and_then(|s| s.state.as_ref()?.active_scene());
     cuts.sort_by_cached_key(|(_, name, place, id)| {
         let listed = scene.and_then(|s| s.cuts.iter().find(|c| c.id == *name)).map_or(u32::MAX, |c| c.order);
@@ -98,13 +98,21 @@ fn list(world: &mut World, search: &labels::Search) -> Value {
     label = "List cuts",
     params(
         label(String, doc = "Only cuts with this label"),
-        text(String, doc = "Only cuts with this in their name, beat, note or labels. Big and small letters are the same")
+        text(String, doc = "Only cuts with this in their name, beat, note or labels. Big and small letters are the same"),
+        all_scenes(bool, default = false, doc = "Search the saved files of all scenes of the project instead. Opens and changes none")
     ),
-    description = "Report the cuts in their order as JSON, with length, labels, ticks and takes, and what play_all does. Places and starting frames are those in the whole film."
+    description = "Report the cuts in their order as JSON, with length, labels, ticks and takes, and what play_all does. Places and starting frames are those in the whole film. With all_scenes, report the cuts of every saved scene by its file, and the files that cannot be read."
 )]
 pub fn cut_list(In(params): In<OperatorParameters>, world: &mut World) -> OperatorResult {
     let search = labels::Search { label: params.as_str("label").map(str::to_owned), text: params.as_str("text").unwrap_or_default().to_owned() };
-    let report = list(world, &search).to_string();
+    let report = if param_bool(&params, "all_scenes", false) {
+        match scenes::report(world, &search) {
+            Ok(report) => report.to_string(),
+            Err(reason) => return refused(world, "cut", &reason),
+        }
+    } else {
+        list(world, &search).to_string()
+    };
     jackdaw_extension::op::report_to_caller(world, report);
     OperatorResult::Finished
 }

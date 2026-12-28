@@ -24,6 +24,7 @@ pub mod labels;
 pub mod notes;
 pub mod order;
 pub mod otio;
+pub mod scenes;
 pub mod sheet;
 pub mod spread;
 pub(crate) mod state;

@@ -9,6 +9,8 @@ python3 -m tools.verification.acting OUT export       A cut as numbered frames: 
 python3 -m tools.verification.acting OUT order        Move cuts, play all of them, and write a timeline for a video editor. Needs X11, xdotool and opentimelineio
 python3 -m tools.verification.acting OUT compare      Two takes side by side, takes from an older scene, and settings for other cuts. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT files        Labels, notes with ticks, a contact sheet and the clean-up of files. Needs X11, xdotool and opentimelineio
+python3 -m tools.verification.acting OUT search       Cuts in all saved scenes, and a click that opens one. Needs X11 and xdotool
+python3 -m tools.verification.acting OUT layout       The three windows at 640 and 1000 pixels: long names, many cuts, an actor, a refusal. Needs X11
 python3 -m tools.verification.acting OUT panel        Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT models       The model report in the panel and through MCP against the command line tool. Needs X11 and xdotool
 python3 -m tools.verification.acting OUT cast         Make a scene from nothing: actors, a cut, clips and props with the mouse in the Acting window. Needs X11 and xdotool
@@ -952,8 +954,9 @@ def export(out, folder, project, port):
         editor.op('cut.change', history=True, cut='second', changes='{"cut":{"duration_frames":3}}')
         editor.editor_op('window.open', window_id='il_teatrino.panel')
         editor.client.call('wait', frames=30)
-        mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+        mouse = Mouse(stage, port, ('Cuts',))
         lines = lambda words: any(words in r[0] for r in mouse.labels())
+        mouse.open('Export')
         mouse.press('Export frames')
         wait(lambda n: n['state'] == 'complete')
         editor.client.call('wait', frames=6)
@@ -1102,7 +1105,7 @@ def order(out, folder, project, port):
         stage.show('acting', 0)
         editor.editor_op('window.open', window_id='il_teatrino.panel')
         editor.client.call('wait', frames=30)
-        mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+        mouse = Mouse(stage, port, ('Cuts',))
         lines = lambda words: any(words in r[0] for r in mouse.labels())
         row = lambda: [r[0] for r in sorted(mouse.labels(), key=lambda r: r[1]) if r[0] in ('second', 'acting', 'still')]
         document = stage.document()
@@ -1119,6 +1122,7 @@ def order(out, folder, project, port):
         stage.history('undo')
         stage.check('each press is one undo step', stage.document() == document)
         old = set(exports.glob('*.otio'))
+        mouse.open('Export')
         mouse.press('Export timeline')
         editor.client.call('wait', frames=6)
         new = set(exports.glob('*.otio'))-old
@@ -1302,10 +1306,12 @@ def compare(out, folder, project, port):
         sizes = [r['components'][Mouse.NODE]['size'] for r in images()]
         stage.check('with both pictures', len([s for s in sizes if s[0] > 300 and abs(s[0]/s[1]-1.5) < .02]) == 2, sizes)
         picture('takes')
-        below = mouse.find('Right')[2]
-        mouse.press('Take 3', below)
+        # The takes of each side stand above its picture.
+        _, x, below, wide, _ = mouse.find('Right')
+        right = x-wide/2
+        mouse.press('Take 3', below, right)
         stage.check('another take is a click', wait('Take 3, frame 10', 'show different ones'))
-        mouse.press('Take 2', below)
+        mouse.press('Take 2', below, right)
         wait('Take 2, frame 60')
         mouse.press('Save side by side')
         stage.check('the button writes the picture and says where', wait('Both photos are in') and (project/'photos/two/acting-takes-1-2-1.png').is_file())
@@ -1348,7 +1354,7 @@ def compare(out, folder, project, port):
         stage.history('undo')
         editor.editor_op('window.open', window_id='il_teatrino.panel')
         editor.client.call('wait', frames=40)
-        mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+        mouse = Mouse(stage, port, ('Cuts',))
         stage.check('the panel marks the takes', wait('Take 1, 2 photos, scene changed', 'Take 3, scene changed'), [r[0] for r in mouse.labels()])
         mouse.press('Check files')
         stage.check('and checks their files', wait('The files of all photos are as they were'))
@@ -1519,9 +1525,14 @@ def files(out, folder, project, port):
         stage.show('acting', 0)
         editor.editor_op('window.open', window_id='il_teatrino.panel')
         editor.client.call('wait', frames=30)
-        mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+        mouse = Mouse(stage, port, ('Cuts',))
         shows = lambda *words: all(any(w in r[0] for r in mouse.labels()) for w in words)
-        row = lambda: [r[0] for r in mouse.labels() if r[0] in ('acting', 'second', 'still')]
+
+        def row():
+            """The buttons of the cuts, between the search and the name. The selected node can have the same name."""
+            rows = mouse.labels()
+            top, end = (next(r[2] for r in rows if r[0] == label) for label in ('Find', 'Name'))
+            return [r[0] for r in rows if top < r[2] < end and r[0] in ('acting', 'second', 'still')]
 
         def wait(*words):
             for _ in range(60):
@@ -1547,6 +1558,8 @@ def files(out, folder, project, port):
             path = project/'window'/f'files-{name}.png'
             screenshot(path)
 
+        stage.check('a closed card says what is open', wait('1 of 2 open, 1 label'), [r[0] for r in mouse.labels()])
+        mouse.open('Notes and labels')
         stage.check('the panel shows labels and lines to tick', wait('Remove label roof', '[x] fix the hand', '[ ] look up', '@2'), [r[0] for r in mouse.labels()])
         mouse.press('[ ] look up')
         stage.check('a click ticks a line', wait('[x] look up') and notes().endswith('[x] look up'), notes())
@@ -1591,6 +1604,7 @@ def files(out, folder, project, port):
         editor.editor_op('window.open', window_id='il_teatrino.compare')
         editor.client.call('wait', frames=40)
         mouse = Mouse(stage, port, ('Takes of ',), 1000)
+        mouse.open('Files')
         mouse.press('List unused files')
         stage.check('the window lists unused files', wait(again.name, 'no take has this photo', 'Move 2 files to trash') and everything() == before, [r[0] for r in mouse.labels()])
         stage.check('and offers no delete before its list', not shows('for good'))
@@ -1602,6 +1616,7 @@ def files(out, folder, project, port):
         mouse.press('Delete 2 files for good')
         editor.client.call('wait', frames=10)
         stage.check('and only then it is emptied', everything() == [f for f in before if again.name not in f], sorted(set(before) ^ set(everything())))
+        mouse.open('Contact sheet')
         mouse.press('Make contact sheet')
         stage.check('a sheet is made and shown', wait('two-sheet-2.png') and (project/'photos/two/two-sheet-2.png').is_file())
         picture('sheet')
@@ -1625,6 +1640,27 @@ def files(out, folder, project, port):
         editor.op('cut.apply', name='early')
         stage.check('and the first one shows it again', wait('early.png'))
         picture('early')
+        # A folder has the new name, so Jackdaw renames the scene and then cannot save it.
+        (project/'assets/scenes/renamed.bsn').mkdir(exist_ok=True)
+        try:
+            editor.editor_op('scene.save', path='assets/scenes/renamed.bsn')
+            said = 'saved'
+        except RuntimeError as e:
+            said = str(e)
+        stage.check('a scene can be renamed without saving', 'saved' != said and (project/'assets/scenes/renamed.bsn').is_dir(), said[:300])
+        editor.open('two.bsn', 'acting', 2)
+        editor.client.call('wait', frames=30)
+        stage.check('its sheet does not go to another scene', not shows('early.png'))
+        # Its tab is beside this one, on one side or the other.
+        for _ in range(4):
+            editor.editor_op('scene.cycle_next')
+            editor.client.call('wait', frames=30)
+            if '"early"' in stage.document().replace('\\"', '"'):
+                break
+        editor.op('cut.apply', name='early')
+        stage.check('and is there again with its scene', wait('early.png'), [r[0] for r in mouse.labels()])
+        picture('renamed')
+        shutil.rmtree(project/'assets/scenes/renamed.bsn')
     return stage.checks
 
 
@@ -1652,6 +1688,10 @@ class Mouse:
         # Without a window manager, no window has the keyboard.
         ids = subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', '.'], capture_output=True, text=True).stdout.split()
         self.do('windowfocus', '--sync', ids[-1])
+        if titles == ('Cuts',) and not wide:
+            # The titles of the cards are only as wide as their words, and the window has three fifths of the editor.
+            about = subprocess.run(['xdotool', 'getwindowgeometry', '--shell', ids[-1]], capture_output=True, text=True).stdout
+            self.wide = .6*int(re.search(r'WIDTH=(\d+)', about)[1])-40
 
     def labels(self):
         body = json.dumps(dict(jsonrpc='2.0', id=1, method='world.query', params=dict(data=dict(components=[self.TEXT, self.PLACE, self.NODE])))).encode()
@@ -1665,9 +1705,10 @@ class Mouse:
         self.right = self.left+max(title[3], self.wide)
         return sorted([r for r in rows if r[0] and r[3] > 0 and self.left < r[1] < self.right], key=lambda r: (r[2], r[1]))
 
-    def find(self, label, below=0.):
+    def find(self, label, below=0., after=0.):
+        """The first one below a height, and with its middle to the right of a place."""
         for _ in range(20):
-            if found := [r for r in self.labels() if r[0] == label and r[2] > below]:
+            if found := [r for r in self.labels() if r[0] == label and r[2] > below and r[1] > after]:
                 return found[0]
             self.settle()
         raise LookupError((label, [r[0] for r in self.labels()]))
@@ -1687,9 +1728,21 @@ class Mouse:
         self.do('mouseup', 1)
         self.settle()
 
-    def press(self, label, below=0.):
-        _, x, y, *_ = self.find(label, below)
+    def press(self, label, below=0., after=0.):
+        _, x, y, *_ = self.find(label, below, after)
         self.click(x, y)
+
+    def open(self, *cards):
+        """Open cards that are closed."""
+        for card in cards:
+            self.press(card)
+            self.stage.editor.client.call('wait', frames=6)
+
+    def type(self, words):
+        """One key after the other. In a slow frame, the editor would lose some."""
+        for key in words:
+            self.do('type', key)
+            self.settle()
 
     def drag(self, label, to, low, high, now, below=0.):
         """Drag a slider from its value to another one."""
@@ -1753,7 +1806,7 @@ class Mouse:
 
 def panel(stage, port):
     """Cuts, takes, playhead and note in the Il Teatrino panel, with the mouse and the keyboard."""
-    editor, mouse = stage.editor, Mouse(stage, port, ('Il Teatrino —',), 640)
+    editor, mouse = stage.editor, Mouse(stage, port, ('Cuts',))
     project = editor.project
     editor.open('two.bsn', 'acting', 2)
     editor.editor_op('window.open', window_id='il_teatrino.panel')
@@ -1798,6 +1851,7 @@ def panel(stage, port):
     mouse.press('Hide take')
     stage.check('a hidden take leaves the panel', not any(shows('Take 3, no photo') for _ in range(3)) and state(stage, 'acting')['takes'][2]['hidden'])
     # The note is below its title.
+    mouse.open('Notes and labels')
     _, x, y, w, h = mouse.find('Note of the cut')
     mouse.click(x-w/2+30, y+h/2+16)
     mouse.do('type', '--delay', '60', 'warmer light')
@@ -1818,20 +1872,231 @@ def panel(stage, port):
     mouse.press('Erase cut')
     editor.client.call('wait', frames=10)
     stage.check('and erased', editor.measure()['cut'] == 'second' and 'acting-2' not in stage.document())
-    # In a window of a usual height, an actor and its model report push the takes out of view.
+    # Another name for the cut, with the field and then with the button.
+    field = lambda: (lambda x, y, w: mouse.click(x+w/2+200, y))(*mouse.find('Name')[1:4])
+    named = lambda: [c['cut'] for c in report(editor.op('cut.list'))['cuts']]
+    field()
+    mouse.do('key', 'End')
+    mouse.settle()
+    mouse.type(' night')
+    mouse.do('key', 'Return')
+    editor.client.call('wait', frames=10)
+    stage.check('Enter gives the cut another name', named() == ['acting', 'second night'] and editor.measure()['cut'] == 'second night', named())
+    stage.history('undo')
+    editor.client.call('wait', frames=6)
+    stage.check('undo gives the old one back, and the cut stays on screen', named() == ['acting', 'second'] and editor.measure()['cut'] == 'second' and shows('second, frame'))
+    field()
+    mouse.do('key', 'End')
+    mouse.settle()
+    mouse.type('x')
+    editor.client.call('wait', frames=4)
+    mouse.press('Rename')
+    editor.client.call('wait', frames=10)
+    stage.check('the button does it too', named() == ['acting', 'secondx'], named())
+    field()
+    mouse.do('key', 'End')
+    for _ in 'secondx':
+        mouse.do('key', 'BackSpace')
+        mouse.settle()
+    mouse.type('acting')
+    mouse.do('key', 'Return')
+    stage.check('a name that is taken is refused with the reason', wait('cannot be its name') and named() == ['acting', 'secondx'], named())
+    picture('taken')
+    stage.history('undo')
+    mouse.press('acting')
+    editor.client.call('wait', frames=6)
+    # A window of a usual height, with an actor and its model report.
     ids = subprocess.run(['xdotool', 'search', '--onlyvisible', '--name', '.'], capture_output=True, text=True).stdout.split()
     mouse.do('windowsize', '--sync', ids[-1], 1500, 900)
     editor.client.call('select', names=['Actor0'])
     editor.client.call('wait', frames=20)
+    takes = len(state(stage, 'acting')['takes'])
+    editor.op('cut.set_lens', history=True, start_focal_mm=70.)
+    # Below the panel, the click would land on another window.
+    mouse.press('Take photo')
+    stage.check('the photo needs no scrolling in a small window with an actor', wait(f'as in take {takes+1}') and len(state(stage, 'acting')['takes']) == takes+1)
     x, y = (mouse.left+mouse.right)/2, 600
     for _ in range(12):
         mouse.do('mousemove', round(x), y)
         mouse.do('click', 5)
         mouse.settle()
-    # Below the panel, the click would land on another window.
-    mouse.press('Take photo')
-    stage.check('the panel scrolls to the takes in a small window', wait('Take 1') and wait('as in take 1'))
+    before = stage.document()
+    mouse.press('Smile')
+    editor.client.call('wait', frames=6)
+    stage.check('the panel scrolls to the tools for the actor', stage.document() != before)
+    stage.history('undo')
     picture('small')
+    for _ in range(12):
+        mouse.do('click', 4)
+        mouse.settle()
+    # What the operator of a button of Jackdaw refuses is said too.
+    editor.client.call('select', names=['Cube'])
+    editor.client.call('wait', frames=20)
+    mouse.press('Next actor')
+    editor.client.call('wait', frames=10)
+    stage.check('Next actor selects one', wait('Actor0, '))
+    editor.client.call('select', names=['Shot'])
+    editor.client.call('wait', frames=20)
+    stage.check('tools for an actor are only there with one', not shows('Quick keys at the playhead'), [r[0] for r in mouse.labels()])
+
+
+def layout(out, folder, project, port):
+    """The three windows at 640 and at 1000 pixels, in an editor that is 900 high: what has to be in sight, and pictures of every state."""
+    checks = {}
+    long = 'A very long name of a cut in which the old friend walks slowly to the window'
+    for wide, screen in ((640, 1070), (1000, 1670)):
+        with Session(out/'profile', 'empty.bsn', log=f'layout{wide}.log', port=port, size=f'{screen}x900') as editor:
+            stage = Stage(editor, folder)
+            call = editor.client.call
+            editor.open('two.bsn', 'acting', 2)
+            (project/'photos/two').mkdir(parents=True, exist_ok=True)
+            editor.editor_op('window.open', window_id='il_teatrino.panel')
+            call('wait', frames=30)
+            mouse = Mouse(stage, port, ('Cuts',), wide)
+
+            def picture(name):
+                call('wait', frames=20)
+                screenshot(project/'window'/f'layout-{wide}-{name}.png')
+
+            def in_sight(*labels):
+                """Whether they are inside the window with all their edges."""
+                rows = mouse.labels()
+                # The tabs of the editor end above the window.
+                top = 60
+                # The title stands after the arrow of its card.
+                left = mouse.left-30
+                # The asset browser starts below the window.
+                end = next(r[2]-r[4] for r in rows if r[0] == 'Assets')
+                inside = lambda r: top <= r[2]-r[4]/2 and r[2]+r[4]/2 < end and left <= r[1]-r[3]/2 and r[1]+r[3]/2 <= mouse.right
+                return all(any(r[0] == label and inside(r) for r in rows) for label in labels)
+
+            need = ('Cuts', 'Frame', 'Play', 'Take photo')
+            stage.check(f'{wide}: cuts, playhead and photo are in sight', in_sight(*need))
+            picture('plain')
+            for i in range(3):
+                editor.op('cut.set_lens', history=True, start_focal_mm=35.+i*20)
+                path = project/f'photos/two/layout-{wide}-{i}.png'
+                for end in ('', '.sample.json'):
+                    Path(f'{path}{end}').unlink(missing_ok=True)
+                editor.op('cut.capture', path=str(path), width=240, height=135)
+                editor.wait_file(Path(f'{path}.sample.json'), 60)
+                call('wait', frames=5)
+            editor.op('cut.create_from_camera', history=True, name=long)
+            stage.check(f'{wide}: a long name fits', any(r[0].startswith('A very long') and '...' in r[0] and r[3] < 400 for r in mouse.labels()))
+            picture('long')
+            editor.op('cut.apply', name='acting', frame=40.)
+            call('select', names=['Actor0'])
+            call('wait', frames=40)
+            stage.check(f'{wide}: so they are with an actor', in_sight(*need, 'acting', 'Take 3'))
+            stage.check(f'{wide}: its report is one line, and its problems are in sight', any(r[0] == 'canonical_humanoid, 17 of 17 controls, 2 problems' and r[4] < 20 for r in mouse.labels())
+                        and any(r[0].startswith('garments missing') for r in mouse.labels()))
+            picture('actor')
+            mouse.press('Retake')
+            call('wait', frames=6)
+            stage.check(f'{wide}: a refusal is in sight and moves nothing', in_sight('Take photo') and any('no take is chosen' in r[0] for r in mouse.labels()))
+            picture('refused')
+            for i in range(40):
+                editor.op('cut.create_from_camera', history=True, name=f'more {i:02}')
+            editor.op('cut.apply', name='more 37')
+            call('select', names=['Actor0'])
+            call('wait', frames=40)
+            stage.check(f'{wide}: so they are with many cuts, and the active one is', in_sight(*need, 'more 37'), [r for r in mouse.labels() if r[0] in (*need, 'more 37')])
+            picture('many')
+            editor.op('cut.apply', name='acting', frame=40.)
+            for window, first in (('acting', 'Actor0, frame'), ('compare', 'Takes of acting')):
+                editor.editor_op('window.open', window_id=f'il_teatrino.{window}')
+                call('wait', frames=60)
+                seen = Mouse(stage, port, (first,), wide)
+                end = screen*.754
+                over = [r for r in seen.labels() if r[2] > 60 and r[1]-r[3]/2 < end < r[1]+r[3]/2]
+                stage.check(f'{wide}: nothing of {window} is wider than its window', not over, over)
+                picture(window)
+            checks.update(stage.checks)
+    return checks
+
+
+def search(out, folder, project, port):
+    """Cuts in all saved scenes, by name, beat, note and label, with the mouse and through MCP. No scene is changed, and no work is lost."""
+    scenes = project/'assets/scenes'
+    text = (scenes/'two.bsn').read_text()
+    (scenes/'more').mkdir(exist_ok=True)
+    (scenes/'more/rain.bsn').write_text(text.replace('name: "second"', 'name: "storm", beat: "Dawn", notes: "[ ] wet hair @3"'))
+    (scenes/'broken.bsn').write_text('#Broken {')
+    try:
+        return find_cuts(out, folder, project, port, scenes)
+    finally:
+        # Every later check of files would refuse to call anything unused.
+        (scenes/'broken.bsn').unlink()
+        shutil.rmtree(scenes/'more')
+
+
+def find_cuts(out, folder, project, port, scenes):
+    with Session(out/'profile', 'empty.bsn', log='search.log', port=port, size='1500x1100') as editor:
+        stage = Stage(editor, folder)
+        call = editor.client.call
+        editor.open('two.bsn', 'acting', 2)
+        files = lambda: {str(p): p.read_bytes() for p in scenes.rglob('*.bsn')}
+        editor.op('cut.label', history=True, cut='second', add='night')
+        call('save_scene')
+        disk, document = files(), stage.document()
+        ask = lambda **more: report(editor.op('cut.list', all_scenes=True, **more))
+        found = lambda said: {(s['scene'], c['cut']) for s in said['scenes'] for c in s['cuts']}
+        rain, two = 'assets/scenes/more/rain.bsn', 'assets/scenes/two.bsn'
+        said = ask(text='storm')
+        stage.check('a cut of a closed scene is found by its name', found(said) == {(rain, 'storm')}, said)
+        stage.check('and by its beat and its note', found(ask(text='dawn')) == found(ask(text='WET HAIR')) == {(rain, 'storm')})
+        stage.check('and by a label', found(ask(label='night')) == found(ask(text='night')) == {(two, 'second')}, ask(label='night'))
+        stage.check('the answer has what the file says', said['scenes'][0]['cuts'][0]['ticks'][0]['text'] == 'wet hair' and said['scenes'][0]['cuts'][0]['duration_frames'] == 121)
+        stage.check('a file that cannot be read is named', [b['file'] for b in said['cannot_be_read']] == ['assets/scenes/broken.bsn'], said['cannot_be_read'])
+        stage.check('and it says that only saved files count', 'not saved' in said['note'])
+        editor.op('cut.label', history=True, cut='acting', add='unsaved')
+        stage.check('what is not saved is not found', found(ask(label='unsaved')) == set())
+        unsaved = stage.document()
+        stage.check('nothing is opened or changed', files() == disk and unsaved != document)
+
+        editor.editor_op('window.open', window_id='il_teatrino.panel')
+        call('wait', frames=30)
+        mouse = Mouse(stage, port, ('Cuts',))
+        shows = lambda *words: all(any(w in r[0] for r in mouse.labels()) for w in words)
+
+        def wait(*words):
+            for _ in range(60):
+                if shows(*words):
+                    return True
+                call('wait', frames=5)
+            return False
+
+        mouse.press('All scenes')
+        _, x, y, wide, _ = mouse.find('Find')
+        mouse.click(x+wide/2+60, y)
+        mouse.type('storm')
+        stage.check('the panel finds it too', wait('1 cut in 1 scene', 'more/rain', 'storm'), [r[0] for r in mouse.labels()])
+        stage.check('says that unsaved changes are not searched, and names the broken file', shows('without changes that are not saved', 'broken.bsn cannot be read'))
+        screenshot(project/'window/search-all.png')
+        mouse.press('storm')
+        for _ in range(60):
+            call('wait', frames=5)
+            if editor.measure()['cut'] == 'storm':
+                break
+        stage.check('a click opens the scene at that cut', editor.measure()['cut'] == 'storm' and '"storm"' in stage.document().replace('\\"', '"'), editor.measure()['cut'])
+        screenshot(project/'window/search-opened.png')
+        # The click on the cut took the keyboard from the field.
+        mouse.click(x+wide/2+60, y)
+        mouse.do('key', 'End')
+        for _ in 'storm':
+            mouse.do('key', 'BackSpace')
+            mouse.settle()
+        wait('second')
+        mouse.press('second')
+        for _ in range(60):
+            call('wait', frames=5)
+            if editor.measure()['cut'] == 'second':
+                break
+        stage.check('another click goes back, and the work that was not saved is still there', editor.measure()['cut'] == 'second' and stage.document() == unsaved)
+        stage.check('no file was written', files() == disk)
+        mouse.press('This scene')
+        stage.check('the first button shows this scene again', wait('2 cuts') and not shows('Searched'))
+    return stage.checks
 
 
 def model_text(file, report, loaded):
@@ -1868,7 +2133,7 @@ def models(stage, port):
         if editor.measure(5)['rigs'] == 2:
             break
     editor.editor_op('window.open', window_id='il_teatrino.panel')
-    mouse = Mouse(stage, port, ('Il Teatrino —',), 640)
+    mouse = Mouse(stage, port, ('Cuts',))
     document = stage.document()
     # What the file is like, and how many of the 17 controls the scene binds. The mannequin and the crate have no clip, so nothing is bound.
     cases = dict(Actor0=(True, 17), Mannequin=(True, None), Crate=(False, None), Broken=(False, 16))
@@ -1887,6 +2152,22 @@ def models(stage, port):
                     and expected['passed'] == good, answers['validate'])
         stage.check(f'{name}: what the scene has bound', bound == (loaded and loaded['bound_controls']), loaded)
         lines, last = model_text(file, expected, loaded)
+        # Without a click, there is one line, and what is wrong.
+        count = len([c for c in expected['capabilities'].values() if c['status'] != 'verified'])+len(expected['problems'])
+        count += bool(loaded and loaded['missing_controls'])+bool(loaded and loaded['missing_finger_joints'])
+        controls = f"{loaded['bound_controls']} of 17 controls" if loaded else 'no rig bindings'
+        line = f"{expected['claim']['kind'] or 'no Il Teatrino tag'}, {controls}, {count or 'no'} problem{'' if count == 1 else 's'}"
+        for _ in range(60):
+            if any(r[0] == line for r in mouse.labels()):
+                break
+            editor.client.call('wait', frames=5)
+        rows = [r[0] for r in mouse.labels()]
+        stage.check(f'{name}: the report is one line', line in rows, (line, rows))
+        stage.check(f'{name}: with its problems in sight', all(any(p['message'] in r for r in rows) for p in expected['problems'])
+                    and all(any(r.startswith(f'{k} ') or f'\n{k} ' in r for r in rows) for k, c in expected['capabilities'].items() if c['status'] != 'verified'), rows)
+        if name == 'Actor0':
+            stage.check('the whole report waits for a click', not any(r.startswith('Model ') for r in rows))
+            mouse.open('Model')
         for _ in range(60):
             shown = next((r[0] for r in mouse.labels() if r[0].startswith('Model ')), '')
             if last in shown and shown.startswith(lines[0]):
@@ -1990,6 +2271,7 @@ def window(stage, port):
     for i, v in enumerate(['0.5', '1.2', '2']):
         mouse.number('Point', i, 3, v)
     use('Key look at a point', lambda: mouse.press('Key look'), lambda: np.allclose(score()['look'][-1]['at'], [.5, 1.2, 2]))
+    mouse.press('Move the eyes from there')
     for label, track in [('Both, side', 'gazeX'), ('Both, up', 'gazeY'), ('Left, side', 'gazeXL'), ('Left, up', 'gazeYL'), ('Right, side', 'gazeXR'), ('Right, up', 'gazeYR')]:
         use(f'Slider {label}', lambda: mouse.drag(label, -.5, -1, 1, 0.), lambda: near(last(track), -.5, .04))
     mouse.press('Limits in degrees')
@@ -2223,15 +2505,18 @@ def cast(stage, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', type=Path)
-    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'compare', 'files', 'panel', 'models', 'cast', 'window'])
+    parser.add_argument('part', choices=['commands', 'scenes', 'replay', 'cuts', 'takes', 'export', 'order', 'compare', 'files', 'search', 'layout', 'panel', 'models', 'cast', 'window'])
     parser.add_argument('--port', type=int, default=15740)
     args = parser.parse_args()
     out = args.out.resolve()
     folder = out/'acting'/args.part
     folder.mkdir(parents=True, exist_ok=True)
     project = prepare(out)
-    if args.part in ('replay', 'cuts', 'takes', 'export', 'order', 'compare', 'files'):
-        checks = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order, compare=compare, files=files)[args.part](out, folder, project, args.port)
+    parts = dict(replay=replay, cuts=cuts, takes=takes, export=export, order=order, compare=compare, files=files, search=search, layout=layout)
+    if args.part in parts:
+        if args.part in ('search', 'layout'):
+            two_cuts(project)
+        checks = parts[args.part](out, folder, project, args.port)
     else:
         (project/'assets/models/canonical/midground').mkdir(parents=True, exist_ok=True)
         source = REPO_ROOT/'tests/assets'/MANNEQUIN
