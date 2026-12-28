@@ -336,7 +336,14 @@ Measured on 2026-12-25 on the full heads of the [v0.1.5 archives](ROCKETBOX_PIPE
 - `face.set` has these limits only with `limits`.
 - The mannequin has no facial morphs. Its face is in the [mannequin plan](../tracker/prs/PR-017.md).
 
-Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently. No model that was made with only FACS or SRanipal shapes was available.
+Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently.
+
+**A head with only FACS shapes**, tested on 2026-12-28 in the editor, with the packed and signed extension. The head of [face-shape](https://github.com/sunsided/face-shape) (EUPL-1.2) is not a real person: its author built it from code, with 16 action units named `au01` to `au43`. Its jaw is a joint, so its opening was added as `au26`. The head was put on the CC0 mannequin of the [Universal Animation Library](MODEL_TOOLS.md#files-from-other-programs) and converted.
+
+- 15 of the 17 shapes got a channel by their name alone. `au23` (lips tightened) and `au25` (lips apart) have no close match and keep their names.
+- All 20 expressions were played with `face.set`, and moved the right shapes. The pictures were looked at: smile, frown, brows, blink, wide eyes, pucker and jaw go the right way.
+- The shapes have no sides, so an expression of one side, such as `smirking`, plays on both sides with half the weight. Channels that the head lacks do nothing: `angry` has no `MouthPress`, and `confused` no `MouthLeft`.
+- **Not tested:** a head with only SRanipal shapes. None was found with a licence that allows it. The search covered Sketchfab, GitHub, Hugging Face, OpenGameArt and Quaternius. Poly Pizza, Kenney and itch.io refuse automatic access.
 
 ### Eyes
 
