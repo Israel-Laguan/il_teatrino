@@ -58,7 +58,8 @@ pub(super) struct Choice(String);
 #[derive(Resource, Default)]
 pub(super) struct Everywhere {
     on: bool,
-    library: Library,
+    /// Nothing until the files of this project were looked at.
+    library: Option<Library>,
     task: Option<Task<Library>>,
     project: Option<Result<PathBuf, String>>,
     /// Counts the times that the files were looked at.
@@ -73,7 +74,7 @@ pub(super) fn look(lists: Query<(), With<CutList>>, scene: Option<Res<SceneFileP
     let (Some(time), false) = (time, lists.is_empty() || !all.on) else { return };
     if let Some(library) = all.task.as_mut().and_then(|t| block_on(poll_once(t))) {
         all.task = None;
-        all.library = library;
+        all.library = Some(library);
         all.version += 1;
     }
     let now = time.elapsed_secs();
@@ -82,15 +83,15 @@ pub(super) fn look(lists: Query<(), With<CutList>>, scene: Option<Res<SceneFileP
     }
     all.next = now + 3.;
     let project = scenes::project(scene.as_ref().and_then(|s| s.path.as_deref()));
-    if let Ok(project) = &project {
-        // Another project has other files.
-        let library = if all.project.as_ref().is_some_and(|p| p.as_ref() == Ok(project)) { all.library.clone() } else { Library::default() };
-        let project = project.clone();
-        all.task = Some(IoTaskPool::get().spawn(async move { library.look(&project) }));
-    }
     if all.project.as_ref() != Some(&project) {
-        all.project = Some(project);
+        // Another project has other files.
+        all.library = None;
+        all.project = Some(project.clone());
         all.version += 1;
+    }
+    if let Ok(project) = &project {
+        let (library, project) = (all.library.clone().unwrap_or_default(), project.clone());
+        all.task = Some(IoTaskPool::get().spawn(async move { library.look(&project) }));
     }
 }
 
@@ -103,7 +104,8 @@ fn everywhere(all: &Everywhere, search: &Search) -> (Vec<Entry>, String, String)
         Some(Err(reason)) => return (vec![], String::new(), reason.clone()),
         None => return (vec![], "Looking".into(), String::new()),
     };
-    let found = all.library.find(search);
+    let Some(library) = &all.library else { return (vec![], "Looking".into(), String::new()) };
+    let found = library.find(search);
     let count: usize = found.iter().map(|f| f.cuts.len()).sum();
     let (mut out, mut left) = (vec![], MANY);
     for scene in &found {
@@ -119,12 +121,12 @@ fn everywhere(all: &Everywhere, search: &Search) -> (Vec<Entry>, String, String)
         }
     }
     let plural = |n: usize, what: &str| if n == 1 { format!("1 {what}") } else { format!("{n} {what}s") };
-    let files = plural(all.library.count(), "saved file");
+    let files = plural(library.count(), "saved file");
     let mut words = format!("{} in {}. Searched {files}, without changes that are not saved", plural(count, "cut"), plural(found.len(), "scene"));
     if count > MANY {
         words += &format!(". Only the first {MANY} are here, so search for more letters");
     }
-    let unread: Vec<_> = all.library.problems().map(|(path, why)| format!("{} cannot be read: {why}", scenes::inside(project, path))).collect();
+    let unread: Vec<_> = library.problems().map(|(path, why)| format!("{} cannot be read: {why}", scenes::inside(project, path))).collect();
     (out, words, unread.join("\n"))
 }
 
@@ -189,7 +191,7 @@ pub(super) fn refresh(
             match entry {
                 Entry::Cut(name, selected) => {
                     let props = ButtonProps::new(kit::short(name)).with_left_radio(*selected);
-                    commands.spawn((button(props), Choice(name.clone()), ChildOf(entity)));
+                    commands.spawn((button(props), Choice(name.clone()), kit::Listens, ChildOf(entity)));
                 }
                 Entry::Scene(name) => {
                     row = commands.spawn((Node { width: percent(100), ..kit::wrapping() }, ChildOf(entity))).id();
@@ -207,7 +209,7 @@ pub(super) fn scope(mut commands: Commands, mut rows: Query<(Entity, &mut ScopeR
             row.0 = Some(all.on);
             commands.entity(entity).despawn_children();
             for (label, on) in [("This scene", false), ("All scenes", true)] {
-                commands.spawn((button(ButtonProps::new(label).with_left_radio(on == all.on)), Scope(on), ChildOf(entity)));
+                commands.spawn((button(ButtonProps::new(label).with_left_radio(on == all.on)), Scope(on), kit::Listens, ChildOf(entity)));
             }
         }
     }
@@ -298,7 +300,8 @@ impl Hit {
     fn name_of(&self, (cut, id): (&IlTeatrinoCut, Option<&SceneNodeId>)) -> Option<String> {
         match &self.id {
             Some(own) => id.map(cuts::key).filter(|id| id == own),
-            None => (cut.name == self.name).then(|| cut.name.clone()),
+            // Its name could be the id of another cut.
+            None => (cut.name == self.name).then(|| id.map_or_else(|| cut.name.clone(), cuts::key)),
         }
     }
 }
@@ -412,8 +415,22 @@ mod tests {
         assert_eq!(hit(Some("7")).name_of((&cut("new"), Some(&id))), Some("7".into()));
         assert_eq!(hit(Some("8")).name_of((&cut("old"), Some(&id))), None);
         // A file from a tool without ids.
-        assert_eq!(hit(None).name_of((&cut("old"), Some(&id))), Some("old".into()));
+        assert_eq!(hit(None).name_of((&cut("old"), Some(&id))), Some("7".into()));
+        assert_eq!(hit(None).name_of((&cut("old"), None)), Some("old".into()));
         assert_eq!(hit(None).name_of((&cut("new"), None)), None);
+    }
+
+    #[test]
+    fn another_project_does_not_show_the_cuts_of_the_one_before() {
+        IoTaskPool::get_or_init(Default::default);
+        let mut app = App::new();
+        let old = Everywhere { on: true, library: Some(Library::default()), project: Some(Ok("/films/one".into())), ..default() };
+        app.insert_resource(old).init_resource::<Time<Real>>().add_systems(Update, look);
+        app.insert_resource(SceneFilePath { path: Some("/films/two/assets/scenes/a.bsn".into()), ..default() });
+        app.world_mut().spawn(CutList::default());
+        app.update();
+        let all = app.world().resource::<Everywhere>();
+        assert_eq!((&all.project, all.library.is_none(), all.version), (&Some(scenes::project(Some("/films/two/assets/scenes/a.bsn"))), true, 1));
     }
 
     #[test]
@@ -431,7 +448,8 @@ mod tests {
         all.project = Some(Err("save the scene first".into()));
         assert_eq!(everywhere(&all, &search("")).2, "save the scene first");
         all.project = Some(Ok(dir.clone()));
-        all.library = Library::default().look(&dir);
+        assert_eq!(everywhere(&all, &search("")).1, "Looking");
+        all.library = Some(Library::default().look(&dir));
         let (entries, words, unread) = everywhere(&all, &search("cut 01"));
         let hit = |file: &str| Entry::Hit(Hit { file: dir.join(format!("assets/scenes/{file}.bsn")), id: None, name: "cut 01".into() });
         assert_eq!(entries, [Entry::Scene("a".into()), hit("a"), Entry::Scene("b".into()), hit("b")]);

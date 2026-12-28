@@ -70,7 +70,7 @@ fn playhead_card(c: &mut Commands, panel: Entity) {
     playhead(c, body);
     let row = kit::row(c, body);
     c.spawn((kit::main(ButtonProps::from_operator::<humanoid::PlayOp>()), kit::Listens, ChildOf(row)));
-    c.spawn((kit::quiet(ButtonProps::from_operator::<humanoid::PauseOp>()), Only::Playing, ChildOf(row)));
+    c.spawn((kit::quiet(ButtonProps::from_operator::<humanoid::PauseOp>()), kit::Listens, Only::Playing, ChildOf(row)));
     operators!(c, row, cuts::order::PlayAllOp, GotoStartOp);
     takes::step(c, row, "- 1 frame", -1);
     takes::step(c, row, "+ 1 frame", 1);
@@ -91,7 +91,7 @@ fn export_card(c: &mut Commands, panel: Entity) {
 fn actor_card(c: &mut Commands, panel: Entity) {
     let body = kit::card_with(c, panel, "Selected actor", false, "", Status::Actor);
     let row = kit::row(c, body);
-    c.spawn((kit::main(ButtonProps::new("Open Acting")), OpenActing, ChildOf(row)));
+    c.spawn((kit::main(ButtonProps::new("Open Acting")), OpenActing, kit::Listens, ChildOf(row)));
     operators!(c, row, humanoid::SelectOp);
     let tools = c.spawn((Node { flex_direction: FlexDirection::Column, row_gap: px(4), display: Display::None, ..default() }, Tools, ChildOf(body))).id();
 

@@ -1,8 +1,8 @@
 # Open work
 
-This is the only list of open work. A task leaves it when it is done, closed or parked.
+This list says which work is open, planned or parked. The plans that it links to have the details. A task leaves it when it is done or closed.
 
-**Finished tasks are in git**, with their results and the board that they were on: `git show 19db29e:tracker/TASKS.md` and `git show 19db29e:tracker/BOARD.md`. What was decided since is [below](#closed-on-2026-12-27).
+**Finished tasks are in git**, with their results and the board that they were on: `git show 19db29e:tracker/TASKS.md` and `git show 19db29e:tracker/BOARD.md`. What was decided since is [below](#closed).
 
 ## Waiting for a Jackdaw release
 
@@ -27,8 +27,8 @@ Nobody works on these. Each waits for one thing.
 | **B-001** | Cleric and Monk rigs of `input/quaternius-ubc`: the feet hang on the root and not on the shins, 178.35° off | A new export with the feet below the shins, or a decision to support such rigs |
 | **B-002** | `input/quaternius-ubc/Mannequin.glb` is a saved 404 page of 14 bytes | The real file |
 
-<a id="closed-on-2026-12-27"></a>
-## Closed on 2026-12-27
+<a id="closed"></a>
+## Closed on 2026-12-27 and 28
 
 This list stays until the next clean-up. "Decided" means that the maintainer did.
 

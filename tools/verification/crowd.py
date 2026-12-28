@@ -211,7 +211,8 @@ def playing(out):
     rocketbox_scene(project, scene, actors, (0., 1.3, 0.), (0., .9, -4.))
     # Long enough for a slow computer.
     path = project/f'assets/scenes/{scene}.bsn'
-    path.write_text(path.read_text().replace('duration_frames: 121', 'duration_frames: 100000'))
+    # The clips keep their speed, 4 s in 120 frames.
+    path.write_text(path.read_text().replace('duration_frames: 121', 'duration_frames: 100001').replace('end_sec: 4.0', f'end_sec: {100000/30:.3f}'))
     with Session(out/'profile', 'empty.bsn', log='playing.log', size='1024x600') as editor:
         editor.open(f'{scene}.bsn', scene, PLAYING)
         levels = settle(editor, PLAYING)

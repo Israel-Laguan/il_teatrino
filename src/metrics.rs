@@ -13,23 +13,38 @@ pub enum Part {
     /// Fingers, grips and the props in them.
     Hands,
 }
-static MEASURING: AtomicBool = AtomicBool::new(false);
-static SPENT: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+struct Meter {
+    on: AtomicBool,
+    spent: [AtomicU64; 2],
+}
+/// One for the process, because an editor has one app, and its clocks are in functions that know no resources.
+static METER: Meter = Meter::new();
 /// Counts until it is dropped, and does nothing without a measurement.
-pub struct Clock(Option<(Part, Instant)>);
+pub struct Clock(Option<(&'static Meter, Part, Instant)>);
 pub fn clock(part: Part) -> Clock {
-    Clock(MEASURING.load(Ordering::Relaxed).then(|| (part, Instant::now())))
+    METER.clock(part)
 }
 impl Drop for Clock {
     fn drop(&mut self) {
-        if let Some((part, start)) = self.0 {
-            SPENT[part as usize].fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        if let Some((meter, part, start)) = self.0 {
+            meter.spent[part as usize].fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
         }
     }
 }
-/// The time since the last call, in milliseconds. Systems can run side by side, so this is work and not waiting.
-fn spent() -> [f64; 2] {
-    [0, 1].map(|i| SPENT[i].swap(0, Ordering::Relaxed) as f64 / 1e6)
+impl Meter {
+    const fn new() -> Self {
+        Self { on: AtomicBool::new(false), spent: [const { AtomicU64::new(0) }; 2] }
+    }
+    fn clock(&'static self, part: Part) -> Clock {
+        Clock(self.on.load(Ordering::Relaxed).then(|| (self, part, Instant::now())))
+    }
+    fn measure(&self, on: bool) {
+        self.on.store(on, Ordering::Relaxed);
+    }
+    /// The time since the last call, in milliseconds. Systems can run side by side, so this is work and not waiting.
+    fn spent(&self) -> [f64; 2] {
+        [0, 1].map(|i| self.spent[i].swap(0, Ordering::Relaxed) as f64 / 1e6)
+    }
 }
 
 #[derive(Resource, Default)]
@@ -86,7 +101,7 @@ pub fn sample(In(args): In<OperatorParameters>, mut commands: Commands, mut prob
     }
     *probe =
         Probe { path: path.into(), remaining: (n + warmup) as usize + 1, warmup: warmup as usize, advance: param_bool(&args, "advance", false), ..default() };
-    MEASURING.store(true, Ordering::Relaxed);
+    METER.measure(true);
     OperatorResult::Finished
 }
 fn advance(probe: Res<Probe>, mut state: ResMut<ActiveCutState>, cuts: Query<&IlTeatrinoCut>) {
@@ -131,7 +146,7 @@ fn record(
     if let Some(t) = probe.last.replace(Instant::now()) {
         let ms = probe.animation_ms;
         let frame = t.elapsed().as_secs_f64() * 1000.;
-        let [faces, hands] = spent();
+        let [faces, hands] = METER.spent();
         probe.samples.push([frame, ms, faces, hands]);
         if probe.samples.len() > probe.warmup {
             for (e, _, _, bound) in &details {
@@ -142,13 +157,13 @@ fn record(
             }
         }
     } else {
-        spent();
+        METER.spent();
     }
     probe.remaining -= 1;
     if probe.remaining > 0 {
         return;
     }
-    MEASURING.store(false, Ordering::Relaxed);
+    METER.measure(false);
     let mut triangles = 0;
     let mut visible = 0;
     let seen = view.meshes();
@@ -288,22 +303,20 @@ fn sizes_count_every_level_and_morph() {
 }
 #[test]
 fn faces_and_hands_are_counted_apart_and_only_during_a_measurement() {
-    // Other tests can run systems with a clock meanwhile, which only adds to these.
+    // Not the one of the editor, because other tests run systems with a clock meanwhile.
+    static OWN: Meter = Meter::new();
     let wait = |part| {
-        let _time = clock(part);
+        let _time = OWN.clock(part);
         std::thread::sleep(std::time::Duration::from_millis(5));
     };
-    MEASURING.store(false, Ordering::Relaxed);
-    assert!(clock(Part::Faces).0.is_none());
-    MEASURING.store(true, Ordering::Relaxed);
-    spent();
+    assert!(OWN.clock(Part::Faces).0.is_none());
+    OWN.measure(true);
     wait(Part::Hands);
-    let [faces, hands] = spent();
+    let [faces, hands] = OWN.spent();
     assert!(hands >= 5. && faces < hands, "{faces} {hands}");
     wait(Part::Faces);
-    let [faces, hands] = spent();
+    let [faces, hands] = OWN.spent();
     assert!(faces >= 5. && hands < faces, "{faces} {hands}");
-    MEASURING.store(false, Ordering::Relaxed);
 }
 #[test]
 fn percentiles_use_nearest_rank() {

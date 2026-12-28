@@ -592,69 +592,76 @@ pub fn apply(
             }
         }
         drop(time);
-        let _time = metrics::clock(metrics::Part::Hands);
         let poses = [0, 1].map(|i| il_teatrino_core::gesture::at(&s.gestures[i], f, |g| hands.map_or(g.bends(), |h| h.gesture(i, g))));
-        for (id, rest, n, role) in &s.bones {
-            let Ok(mut t) = bones.get_mut(*id) else { continue };
-            let mut q = t.rotation;
-            if let Bone::Finger { left, digit: d, segment } = *role {
-                let (fist, point, open, pinch) =
-                    if left { (get("fistL"), get("pointL"), get("openL"), get("pinchL")) } else { (get("fistR"), get("pointR"), get("openR"), get("pinchR")) };
-                let phase = grips[usize::from(!left)];
-                let hold = phase.open;
-                let gesture = |l: &str, r: &str| get(if left { l } else { r });
-                let victory = gesture("victoryL", "victoryR");
-                let thumb = gesture("thumbUpL", "thumbUpR");
-                let relaxed = gesture("relaxedL", "relaxedR");
-                let talk = gesture("talkL", "talkR");
-                let curl = (relaxed * 0.22
-                    + talk * d as f32 * 0.08
-                    + if d != 0 { thumb } else { 0. }
-                    + if d != 1 && d != 2 { victory } else { 0. }
-                    + fist
-                    + if d != 1 { point } else { 0. }
-                    + if d <= 1 { pinch * 0.55 } else { 0. })
-                .min(1.);
-                let mix = (thumb + victory + relaxed + talk + fist + point + open + pinch).clamp(0., 1.);
-                let angle = if d == 0 {
-                    0.55
-                } else if segment == 1 {
-                    1.48
-                } else {
-                    1.05
-                };
-                let held = hands.map_or(Quat::IDENTITY, |h| {
-                    Quat::IDENTITY.slerp(h.hold(usize::from(!left), d, segment), if (d, segment) == (0, 0) { phase.oppose } else { phase.close })
-                });
-                let spread = if segment == 0 {
-                    match d {
-                        1 => 0.14 * victory,
-                        2 => -0.14 * victory,
-                        0 => 0.3 * pinch,
-                        _ => 0.,
-                    }
-                } else {
-                    0.
-                };
-                q = if let Some(pose) = &poses[usize::from(!left)] {
-                    let (weight, bends) = pose[d];
-                    let turn = hands.map_or(Quat::IDENTITY, |h| h.hand(usize::from(!left)).digit(d, bends)[segment]);
-                    q.slerp(*rest * turn, weight).slerp(*rest, hold) * held * Quat::from_rotation_z(get(n))
-                } else {
-                    q.slerp(*rest, mix.max(hold)) * held * Quat::from_rotation_y(spread) * Quat::from_rotation_z(curl * angle * (1. - hold) + get(n))
-                };
-            } else if *role == Bone::Hand {
-                q *= Quat::from_rotation_z(get(n))
-            } else if *role == Bone::Eye && (aim.is_some() || s.aims(c).is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
-                q = *rest
-            } else if *role == Bone::Mouth {
-                // The clip's jaw and the morphs would add up. A quarter open is enough for the morphs to take over.
-                let open = strength.max(get("JawOpen")).max(jaw * 4.);
-                q = q.slerp(*rest, if s.cues.is_empty() { open.clamp(0., 1.) } else { 1. })
-            }
-            if q != t.rotation {
-                cmds.entity(*id).insert(Before(t.rotation));
-                t.rotation = q;
+        for part in [metrics::Part::Faces, metrics::Part::Hands] {
+            let _time = metrics::clock(part);
+            // The eyes and the jaw count as the face.
+            let own = |role: &Bone| matches!(role, Bone::Eye | Bone::Mouth) == matches!(part, metrics::Part::Faces);
+            for (id, rest, n, role) in s.bones.iter().filter(|b| own(&b.3)) {
+                let Ok(mut t) = bones.get_mut(*id) else { continue };
+                let mut q = t.rotation;
+                if let Bone::Finger { left, digit: d, segment } = *role {
+                    let (fist, point, open, pinch) = if left {
+                        (get("fistL"), get("pointL"), get("openL"), get("pinchL"))
+                    } else {
+                        (get("fistR"), get("pointR"), get("openR"), get("pinchR"))
+                    };
+                    let phase = grips[usize::from(!left)];
+                    let hold = phase.open;
+                    let gesture = |l: &str, r: &str| get(if left { l } else { r });
+                    let victory = gesture("victoryL", "victoryR");
+                    let thumb = gesture("thumbUpL", "thumbUpR");
+                    let relaxed = gesture("relaxedL", "relaxedR");
+                    let talk = gesture("talkL", "talkR");
+                    let curl = (relaxed * 0.22
+                        + talk * d as f32 * 0.08
+                        + if d != 0 { thumb } else { 0. }
+                        + if d != 1 && d != 2 { victory } else { 0. }
+                        + fist
+                        + if d != 1 { point } else { 0. }
+                        + if d <= 1 { pinch * 0.55 } else { 0. })
+                    .min(1.);
+                    let mix = (thumb + victory + relaxed + talk + fist + point + open + pinch).clamp(0., 1.);
+                    let angle = if d == 0 {
+                        0.55
+                    } else if segment == 1 {
+                        1.48
+                    } else {
+                        1.05
+                    };
+                    let held = hands.map_or(Quat::IDENTITY, |h| {
+                        Quat::IDENTITY.slerp(h.hold(usize::from(!left), d, segment), if (d, segment) == (0, 0) { phase.oppose } else { phase.close })
+                    });
+                    let spread = if segment == 0 {
+                        match d {
+                            1 => 0.14 * victory,
+                            2 => -0.14 * victory,
+                            0 => 0.3 * pinch,
+                            _ => 0.,
+                        }
+                    } else {
+                        0.
+                    };
+                    q = if let Some(pose) = &poses[usize::from(!left)] {
+                        let (weight, bends) = pose[d];
+                        let turn = hands.map_or(Quat::IDENTITY, |h| h.hand(usize::from(!left)).digit(d, bends)[segment]);
+                        q.slerp(*rest * turn, weight).slerp(*rest, hold) * held * Quat::from_rotation_z(get(n))
+                    } else {
+                        q.slerp(*rest, mix.max(hold)) * held * Quat::from_rotation_y(spread) * Quat::from_rotation_z(curl * angle * (1. - hold) + get(n))
+                    };
+                } else if *role == Bone::Hand {
+                    q *= Quat::from_rotation_z(get(n))
+                } else if *role == Bone::Eye && (aim.is_some() || s.aims(c).is_some() || gx_active(s) || c.gaze_x != 0. || c.gaze_y != 0.) {
+                    q = *rest
+                } else if *role == Bone::Mouth {
+                    // The clip's jaw and the morphs would add up. A quarter open is enough for the morphs to take over.
+                    let open = strength.max(get("JawOpen")).max(jaw * 4.);
+                    q = q.slerp(*rest, if s.cues.is_empty() { open.clamp(0., 1.) } else { 1. })
+                }
+                if q != t.rotation {
+                    cmds.entity(*id).insert(Before(t.rotation));
+                    t.rotation = q;
+                }
             }
         }
     }

@@ -378,6 +378,9 @@ fn load(w: &mut World, path: &str) -> Option<Handle<Image>> {
 /// new while a cut plays.
 pub(super) fn refresh(w: &mut World) {
     let Some(panel) = w.query_filtered::<Entity, With<Panel>>().iter(w).next() else { return };
+    // What someone opened or closed stays that way, also when the window is closed and opened again.
+    let cards: Vec<_> = w.query::<(&Body, &Node)>().iter(w).map(|(body, node)| (body.0, node.display == Display::None)).collect();
+    w.resource_mut::<View>().cards.extend(cards);
     let now = w.resource::<Time>().elapsed_secs();
     let empty = w.get::<Children>(panel).is_none();
     let (next, shown) = (w.resource::<View>().next, w.resource::<View>().cut);
@@ -401,10 +404,6 @@ pub(super) fn refresh(w: &mut World) {
             view.pictures.entry(photo).or_insert_with_key(|photo| load(w, &photo.path));
         }
         let pictures = view.pictures.clone();
-        // What someone opened or closed stays that way.
-        for (body, node) in w.query::<(&Body, &Node)>().iter(w) {
-            view.cards.insert(body.0, node.display == Display::None);
-        }
         w.entity_mut(panel).despawn_children();
         let mut commands = w.commands();
         let mut body = panel;
@@ -672,6 +671,18 @@ mod tests {
         let title = |w: &World| w.resource::<View>().drawn.first().cloned();
         refresh(w);
         assert_eq!(title(w), Some(Item::Card("takes", "Takes of a".into(), "0 takes".into())));
+        // A card that is closed stays closed when the window is closed and opened again.
+        let takes = |w: &mut World| w.query::<(Entity, &Body)>().iter(w).find(|b| b.1.0 == "takes").unwrap().0;
+        let body = takes(w);
+        w.get_mut::<Node>(body).unwrap().display = Display::None;
+        refresh(w);
+        let panel = w.query_filtered::<Entity, With<Panel>>().single(w).unwrap();
+        w.despawn(panel);
+        refresh(w);
+        w.spawn(Node::default()).with_children(window);
+        refresh(w);
+        let body = takes(w);
+        assert_eq!(w.get::<Node>(body).unwrap().display, Display::None);
         w.resource_mut::<ActiveCutState>().cut_name = Some("b".into());
         refresh(w);
         assert_eq!(title(w), Some(Item::Card("takes", "Takes of b".into(), "0 takes".into())));

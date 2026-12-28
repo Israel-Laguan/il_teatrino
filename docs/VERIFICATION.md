@@ -30,7 +30,7 @@ python3 -m tools.verification.matrix dist/matrix install
 | Crowds | `crowd dist/matrix time`, then `draws`, then `report` | `crowd/` |
 | Rocketbox crowds at mixed detail | `crowd dist/matrix mixed` | `crowd/mixed.json` |
 | Memory over repeated loads | `crowd dist/matrix retention` | `crowd/retention.json` |
-| A crowd while it plays | `crowd dist/acting playing`, after `session` | `crowd/playing.json` |
+| A crowd while it plays | `crowd dist/acting playing`, after `session` | `dist/acting/crowd/playing.json` |
 | Rocketbox heads | `heads dist/matrix` | `heads/`, with `sheet.png` to look at |
 | Grips, elbows and reach | `hands dist/matrix --label NAME` | `hands/NAME/`, with `sheet.png`, `props.png` and `arms.png` to look at |
 | Finger and wrist controls, gestures | `hand_controls dist/matrix` | `hands/controls/`, with sheets of Female_Adult_01, Female_Child_01 and the mannequin to look at, and `*-gestures.png` |

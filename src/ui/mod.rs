@@ -96,9 +96,9 @@ pub(super) fn playhead(c: &mut Commands, body: Entity) {
 
 pub(super) fn poses(c: &mut Commands, body: Entity) {
     let row = c.spawn((Node { align_items: AlignItems::Center, column_gap: px(6), ..default() }, ChildOf(body))).id();
-    c.spawn((kit::quiet(ButtonProps::new("‹")), pose_sliders::Step(-1), ChildOf(row)));
+    c.spawn((kit::quiet(ButtonProps::new("‹")), pose_sliders::Step(-1), kit::Listens, ChildOf(row)));
     c.spawn((Text::new("Select a pose actor"), kit::small(), pose_sliders::JointLabel, Node { flex_grow: 1., ..default() }, ChildOf(row)));
-    c.spawn((kit::quiet(ButtonProps::new("›")), pose_sliders::Step(1), ChildOf(row)));
+    c.spawn((kit::quiet(ButtonProps::new("›")), pose_sliders::Step(1), kit::Listens, ChildOf(row)));
     for axis in 0..3 {
         c.spawn((pose_sliders::AxisRow(axis), Node { align_items: AlignItems::Center, column_gap: px(4), ..default() }, ChildOf(body)));
     }
@@ -145,6 +145,9 @@ mod tests {
         app.update();
         let world = app.world_mut();
         assert_eq!(world.query::<&cut_selector::Choice>().iter(world).count(), 2);
+        // A refusal of these is shown, and they take the one before away.
+        assert_eq!(world.query_filtered::<(), (With<cut_selector::Choice>, Without<kit::Listens>)>().iter(world).count(), 0);
+        assert_eq!(world.query_filtered::<(), (With<cut_selector::Scope>, With<kit::Listens>)>().iter(world).count(), 2);
         let (range, value) = world.query_filtered::<(&SliderRange, &SliderValue), With<frame_scrubber::Scrubber>>().single(world).unwrap();
         assert_eq!((range.end(), value.0), (47., 47.));
         let mut values: Vec<_> = world.query_filtered::<&SliderValue, With<pose_sliders::Axis>>().iter(world).map(|v| v.0).collect();

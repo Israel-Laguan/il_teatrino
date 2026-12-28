@@ -381,9 +381,13 @@ impl Reader {
         let part = |name: &str| parts.get(name);
         let Some((fields, _)) = part(std::any::type_name::<IlTeatrinoCut>()) else { return Ok(()) };
         let text = |key: &str| if let Some(Item::Text(text)) = fields.get(key) { text.clone() } else { String::new() };
-        let whole = |fields: &BTreeMap<String, Item>, key: &str| if let Some(Item::Number(n)) = fields.get(key) { n.parse().unwrap_or(0) } else { 0 };
+        let whole = |fields: &BTreeMap<String, Item>, key: &str| match fields.get(key) {
+            None => Ok(0),
+            Some(Item::Number(n)) => n.parse::<u32>().map_err(|_| format!("the {key} of a cut is {n}, which is not a whole number")),
+            Some(_) => Err(format!("the {key} of a cut is not a number")),
+        };
         let cut =
-            IlTeatrinoCut { name: text("name"), beat: text("beat"), notes: text("notes"), duration_frames: whole(fields, "duration_frames"), ..default() };
+            IlTeatrinoCut { name: text("name"), beat: text("beat"), notes: text("notes"), duration_frames: whole(fields, "duration_frames")?, ..default() };
         let list = part(jackdaw_extension::scene::TAGS_TYPE_PATH).and_then(|t| t.1.first());
         let mut tags = Tags::default();
         if let Some(Item::List(all)) = list {
@@ -393,7 +397,7 @@ impl Reader {
                 }
             });
         }
-        let place = part(std::any::type_name::<order::CutOrder>()).map_or(0, |(fields, _)| whole(fields, "place"));
+        let place = part(std::any::type_name::<order::CutOrder>()).map_or(Ok(0), |(fields, _)| whole(fields, "place"))?;
         let id = part(jackdaw_extension::scene::SCENE_NODE_ID_TYPE_PATH).and_then(|t| t.1.first());
         let id: Option<u64> = id.and_then(|id| if let Item::Number(n) = id { n.parse().ok() } else { None });
         let name = cut.name.clone();
@@ -481,6 +485,13 @@ il_teatrino::IlTeatrinoCut { name: \"no\" }",
             ("a::B\n$", "line 2: '$' does not belong there"),
             ("/* a", "line 1: a comment does not end"),
             ("a::B { x: 1.2.3 }", "line 1: a number is missing"),
+            ("il_teatrino::IlTeatrinoCut { duration_frames: 1.5 }", "the duration_frames of a cut is 1.5, which is not a whole number"),
+            ("il_teatrino::IlTeatrinoCut { duration_frames: -1 }", "the duration_frames of a cut is -1, which is not a whole number"),
+            ("il_teatrino::IlTeatrinoCut { duration_frames: \"x\" }", "the duration_frames of a cut is not a number"),
+            (
+                "il_teatrino::IlTeatrinoCut {}\nil_teatrino::cuts::order::CutOrder { place: 99999999999 }",
+                "the place of a cut is 99999999999, which is not a whole number",
+            ),
         ] {
             assert_eq!(read(text.as_bytes()), Err(reason.into()), "{text}");
         }

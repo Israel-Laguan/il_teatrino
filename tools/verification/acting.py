@@ -1959,11 +1959,14 @@ def layout(out, folder, project, port):
                 screenshot(project/'window'/f'layout-{wide}-{name}.png')
 
             def in_sight(*labels):
-                """Whether they are above the lower part of the editor, and none is wider than the window."""
+                """Whether they are inside the window with all their edges."""
                 rows = mouse.labels()
+                # The tabs of the editor end above the window.
+                top = 60
                 # The asset browser starts below the window.
                 end = next(r[2]-r[4] for r in rows if r[0] == 'Assets')
-                return all(any(r[0] == label and r[2]+r[4]/2 < end for r in rows) for label in labels)
+                inside = lambda r: top <= r[2]-r[4]/2 and r[2]+r[4]/2 < end and mouse.left <= r[1]-r[3]/2 and r[1]+r[3]/2 <= mouse.right
+                return all(any(r[0] == label and inside(r) for r in rows) for label in labels)
 
             need = ('Cuts', 'Frame', 'Play', 'Take photo')
             stage.check(f'{wide}: cuts, playhead and photo are in sight', in_sight(*need))

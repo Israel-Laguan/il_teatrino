@@ -22,7 +22,7 @@ A light goes back to its own values in a cut that sets none. One with a light ke
 
 Camera, lens, length and notes are on the cut itself. The model, body shape, detail level and `seed` of an actor are the same everywhere. The seed of its `variation` is another one.
 
-**An actor with a `seed` starts a clip with `once` partway.** The seed shifts every clip, so that a crowd does not move as one, and a clip that plays once then ends earlier. Set `seed` to 0 to see all of it. Saved scenes depend on this, so it stays.
+**An actor with a `seed` starts a clip with `once` partway.** The seed shifts every clip, so that a crowd does not move as one, and a clip that plays once then ends earlier. With a negative `speed`, it starts at its end and plays whole. Set `seed` to 0 to see all of it. Saved scenes depend on this, so it stays.
 
 Use the [commands of an actor](MCP_TOOLS.md#which-cut-a-command-changes) while the cut is active, or [`cut.change`](MCP_TOOLS.md#example-read-and-change-a-cut) for several things at once.
 
