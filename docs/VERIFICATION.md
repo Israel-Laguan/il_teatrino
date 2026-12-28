@@ -48,6 +48,7 @@ python3 -m tools.verification.session dist/acting
 | Check | Command after `python3 -m tools.verification.` | Result in `dist/acting/` |
 | --- | --- | --- |
 | Undo and redo of 34 command cases, inspecting, reasons, saving after all of them, memory | `acting dist/acting commands` | `acting/commands/` |
+| Mannequins who come into view with a cut show their own face. It generates their parts first | `acting dist/acting faces` | `acting/faces/`, with a picture of each expression |
 | One actor in two cuts, and refused commands | `acting dist/acting cuts` | `acting/cuts/`, with a picture of each cut |
 | Photos, takes, clone, erase, and a copy of an actor | `acting dist/acting takes` | `acting/takes/`, with the photos |
 | A cut as numbered frames: repeated, edited meanwhile, stopped, after a restart, and as a video | `acting dist/acting export`, on X11 with xdotool | `acting/export/` |
@@ -82,7 +83,7 @@ Environment: Jackdaw 0.20.2, Intel Lunar Lake integrated GPU, Mesa 26.1.4, Linux
 
 ### Matrix and CelOutline
 
-**Not accepted yet. A person has to review the comparison sheets.** The numbers describe the difference, and no threshold grants acceptance.
+**The maintainer accepted the comparison sheets of 2026-12-28.** They were made before captures were drawn in the [order of the scene](#determinism). The numbers describe the difference, and no threshold grants acceptance.
 
 Both renderers drew the same evaluated camera, placement, lighting, pose and materials. All 12 cuts were compared at start, quarter, midpoint, three-quarter and end.
 
@@ -104,16 +105,16 @@ Both renderers drew the same evaluated camera, placement, lighting, pose and mat
 
 The worst frames are all from WALK-WIDE, where single pixels along the edge of the road differ. The editor needs 11 to 45 s for each sample there. Close everything else, because a capture gives up after 30 s.
 
-Errors and differences are in 8-bit channel steps. `metrics.json` lists every frame with its hashes. Its `accepted` field is empty until the review.
+Errors and differences are in 8-bit channel steps. `metrics.json` lists every frame with its hashes. Its `accepted` field is empty, because the review is not a part of the tool.
 
 ### Determinism
 
 - Repeated captures within one session are identical.
-- **Cold runs are not always identical.** Between two editor sessions, one or two pixels can differ. In the comparisons of 2026-12-22 that was one pixel of RED-LOOK frame 0 and, once, one of CROSSWALK frame 24.
-- **The cause was found on 2026-12-28.** A pixel changes where two surfaces cut through each other exactly in its middle. In RED-LOOK, that is where the side of a window meets its wall: both are 5.532971 m away, and differ by 0.00007 mm. That is less than a depth buffer can hold, so the surface that is drawn last wins, and the order depends on how the models finish loading. The same two boxes explain both pixels that changed in six sessions, in the colour, ID and cel pictures.
-- **Tried: a small depth offset for each object in the ID picture,** as a temporary patch. Three cold sessions were then equal in all 30 files. But 4 to 23 pixels of each ID picture and 6 to 45 of each cel picture were different from before, and it cannot fix the colour picture.
-- Two actors in exactly the same place do the same on a larger scale. On 2026-12-27, 5,951 pixels of the ID picture went from one actor to the other between two captures of one session.
-- **Not tested again:** CROSSWALK in several cold sessions. Its first cel capture takes longer than the limit of 30 s on software Vulkan.
+- **Captures do not depend on the order of loading** since 2026-12-28, except for transparent meshes. On software Vulkan, all cold sessions were equal: 10 of RED-LOOK, 8 of CROSSWALK and 4 of WALK-WIDE.
+- **The cause before:** where two surfaces have the same stored depth in a pixel, the last one drawn wins, and Bevy's order depends on which model loads first. In RED-LOOK a window box cuts through its wall, in CROSSWALK two pedestrians touch, and in WALK-WIDE tiles of the road overlap. There, two sessions differed by up to 131 pixels in a colour or ID picture and 253 in a cel picture. Captures now draw their opaque meshes in the order of the scene.
+- **Some pixels changed once** with that. Over all 12 cuts, with 72 pictures of each kind, it was 412 pixels in colour, 256 in ID and 483 in cel pictures, almost all of them in WALK-WIDE. Its frame 48 changed most, by 369 cel pixels. No other cut has a picture with more than 6. The tables above are from before the change.
+- **Not tested:** a real GPU, and the other nine cuts in more than one session with the change. Transparent meshes are not sorted, so two at exactly the same distance can still swap.
+- Two actors in exactly the same place did the same on a larger scale. On 2026-12-27, before the change, 5,951 pixels of the ID picture went from one actor to the other between two captures of one session.
 
 ### Lifecycle and tutorials
 
@@ -382,6 +383,7 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 - **Older scores:** 25 scores of versions 1, 2 and 3 play exactly as before PR-013, except for the jaw in `PP` with `faceLimits`.
 - **Not tested:** other graphics drivers, macOS and Windows.
 
+- **Mannequins that come into view:** four mannequins 40 m apart, each with an expression and a cut of its own. A cut to one gives the same picture as opening the scene on it, for each of them and also when they come back. Before, all eight of these pictures were different by 1,900 to 2,600 of 102,400 pixels, because the face did not move. Rocketbox avatars and the body of the mannequin were not affected.
 - **All parts repeated on 2026-12-28**, with the same extension as before. Some failed at first, because the checks opened a scene in the first second after the start. The editor brings its start tab forward in one of its first frames, and a scene opened before that is then behind it. Nothing is lost, and a click shows it. This happened in 3 of 10 starts with the extension, which makes the first frames slower, and in none of 36 starts without it. The checks now wait for 30 frames, and it did not happen in 26 starts.
 
 ### Settings per cut
@@ -460,7 +462,7 @@ python3 -m tools.rendering.demos videos dist/acting
 Checked on 2026-12-27 with `acting export`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 34 checks, by hand and through MCP.
 
 - **The same as photos:** 20 frames were exported twice in one session and are equal, byte for byte. Three of them equal a preview of the same frame after a jump, pixel for pixel. The scene is unchanged and has no new take.
-- **Another session:** the same 20 frames are equal pixel for pixel. The check allows 2 other pixels in 1 of 20 frames, because of the [known difference](#determinism) whose cause is open (T-005). It prints each one, and cameras, settings and file hashes always have to be equal.
+- **Another session:** the same 20 frames are equal pixel for pixel. Cameras, settings and file hashes have to be equal too.
 - **A camera that follows a moving actor** moves with it, and its frame equals a photo. Before, every photo of such a cut was cancelled, because Jackdaw has the actor at its place in the document between two frames.
 - **Edited, stopped or refused:** a changed wrist ends the export and says why, and a note does not. The frames so far stay in the `.partial` folder, and no video is made of them. Play, `cut.apply`, `cut.capture` and a second export are refused while one runs.
 - **Not tested:** a full disk, a crash of the editor during an export, other graphics drivers, macOS and Windows.

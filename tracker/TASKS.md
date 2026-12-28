@@ -1,8 +1,8 @@
 # Open work
 
-This list says which work is open, planned or parked. The plans that it links to have the details. A task leaves it when it is done or closed.
+This list says which work is open or planned. The plans that it links to have the details. A task leaves it when it is done or closed.
 
-**Finished tasks are in git**, with their results and the board that they were on: `git show 19db29e:tracker/TASKS.md` and `git show 19db29e:tracker/BOARD.md`. Those closed on 2026-12-27 and 28 are in `git show 3fd6fe3:tracker/TASKS.md`.
+**Finished tasks are in git**, with their results and the board that they were on: `git show 19db29e:tracker/TASKS.md` and `git show 19db29e:tracker/BOARD.md`. Those closed on 2026-12-27 and 28 are in `git show 3fd6fe3:tracker/TASKS.md`. Two were closed after that: the same capture in every session ([T-005](../docs/VERIFICATION.md#determinism), solved) and the review of the Matrix and CelOutline sheets ([T-014](../docs/VERIFICATION.md#matrix-and-celoutline), accepted by the maintainer).
 
 ## Waiting for a Jackdaw release
 
@@ -14,12 +14,3 @@ This list says which work is open, planned or parked. The plans that it links to
 ## Planned
 
 [PR-017](prs/PR-017.md) is the plan for the generated mannequin: eyes, mouth, hair, face fit and joints (T-110 to T-114).
-
-## Parked
-
-Nobody works on these. Each waits for one thing.
-
-| Task | What it is | What it waits for |
-| --- | --- | --- |
-| **T-005** | The same cold capture in every editor session. One or two pixels can differ | A decision of the maintainer. [The cause is known](../docs/VERIFICATION.md#determinism): two surfaces cut through each other in the middle of a pixel. A fix for the ID picture would change pixels of other pictures, and there is none for the colour picture |
-| **T-014** | A person reviews the Matrix and CelOutline sheets | The review of the maintainer. The sheets were made again on 2026-12-28. [Numbers, and how to make them](../docs/VERIFICATION.md#matrix-and-celoutline) |
