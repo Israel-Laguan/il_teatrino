@@ -823,6 +823,8 @@ def takes(out, folder, project, port):
         starts = {n['name']: n['now']['track']['start'] for n in state(stage, 'acting')['nodes'] if n['shown'] and 'track' in n['now']}
         stage.check('a copy moves the way of the actor itself', starts['Actor0'] == [.25, 0, 0] and starts[copy] == [.25, 0, -1], starts)
         checks.update(stage.checks)
+    # `search` looks at every scene of the project, and this one has the labels of another.
+    (project/'assets/scenes/way.bsn').unlink()
     return checks
 
 

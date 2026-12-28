@@ -51,6 +51,8 @@ Tried on 2026-12-27 with files that can be downloaded without paying. Each has i
 | Xbot, Soldier and Michelle, from the [three.js examples](https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf) | Characters from Mixamo, turned into GLB by others | Converted: 17 controls, 10 fingers, and all 13 clips within 0.1 mm. They play in the editor |
 | [AvatarSample_A](https://github.com/madjin/vrm-samples) | VRoid Studio 0.14, as VRM 0 | Converted: 17 controls and 10 fingers. The arms and the head can be posed in the editor. Its face shapes have names of their own, so none is mapped |
 | [VRM1_Constraint_Twist_Sample](https://github.com/pixiv/three-vrm) and [Seed-san](https://github.com/vrm-c/vrm-specification) | VRM 1.0 samples | Refused, and rightly: their arms or fingers do not rest in the pose that the skin was bound in. They are off by up to 2° and 72° |
+| Cleric, Monk, Ranger, Rogue, Warrior and Wizard of the RPG pack by [Quaternius](https://quaternius.com/), from a [collection of his CC0 models](https://huggingface.co/datasets/codepawl/quaternius-glb), on 2026-12-28 | Blender | Converted: 17 controls, no fingers, because each hand has only a thumb and one block of fingers. All 81 clips play within 0.1 mm. The feet of these rigs hang on the root and not on the shins. Their controls go below the shins, so a posed leg takes its foot along. They walk, sit and stand in the editor. This collection has them without textures |
+| Mannequin of the [Universal Animation Library](https://github.com/J-Ponzo/gltf-universal-animation-library) by Quaternius, CC0, on 2026-12-28 | Blender | Converted: 17 controls, 10 fingers, and all 46 clips within 0.1 mm. It walks, sits and stands in the editor |
 
 An FBX as Mixamo itself exports it has to become a GLB first, for example in Blender.
 
@@ -62,11 +64,11 @@ Three [MCP operators](MCP_TOOLS.md#example-inspect-a-model) each write one view 
 
 ## Canonicalize
 
-Supported joint names are the canonical and VRM names, the VRM humanoid extension, 3ds Max Biped (which Rocketbox uses) and Mixamo. The scene that the file selects is converted, and becomes the first one, because the editor loads that. The model has to stand in a T or A pose that matches its bind pose. Its feet-to-head height tells metres, centimetres and millimetres apart.
+Supported joint names are the canonical and VRM names, the VRM humanoid extension, 3ds Max Biped (which Rocketbox uses), Mixamo, and the two rigs of Quaternius: his RPG characters, and the `DEF-` joints of his Universal Animation Library. The scene that the file selects is converted, and becomes the first one, because the editor loads that. The model has to stand in a T or A pose that matches its bind pose. Its feet-to-head height tells metres, centimetres and millimetres apart.
 
 The command then:
 
-1. finds the 17 controls and refuses a rig that is incomplete or ambiguous
+1. finds the 17 controls and refuses a rig that is incomplete or ambiguous. A foot may hang beside the body instead of below its shin, as in rigs for inverse kinematics
 2. bakes up axis, facing and units into the vertices, morph targets and bind matrices
 3. adds the 17 controls, unturned in a T pose, and keeps every native joint below them
 4. adds finger controls where the native joints do not bend around the [expected axis](CANONICAL_SKELETON_V1.md#optional-rig-bindings), and maps [face names of the known conventions](CANONICAL_SKELETON_V1.md#optional-rig-bindings)

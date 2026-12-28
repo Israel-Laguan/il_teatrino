@@ -9,7 +9,7 @@ use model_tools::array::Array;
 use model_tools::canonicalize::{Summary, canonicalize};
 use model_tools::document::{Model, index, list, list_mut, remove};
 use model_tools::files::beside;
-use model_tools::scene::{Clip, Tree, difference};
+use model_tools::scene::{Clip, Tree, difference, set_local};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
@@ -399,4 +399,124 @@ fn biped_rigs_keep_their_own_and_the_common_face_names() {
     let ys: Vec<f64> = skinned(&out, &Tree::new(&out.doc).unwrap().rest(&out.doc)).iter().map(|p| p.y).collect();
     let height = ys.iter().copied().fold(f64::MIN, f64::max) - ys.iter().copied().fold(f64::MAX, f64::min);
     assert!((rig["height_m"].as_f64().unwrap() - height).abs() < 4e-3 && (height - 1.75).abs() > 4e-3, "{height} {}", rig["height_m"]);
+}
+
+/// Give the joints of the Mixamo mannequin the names of another program.
+fn renamed(names: &[(&str, &str)], fingers: Option<&str>) -> Model {
+    let mut source = mixamo_mannequin(Storage::Backwards);
+    for (control, name) in names {
+        let i = node(&source.doc, &mixamo_name(control));
+        source.doc["nodes"][i]["name"] = json!(name);
+    }
+    for (side, s) in [("Left", "L"), ("Right", "R")] {
+        for segment in 1..=4 {
+            let i = node(&source.doc, &format!("mixamorig:{side}HandIndex{segment}"));
+            source.doc["nodes"][i]["name"] = json!(fingers.map_or_else(|| format!("Tip{segment}.{s}"), |f| format!("{f}.0{segment}.{s}")));
+        }
+    }
+    source
+}
+
+fn reparent(model: &mut Model, child: &str, parent: &str) {
+    let tree = Tree::new(&model.doc).unwrap();
+    let rest = tree.rest(&model.doc);
+    let (c, p) = (node(&model.doc, child), node(&model.doc, parent));
+    let old = tree.parents[c].unwrap();
+    list_mut(&mut model.doc["nodes"][old], "children").retain(|n| index(n) != Some(c));
+    if list(&model.doc["nodes"][old], "children").is_empty() {
+        remove(&mut model.doc["nodes"][old], "children");
+    }
+    list_mut(&mut model.doc["nodes"][p], "children").push(json!(c));
+    set_local(&mut model.doc["nodes"][c], &(rest[p].inverse() * rest[c]));
+}
+
+/// The converted controls pose like those of the shipped mannequin.
+fn poses_like_the_mannequin(out: &Model) {
+    let shipped = Gltf::open(model(MANNEQUIN)).unwrap();
+    let made = gltf(out, "made.glb");
+    for pose in POSES {
+        let spec = poses::canonical_pose_spec(pose).unwrap();
+        let (expected, actual) = (world_matrices(&shipped, spec), world_matrices(&made, spec));
+        for bone in il_teatrino_core::CanonicalBone::CORE_BONES.map(|b| b.crosswalk_name()) {
+            assert!(actual[bone].abs_diff_eq(expected[bone], 1e-5), "{pose} {bone}");
+        }
+    }
+}
+
+const RPG: [(&str, &str); 17] = [
+    ("pelvis", "Body"),
+    ("spine", "Abdomen"),
+    ("chest", "Torso"),
+    ("neck", "Neck"),
+    ("head", "Head"),
+    ("upper_arm.L", "UpperArm.L"),
+    ("forearm.L", "LowerArm.L"),
+    ("hand.L", "Fist.L"),
+    ("upper_arm.R", "UpperArm.R"),
+    ("forearm.R", "LowerArm.R"),
+    ("hand.R", "Fist.R"),
+    ("thigh.L", "UpperLeg.L"),
+    ("shin.L", "LowerLeg.L"),
+    ("foot.L", "Foot.L"),
+    ("thigh.R", "UpperLeg.R"),
+    ("shin.R", "LowerLeg.R"),
+    ("foot.R", "Foot.R"),
+];
+
+#[test]
+fn feet_beside_the_body_follow_the_shins() {
+    let mut source = renamed(&RPG, None);
+    for foot in ["Foot.L", "Foot.R"] {
+        reparent(&mut source, foot, "Armature");
+    }
+    // The clip moves the feet on their own, as a rig with inverse kinematics does.
+    add_clip(&mut source, "Body", &["Abdomen", "UpperArm.L", "UpperLeg.R", "LowerLeg.R", "Foot.L", "Foot.R"], 40.);
+    let (out, summary) = convert(&source);
+    assert_eq!(summary.convention, "Quaternius RPG");
+    same_motion(&source, &out, summary.space.world);
+    poses_like_the_mannequin(&out);
+    let tree = Tree::new(&out.doc).unwrap();
+    for side in ["L", "R"] {
+        let [shin, foot, native] = [format!("shin.{side}"), format!("foot.{side}"), format!("Foot.{side}")].map(|n| node(&out.doc, &n));
+        assert_eq!((tree.parents[native], tree.parents[foot]), (Some(foot), Some(shin)));
+    }
+
+    // Any other place is still a mistake, and so is a helper that moves no skin.
+    let mut wrong = source.clone();
+    reparent(&mut wrong, "Foot.L", "Fist.L");
+    assert!(canonicalize(&mut wrong, &[]).err().unwrap().contains("not below shin.L"));
+    let mut wrong = source.clone();
+    reparent(&mut wrong, "Fist.L", "Armature");
+    assert!(canonicalize(&mut wrong, &[]).err().unwrap().contains("not below forearm.L"));
+    let mut wrong = source.clone();
+    reparent(&mut wrong, "Body", "Foot.L");
+    let error = canonicalize(&mut wrong, &[]).err().unwrap();
+    assert!(error.contains("not below shin.L"), "{error}");
+    let mut helper = source.clone();
+    let (root, target) = (node(&helper.doc, "Armature"), list(&helper.doc, "nodes").len());
+    list_mut(&mut helper.doc, "nodes").push(json!({"name": "FootTarget"}));
+    list_mut(&mut helper.doc["nodes"][root], "children").push(json!(target));
+    let error = canonicalize(&mut helper, &[(il_teatrino_core::CanonicalBone::LeftFoot, "FootTarget".into())]).err().unwrap();
+    assert!(error.contains("not below shin.L"), "{error}");
+}
+
+#[test]
+fn blender_deform_joints_are_recognized() {
+    let names: Vec<_> = RPG
+        .iter()
+        .map(|(control, _)| match *control {
+            "pelvis" => (*control, "DEF-hips".to_owned()),
+            "spine" => (*control, "DEF-spine.001".to_owned()),
+            "chest" => (*control, "DEF-spine.003".to_owned()),
+            other => (other, format!("DEF-{other}")),
+        })
+        .collect();
+    let names: Vec<_> = names.iter().map(|(c, n)| (*c, n.as_str())).collect();
+    let mut source = renamed(&names, Some("DEF-f_index"));
+    add_clip(&mut source, "DEF-hips", &["DEF-spine.001", "DEF-upper_arm.L", "DEF-shin.R", "DEF-f_index.02.L"], 40.);
+    let (out, summary) = convert(&source);
+    assert_eq!((summary.convention, summary.fingers, summary.finger_controls), ("Blender deform joints", 2, 6));
+    same_motion(&source, &out, summary.space.world);
+    poses_like_the_mannequin(&out);
+    fingers_curl(&out, 2);
 }

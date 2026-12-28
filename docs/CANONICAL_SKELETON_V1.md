@@ -143,7 +143,7 @@ Enable **Include -> Data -> Custom Properties** in the glTF 2.0 exporter:
 |---|---|---|---|---|
 | **Coordinate frame** | `+X` left, `+Y` up, `+Z` forward, meters | `+X` left, `+Y` up, `+Z` forward, meters | `+X` left, `+Y` up, `+Z` forward, meters | Varies (often `0.01` cm or rotated) |
 | **Rest pose** | T-pose, identity `[0,0,0,1]` joints, scale `1.0` | T-pose, identity `[0,0,0,1]` | T-pose | A-pose or T-pose, non-identity rest |
-| **Core 17 joints** | `pelvis` -> `spine` -> `chest` -> `neck` -> `head`; `chest` -> `upper_arm.{L,R}` -> `forearm.{L,R}` -> `hand.{L,R}`; `pelvis` -> `thigh.{L,R}` -> `shin.{L,R}` -> `foot.{L,R}` | Identical 17 core (`CORE_BONES`) | 1:1 (`hips`, `spine`, `chest`, `leftUpperArm`, ...) | Cleric/Monk `B-001` have root-parented `Foot.{L,R}` (178° FK error) — avoided here |
+| **Core 17 joints** | `pelvis` -> `spine` -> `chest` -> `neck` -> `head`; `chest` -> `upper_arm.{L,R}` -> `forearm.{L,R}` -> `hand.{L,R}`; `pelvis` -> `thigh.{L,R}` -> `shin.{L,R}` -> `foot.{L,R}` | Identical 17 core (`CORE_BONES`) | 1:1 (`hips`, `spine`, `chest`, `leftUpperArm`, ...) | The RPG characters hang `Foot.{L,R}` on the root. `canonicalize` puts their [controls below the shins](MODEL_TOOLS.md#canonicalize) |
 | **`assets/poses/*.json`** | Direct 1:1 VRM->crosswalk mapping, zero sign hacks | Direct via `CanonicalPose::from_s013_json` | Native | Requires `RigProfile` |
 | **Garment rebinding** | Identical 17-joint IBMs (`IBM_TOLERANCE = 1e-3`) | `assembly.rs` (`IBM_TOLERANCE = 1e-3`) | N/A | Often mismatched IBMs |
 | **Proportion rebake** | Translation-only bone lengths, shear-free | `rebake.rs` (`M_j = newRest_j * oldRest_j^-1`) | N/A | Requires rebake |

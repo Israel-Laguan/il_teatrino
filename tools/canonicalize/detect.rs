@@ -98,6 +98,54 @@ fn mixamo(name: &str) -> Guess {
     Some((bone, 1))
 }
 
+/// The six characters of the RPG pack by Quaternius. The legs hang on the body and the feet on the root.
+fn quaternius(name: &str) -> Guess {
+    let bone = match name {
+        "Body" => CanonicalBone::Pelvis,
+        "Abdomen" => CanonicalBone::Spine,
+        "Torso" => CanonicalBone::Chest,
+        "Neck" => CanonicalBone::Neck,
+        "Head" => CanonicalBone::Head,
+        _ => {
+            let (part, side) = name.rsplit_once('.').filter(|(_, side)| matches!(*side, "L" | "R"))?;
+            let part = match part {
+                "UpperArm" => "upper_arm",
+                "LowerArm" => "forearm",
+                "Fist" => "hand",
+                "UpperLeg" => "thigh",
+                "LowerLeg" => "shin",
+                "Foot" => "foot",
+                _ => return None,
+            };
+            return sided(part, side);
+        }
+    };
+    Some((bone, 1))
+}
+
+/// Deform joints of a Blender rig, as the Universal Animation Library by Quaternius names them.
+fn deform(name: &str) -> Guess {
+    let name = name.strip_prefix("DEF-")?;
+    let bone = match name {
+        "hips" => CanonicalBone::Pelvis,
+        "spine.001" => CanonicalBone::Spine,
+        "spine.002" => CanonicalBone::Chest,
+        "spine.003" => return Some((CanonicalBone::Chest, 2)),
+        "neck" => CanonicalBone::Neck,
+        "head" => CanonicalBone::Head,
+        _ => {
+            let (part, side) = name.rsplit_once('.').filter(|(_, side)| matches!(*side, "L" | "R"))?;
+            let Some((digit, segment)) = part.split_once('.') else {
+                return sided(part, side).filter(|(b, _)| b.is_core());
+            };
+            let digit = ["thumb", "f_index", "f_middle", "f_ring", "f_pinky"].iter().position(|d| *d == digit)?;
+            let segment: usize = segment.parse().ok()?;
+            return finger(digit, segment.checked_sub(1)?, side);
+        }
+    };
+    Some((bone, 1))
+}
+
 /// VRM files say which node is which, whatever the names are.
 fn vrm_extension(doc: &Value, tree: &Tree) -> Result<BTreeMap<CanonicalBone, Vec<usize>>> {
     let mut out: BTreeMap<_, Vec<_>> = BTreeMap::new();
@@ -153,7 +201,13 @@ pub fn detect(doc: &Value, tree: &Tree, overrides: &[(CanonicalBone, String)]) -
         return Err("the model has no skin, so there is nothing to pose. Export it with its armature".into());
     }
     let mut conventions = vec![("VRM humanoid", vrm_extension(doc, tree)?)];
-    for (name, guess) in [("canonical or VRM names", vrm as fn(&str) -> Guess), ("3ds Max Biped", biped), ("Mixamo", mixamo)] {
+    for (name, guess) in [
+        ("canonical or VRM names", vrm as fn(&str) -> Guess),
+        ("3ds Max Biped", biped),
+        ("Mixamo", mixamo),
+        ("Quaternius RPG", quaternius),
+        ("Blender deform joints", deform),
+    ] {
         let mut found: BTreeMap<_, (u8, Vec<usize>)> = BTreeMap::new();
         for &i in &tree.order {
             let node = &doc["nodes"][i];
@@ -218,6 +272,13 @@ pub fn detect(doc: &Value, tree: &Tree, overrides: &[(CanonicalBone, String)]) -
         others.sort_unstable();
         return Err(format!("no joint found for {}. Map each with --map CONTROL=NODE. Unused joints: {}", missing.join(", "), others.join(", ")));
     }
+    // Rigs made for inverse kinematics keep the feet beside the body. The controls go under the shins, and each clip is baked onto them.
+    let loose_foot = |bone: &CanonicalBone, node: usize| {
+        matches!(bone, CanonicalBone::LeftFoot | CanonicalBone::RightFoot)
+            && joints.contains(&node)
+            && tree.parents[node].is_some_and(|p| tree.ancestors(bones[&CanonicalBone::Pelvis]).any(|a| a == p))
+            && !tree.ancestors(bones[&CanonicalBone::Pelvis]).any(|a| a == node)
+    };
     for (bone, &node) in &bones {
         let mut parent = bone.parent();
         while parent.is_some_and(|p| !bones.contains_key(&p)) {
@@ -225,6 +286,7 @@ pub fn detect(doc: &Value, tree: &Tree, overrides: &[(CanonicalBone, String)]) -
         }
         if let Some(parent) = parent
             && !tree.ancestors(node).any(|a| a == bones[&parent])
+            && !loose_foot(bone, node)
         {
             problems.push(format!("{} uses {}, which is not below {}", bone.crosswalk_name(), label(doc, tree, node), parent.crosswalk_name()));
         }

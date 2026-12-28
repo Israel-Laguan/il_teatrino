@@ -69,7 +69,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - 13 hand [gestures](docs/SILENT_ACTING.md#gestures) with intensity, blending, corrections for single fingers, mirroring and timing. Those in which the hand touches something are fitted to the skin. New are `present`, `cylinder`, `precision`, `phone` and `write`.
 - [Face limits](docs/SILENT_ACTING.md#face-limits), which reduce how far lips, lids and tongue go through each other, and make expressions more symmetric. See the [measurements](docs/VERIFICATION.md#faces).
 - The morph behind each facial channel, one-sided shapes and incomplete expressions in `inspect`, `il_teatrino.model.inspect` and `il_teatrino.face.inspect`.
-- `inspect`, `canonicalize` and `optimize` commands for GLB and glTF models. Conversion supports humanoid rigs with canonical, VRM, 3ds Max Biped or Mixamo joints. See [Model tools](docs/MODEL_TOOLS.md).
+- `inspect`, `canonicalize` and `optimize` commands for GLB and glTF models. Conversion supports humanoid rigs with canonical, VRM, 3ds Max Biped or Mixamo joints, the RPG characters of Quaternius, whose feet hang on the root, and his Universal Animation Library. See [Model tools](docs/MODEL_TOOLS.md).
 - The selected model's capabilities, problems and fixes in the panel, and through `il_teatrino.model.inspect`, `model.capabilities` and `model.validate`.
 - Live editor checks for the scene lifecycle, the tutorials, the 12 Matrix cuts and crowds. See [Verification](docs/VERIFICATION.md).
 - The model tools as a local web page, with a preview and a selector for each joint. See [In a browser](docs/MODEL_TOOLS.md#in-a-browser).
