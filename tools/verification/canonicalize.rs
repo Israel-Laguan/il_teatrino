@@ -488,6 +488,10 @@ fn feet_beside_the_body_follow_the_shins() {
     let mut wrong = source.clone();
     reparent(&mut wrong, "Fist.L", "Armature");
     assert!(canonicalize(&mut wrong, &[]).err().unwrap().contains("not below forearm.L"));
+    let mut wrong = source.clone();
+    reparent(&mut wrong, "Body", "Foot.L");
+    let error = canonicalize(&mut wrong, &[]).err().unwrap();
+    assert!(error.contains("not below shin.L"), "{error}");
     let mut helper = source.clone();
     let (root, target) = (node(&helper.doc, "Armature"), list(&helper.doc, "nodes").len());
     list_mut(&mut helper.doc, "nodes").push(json!({"name": "FootTarget"}));

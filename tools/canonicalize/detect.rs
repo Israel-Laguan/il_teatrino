@@ -277,6 +277,7 @@ pub fn detect(doc: &Value, tree: &Tree, overrides: &[(CanonicalBone, String)]) -
         matches!(bone, CanonicalBone::LeftFoot | CanonicalBone::RightFoot)
             && joints.contains(&node)
             && tree.parents[node].is_some_and(|p| tree.ancestors(bones[&CanonicalBone::Pelvis]).any(|a| a == p))
+            && !tree.ancestors(bones[&CanonicalBone::Pelvis]).any(|a| a == node)
     };
     for (bone, &node) in &bones {
         let mut parent = bone.parent();
