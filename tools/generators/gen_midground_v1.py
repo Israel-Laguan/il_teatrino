@@ -15,7 +15,7 @@ import math
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
-from tools.generators import face_parts, gen_highpoly_v1 as hp, hair_parts
+from tools.generators import face_parts, gen_highpoly_v1 as hp
 
 
 def generate_human_midground_texture(tex_dir: Path) -> bytes:
@@ -33,7 +33,7 @@ def generate_human_midground_texture(tex_dir: Path) -> bytes:
         arr[qy:qy + 256, qx:qx + 256, 2] = np.clip(base_rgb[2] + grad * 0.85, 0, 255)
     # Warm cheeks in the head quadrant (top-left), where the cheekbones are
     y, x = np.mgrid[0:256, 0:256]
-    flush = sum(np.exp(-(((x - cx) / 13) ** 2) - ((y - 114) / 13) ** 2) for cx in (103, 153))[..., None] * 0.55
+    flush = sum(np.exp(-(((x - cx) / 13) ** 2) - ((y - 126) / 13) ** 2) for cx in (103, 153))[..., None] * 0.55
     arr[:256, :256] += flush * (np.array([224.0, 168.0, 152.0]) - arr[:256, :256])
     img = Image.fromarray(arr.astype(np.uint8), mode="RGB")
     out = tex_dir / "skin_human_midground.png"
@@ -363,100 +363,13 @@ def generate_archetype_midground(out_dir: Path, spec, rig, base_tag, morph_targe
 
 
 def generate_midground_accessories(out_dir: Path, helpers):
-    """Generate warm human-tinted, layered contoured hair & detailed facial features (LOD0 & LOD1)."""
-    hw, hh, hd = 0.17, 0.21, 0.19
-    cy, cz = 0.0945, 0.01
-    top_y = cy + hh * 0.50
-    w_outer, d_outer = hw + 0.022, hd + 0.022
-    face_z = cz + hd * 0.50
-    hair_rgba = [0.22, 0.15, 0.11, 1.0]
-    stubble_rgba = [0.42, 0.34, 0.29, 1.0]
-    skin_rgba = face_parts.skin_color((out_dir / "textures/skin_human_midground.png").read_bytes())
-    white_rgba = [0.97, 0.96, 0.95, 1.0]
-    iris_rgba = [0.18, 0.28, 0.42, 1.0]
-    lash_rgba = [0.10, 0.07, 0.06, 1.0]
-    lip_rgba = [0.74, 0.38, 0.36, 1.0]
-    cavity_rgba = [0.055, 0.012, 0.016, 1.0]
-    brow_rgba = [0.20, 0.14, 0.10, 1.0]
-
-    facial_styles = {
-        "light_stubble": ([([0.0, 0.022, face_z + 0.003], [hw * 0.88, 0.060, 0.008], None), ([0.0, 0.048, face_z + 0.003], [hw * 0.54, 0.016, 0.008], None)], stubble_rgba),
-        "mustache": ([([0.0, 0.050, face_z + 0.009], [0.096, 0.022, 0.018], None), ([0.048, 0.044, face_z + 0.007], [0.018, 0.022, 0.016], None), ([-0.048, 0.044, face_z + 0.007], [0.018, 0.022, 0.016], None)], hair_rgba),
-        "goatee": ([([0.0, 0.050, face_z + 0.009], [0.088, 0.020, 0.016], None), ([0.036, 0.028, face_z + 0.008], [0.016, 0.042, 0.015], None), ([-0.036, 0.028, face_z + 0.008], [0.016, 0.042, 0.015], None), ([0.0, 0.004, face_z + 0.007], [0.084, 0.030, 0.020], None)], hair_rgba),
-        "chin": ([([0.0, -0.006, face_z + 0.006], [0.072, 0.044, 0.024], None), ([0.0, -0.026, face_z + 0.009], [0.052, 0.028, 0.022], None)], hair_rgba),
+    """The same parts as in highpoly, fitted to the midground head, in warmer colours."""
+    colors = {
+        "hair": [0.22, 0.15, 0.11, 1.0], "stubble": [0.42, 0.34, 0.29, 1.0], "brow": [0.20, 0.14, 0.10, 1.0],
+        "skin": face_parts.skin_color((out_dir / "textures/skin_human_midground.png").read_bytes()),
+        "eye_sclera": [0.97, 0.96, 0.95, 1.0], "eye_iris": [0.18, 0.28, 0.42, 1.0], "eye_lash": [0.10, 0.07, 0.06, 1.0],
+        "eye_pupil": [0.025, 0.025, 0.035, 1.0], "eye_highlight": [1.0, 1.0, 1.0, 1.0], "lips": [0.74, 0.38, 0.36, 1.0], "mouth_cavity": [0.055, 0.012, 0.016, 1.0],
+        "blush": [0.92, 0.45, 0.48, 1.0], "tears": [0.42, 0.78, 0.96, 1.0], "sweat": [0.55, 0.86, 0.98, 1.0],
     }
-    # Noses with bridge, rounded tip, and subtle bilateral nostril wings
-    def nose_with_wings(bridge_y, bridge_w, bridge_h, bridge_d, tip_y, tip_w, tip_h, tip_d, wing_x):
-        return [
-            ([0.0, bridge_y, face_z + bridge_d * 0.50], [bridge_w, bridge_h, bridge_d], None),
-            ([0.0, tip_y, face_z + tip_d * 0.62], [tip_w, tip_h, tip_d], None),
-            ([wing_x, tip_y - 0.002, face_z + tip_d * 0.40], [tip_w * 0.52, tip_h * 0.85, tip_d * 0.72], None),
-            ([-wing_x, tip_y - 0.002, face_z + tip_d * 0.40], [tip_w * 0.52, tip_h * 0.85, tip_d * 0.72], None),
-        ]
-    noses = {
-        "straight": nose_with_wings(0.094, 0.024, 0.050, 0.026, 0.072, 0.028, 0.016, 0.024, 0.015),
-        "button": nose_with_wings(0.087, 0.022, 0.028, 0.022, 0.078, 0.026, 0.016, 0.020, 0.014),
-        "wide": nose_with_wings(0.092, 0.032, 0.044, 0.024, 0.073, 0.038, 0.018, 0.026, 0.022),
-        "long": nose_with_wings(0.094, 0.022, 0.062, 0.036, 0.064, 0.024, 0.018, 0.030, 0.014),
-        "aquiline": nose_with_wings(0.098, 0.024, 0.042, 0.036, 0.068, 0.026, 0.018, 0.032, 0.015),
-        "flat": nose_with_wings(0.089, 0.032, 0.038, 0.014, 0.074, 0.034, 0.014, 0.016, 0.019),
-    }
-    brow_boxes = [([0.028, 0.146, face_z + 0.007], [0.022, 0.007, 0.006], None), ([0.048, 0.145, face_z + 0.006], [0.020, 0.006, 0.006], None), ([-0.028, 0.146, face_z + 0.007], [0.022, 0.007, 0.006], None), ([-0.048, 0.145, face_z + 0.006], [0.020, 0.006, 0.006], None)]
-    fx_specs = {
-        "blush": ([([0.050, 0.086, face_z + 0.004], [0.032, 0.016, 0.004], None), ([-0.050, 0.086, face_z + 0.004], [0.032, 0.016, 0.004], None)], [0.92, 0.45, 0.48, 1.0]),
-        "tears": ([([0.038, 0.098, face_z + 0.006], [0.018, 0.008, 0.005], None), ([-0.038, 0.098, face_z + 0.006], [0.018, 0.008, 0.005], None), ([0.040, 0.072, face_z + 0.006], [0.008, 0.046, 0.005], None), ([-0.040, 0.072, face_z + 0.006], [0.008, 0.046, 0.005], None)], [0.42, 0.78, 0.96, 1.0]),
-        "sweat": ([([0.068, 0.148, face_z + 0.003], [0.014, 0.022, 0.010], None), ([0.068, 0.132, face_z + 0.004], [0.020, 0.016, 0.012], None)], [0.55, 0.86, 0.98, 1.0]),
-    }
-
-    heads = [build_mg_regions(helpers["ADULT"], helpers["ADULT_RIG"], helpers["_morph_scales"], detail)["body_head"][0][0] for detail in ("lod0", "lod1")]
-    joint = helpers["ADULT_RIG"]["world_pos"]["head"]
-    faces, skulls = [face_parts.Face(rings, joint) for rings in heads], [hair_parts.Skull(rings, joint) for rings in heads]
-    eye_colors = {"eye_sclera": white_rgba, "eye_iris": iris_rgba, "skin": skin_rgba, "eye_lash": lash_rgba, "eye_pupil": [0.025, 0.025, 0.035, 1.0], "eye_highlight": [1.0, 1.0, 1.0, 1.0]}
-    result = {}
-    for lod_idx, (u_segs, v_segs, suffix) in [(0, (20, 11, "")), (1, (10, 6, "_lod1"))]:
-        hm, fm, nm, em, mm, fxm = {}, {}, {}, {}, {}, {}
-        for sid in hair_parts.GROWTH:
-            rel = f"midground/hair/hair_{sid}{suffix}.glb"
-            face_parts.write(out_dir / rel, f"Hair_{sid}", hair_parts.build({"rest": skulls[lod_idx]}, sid, hair_rgba, lod_idx),
-                             {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "hair", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                             helpers, ["hair_length"], {"": 0.68})
-            hm[sid] = f"models/canonical/{rel}"
-        for sid, (boxes, rgba) in facial_styles.items():
-            rel = f"midground/hair/facial_{sid}{suffix}.glb"
-            hp._write_smooth_prop_glb(out_dir / rel, f"FacialHair_{sid}", [(boxes, rgba, None)],
-                                      {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "facial_hair", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                      helpers, u_segs, v_segs, mat_names=["hair_stubble" if sid == "light_stubble" else "hair"], roughness=0.76)
-            fm[sid] = f"models/canonical/{rel}"
-        for sid, boxes in noses.items():
-            rel = f"midground/face/nose_{sid}{suffix}.glb"
-            hp._write_smooth_prop_glb(out_dir / rel, f"Nose_{sid}", [(boxes, skin_rgba, None)],
-                                      {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "nose", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                      helpers, u_segs, v_segs, mat_names=["skin"], roughness=0.56, exp=0.72)
-            nm[sid] = f"models/canonical/{rel}"
-        for sid in face_parts.EYES:
-            rel = f"midground/face/eyes_{sid}{suffix}.glb"
-            face_parts.write(out_dir / rel, f"Eyes_{sid}", face_parts.eyes(faces[lod_idx], sid, helpers["EYE_EXPR_MORPHS"], eye_colors, lod_idx),
-                             {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "eyes", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                             helpers, helpers["EYE_EXPR_MORPHS"], {"": 0.45, "skin": 0.56, "eye_lash": 0.70})
-            em[sid] = f"models/canonical/{rel}"
-        for sid in face_parts.MOUTHS:
-            rel = f"midground/face/mouth_{sid}{suffix}.glb"
-            face_parts.write(out_dir / rel, f"Mouth_{sid}", face_parts.mouth(faces[lod_idx], sid, helpers["MOUTH_EXPR_MORPHS"], {"lips": lip_rgba, "mouth_cavity": cavity_rgba}, lod_idx),
-                             {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "mouth", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                             helpers, helpers["MOUTH_EXPR_MORPHS"], {"": 0.48, "mouth_cavity": 0.85})
-            mm[sid] = f"models/canonical/{rel}"
-        brows_rel = f"midground/face/eyebrows{suffix}.glb"
-        hp._write_smooth_prop_glb(out_dir / brows_rel, "Eyebrows", [(brow_boxes, brow_rgba, ["brow_in", "brow_out", "brow_in", "brow_out"])],
-                                  {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "eyebrows", "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                  helpers, u_segs, v_segs, morph_targets=helpers["BROW_EXPR_MORPHS"], mat_names=["hair"], roughness=0.68, face=faces[lod_idx])
-        for fid, (boxes, rgba) in fx_specs.items():
-            rel = f"midground/face/fx_{fid}{suffix}.glb"
-            hp._write_smooth_prop_glb(out_dir / rel, f"FaceFX_{fid}", [(boxes, rgba, None)],
-                                      {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": f"fx_{fid}", "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                      helpers, u_segs, v_segs, roughness=0.35, exp=0.75)
-            fxm[fid] = f"models/canonical/{rel}"
-        result[f"lod{lod_idx}"] = {
-            "hair_styles": hm, "facial_hair": fm, "nose_styles": nm,
-            "eye_styles": em, "mouth_styles": mm, "eyebrows": f"models/canonical/{brows_rel}", "face_fx": fxm,
-        }
-    return result
+    roughness = {"": 0.45, "skin": 0.56, "hair": 0.68, "hair_stubble": 0.76, "eye_lash": 0.70, "mouth_cavity": 0.85}
+    return hp.write_accessories(out_dir, "midground", build_mg_regions, colors, roughness, helpers)

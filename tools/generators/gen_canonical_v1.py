@@ -996,7 +996,8 @@ def build_lod0_regions(spec: ArchetypeSpec, rig: dict, morph_mode=None, pad_tors
     for i, (yy, zz, rx, rz, wh, _zone) in enumerate(head_profile):
         v_loc = i / (len(head_profile) - 1)
         jw = [("head", wh), ("neck", 1.0 - wh)]
-        head_rings.append(([0.0, yy, zz], rx, rz, v_loc, jw))
+        # For a +Y loft, U points along Z and V points along X.
+        head_rings.append(([0.0, yy, zz], rz, rx, v_loc, jw))
 
     ears = []
     ear_y, ear_z = head_bot_y + spec.head_h * 0.55, head_cz - 0.01
@@ -2291,6 +2292,7 @@ def main():
     hp_helpers = {
         "ADULT": adult,
         "ADULT_RIG": compute_rig(adult),
+        "FACE_MORPH_TARGETS": FACE_MORPH_TARGETS,
         "BODY_REGIONS": BODY_REGIONS,
         "REGION_UV_RECT": REGION_UV_RECT,
         "JOINT_ORDER": JOINT_ORDER,
