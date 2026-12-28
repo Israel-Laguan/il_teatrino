@@ -168,7 +168,7 @@ Measured on 2026-12-27 with `crowd playing`, on software Vulkan and 4 virtual co
 | Behind the camera | Not animated at all after 30 frames | The same |
 
 - Nobody is held still while a cut is scrubbed.
-- **An old error was found this way.** To load the next detail level early, the extension asked for its whole file. If the actors were made from that file, Bevy read it again and replaced all of them, about every sixth frame. The pauses were cut short, and a frame of this crowd took about 165 ms. Now it asks only for the meshes and materials, and the frame takes about 111 ms.
+- **An old error was found this way.** To load the next detail level early, the extension asked for its whole file. If the actors were made from that file, Bevy read it again and replaced all of them, about every sixth frame. The pauses were cut short: 33% instead of 75%, and 17% instead of 50%. Now it asks only for the meshes and materials. In three rounds that took turns between both versions, a frame of the playing crowd took 169 to 184 ms before and 120 to 138 ms after. Frame times differ a lot between runs here, so compare versions only in turns on an otherwise idle machine. Run `jd build` before `session`, which only packs the last build.
 - **Cost of a frame,** p50: 1.8 ms for the 50 faces without scores, for blinking and `face.set`, and 4.3 ms with 25 scores. Hands take 0.05 ms and 1.9 ms. The animation systems, which include parts of both, take 2.2 and 3.8 ms.
 - **Rig profiles are not shared between actors.** One has about 4 KB, and making it takes 0.2 ms at loading, or 9 ms for a full head, in an unoptimized build. After that, nothing in a frame depends on it. For 50 actors, sharing would save 0.2 MB.
 - **Known:** with all four avatars at every detail level, 50 actors need a buffer above the 128 MiB that software Vulkan allows, and Bevy then ends the editor. The version before did the same.
@@ -472,6 +472,10 @@ Checked on 2026-12-27 with `acting files`, in Jackdaw 0.20.2 with the packed and
 - **Contact sheet:** every cut in its order, with its chosen take or newest photo, or an empty tile without one. Nothing else is written. A sheet that was made before the first save of its scene is there again after another scene was open, and so is that of a scene that Jackdaw renamed but could not save.
 - **Not tested:** projects with thousands of files, network drives, other graphics drivers, macOS and Windows.
 - **Known:** at about ten frames a second, a space typed directly before a key with Shift can get lost in any text field. That is in Bevy 0.20.
+
+### Acting and hands after the rebuild of the windows
+
+On 2026-12-27, all ten demo sheets had the same checksums as in the [manifest](../scenes/demos/manifest.json). `hands`, `hand_controls` and `two_hands` passed.
 
 ### The windows
 
