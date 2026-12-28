@@ -295,11 +295,23 @@ fn compatible_target(tag: Option<IlTeatrinoTag>, current: &str, variant: Option<
     Some((quality, lod))
 }
 
+/// Remove what hangs on the joints of a body that is about to be replaced.
+///
+/// Bevy 0.20.1 deletes the old body before it adds the models that have finished loading, and panics if one of them belongs under a joint
+/// that has just gone. These parts would go with the old body anyway, and are made again on the new one.
+pub fn drop_parts_of_old_bodies(mut commands: Commands, bodies: Query<(), Changed<WorldAssetRoot>>, parts: Query<(Entity, &PropSocketRoot, &ChildOf)>) {
+    for (part, PropSocketRoot { base, .. }, parent) in &parts {
+        if parent.parent() != *base && bodies.contains(*base) {
+            commands.entity(part).despawn();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use bevy::{
-        app::TaskPoolPlugin,
+        app::{SceneSpawnerSystems, SpawnScene, TaskPoolPlugin},
         asset::io::{
             AssetSourceBuilder, AssetSourceId,
             memory::{Dir, MemoryAssetReader},
@@ -491,5 +503,33 @@ mod tests {
         app.world_mut().entity_mut(root).insert(WorldAssetRoot(server.load("plain.gltf#Scene0")));
         until(&mut app, |world| world.get::<CanonicalHumanoidActor>(root).is_none());
         assert!(app.world().get::<RigProfile>(root).is_none());
+    }
+
+    #[test]
+    fn a_body_can_be_replaced_while_its_parts_load() {
+        let dir = Dir::default();
+        for (file, node) in [("one.gltf", "head"), ("two.gltf", "head"), ("eyes.gltf", "eyes")] {
+            let doc = json!({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"name":node}]});
+            dir.insert_asset_text(Path::new(file), &doc.to_string());
+        }
+        let mut app = test_app(dir);
+        app.add_systems(SpawnScene, drop_parts_of_old_bodies.before(SceneSpawnerSystems::WorldInstanceSpawn));
+        let server = app.world().resource::<AssetServer>().clone();
+        let [one, two, eyes] = ["one", "two", "eyes"].map(|file| server.load::<WorldAsset>(format!("{file}.gltf#Scene0")));
+        until(&mut app, |_| [&one, &two, &eyes].iter().all(|h| server.is_loaded_with_dependencies(*h)));
+        let base = app.world_mut().spawn(WorldAssetRoot(one)).id();
+        let mut head = None;
+        until(&mut app, |world| {
+            head = world.query::<(Entity, &Name)>().iter(world).find(|(_, name)| name.as_str() == "head").map(|(e, _)| e);
+            head.is_some()
+        });
+        let world = app.world_mut();
+        let part = |parent| (WorldAssetRoot(eyes.clone()), PropSocketRoot { base, socket: "eyes".into(), path: "eyes.gltf".into() }, ChildOf(parent));
+        // A prop that stands in the scene belongs to the actor itself and stays.
+        let [on_head, beside] = [head.unwrap(), base].map(|parent| world.spawn(part(parent)).id());
+        world.entity_mut(base).insert(WorldAssetRoot(two));
+        app.update();
+        assert!(app.world().get_entity(on_head).is_err() && app.world().get_entity(head.unwrap()).is_err());
+        assert!(app.world().get::<Children>(beside).is_some());
     }
 }

@@ -83,6 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - **Mannequins that come into view with a cut show their own face.** Their eyes, mouth, brows and hair stood still, or showed the expression of another mannequin, until something about them changed. Scenes with several mannequins can look different for that reason: they show the expressions that were set.
+- The editor no longer crashes if the quality or the model of a mannequin changes while its hair, face or prop is still loading.
 - **Captures no longer depend on which model loads first.** Two editor sessions could draw the same frame with different pixels. Where two surfaces have the same depth in a pixel, the last one drawn wins, and solid meshes are drawn in the order of the scene now. Transparent ones are not sorted. Such pixels can differ once from captures of earlier versions. [What was measured](docs/VERIFICATION.md#determinism).
 - **Crowds with automatic detail run faster.** An actor near the size where its detail changes made the editor replace all actors of the same file, every few frames.
 - The contact sheet stays in the Compare window when its scene gets another name after another tab was open.

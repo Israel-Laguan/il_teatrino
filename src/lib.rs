@@ -101,7 +101,8 @@ impl JackdawExtension for MyExtension {
             metrics::install(app);
             capture::install(app);
             morph_slots::install(app);
-            app.add_observer(canonical::detect_canonical_actors)
+            app.add_systems(bevy::app::SpawnScene, canonical::drop_parts_of_old_bodies.before(bevy::app::SceneSpawnerSystems::WorldInstanceSpawn))
+                .add_observer(canonical::detect_canonical_actors)
                 .add_observer(stage::preview::on_scene_opened)
                 .add_observer(stage::preview::on_scene_saved)
                 .add_observer(cuts::sheet::on_scene_saved)
