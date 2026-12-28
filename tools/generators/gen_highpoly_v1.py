@@ -15,6 +15,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from tools.generators import face_parts
+
 
 def generate_mannequin_matte_texture(tex_dir: Path) -> bytes:
     """Generate a 512x512 2x2-atlas alabaster/ivory-stone polished matte PNG."""
@@ -310,7 +312,23 @@ def make_mannequin_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, h
     return lofts
 
 
-def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None, pad_torso=0.0, pad_limb=0.0):
+def face_relief(height, strength):
+    """Brows, eye sockets, cheekbones and chin on the front of a head ring. `height` goes from 0 at the chin to 1 at the crown."""
+    bump = lambda at, width: math.exp(-(((height - at) / width) ** 2))
+
+    def fn(theta, du, dv):
+        front = np.maximum(np.cos(theta), 0.0)
+        pair = lambda at, width: np.exp(-(((theta - at) / width) ** 2)) + np.exp(-(((theta + at) / width) ** 2))
+        brow = bump(0.745, 0.055) * front**2.2 * 0.0040
+        socket = bump(0.61, 0.075) * pair(0.42, 0.26) * 0.0056
+        cheek = bump(0.43, 0.090) * pair(0.68, 0.30) * 0.0050
+        chin = bump(0.07, 0.070) * front**2.8 * 0.0045
+        return du, dv + strength * (brow - socket + cheek + chin)
+
+    return fn
+
+
+def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None, pad_torso=0.0, pad_limb=0.0, relief=0.8):
     """Build seamless anatomical high-poly loft definitions for all 8 `body_*` regions."""
     wp = rig["world_pos"]
     m = morph_scales_fn(morph_mode)
@@ -340,7 +358,9 @@ def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None,
     head_center_y = head_y + spec.head_h * 0.45
     head_bot_y = head_center_y - spec.head_h * 0.50
     head_top_y = head_center_y + spec.head_h * 0.50
-    head_cz = spec.head_z + 0.01
+    # Every offset grows with the head, so parts scaled by `head_scale` fit all bodies.
+    deep = spec.head_d / 0.19
+    head_cz = spec.head_z + 0.01 * deep
     hr_w = spec.head_w * 0.50
     hr_d = spec.head_d * 0.50
     nr_w = spec.neck_w * 0.50 * m["neck"]
@@ -353,19 +373,20 @@ def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None,
         (neck_y + spec.neck_h * 0.85, (spec.neck_z + head_cz) * 0.5, nr_w * 0.98, nr_d * 1.00, 0.5),
         (head_bot_y + m["chin_dy"], head_cz + m["chin_dz"] + m["subchin"] * 0.7, hr_w * 0.48 * m["head_w_jaw"], hr_d * 0.46 + m["subchin"] * 0.5, 1.0),
         (head_bot_y + spec.head_h * 0.10 + m["chin_dy"] * 0.4, head_cz + m["chin_dz"] * 0.4 + m["subchin"] * 0.4, hr_w * 0.76 * m["head_w_jaw"], hr_d * 0.80 + m["subchin"] * 0.4, 1.0),
-        (head_bot_y + spec.head_h * 0.28, head_cz + 0.005, hr_w * 0.92 * m["head_w_mid"], hr_d * 0.95 * m["head_d_mid"], 1.0),
-        (head_bot_y + spec.head_h * 0.48, head_cz + 0.006, hr_w * 1.00 * m["head_w_mid"], hr_d * 0.99 * m["head_d_mid"], 1.0),
-        (head_bot_y + spec.head_h * 0.66, head_cz + 0.002, hr_w * 1.01 * m["head_w_up"], hr_d * 1.00, 1.0),
-        (head_bot_y + spec.head_h * 0.84, head_cz - 0.006, hr_w * 0.86 * m["head_w_up"], hr_d * 0.88, 1.0),
-        (head_bot_y + spec.head_h * 0.95, head_cz - 0.010, hr_w * 0.56 * m["head_w_up"], hr_d * 0.58, 1.0),
-        (head_top_y + 0.004, head_cz - 0.010, hr_w * 0.12, hr_d * 0.12, 1.0),
+        (head_bot_y + spec.head_h * 0.28, head_cz + 0.005 * deep, hr_w * 0.92 * m["head_w_mid"], hr_d * 0.95 * m["head_d_mid"], 1.0),
+        (head_bot_y + spec.head_h * 0.48, head_cz + 0.006 * deep, hr_w * 1.00 * m["head_w_mid"], hr_d * 0.99 * m["head_d_mid"], 1.0),
+        (head_bot_y + spec.head_h * 0.66, head_cz + 0.002 * deep, hr_w * 1.01 * m["head_w_up"], hr_d * 1.00, 1.0),
+        (head_bot_y + spec.head_h * 0.84, head_cz - 0.006 * deep, hr_w * 0.86 * m["head_w_up"], hr_d * 0.88, 1.0),
+        (head_bot_y + spec.head_h * 0.95, head_cz - 0.010 * deep, hr_w * 0.56 * m["head_w_up"], hr_d * 0.58, 1.0),
+        (head_top_y + 0.004 * spec.head_h / 0.21, head_cz - 0.010 * deep, hr_w * 0.12, hr_d * 0.12, 1.0),
     ]
     head_samples = sample_cubic_profile(head_ctrl, n_head)
     head_rings = []
     for i, (yy, zz, rx, rz, wh) in enumerate(head_samples):
         v_loc = i / (n_head - 1)
         wh = float(np.clip(wh, 0.0, 1.0))
-        head_rings.append(([0.0, yy, zz], max(rx, 0.002), max(rz, 0.002), v_loc, [("head", wh), ("neck", 1.0 - wh)]))
+        # For a +Y loft, U points along Z and V points along X.
+        head_rings.append(([0.0, yy, zz], max(rz, 0.002), max(rx, 0.002), v_loc, [("head", wh), ("neck", 1.0 - wh)], face_relief((yy - head_bot_y) / spec.head_h, relief * deep)))
 
     ears = []
     ear_y, ear_z = head_bot_y + spec.head_h * 0.55, head_cz - 0.01
@@ -1030,8 +1051,11 @@ def merge_rounded_boxes_np(boxes, u_segs=18, v_segs=10, exp=0.55, shape_tags=Non
     )
 
 
-def _write_smooth_prop_glb(path, prop_name, primitives, extras_tag, helpers, u_segs, v_segs, morph_targets=None, mat_names=None, roughness=0.72, exp=0.55):
-    """Write a smooth superellipsoid rigid prop GLB (1 or more material primitives) with optional morph targets."""
+def _write_smooth_prop_glb(path, prop_name, primitives, extras_tag, helpers, u_segs, v_segs, morph_targets=None, mat_names=None, roughness=0.72, exp=0.55, face=None):
+    """Write a smooth superellipsoid rigid prop GLB (1 or more material primitives) with optional morph targets.
+
+    The boxes are laid out on a flat face at z = 0.105. With `face`, they follow the head instead.
+    """
     chunks, accessors, materials, out_prims = [], [], [], []
     morph_box = helpers["morph_box"]
     pad4 = helpers["pad4"]
@@ -1039,6 +1063,8 @@ def _write_smooth_prop_glb(path, prop_name, primitives, extras_tag, helpers, u_s
     for m_idx, (boxes, rgba, box_tags) in enumerate(primitives):
         shapes = box_tags if extras_tag.get("lod") == 0 and extras_tag.get("socket") in ("eyes", "mouth") else None
         verts, norms, uvs, indices = merge_rounded_boxes_np(boxes, u_segs=u_segs, v_segs=v_segs, exp=exp, shape_tags=shapes)
+        if face is not None:
+            verts[:, 2] += (face.z(verts[:, 0], verts[:, 1]) - 0.105).astype(np.float32)
         idx_ct = 5123 if indices.dtype == np.uint16 else 5125
         attrs = {}
         for aname, arr, ct, ty, mm in [
@@ -1078,6 +1104,8 @@ def _write_smooth_prop_glb(path, prop_name, primitives, extras_tag, helpers, u_s
                             part[:, 1] -= 0.004 * t * t
                         else:
                             part[:, 1] += 0.006 * np.maximum(-t, 0.0) ** 2
+                if face is not None:
+                    mv[:, 2] += (face.z(mv[:, 0], mv[:, 1]) - 0.105).astype(np.float32)
                 d_arr = (mv - verts).astype(np.float32)
                 bv = len(chunks)
                 chunks.append(d_arr.tobytes())
@@ -1128,7 +1156,7 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
     face_z = cz + hd * 0.50
     hair_rgba = [0.24, 0.18, 0.14, 1.0]
     stubble_rgba = [0.46, 0.39, 0.34, 1.0]
-    skin_rgba = [0.91, 0.89, 0.86, 1.0]
+    skin_rgba = face_parts.skin_color((out_dir / "textures/skin_mannequin_matte.png").read_bytes())
     white_rgba = [0.96, 0.96, 0.98, 1.0]
     iris_rgba = [0.16, 0.24, 0.36, 1.0]
     lash_rgba = [0.10, 0.08, 0.07, 1.0]
@@ -1159,14 +1187,6 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
         "aquiline": [([0.0, 0.100, face_z + 0.018], [0.024, 0.028, 0.036], None), ([0.0, 0.082, face_z + 0.023], [0.024, 0.028, 0.040], None), ([0.0, 0.067, face_z + 0.018], [0.028, 0.016, 0.030], None)],
         "flat": [([0.0, 0.088, face_z + 0.006], [0.034, 0.038, 0.012], None), ([0.0, 0.074, face_z + 0.008], [0.046, 0.014, 0.014], None)],
     }
-    eye_specs = {
-        "standard": (0.038, 0.118, 0.034, 0.022, 0.015, 0.016, 0.004, 0.007),
-        "anime_big": (0.039, 0.118, 0.042, 0.040, 0.026, 0.030, 0.006, 0.012),
-        "almond_asian": (0.039, 0.119, 0.038, 0.014, 0.014, 0.011, 0.004, 0.006),
-        "comic": (0.037, 0.120, 0.040, 0.034, 0.012, 0.014, 0.005, 0.010),
-        "bored": (0.038, 0.118, 0.036, 0.020, 0.015, 0.013, 0.005, 0.012),
-        "round": (0.038, 0.118, 0.030, 0.028, 0.016, 0.018, 0.004, 0.009),
-    }
     mouth_specs = {"standard": (0.048, 0.008), "full": (0.052, 0.013), "thin": (0.050, 0.005), "small_anime": (0.028, 0.006), "comic": (0.068, 0.009)}
     brow_boxes = [([0.028, 0.145, face_z + 0.006], [0.022, 0.007, 0.006], None), ([0.048, 0.145, face_z + 0.006], [0.020, 0.007, 0.006], None), ([-0.028, 0.145, face_z + 0.006], [0.022, 0.007, 0.006], None), ([-0.048, 0.145, face_z + 0.006], [0.020, 0.007, 0.006], None)]
     fx_specs = {
@@ -1175,6 +1195,8 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
         "sweat": ([([0.068, 0.148, face_z + 0.002], [0.014, 0.022, 0.010], None), ([0.068, 0.132, face_z + 0.003], [0.020, 0.016, 0.012], None)], [0.55, 0.86, 0.98, 1.0]),
     }
 
+    faces = [face_parts.Face(build_hp_regions(helpers["ADULT"], helpers["ADULT_RIG"], helpers["_morph_scales"], detail)["body_head"][0][0], helpers["ADULT_RIG"]["world_pos"]["head"]) for detail in ("lod0", "lod1")]
+    eye_colors = {"eye_sclera": white_rgba, "eye_iris": iris_rgba, "skin": skin_rgba, "eye_lash": lash_rgba, "eye_pupil": [0.025, 0.025, 0.035, 1.0], "eye_highlight": [1.0, 1.0, 1.0, 1.0]}
     result = {}
     for lod_idx, (u_segs, v_segs, suffix) in [(0, (18, 10, "")), (1, (10, 6, "_lod1"))]:
         hm, fm, nm, em, mm, fxm = {}, {}, {}, {}, {}, {}
@@ -1196,20 +1218,11 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
                                    {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "nose", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
                                    helpers, u_segs, v_segs, mat_names=["skin"], roughness=0.44, exp=0.65)
             nm[sid] = f"models/canonical/{rel}"
-        for sid, (ex, ey, w, h, iw, ih, lash_h, lid_h) in eye_specs.items():
-            sclera = [([ex, ey, face_z + 0.002], [w, h, 0.006], None), ([-ex, ey, face_z + 0.002], [w, h, 0.006], None)]
-            iris = [([ex, ey, face_z + 0.0045], [iw, ih, 0.005], None), ([-ex, ey, face_z + 0.0045], [iw, ih, 0.005], None)]
-            lids = [([ex, ey + h * 0.42, face_z + 0.0065], [w + 0.004, lid_h, 0.005], None), ([-ex, ey + h * 0.42, face_z + 0.0065], [w + 0.004, lid_h, 0.005], None), ([ex, ey - h * 0.45, face_z + 0.0065], [w + 0.004, lid_h * 0.7, 0.005], None), ([-ex, ey - h * 0.45, face_z + 0.0065], [w + 0.004, lid_h * 0.7, 0.005], None)]
-            lashes = [([ex, ey + h * 0.50, face_z + 0.0085], [w + 0.005, lash_h, 0.004], None), ([-ex, ey + h * 0.50, face_z + 0.0085], [w + 0.005, lash_h, 0.004], None)]
-            prims = [(sclera, white_rgba, ["sclera", "sclera"]), (iris, iris_rgba, ["iris", "iris"]), (lids, skin_rgba, ["lid_upper", "lid_upper", "lid_lower", "lid_lower"]), (lashes, lash_rgba, ["lash_upper", "lash_upper"])]
-            if lod_idx == 0:
-                pupils = [([side * ex, ey, face_z + 0.0075], [iw * 0.45, ih * 0.55, 0.002], None) for side in (1, -1)]
-                highlights = [([side * ex - iw * 0.15, ey + ih * 0.17, face_z + 0.009], [iw * 0.18, ih * 0.18, 0.001], None) for side in (1, -1)]
-                prims += [(pupils, [0.025, 0.025, 0.035, 1.0], ["iris", "iris"]), (highlights, white_rgba, ["iris", "iris"])]
+        for sid in face_parts.EYES:
             rel = f"highpoly/face/eyes_{sid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"Eyes_{sid}", prims,
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "eyes", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, morph_targets=helpers["EYE_EXPR_MORPHS"], mat_names=["eye_sclera", "eye_iris", "skin", "eye_lash"] + (["eye_pupil", "eye_highlight"] if lod_idx == 0 else []), roughness=0.40, exp=0.70)
+            face_parts.write(out_dir / rel, f"Eyes_{sid}", face_parts.eyes(faces[lod_idx], sid, helpers["EYE_EXPR_MORPHS"], eye_colors, lod_idx),
+                             {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "eyes", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
+                             helpers, helpers["EYE_EXPR_MORPHS"], {"": 0.45, "skin": 0.44, "eye_lash": 0.70})
             em[sid] = f"models/canonical/{rel}"
         for sid, (mw, lh) in mouth_specs.items():
             my = 0.036
@@ -1223,7 +1236,7 @@ def generate_highpoly_accessories(out_dir: Path, helpers):
         brows_rel = f"highpoly/face/eyebrows{suffix}.glb"
         _write_smooth_prop_glb(out_dir / brows_rel, "Eyebrows", [(brow_boxes, brow_rgba, ["brow_in", "brow_out", "brow_in", "brow_out"])],
                                {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "eyebrows", "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                               helpers, u_segs, v_segs, morph_targets=helpers["BROW_EXPR_MORPHS"], mat_names=["hair"], roughness=0.72)
+                               helpers, u_segs, v_segs, morph_targets=helpers["BROW_EXPR_MORPHS"], mat_names=["hair"], roughness=0.72, face=faces[lod_idx])
         for fid, (boxes, rgba) in fx_specs.items():
             rel = f"highpoly/face/fx_{fid}{suffix}.glb"
             _write_smooth_prop_glb(out_dir / rel, f"FaceFX_{fid}", [(boxes, rgba, None)],

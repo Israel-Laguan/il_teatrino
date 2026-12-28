@@ -15,7 +15,7 @@ import math
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
-from tools.generators import gen_highpoly_v1 as hp
+from tools.generators import face_parts, gen_highpoly_v1 as hp
 
 
 def generate_human_midground_texture(tex_dir: Path) -> bytes:
@@ -31,37 +31,14 @@ def generate_human_midground_texture(tex_dir: Path) -> bytes:
         arr[qy:qy + 256, qx:qx + 256, 0] = np.clip(base_rgb[0] + grad, 0, 255)
         arr[qy:qy + 256, qx:qx + 256, 1] = np.clip(base_rgb[1] + grad * 0.92, 0, 255)
         arr[qy:qy + 256, qx:qx + 256, 2] = np.clip(base_rgb[2] + grad * 0.85, 0, 255)
+    # Warm cheeks in the head quadrant (top-left), where the cheekbones are
+    y, x = np.mgrid[0:256, 0:256]
+    flush = sum(np.exp(-(((x - cx) / 13) ** 2) - ((y - 114) / 13) ** 2) for cx in (103, 153))[..., None] * 0.55
+    arr[:256, :256] += flush * (np.array([224.0, 168.0, 152.0]) - arr[:256, :256])
     img = Image.fromarray(arr.astype(np.uint8), mode="RGB")
-    dr = ImageDraw.Draw(img)
-    # Subtle warm cheek flush in the head quadrant (top-left)
-    dr.ellipse([52, 134, 108, 174], fill=(224, 168, 152))
-    dr.ellipse([148, 134, 204, 174], fill=(224, 168, 152))
     out = tex_dir / "skin_human_midground.png"
     img.save(out)
     return out.read_bytes()
-
-
-def _face_relief_fn(y_norm, strength=1.0):
-    """Subtle anatomical facial relief on the head loft front (+Z, theta near 0)."""
-    def fn(theta, du, dv):
-        front = np.maximum(np.cos(theta), 0.0)
-        # Brow ridge
-        brow = math.exp(-((y_norm - 0.66) / 0.065) ** 2) * (front ** 2.2) * 0.0055
-        # Soft orbital eye socket depression
-        eye_y = math.exp(-((y_norm - 0.56) / 0.060) ** 2)
-        eye_l = np.exp(-((theta - 0.34) / 0.22) ** 2)
-        eye_r = np.exp(-((theta + 0.34) / 0.22) ** 2)
-        orbit = -eye_y * (eye_l + eye_r) * 0.0050
-        # Cheekbone fullness
-        cheek_y = math.exp(-((y_norm - 0.44) / 0.075) ** 2)
-        cheek_l = np.exp(-((theta - 0.62) / 0.30) ** 2)
-        cheek_r = np.exp(-((theta + 0.62) / 0.30) ** 2)
-        cheek = cheek_y * (cheek_l + cheek_r) * 0.0065
-        # Subtle chin button forward
-        chin = math.exp(-((y_norm - 0.11) / 0.060) ** 2) * (front ** 2.8) * 0.0045
-        dv = dv + strength * (brow + orbit + cheek + chin)
-        return du, dv
-    return fn
 
 
 def _make_five_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, hand_d, sign, jname, detail):
@@ -145,18 +122,7 @@ def _make_five_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, hand_
 
 def build_mg_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None, pad_torso=0.0, pad_limb=0.0):
     """Build midground stylized human regions (facial relief + 5-finger hands + tucked ears)."""
-    regs = hp.build_hp_regions(spec, rig, morph_scales_fn, detail=detail, morph_mode=morph_mode, pad_torso=pad_torso, pad_limb=pad_limb)
-
-    # Enhance `body_head` with integrated facial relief
-    head_lofts = regs["body_head"]
-    head_rings = head_lofts[0][0]
-    head_axis, head_segs, cb, ct = head_lofts[0][1:]
-    enhanced_head_rings = []
-    for ring in head_rings:
-        c, rx, rz, v_loc, jw = ring[:5]
-        sfn = _face_relief_fn(v_loc, strength=1.0) if 0.08 <= v_loc <= 0.78 else None
-        enhanced_head_rings.append((c, rx, rz, v_loc, jw, sfn))
-    regs["body_head"] = [(enhanced_head_rings, head_axis, head_segs, cb, ct)] + list(head_lofts[1:])
+    regs = hp.build_hp_regions(spec, rig, morph_scales_fn, detail=detail, morph_mode=morph_mode, pad_torso=pad_torso, pad_limb=pad_limb, relief=1.0)
 
     # Upgrade `body_hands` to articulated 5-finger hands (LOD0) / palm+thumb+clusters (LOD1)
     if pad_limb == 0.0:
@@ -405,7 +371,7 @@ def generate_midground_accessories(out_dir: Path, helpers):
     face_z = cz + hd * 0.50
     hair_rgba = [0.22, 0.15, 0.11, 1.0]
     stubble_rgba = [0.42, 0.34, 0.29, 1.0]
-    skin_rgba = [0.89, 0.75, 0.66, 1.0]  # matches skin_human_midground.png
+    skin_rgba = face_parts.skin_color((out_dir / "textures/skin_human_midground.png").read_bytes())
     white_rgba = [0.97, 0.96, 0.95, 1.0]
     iris_rgba = [0.18, 0.28, 0.42, 1.0]
     lash_rgba = [0.10, 0.07, 0.06, 1.0]
@@ -452,14 +418,6 @@ def generate_midground_accessories(out_dir: Path, helpers):
         "aquiline": nose_with_wings(0.098, 0.024, 0.042, 0.036, 0.068, 0.026, 0.018, 0.032, 0.015),
         "flat": nose_with_wings(0.089, 0.032, 0.038, 0.014, 0.074, 0.034, 0.014, 0.016, 0.019),
     }
-    eye_specs = {
-        "standard": (0.038, 0.118, 0.034, 0.022, 0.015, 0.016, 0.004, 0.007),
-        "anime_big": (0.039, 0.118, 0.042, 0.040, 0.026, 0.030, 0.006, 0.012),
-        "almond_asian": (0.039, 0.119, 0.038, 0.014, 0.014, 0.011, 0.004, 0.006),
-        "comic": (0.037, 0.120, 0.040, 0.034, 0.012, 0.014, 0.005, 0.010),
-        "bored": (0.038, 0.118, 0.036, 0.020, 0.015, 0.013, 0.005, 0.012),
-        "round": (0.038, 0.118, 0.030, 0.028, 0.016, 0.018, 0.004, 0.009),
-    }
     mouth_specs = {"standard": (0.048, 0.009), "full": (0.052, 0.014), "thin": (0.050, 0.006), "small_anime": (0.028, 0.007), "comic": (0.068, 0.010)}
     brow_boxes = [([0.028, 0.146, face_z + 0.007], [0.022, 0.007, 0.006], None), ([0.048, 0.145, face_z + 0.006], [0.020, 0.006, 0.006], None), ([-0.028, 0.146, face_z + 0.007], [0.022, 0.007, 0.006], None), ([-0.048, 0.145, face_z + 0.006], [0.020, 0.006, 0.006], None)]
     fx_specs = {
@@ -468,6 +426,8 @@ def generate_midground_accessories(out_dir: Path, helpers):
         "sweat": ([([0.068, 0.148, face_z + 0.003], [0.014, 0.022, 0.010], None), ([0.068, 0.132, face_z + 0.004], [0.020, 0.016, 0.012], None)], [0.55, 0.86, 0.98, 1.0]),
     }
 
+    faces = [face_parts.Face(build_mg_regions(helpers["ADULT"], helpers["ADULT_RIG"], helpers["_morph_scales"], detail)["body_head"][0][0], helpers["ADULT_RIG"]["world_pos"]["head"]) for detail in ("lod0", "lod1")]
+    eye_colors = {"eye_sclera": white_rgba, "eye_iris": iris_rgba, "skin": skin_rgba, "eye_lash": lash_rgba, "eye_pupil": [0.025, 0.025, 0.035, 1.0], "eye_highlight": [1.0, 1.0, 1.0, 1.0]}
     result = {}
     for lod_idx, (u_segs, v_segs, suffix) in [(0, (20, 11, "")), (1, (10, 6, "_lod1"))]:
         hm, fm, nm, em, mm, fxm = {}, {}, {}, {}, {}, {}
@@ -489,16 +449,11 @@ def generate_midground_accessories(out_dir: Path, helpers):
                                       {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "nose", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
                                       helpers, u_segs, v_segs, mat_names=["skin"], roughness=0.56, exp=0.72)
             nm[sid] = f"models/canonical/{rel}"
-        for sid, (ex, ey, w, h, iw, ih, lash_h, lid_h) in eye_specs.items():
-            sclera = [([ex, ey, face_z + 0.003], [w, h, 0.007], None), ([-ex, ey, face_z + 0.003], [w, h, 0.007], None)]
-            iris = [([ex, ey, face_z + 0.0055], [iw, ih, 0.006], None), ([-ex, ey, face_z + 0.0055], [iw, ih, 0.006], None)]
-            lids = [([ex, ey + h * 0.42, face_z + 0.0075], [w + 0.004, lid_h, 0.005], None), ([-ex, ey + h * 0.42, face_z + 0.0075], [w + 0.004, lid_h, 0.005], None), ([ex, ey - h * 0.45, face_z + 0.0075], [w + 0.004, lid_h * 0.7, 0.005], None), ([-ex, ey - h * 0.45, face_z + 0.0075], [w + 0.004, lid_h * 0.7, 0.005], None)]
-            lashes = [([ex, ey + h * 0.50, face_z + 0.0095], [w + 0.005, lash_h, 0.004], None), ([-ex, ey + h * 0.50, face_z + 0.0095], [w + 0.005, lash_h, 0.004], None)]
-            prims = [(sclera, white_rgba, ["sclera", "sclera"]), (iris, iris_rgba, ["iris", "iris"]), (lids, skin_rgba, ["lid_upper", "lid_upper", "lid_lower", "lid_lower"]), (lashes, lash_rgba, ["lash_upper", "lash_upper"])]
+        for sid in face_parts.EYES:
             rel = f"midground/face/eyes_{sid}{suffix}.glb"
-            hp._write_smooth_prop_glb(out_dir / rel, f"Eyes_{sid}", prims,
-                                      {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "eyes", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                      helpers, u_segs, v_segs, morph_targets=helpers["EYE_EXPR_MORPHS"], mat_names=["eye_sclera", "eye_iris", "skin", "eye_lash"], roughness=0.38, exp=0.72)
+            face_parts.write(out_dir / rel, f"Eyes_{sid}", face_parts.eyes(faces[lod_idx], sid, helpers["EYE_EXPR_MORPHS"], eye_colors, lod_idx),
+                             {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "eyes", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
+                             helpers, helpers["EYE_EXPR_MORPHS"], {"": 0.45, "skin": 0.56, "eye_lash": 0.70})
             em[sid] = f"models/canonical/{rel}"
         for sid, (mw, lh) in mouth_specs.items():
             my = 0.036
@@ -512,7 +467,7 @@ def generate_midground_accessories(out_dir: Path, helpers):
         brows_rel = f"midground/face/eyebrows{suffix}.glb"
         hp._write_smooth_prop_glb(out_dir / brows_rel, "Eyebrows", [(brow_boxes, brow_rgba, ["brow_in", "brow_out", "brow_in", "brow_out"])],
                                   {"schema": 1, "kind": "prop", "quality": "midground", "lod": lod_idx, "socket": "eyebrows", "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                  helpers, u_segs, v_segs, morph_targets=helpers["BROW_EXPR_MORPHS"], mat_names=["hair"], roughness=0.68)
+                                  helpers, u_segs, v_segs, morph_targets=helpers["BROW_EXPR_MORPHS"], mat_names=["hair"], roughness=0.68, face=faces[lod_idx])
         for fid, (boxes, rgba) in fx_specs.items():
             rel = f"midground/face/fx_{fid}{suffix}.glb"
             hp._write_smooth_prop_glb(out_dir / rel, f"FaceFX_{fid}", [(boxes, rgba, None)],

@@ -2287,7 +2287,10 @@ def main():
     mg_skin_png = gen_midground_v1.generate_human_midground_texture(TEX_DIR)
     skin_tex_map["human_midground"] = "models/canonical/textures/skin_human_midground.png"
     default_skin_png = (TEX_DIR / "skin_default.png").read_bytes()
+    adult = _BY_ID["adult"]
     hp_helpers = {
+        "ADULT": adult,
+        "ADULT_RIG": compute_rig(adult),
         "BODY_REGIONS": BODY_REGIONS,
         "REGION_UV_RECT": REGION_UV_RECT,
         "JOINT_ORDER": JOINT_ORDER,
