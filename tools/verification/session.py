@@ -103,6 +103,12 @@ class Session:
             self.close()
             raise
         self.startup_ms = (clock()-start)*1000
+        try:
+            # The editor brings its start tab forward in one of its first frames, which are slow. A scene that was opened before that is behind it.
+            self.client.call('wait', frames=30)
+        except BaseException:
+            self.close()
+            raise
 
     def __enter__(self):
         return self
