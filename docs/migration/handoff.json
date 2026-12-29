@@ -486,10 +486,45 @@
   },
   "blockers": [
     "Live Jackdaw SDK, editor and MCP comparison",
-    "CMU inputs and redistribution review"
+    "CMU inputs and redistribution review",
+    "KTX2 regeneration remains unverified. The external conversion check used PNG fallback."
   ],
   "publication_allowed": false,
   "risks": [
     "GPU readiness timed out once and passed on retry. Monitor cold captures."
-  ]
+  ],
+  "historical_source": "7444d8590d5e84bf685cde83717161bef22c03e3",
+  "review": {
+    "reviewed_pr_head": "47fe19af076021d0cc98c104833674af17b5141d",
+    "local_palm_revision": "721717e",
+    "scope": "core and model suites on macOS x86_64, locked and offline",
+    "source_before_and_after": {
+      "passed_each": 183,
+      "ignored_each": 1
+    },
+    "destination_before": {
+      "passed": 160,
+      "ignored": 1
+    },
+    "destination_after": {
+      "passed": 188,
+      "ignored": 1
+    },
+    "observed_regressions": [],
+    "observations": [
+      "Both direct patches passed independently through git apply --check and the combined suites passed.",
+      "Patched destination solver JSON matched source bytes.",
+      "Destination formatting and wasm32 checks passed.",
+      "Compared 36 historical paths and reconstructed 12 reference snapshots.",
+      "All ten demo inputs reproduced. The mid-tier archives shared 115 identical avatar payloads."
+    ],
+    "platform_limits": [
+      "Apple Clang lacked a wasm32 backend for meshopt during the original browser build. See regression-matrix.md for the verified alternative.",
+      "The local review did not rerun GPU, Matrix, browser or live editor suites. See results.json and external-verification.md for original coverage."
+    ],
+    "checks": [
+      "verify.py --solvers",
+      "verify_transfers.py PATH_TO_SCENE_CLI"
+    ]
+  }
 }

@@ -44,6 +44,7 @@ inventory = load(here / "feature-inventory.json")
 seen = set()
 for unit in handoff["units"]:
     assert set(unit["depends_on"]) <= seen, unit
+    assert unit["unit"] not in seen, unit
     seen.add(unit["unit"])
     assert (here / unit["package"]).is_file()
     if unit["issue"]:
@@ -51,6 +52,12 @@ for unit in handoff["units"]:
 for category in ["fixtures", "issues", "patches", "reference_diffs", "manifests", "verification"]:
     for item in handoff[category]:
         assert (here / item).is_file(), item
+for group, status in [("patches", "APPLIES_AND_TESTED"), ("reference_diffs", "REFERENCE_DIFF")]:
+    assert handoff[group] == [u["package"] for u in handoff["units"] if u["status"] == status]
+assert handoff["issues"] == [u["issue"] for u in handoff["units"] if u["issue"]]
+assert set(handoff["patch_sha256"]) == set(handoff["patches"] + handoff["reference_diffs"])
+assert handoff["requiring_transfer"] == sum(handoff["counts"][key] for key in
+                                             ("DIRECT_PORT", "EXTRACT_AND_ADAPT", "REIMPLEMENT"))
 assert len(inventory) == handoff["capabilities"]
 assert Counter(row["classification"] for row in inventory) == handoff["counts"]
 results = load(here / "results.json")
@@ -60,7 +67,10 @@ for case in load(here / "fixtures/editor.json")["cases"]:
 ids = [row["id"] for row in inventory]
 assert len(set(ids)) == len(ids)
 assert ids == [i for unit in handoff["units"] for i in unit["ids"]]
+units = {u["unit"]: u for u in handoff["units"]}
 for row in inventory:
+    unit = units[row["unit"]]
+    assert row["id"] in unit["ids"] and row["requires"] == unit["depends_on"], row["id"]
     assert (root / row["source"]).exists(), row["id"]
 for name, digest in handoff["patch_sha256"].items():
     assert hashlib.sha256((here / name).read_bytes()).hexdigest() == digest, name

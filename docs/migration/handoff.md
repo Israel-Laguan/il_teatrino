@@ -22,3 +22,9 @@ Human review remains necessary for model redistribution, changes to blend and se
 ## External verification follow-up
 
 All 27 original Python tests passed across runs, including the five previously blocked or skipped cases. Both Matrix checks passed. See [asset evidence and reproduction](external-verification.md).
+
+## Local review after PR #40
+
+The remote PR snapshot was 47fe19a. Local commit 721717e strengthens the destination palm regression. Use the latest local preservation branch or its bundle for the updated patch and checksum. Published snapshot links will miss the follow-up. No receiving issue has been filed.
+
+Both main revisions matched the baseline on re-fetch. The [transfer check](verify_transfers.py) verifies the historical comparison and the packages in a temporary clone. The [review results](regression-matrix.md#local-review-of-the-transfer-packages) supplement the original results.json. Keep [the retirement gates](retirement-checklist.md) open pending integration, live comparison and the separate Ragatta audit.

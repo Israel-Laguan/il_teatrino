@@ -24,3 +24,7 @@ cargo test --locked
 ## Still pending
 
 The receiving project needs palm metadata, hand and gaze solvers, model conversion, browser tools, generated anatomy, score evaluation, contact integration, scene translation and capture checks. Keep destination playback and validation. The 14 local issue drafts cover those changes and the editor and verification references. Compare existing issues before publishing any draft.
+
+## Check the pinned Git trees and transfers
+
+Run `python3 docs/migration/verify_transfers.py /path/to/scene-cli` from the source root with both repositories' pinned commits available locally. This reads committed objects, checks the historical copy against both pins, applies the direct patches to a temporary index and reconstructs each reference snapshot separately. It leaves both working trees alone. Use the [patch instructions](patches/README.md) for build and runtime checks.

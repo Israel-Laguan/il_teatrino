@@ -35,3 +35,9 @@ The initial Python discovery run reported one failure, 29 errors including subte
 ## External verification follow-up
 
 All 27 original Python tests passed across runs, including the five previously blocked or skipped cases. Both Matrix checks passed. See [asset evidence and reproduction](external-verification.md).
+
+## Local review of the transfer packages
+
+Rechecked the local preservation branch against PR #40 at 47fe19a. The core and model suites passed 183 tests before and after the review changes. The isolated destination passed 160 before patches and 188 after both patches, including the strengthened palm round trip. One timing test remained ignored per run. No failures or regressions appeared in those runs. Formatting and wasm32 checks passed in the patched destination. To reproduce the solver comparison, copy crates/core/examples/preservation.rs into the disposable destination's crates/ragatta-core/examples directory and replace il_teatrino_core with ragatta_core. Compare stdout from the two cargo run commands with --locked -q --example preservation and the respective package names.
+
+The demo check required the Python environment containing Pillow. It passed after switching from system Python. The ten demo inputs and the 115 mid-tier Rocketbox payload matches reproduced. The live SDK comparison, CMU pilot and KTX2 recompression remain unverified. The original extension, GPU, Matrix, Python and browser results above are separate from the portable review rerun.
