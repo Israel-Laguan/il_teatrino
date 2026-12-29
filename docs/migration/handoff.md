@@ -17,4 +17,8 @@ Use [handoff.json](handoff.json) relative to this directory. The branch is `migr
 
 Keep the original normalization and retargeting code, skin and palm contact, carry and gaze timing, body replacement safety, corrected head geometry, seam tests, stable draw order, asynchronous export timeout and recovery. Retain the legacy scores, generators, model credits, driver-specific sheet metadata and test assets. [Verification](regression-matrix.md) distinguishes direct patch checks from source snapshots.
 
-Human review remains necessary for model redistribution, changes to blend and serialization contracts, acceptable visual differences across drivers and eventual retirement. The GPU test passed on retry after a readiness timeout. Monitor cold captures and verify missing external assets before claiming full playback parity.
+Human review remains necessary for model redistribution, changes to blend and serialization contracts, acceptable visual differences across drivers and eventual retirement. The GPU test passed on retry after a readiness timeout. Monitor cold captures and complete live playback before claiming parity.
+
+## External verification follow-up
+
+All 27 original Python tests passed across runs, including the five previously blocked or skipped cases. Both Matrix checks passed. See [asset evidence and reproduction](external-verification.md).

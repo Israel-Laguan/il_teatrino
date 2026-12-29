@@ -24,10 +24,14 @@ Install tools/requirements.txt in a virtual environment. Use package-qualified u
 
 Apple Clang lacked a wasm32 backend. The successful build used Zig 0.14.1 clang with its standard headers and Zig ar for meshopt, the Rust wasm32-unknown-unknown target and wasm-bindgen 0.2.131. Use LLVM Clang and llvm-ar as in CI. The bundled Node rejected an unsigned native Rolldown module. Stock Node with a fresh locked installation built successfully with a chunk-size warning.
 
-The two ignored Matrix tests need RAGATTA_MATRIX_DIR and all 12 generated cuts. The ignored offscreen GPU test was explicitly attempted and failed at the capture readiness timeout in tests/test_depth_pass.rs:54. The same test then passed on the clean source in 6.01 seconds and on this branch in 5.25 seconds. The initial timeout remains unexplained. This is separate from the default passing depth encoding test. Rerun with `cargo test --locked --test test_depth_pass -- --ignored` on a supported adapter. No assertions were relaxed.
+The two default-ignored Matrix tests passed separately with RAGATTA_MATRIX_DIR and all 12 generated cuts. The ignored offscreen GPU test was explicitly attempted and failed at the capture readiness timeout in tests/test_depth_pass.rs:54. The same test then passed on the clean source in 6.01 seconds and on this branch in 5.25 seconds. The initial timeout remains unexplained. This is separate from the default passing depth encoding test. Rerun with `cargo test --locked --test test_depth_pass -- --ignored` on a supported adapter. No assertions were relaxed.
 
 ## Final checks
 
 Root and tools formatting passed. Clippy with warnings denied passed for the extension, the core/model pair and native offline tools. The two destination patches passed git apply --check and destination formatting. The core/model WASM check verifies compilation only. The browser suite compares inspection reports, decoded paths, selected scenes, manual joint selection and output bytes.
 
-The initial Python discovery run reported one failure, 29 errors including subtests and two skips in 27 tests. Cargo and FFmpeg were absent from that process. After restoring those commands, the combined evidence is 22 passes (six anatomy, four body, four face, eight encoding), three tests blocked by missing Rocketbox files and two skipped pack cases. Run `python3 -m unittest discover -s tools/verification` with Cargo, FFmpeg and FFprobe on PATH. These are results across runs. No single full discovery run passed.
+The initial Python discovery run reported one failure, 29 errors including subtests and two skips in 27 tests. Cargo and FFmpeg were absent from that process. Before asset recovery, the combined evidence was 22 passes (six anatomy, four body, four face, eight encoding), three tests blocked by missing Rocketbox files and two skipped pack cases. Run `python3 -m unittest discover -s tools/verification` with Cargo, FFmpeg and FFprobe on PATH. These are results across runs. No single full discovery run passed.
+
+## External verification follow-up
+
+All 27 original Python tests passed across runs, including the five previously blocked or skipped cases. Both Matrix checks passed. See [asset evidence and reproduction](external-verification.md).

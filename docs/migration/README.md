@@ -6,7 +6,7 @@ Il Teatrino remains a working reference. The intended successor for both Il Teat
 
 1. Read the [handoff](handoff.md) or load [handoff.json](handoff.json). Follow [the dependency order](dependency-map.md).
 2. Confirm the [pinned revisions](baseline.md) and [destination differences](destination-comparison.md). Inspect [the capability register](feature-inventory.md) and [symbol index](feature-inventory.json). IDs identify independently reviewable behaviors or supporting implementations. Several behaviors can share a source file. Counts include verification and reference scripts.
-3. Review [existing algorithms](architecture.md), [canonicalization limits](canonicalization.md), [assets](asset-manifest.json) and [demo checkpoints](demo-scenes.md). Missing external assets limit live playback.
+3. Review [existing algorithms](architecture.md), [canonicalization limits](canonicalization.md), [assets](asset-manifest.json) and [demo checkpoints](demo-scenes.md). See [external verification](external-verification.md) for the recovered demo assets and remaining live checks.
 4. Follow [patch instructions](patches/README.md) and [regression checks](regression-matrix.md). Complete the [retirement checklist](retirement-checklist.md) before archival.
 
 ## Reproduce the preservation checks

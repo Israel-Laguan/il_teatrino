@@ -772,20 +772,87 @@
   "patched_wasm_check": "passed",
   "gpu": "First separate run timed out. Clean source passed in 6.01 s. Preservation branch retry passed in 5.25 s. Cause unconfirmed.",
   "python": {
-    "passed_across_runs": 22,
+    "passed_across_runs": 27,
     "anatomy": 6,
     "body": 4,
     "face": 4,
     "encoding": 8,
-    "skipped_pack": 2,
-    "blocked_missing_assets": [
-      "test_isolation",
-      "test_limb_directions",
-      "test_release"
-    ]
+    "skipped_pack": 0,
+    "blocked_missing_assets": [],
+    "rocketbox_and_pack": 5
   },
   "lint": "source root, core, model and offline tools passed",
   "patch_application": "both verified in disposable clones",
   "format": "root, tools and patched destination passed",
-  "demo_scores": 12
+  "demo_scores": 12,
+  "external": {
+    "comparison": {
+      "versions": [
+        "0.1.5",
+        "0.3.0"
+      ],
+      "different_metadata_keys": [
+        "version"
+      ],
+      "identical_mid_models": 115,
+      "changed": [],
+      "added": [],
+      "removed": []
+    },
+    "alternate_conversions": {
+      "Female_Adult_09": {
+        "family": "female",
+        "morphs": 67,
+        "triangles": 9032,
+        "joints": [
+          80,
+          80
+        ],
+        "sha256": "4f134160c319b3f5c620f743236c1fcf7a6fe58f02a23a19aa591eeff3144d7c"
+      },
+      "Male_Adult_06": {
+        "family": "male",
+        "morphs": 67,
+        "triangles": 7456,
+        "joints": [
+          80,
+          80
+        ],
+        "sha256": "0e8c2f0b3454f6323971d47ee7f6df6a71926353242dceb9f66f1c7ec69f5430"
+      },
+      "Business_Male_01": {
+        "family": "male",
+        "morphs": 67,
+        "triangles": 7435,
+        "joints": [
+          80,
+          80
+        ],
+        "sha256": "2da01fc14819a7797a690d9660d2259a3e818a2d3de1be09c37814187c0d6095"
+      },
+      "Medical_Female_02": {
+        "family": "female",
+        "morphs": 67,
+        "triangles": 9264,
+        "joints": [
+          80,
+          80
+        ],
+        "sha256": "5a7721d6bd7e89fb500f5c7c192ebaede838f926f9f372e3c39aa759431d20c9"
+      }
+    },
+    "sketchfab_files": 6,
+    "matrix_references_resolved": 16,
+    "matrix_tests_passed": 2,
+    "matrix_cuts": 12,
+    "pack_avatar_tiers": 16,
+    "pack_clips_by_family": {
+      "female": 29,
+      "female_child": 29,
+      "male": 29,
+      "male_child": 29
+    },
+    "demo_inputs_checked": 10,
+    "live_capture": false
+  }
 }

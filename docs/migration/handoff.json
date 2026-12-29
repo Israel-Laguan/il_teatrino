@@ -430,7 +430,8 @@
   ],
   "verification": [
     "regression-matrix.md",
-    "results.json"
+    "results.json",
+    "external-verification.md"
   ],
   "counts": {
     "ALREADY_PRESENT": 26,
@@ -464,7 +465,8 @@
   "destination_repository": "https://github.com/Israel-Laguan/scene-cli",
   "verification_reports": [
     "regression-matrix.md",
-    "results.json"
+    "results.json",
+    "external-verification.md"
   ],
   "patch_sha256": {
     "patches/palm.patch": "6dc82cb68370e05dbff2ff9eddd4aeba56e65e68430ac87251e180e0f2fcf0f5",
@@ -483,8 +485,7 @@
     "patches/verification.diff": "c4f7328fe9537c1768a3764d0d62a1c037d2349c597138ae4ffb9fcbe265d6e1"
   },
   "blockers": [
-    "External Rocketbox models and clips",
-    "Live Jackdaw and Matrix workspaces",
+    "Live Jackdaw SDK, editor and MCP comparison",
     "CMU inputs and redistribution review"
   ],
   "publication_allowed": false,
