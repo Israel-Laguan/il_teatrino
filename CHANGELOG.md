@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - **Exports of frames take about a third of the time**, and give the same pictures. The next frame is set up while the last one is on its way, and the view of the editor draws the scene once for each frame instead of all the time. [What was measured](docs/VERIFICATION.md#speed-of-an-export).
-- An export finds out at the end if a file changed that only an earlier frame used. The last frames can then be written already, but the folder stays `.partial`.
+- An export reads the files of the scene once more at its end, instead of after each frame. If one has changed, the folder stays `.partial`, but the frames up to then can be in it.
 
 ## [v1.1.0] - 2026-12-29
 
