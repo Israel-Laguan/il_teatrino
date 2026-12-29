@@ -2,16 +2,16 @@
 
 This guide covers installing Il Teatrino on Linux x86_64 (x86_64-unknown-linux-gnu target).
 
-**Do you have projects from 1.0.0?** Copy them before you open them in 1.1.0. Version 1.0.0 cannot read the new settings of scenes that 1.1.0 has saved. See the [upgrade guide](../compatibility/UPGRADE_PATH.md#from-100-to-110).
+**Do you have projects from 1.0.0?** Copy them before you open them in 1.1.1. Version 1.0.0 cannot read the new settings of scenes that 1.1.1 has saved. See the [upgrade guide](../compatibility/UPGRADE_PATH.md#from-100-to-110).
 
 ## Option 1: Install Pre-built Bundle (Recommended)
 
 ### 1. Download the Bundle
 
-Navigate to the [Il Teatrino v1.1.0 release page](https://github.com/Israel-Laguan/il_teatrino/releases/tag/v1.1.0).
+Navigate to the [Il Teatrino v1.1.1 release page](https://github.com/Israel-Laguan/il_teatrino/releases/tag/v1.1.1).
 
 Download these files to an empty directory:
-- `il-teatrino-1.1.0-x86_64-unknown-linux-gnu.jdext`
+- `il-teatrino-1.1.1-x86_64-unknown-linux-gnu.jdext`
 - `checksums-linux.txt`
 
 ### 2. Verify the Checksum
@@ -23,7 +23,7 @@ sha256sum -c checksums-linux.txt
 
 The output should show:
 ```
-il-teatrino-1.1.0-x86_64-unknown-linux-gnu.jdext: OK
+il-teatrino-1.1.1-x86_64-unknown-linux-gnu.jdext: OK
 ```
 
 If you see "FAILED", do NOT proceed. Re-download the files and verify again.
@@ -31,7 +31,7 @@ If you see "FAILED", do NOT proceed. Re-download the files and verify again.
 ### 3. Verify the Bundle
 
 ```bash
-jd extension verify ./il-teatrino-1.1.0-x86_64-unknown-linux-gnu.jdext
+jd extension verify ./il-teatrino-1.1.1-x86_64-unknown-linux-gnu.jdext
 ```
 
 This checks:
@@ -46,7 +46,7 @@ Run `jd extension abi --json` and compare the full `sdk_abi` and `target` with t
 ### 5. Install the Extension
 
 ```bash
-jd extension install ./il-teatrino-1.1.0-x86_64-unknown-linux-gnu.jdext --trust-publisher
+jd extension install ./il-teatrino-1.1.1-x86_64-unknown-linux-gnu.jdext --trust-publisher
 ```
 
 The `--trust-publisher` flag:
@@ -62,7 +62,7 @@ jd extension list
 
 You should see:
 ```
-il-teatrino    1.1.0    enabled    /path/to/jackdaw/extensions/il-teatrino
+il-teatrino    1.1.1    enabled    /path/to/jackdaw/extensions/il-teatrino
 ```
 
 ## Option 2: Build from Source
@@ -78,10 +78,10 @@ cd il_teatrino
 
 ### 2. Select a compatible revision
 
-If your editor matches the v1.1.0 SDK pins, check out the release tag:
+If your editor matches the v1.1.1 SDK pins, check out the release tag:
 
 ```bash
-git checkout v1.1.0
+git checkout v1.1.1
 ```
 
 For a different SDK, keep or check out a project revision with matching pins instead.
@@ -110,7 +110,7 @@ jd extension pack
 
 This creates a signed `.jdext` file. The filename will be printed, typically:
 ```
-./il-teatrino-1.1.0-x86_64-unknown-linux-gnu.jdext
+./il-teatrino-1.1.1-x86_64-unknown-linux-gnu.jdext
 ```
 
 ### 6. Verify and Install
@@ -118,8 +118,8 @@ This creates a signed `.jdext` file. The filename will be printed, typically:
 Use the generated filename from step 5:
 
 ```bash
-jd extension verify ./il-teatrino-1.1.0-x86_64-unknown-linux-gnu.jdext
-jd extension install ./il-teatrino-1.1.0-x86_64-unknown-linux-gnu.jdext --trust-publisher
+jd extension verify ./il-teatrino-1.1.1-x86_64-unknown-linux-gnu.jdext
+jd extension install ./il-teatrino-1.1.1-x86_64-unknown-linux-gnu.jdext --trust-publisher
 ```
 
 ## Next Steps

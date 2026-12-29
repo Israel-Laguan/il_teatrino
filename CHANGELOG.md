@@ -6,9 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [v1.1.1] - 2026-12-29
+
+This version repairs photos and the export of frames, and makes the export faster. Nothing else changes. Scenes from 1.1.0 open as they are, and it needs Jackdaw 0.20.2 too.
+
+### Fixed
+
+- **Photos and exports could stop with "scene or material inputs changed" although nothing had changed.** On a computer with a graphics card, 1.1.0 stopped every export of a scene with one person after a few pictures, and 6 of 20 photos of it. The scene is compared at the end of each update now, as it is drawn. [What was measured](docs/VERIFICATION.md#photos-that-stopped).
+
 ### Changed
 
-- **Exports of frames take about a third of the time**, and give the same pictures. The next frame is set up while the last one is on its way, and the view of the editor draws the scene once for each frame instead of all the time. [What was measured](docs/VERIFICATION.md#speed-of-an-export).
+- **Exports of frames are about 2 to 3 times faster**, and give the same pictures. In the measured scenes it was about 2 times on a graphics card, and about 3 times on software Vulkan. The next frame is set up while the last one is on its way, and the view of the editor draws the scene once for each frame instead of all the time. [What was measured](docs/VERIFICATION.md#speed-of-an-export).
 - An export reads the files of the scene once more at its end, instead of after each frame. If one has changed, the folder stays `.partial`, but the frames up to then can be in it.
 
 ## [v1.1.0] - 2026-12-29

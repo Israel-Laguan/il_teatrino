@@ -127,7 +127,7 @@ pub fn install(app: &mut App) {
         .init_resource::<export::Exporting>()
         .init_resource::<inputs::Followed>()
         .add_systems(PreUpdate, (export::step, (hide_gizmos, export::rest_view)).chain())
-        .add_systems(Last, export::watch)
+        .add_systems(Last, (watch, export::watch))
         .add_systems(PostUpdate, inputs::follow.after(TransformSystems::Propagate));
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
         render
@@ -243,12 +243,14 @@ pub struct Still {
     digest_job: Option<PendingDigest>,
     /// Scene inputs drawn by the previous frame.
     seen: Option<String>,
-    /// For an export: the last two frames had the same inputs.
+    /// The last two frames had the same inputs.
     steady: bool,
     /// For an export: the first frame, which can come after another cut.
     first: bool,
-    /// For an export: more than the comparison of frames is pending.
+    /// More than the comparison of frames is pending.
     blocked: bool,
+    /// For a photo: a frame since the request had other inputs.
+    moved: bool,
     request: Option<Dispatched>,
 }
 
@@ -273,6 +275,7 @@ impl Still {
             steady: false,
             first: false,
             blocked: true,
+            moved: false,
             request: None,
         }
     }
@@ -702,6 +705,25 @@ fn timeout_reason(readiness: &CaptureReadiness) -> String {
     reason
 }
 
+/// Look at what the renderer takes for a photo, at the end of every update. During an update this cannot be seen, because Jackdaw has
+/// the actors where the document has them for a while. Frames are compared only once nothing else is pending. [`export::watch`] does
+/// this for an export.
+pub fn watch(mut stills: Query<&mut Still>, inputs: inputs::SceneInputs, scope: CaptureScope) {
+    for mut still in stills.iter_mut().filter(|s| !s.exported) {
+        if !still.dispatched && still.blocked {
+            (still.seen, still.steady) = (None, false);
+            continue;
+        }
+        let drawn = inputs.fingerprint(&still.cut, &scope);
+        if still.dispatched {
+            still.moved |= still.request.as_ref().is_some_and(|r| r.fingerprint != drawn);
+        } else {
+            still.steady = still.seen.as_ref() == Some(&drawn);
+            still.seen = Some(drawn);
+        }
+    }
+}
+
 #[expect(clippy::too_many_arguments, clippy::type_complexity, reason = "Bevy system parameters")]
 pub fn readback(
     mut commands: Commands,
@@ -770,7 +792,7 @@ pub fn readback(
         if still.dispatched {
             let still = &mut *still;
             let Some(request) = still.request.as_mut() else { continue };
-            if inputs.fingerprint(&still.cut, &scope) != request.fingerprint {
+            if still.moved {
                 fail(&mut commands, &still.path, "scene or material inputs changed".into());
                 continue;
             }
@@ -778,7 +800,11 @@ pub fn readback(
                 continue;
             }
             let key = still.digest_job.as_ref().map(|job| job.key.clone()).unwrap_or_default();
-            let job = request.recheck.get_or_insert_with(|| spawn_digest_job(server.as_deref(), key));
+            // Reading the files takes at least until the next update, so [`watch`] has seen the scene once more by then.
+            let Some(job) = &request.recheck else {
+                request.recheck = Some(spawn_digest_job(server.as_deref(), key));
+                continue;
+            };
             let Some(digest) = job.slot.lock().unwrap().clone() else { continue };
             if digest != request.digest {
                 fail(&mut commands, &still.path, "asset files changed".into());
@@ -906,18 +932,10 @@ pub fn readback(
         if digests_ready && !digests_complete {
             blockers.push(format!("missing_assets:{}", missing_assets.len()));
         }
-        // Compare whole frames only once nothing else is pending. An export does it itself, at the end of each update.
-        if still.exported {
-            still.blocked = !blockers.is_empty();
-            if !still.steady {
-                blockers.push("scene_settling".to_owned());
-            }
-        } else if blockers.is_empty() {
-            let drawn = Some(inputs.fingerprint(&still.cut, &scope));
-            if still.seen != drawn {
-                blockers.push("scene_settling".to_owned());
-                still.seen = drawn;
-            }
+        // Whole frames are compared at the end of each update, by [`watch`] or [`export::watch`].
+        still.blocked = !blockers.is_empty();
+        if blockers.is_empty() && !still.steady {
+            blockers.push("scene_settling".to_owned());
         }
         *readiness_out = CaptureReadiness {
             pending: true,
@@ -1090,7 +1108,7 @@ mod tests {
         app.insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0.5 });
         app.init_resource::<PipelineStatus>();
         app.init_resource::<CaptureReadiness>();
-        app.add_systems(Update, readback);
+        app.add_systems(Update, readback).add_systems(Last, watch);
         let camera = app.world_mut().spawn(Still::new("cut".into(), 0.5, 3, 1, "unused.png".into(), json!({}))).id();
         app.update();
         assert!(!app.world().get::<Still>(camera).unwrap().dispatched);
@@ -1103,10 +1121,12 @@ mod tests {
         assert!(!app.world().get::<Still>(camera).unwrap().dispatched);
         assert!(app.world().resource::<CaptureReadiness>().blockers.iter().any(|b| b.starts_with("awaiting_epoch")));
 
-        // The epoch has rendered. One further frame confirms that the scene drew the same inputs twice.
+        // The epoch has rendered. Two frames show that the scene draws the same inputs twice, and the next one asks for the picture.
         app.world().resource::<PipelineStatus>().record_report(0, 3);
-        app.update();
-        assert_eq!(app.world().resource::<CaptureReadiness>().blockers, ["scene_settling"]);
+        for _ in 0..2 {
+            app.update();
+            assert_eq!(app.world().resource::<CaptureReadiness>().blockers, ["scene_settling"]);
+        }
         app.update();
         assert!(app.world().get::<Still>(camera).unwrap().dispatched);
         assert_eq!(app.world_mut().query_filtered::<Entity, With<Screenshot>>().iter(app.world()).count(), 1);
@@ -1196,7 +1216,8 @@ mod tests {
                 .init_resource::<post_process::ActivePostProcess>()
                 .init_resource::<stage::preview::PreviewLayer>()
                 .init_resource::<CaptureReadiness>()
-                .add_systems(Update, readback);
+                .add_systems(Update, readback)
+                .add_systems(Last, watch);
             let status = PipelineStatus::default();
             status.record_report(0, 0);
             app.insert_resource(status);
@@ -1242,6 +1263,62 @@ mod tests {
         }
     }
 
+    /// During an update, Jackdaw has the actors where the document has them for a while. Only the end of the update is drawn.
+    #[test]
+    fn a_photo_is_compared_as_it_is_drawn_and_not_during_an_update() {
+        #[derive(Resource)]
+        struct Places([f32; 2]);
+        // Whether the mesh is elsewhere in every second update: only during it, or only at its end.
+        for (during, end) in [(true, false), (false, true)] {
+            let dir = std::env::temp_dir().join(format!("il-teatrino-during-{}-{during}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut app = App::new();
+            app.add_plugins((bevy::app::TaskPoolPlugin::default(), AssetPlugin::default()))
+                .insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0. })
+                .insert_resource(Places([0.; 2]))
+                .init_resource::<CaptureReadiness>();
+            let status = PipelineStatus::default();
+            status.record_report(0, 0);
+            app.insert_resource(status);
+            let put = |at: usize| {
+                move |places: Res<Places>, mut meshes: Query<&mut GlobalTransform, With<Mesh3d>>| {
+                    meshes.iter_mut().for_each(|mut t| *t = GlobalTransform::from_xyz(places.0[at], 0., 0.));
+                }
+            };
+            app.add_systems(Update, (put(0), readback).chain()).add_systems(PostUpdate, put(1));
+            app.add_systems(Last, watch);
+            app.world_mut().spawn((Mesh3d::default(), GlobalTransform::IDENTITY));
+            let path = dir.join("shot.png");
+            let camera = app.world_mut().spawn(Still::new("cut".into(), 0., 0, 1, path.to_string_lossy().into_owned(), json!({}))).id();
+            let mut updates = 0.;
+            let mut update = |app: &mut App, end: bool| {
+                updates += 1.;
+                app.insert_resource(Places([if during { updates } else { 0. }, if end { updates } else { 0. }]));
+                app.update();
+            };
+            for _ in 0..2000 {
+                update(&mut app, false);
+                if app.world().get::<Still>(camera).is_none_or(|s| s.dispatched) {
+                    break;
+                }
+                std::thread::yield_now();
+            }
+            let world = app.world_mut();
+            let screenshot = world.query_filtered::<Entity, With<Screenshot>>().single(world).expect("the photo was never asked for");
+            update(&mut app, end);
+            app.world_mut().trigger(ScreenshotCaptured { entity: screenshot, image: pixel(255) });
+            let start = std::time::Instant::now();
+            while app.world().get_entity(camera).is_ok() {
+                update(&mut app, false);
+                assert!(start.elapsed().as_secs() < 20);
+                std::thread::yield_now();
+            }
+            assert_eq!(path.exists(), !end, "{:?}", app.world().resource::<CaptureReadiness>().last_error);
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
     #[test]
     fn missing_assets_block_publication_until_restored() {
         let dir = std::env::temp_dir().join(format!("il-teatrino-missing-{}", std::process::id()));
@@ -1252,7 +1329,8 @@ mod tests {
         app.add_plugins((bevy::app::TaskPoolPlugin::default(), AssetPlugin { file_path: dir.to_string_lossy().into_owned(), ..default() }))
             .insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0. })
             .init_resource::<CaptureReadiness>()
-            .add_systems(Update, readback);
+            .add_systems(Update, readback)
+            .add_systems(Last, watch);
         let status = PipelineStatus::default();
         status.record_report(0, 0);
         app.insert_resource(status);
@@ -1289,7 +1367,8 @@ mod tests {
             .init_asset::<Image>()
             .insert_resource(ActiveCutState { cut_name: Some("cut".into()), t: 0. })
             .init_resource::<CaptureReadiness>()
-            .add_systems(Update, readback);
+            .add_systems(Update, readback)
+            .add_systems(Last, watch);
         let status = PipelineStatus::default();
         status.record_report(0, 0);
         app.insert_resource(status);
