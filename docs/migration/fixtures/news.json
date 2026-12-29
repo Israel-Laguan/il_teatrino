@@ -1,0 +1,148 @@
+{
+  "source": "scenes/demos/news.bsn",
+  "sha256": "5f6af340f4edc6d1e06f6b1769654f811cdf7ab7f0d886aed3d196c597e74a1f",
+  "fps": 30,
+  "paths": [
+    "models/rocketbox/v2/Male_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "talk"
+  ],
+  "track_seconds": [
+    [
+      "9.0",
+      "13.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": "camera"
+        },
+        {
+          "frame": 80,
+          "at": [
+            0.15,
+            0.4,
+            1.0
+          ],
+          "head": 0.8,
+          "follow": 22
+        }
+      ],
+      "gestures": {
+        "R": [
+          {
+            "frame": 0,
+            "pose": "talk"
+          },
+          {
+            "frame": 44,
+            "pose": "open"
+          },
+          {
+            "frame": 84,
+            "pose": "fist",
+            "ease": 24
+          }
+        ],
+        "L": "mirror"
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "broad_smile": [
+          [
+            8,
+            0
+          ],
+          [
+            22,
+            0.9
+          ],
+          [
+            38,
+            0.9
+          ],
+          [
+            46,
+            0
+          ]
+        ],
+        "surprised": [
+          [
+            38,
+            0
+          ],
+          [
+            46,
+            0.8
+          ],
+          [
+            58,
+            0.8
+          ],
+          [
+            72,
+            0
+          ]
+        ],
+        "worried": [
+          [
+            58,
+            0
+          ],
+          [
+            72,
+            0.9
+          ],
+          [
+            86,
+            0.9
+          ],
+          [
+            104,
+            0
+          ]
+        ],
+        "sad": [
+          [
+            86,
+            0
+          ],
+          [
+            104,
+            1
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "Good news turns bad",
+    "frames": [
+      0,
+      26,
+      46,
+      66,
+      90,
+      120
+    ],
+    "scene_sha256": "5f6af340f4edc6d1e06f6b1769654f811cdf7ab7f0d886aed3d196c597e74a1f",
+    "sheet_sha256": "cad3a1db22b1b1751cb567c726f5b689a8a7d60ef28584165ca6e352f528a246"
+  }
+}

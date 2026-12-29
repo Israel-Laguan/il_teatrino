@@ -1,0 +1,177 @@
+{
+  "source": "scenes/demos/handoff.bsn",
+  "sha256": "2ce6ec750f63a4ed5825b3c2dbf2b1f97730ec88c55efd5102345dc61afd77a1",
+  "fps": 30,
+  "paths": [
+    "models/canonical/prop_baton.glb",
+    "models/rocketbox/v2/Female_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "idle_breathe"
+  ],
+  "track_seconds": [
+    [
+      "0.0",
+      "4.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": "prop",
+          "head": 0.8
+        },
+        {
+          "frame": 112,
+          "at": "camera"
+        }
+      ],
+      "grip": {
+        "path": "models/canonical/prop_baton.glb",
+        "half": [
+          0.015,
+          0.015,
+          0.18
+        ],
+        "L": [
+          0,
+          0,
+          0.24
+        ],
+        "R": [
+          0,
+          0,
+          0.08
+        ],
+        "holds": [
+          {
+            "hand": "R",
+            "start": 30,
+            "end": 68,
+            "approach": 20
+          },
+          {
+            "hand": "L",
+            "start": 62,
+            "end": 98,
+            "approach": 18,
+            "release": 14
+          }
+        ],
+        "carry": [
+          {
+            "frame": 0,
+            "by": "world",
+            "position": [
+              -0.34,
+              1.16,
+              0.37
+            ],
+            "rotation": [
+              15,
+              90,
+              0
+            ]
+          },
+          {
+            "frame": 34,
+            "by": "world",
+            "position": [
+              -0.34,
+              1.16,
+              0.37
+            ],
+            "rotation": [
+              15,
+              90,
+              0
+            ]
+          },
+          {
+            "frame": 58,
+            "by": "world",
+            "position": [
+              -0.16,
+              1.35,
+              0.37
+            ],
+            "rotation": [
+              15,
+              90,
+              0
+            ]
+          },
+          {
+            "frame": 70,
+            "by": "world",
+            "position": [
+              -0.16,
+              1.35,
+              0.37
+            ],
+            "rotation": [
+              15,
+              90,
+              0
+            ]
+          },
+          {
+            "frame": 94,
+            "by": "world",
+            "position": [
+              0.02,
+              1.16,
+              0.37
+            ],
+            "rotation": [
+              15,
+              90,
+              0
+            ]
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "subtle_smile": [
+          [
+            98,
+            0
+          ],
+          [
+            110,
+            1
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "From hand to hand and down",
+    "frames": [
+      0,
+      30,
+      46,
+      66,
+      90,
+      120
+    ],
+    "scene_sha256": "2ce6ec750f63a4ed5825b3c2dbf2b1f97730ec88c55efd5102345dc61afd77a1",
+    "sheet_sha256": "be46951c253c75c3ad7248b4b6944034c7368901ebbd018cb27f375e489acbd2"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "source": "scenes/demos/wave.bsn",
+  "sha256": "b70a012a49e41df2512daa227aca230f8c86d7c8631ca26c135019faf26335ae",
+  "fps": 30,
+  "paths": [
+    "models/rocketbox/v2/Female_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "wave"
+  ],
+  "track_seconds": [
+    [
+      "0.3",
+      "4.3"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": [
+            1.5,
+            1.2,
+            2
+          ],
+          "head": 0.7
+        },
+        {
+          "frame": 28,
+          "at": "camera",
+          "head": 0.7
+        }
+      ],
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "broad_smile": [
+          [
+            22,
+            0
+          ],
+          [
+            40,
+            1
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "Look, smile and wave",
+    "frames": [
+      0,
+      30,
+      42,
+      52,
+      62,
+      112
+    ],
+    "scene_sha256": "b70a012a49e41df2512daa227aca230f8c86d7c8631ca26c135019faf26335ae",
+    "sheet_sha256": "fe666c864111bc8b9148bb06427d96768f9bc68a95aa6983a7da8c16c0cf3a1a"
+  }
+}

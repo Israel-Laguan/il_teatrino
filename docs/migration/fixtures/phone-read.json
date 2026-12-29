@@ -1,0 +1,123 @@
+{
+  "source": "scenes/demos/phone-read.bsn",
+  "sha256": "776979327258cf2b1bc213b572a3d8786e7275a57dc3bc5f3c10601e42690be2",
+  "fps": 30,
+  "paths": [
+    "models/rocketbox/acting_phone.glb",
+    "models/rocketbox/v2/Female_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "phone_text"
+  ],
+  "track_seconds": [
+    [
+      "0.0",
+      "4.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": "camera"
+        },
+        {
+          "frame": 14,
+          "at": "prop",
+          "head": 0.4
+        }
+      ],
+      "grip": {
+        "path": "models/rocketbox/acting_phone.glb",
+        "half": [
+          0.036,
+          0.006,
+          0.073
+        ],
+        "R": [
+          0,
+          0,
+          -0.02
+        ],
+        "holds": [
+          {
+            "hand": "R",
+            "start": 40,
+            "approach": 22
+          }
+        ],
+        "carry": [
+          {
+            "frame": 0,
+            "by": "world",
+            "position": [
+              -0.12,
+              1.1,
+              0.34
+            ],
+            "rotation": [
+              -30,
+              -30,
+              180
+            ]
+          },
+          {
+            "frame": 42,
+            "by": "R",
+            "settle": 24,
+            "position": [
+              -0.12,
+              1.1,
+              0.34
+            ],
+            "rotation": [
+              -30,
+              -30,
+              180
+            ]
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "concentrating": [
+          [
+            76,
+            0
+          ],
+          [
+            96,
+            0.6
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "Pick up a phone and read",
+    "frames": [
+      0,
+      26,
+      40,
+      58,
+      78,
+      116
+    ],
+    "scene_sha256": "776979327258cf2b1bc213b572a3d8786e7275a57dc3bc5f3c10601e42690be2",
+    "sheet_sha256": "3b98655676be2497455fb41f3c3dd2c05bf76bd5a19e2747c9e615120f7129bc"
+  }
+}

@@ -1,0 +1,135 @@
+{
+  "source": "scenes/demos/phone-react.bsn",
+  "sha256": "43435a85e1e71966700558b7fa12315266a4352a1f66a2ac3fc106ada3743211",
+  "fps": 30,
+  "paths": [
+    "models/rocketbox/acting_phone.glb",
+    "models/rocketbox/v2/Male_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "phone_text"
+  ],
+  "track_seconds": [
+    [
+      "4.0",
+      "8.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": "prop",
+          "head": 0.2
+        },
+        {
+          "frame": 84,
+          "at": "camera",
+          "head": 0.9
+        }
+      ],
+      "grip": {
+        "path": "models/rocketbox/acting_phone.glb",
+        "half": [
+          0.036,
+          0.006,
+          0.073
+        ],
+        "R": [
+          0,
+          0,
+          -0.02
+        ],
+        "rotation": [
+          0,
+          0,
+          180
+        ],
+        "holds": [
+          {
+            "hand": "R",
+            "start": 0
+          }
+        ],
+        "carry": [
+          {
+            "frame": 0,
+            "by": "R"
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "concentrating": [
+          [
+            0,
+            0.5
+          ],
+          [
+            36,
+            0.5
+          ],
+          [
+            44,
+            0
+          ]
+        ],
+        "surprised": [
+          [
+            36,
+            0
+          ],
+          [
+            44,
+            1
+          ],
+          [
+            66,
+            1
+          ],
+          [
+            80,
+            0
+          ]
+        ],
+        "broad_smile": [
+          [
+            66,
+            0
+          ],
+          [
+            80,
+            1
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "React to a message",
+    "frames": [
+      0,
+      34,
+      48,
+      70,
+      92,
+      116
+    ],
+    "scene_sha256": "43435a85e1e71966700558b7fa12315266a4352a1f66a2ac3fc106ada3743211",
+    "sheet_sha256": "858e537d629d4e8fdac8b97838c306efea8369b4a8cf0b5b8c06158a35875e79"
+  }
+}

@@ -1,0 +1,304 @@
+{
+  "source": "scenes/demos/eye-contact.bsn",
+  "sha256": "a65afdadcc899c3ae8599fe41109b823ae221915cf9ad7e64b03345fe36d4f82",
+  "fps": 30,
+  "paths": [
+    "models/rocketbox/v2/Female_Adult_01.mid.glb",
+    "models/rocketbox/v2/Male_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "talk",
+    "listen"
+  ],
+  "track_seconds": [
+    [
+      "3.0",
+      "7.0"
+    ],
+    [
+      "2.0",
+      "6.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "visemes": [
+        {
+          "startSec": 0.2,
+          "endSec": 0.36,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.36,
+          "endSec": 0.52,
+          "viseme": "aa",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.52,
+          "endSec": 0.68,
+          "viseme": "nn",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.68,
+          "endSec": 0.84,
+          "viseme": "E",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.84,
+          "endSec": 1.0,
+          "viseme": "FF",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.0,
+          "endSec": 1.16,
+          "viseme": "O",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.16,
+          "endSec": 1.32,
+          "viseme": "DD",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.32,
+          "endSec": 1.48,
+          "viseme": "I",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.48,
+          "endSec": 1.64,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.64,
+          "endSec": 1.8,
+          "viseme": "U",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.8,
+          "endSec": 1.96,
+          "viseme": "SS",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.96,
+          "endSec": 2.12,
+          "viseme": "aa",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.12,
+          "endSec": 2.28,
+          "viseme": "RR",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.28,
+          "endSec": 2.44,
+          "viseme": "E",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.44,
+          "endSec": 2.6,
+          "viseme": "TH",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.6,
+          "endSec": 2.76,
+          "viseme": "O",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.76,
+          "endSec": 2.92,
+          "viseme": "CH",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.92,
+          "endSec": 3.08,
+          "viseme": "I",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.08,
+          "endSec": 3.24,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.24,
+          "endSec": 3.4,
+          "viseme": "aa",
+          "weight": 0.9
+        }
+      ],
+      "look": [
+        {
+          "frame": 0,
+          "at": {
+            "eyes": "Actor1"
+          },
+          "head": 0.4
+        }
+      ],
+      "gestures": {
+        "R": [
+          {
+            "frame": 0,
+            "pose": "talk"
+          },
+          {
+            "frame": 70,
+            "pose": "relaxed"
+          }
+        ],
+        "L": [
+          {
+            "frame": 0,
+            "pose": "relaxed"
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "worried": [
+          [
+            25,
+            0
+          ],
+          [
+            40,
+            0.6
+          ],
+          [
+            82,
+            0.6
+          ],
+          [
+            100,
+            0
+          ]
+        ],
+        "subtle_smile": [
+          [
+            82,
+            0
+          ],
+          [
+            100,
+            1
+          ]
+        ]
+      }
+    },
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": {
+            "eyes": "Actor0"
+          },
+          "head": 0.4
+        },
+        {
+          "frame": 46,
+          "at": [
+            1.1,
+            0.7,
+            1.7
+          ],
+          "head": 0.7
+        },
+        {
+          "frame": 84,
+          "at": {
+            "eyes": "Actor0"
+          },
+          "head": 0.5
+        }
+      ],
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "embarrassed": [
+          [
+            34,
+            0
+          ],
+          [
+            46,
+            0.9
+          ],
+          [
+            89,
+            0.9
+          ],
+          [
+            104,
+            0
+          ]
+        ],
+        "happy": [
+          [
+            89,
+            0
+          ],
+          [
+            104,
+            0.6
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "One looks away and back",
+    "frames": [
+      0,
+      30,
+      52,
+      66,
+      90,
+      116
+    ],
+    "scene_sha256": "a65afdadcc899c3ae8599fe41109b823ae221915cf9ad7e64b03345fe36d4f82",
+    "sheet_sha256": "a5fdce1184e71b0e190b1ed236bd6b757fa080b49a799fb513be2a1d9528a764"
+  }
+}
