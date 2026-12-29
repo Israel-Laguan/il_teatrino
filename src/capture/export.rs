@@ -1,9 +1,13 @@
 //! A cut as numbered pictures. Each frame is a photo without a take, and goes through the same checks.
 //!
+//! A picture takes a few updates of the editor to come back from the renderer. Nothing can change it on its way, so the next frame is
+//! set up meanwhile. The files are read again for each frame, and once more at the end.
+//!
 //! The frames are written to `NAME.partial`. `sequence.json` and the final name come last, so a folder without `.partial` is complete.
 //! An export that stops keeps its folder, with the reason in `stopped.json`.
 use super::*;
 use jackdaw_extension::scene::{GltfSource, SceneNodeId};
+use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -37,12 +41,29 @@ struct Job {
     /// The cut and the playhead before.
     before: (Option<String>, f32),
     camera: Option<Entity>,
+    /// Whether the picture of this camera is right, once that is known.
+    confirmed: Option<Result<(), String>>,
+    /// Pictures on their way back, in the order of the frames.
+    drawn: VecDeque<Drawn>,
+    /// The files after the last frame.
+    recheck: Option<PendingDigest>,
     frames: Vec<serde_json::Value>,
     assets: serde_json::Map<String, serde_json::Value>,
     bytes: u64,
     started: std::time::Instant,
 }
+/// A picture whose inputs did not change until it was drawn.
+struct Drawn {
+    request: Dispatched,
+    since: std::time::Instant,
+}
+/// So many pictures can be on their way at once. More would only need memory.
+const AHEAD: usize = 3;
 impl Job {
+    /// The next frame to set up.
+    fn next(&self) -> u32 {
+        self.range[0] + (self.frames.len() + self.drawn.len()) as u32
+    }
     fn count(&self) -> u32 {
         self.range[1] - self.range[0] + 1
     }
@@ -206,6 +227,9 @@ fn begin(world: &mut World, params: &OperatorParameters) -> Result<serde_json::V
         partial,
         before,
         camera: None,
+        confirmed: None,
+        drawn: default(),
+        recheck: None,
         frames: vec![],
         assets: default(),
         bytes: 0,
@@ -242,50 +266,178 @@ pub(super) fn model_map<'a>(nodes: impl Iterator<Item = (&'a SceneNodeId, &'a Gl
     json!(nodes.map(|(id, g)| (cuts::key(id), json!([g.path, g.scene_index]))).collect::<std::collections::BTreeMap<_, _>>())
 }
 
-/// Ask for the next frame once the last one is there. Runs before the cut is resolved, so the frame is drawn in the same update.
+/// Bring the export further. Runs before the cut is resolved, so a new frame is drawn in the same update.
 pub fn step(world: &mut World) {
-    let Some(job) = &world.resource::<Exporting>().job else { return };
-    if let Some(camera) = job.camera {
-        if world.get_entity(camera).is_ok() {
-            return follow(world, camera);
+    if !world.resource::<Exporting>().running() {
+        return;
+    }
+    match advance(world) {
+        Ok(false) => {}
+        Ok(true) => finish(world, Ok(())),
+        Err(reason) => finish(world, Err(reason)),
+    }
+}
+/// True once every frame is written and no file has changed.
+fn advance(world: &mut World) -> Result<bool, String> {
+    let camera = world.resource::<Exporting>().job.as_ref().and_then(|j| j.camera);
+    let waiting = match camera.map(|camera| world.get::<Still>(camera)) {
+        None => false,
+        Some(Some(still)) if still.dispatched => {
+            // The scene has to stay as it is until the first picture is back.
+            let missing = |r: &Dispatched| r.batch.lock().unwrap()[0].is_none();
+            let right = world.resource::<Exporting>().job.as_ref().is_some_and(|j| !matches!(j.confirmed, Some(Err(_))));
+            if right && still.first && still.since.elapsed() < TIMEOUT && still.request.as_ref().is_some_and(missing) {
+                return Ok(false);
+            }
+            drawn(world, camera.unwrap())?;
+            false
         }
+        Some(Some(_)) => true,
         // Whoever took the request away has said why. A scene that is replaced takes it away without a word.
-        let why = world.resource_mut::<CaptureReadiness>().last_error.take();
-        return finish(world, Err(why.unwrap_or_else(|| "the scene was replaced".into())));
+        Some(None) => {
+            let why = world.resource_mut::<CaptureReadiness>().last_error.take();
+            return Err(why.unwrap_or_else(|| "the scene was replaced".into()));
+        }
+    };
+    let mut exporting = world.resource_mut::<Exporting>();
+    let Some(job) = &mut exporting.job else { return Ok(false) };
+    receive(job)?;
+    let (next, last, waits, first) = (job.next(), job.range[1], job.drawn.len(), job.next() == job.range[0]);
+    if waiting {
+        follow(world, camera.unwrap());
+    } else if next <= last {
+        if waits < AHEAD {
+            show(world, next, first)?;
+        }
+    } else if waits == 0 {
+        return unchanged(world);
     }
-    let frame = job.range[0] + job.frames.len() as u32;
-    let old = (!job.frames.is_empty()).then(|| job.models.clone());
-    if old.is_some_and(|old| old != models(world)) {
-        return finish(world, Err("a node got another model during the export".into()));
+    Ok(false)
+}
+/// Set the playhead to a frame, and set up its camera.
+fn show(world: &mut World, frame: u32, first: bool) -> Result<(), String> {
+    let old = world.resource::<Exporting>().job.as_ref().map(|j| j.models.clone());
+    if !first && old.is_some_and(|old| old != models(world)) {
+        return Err("a node got another model during the export".into());
     }
-    let Some(job) = &world.resource::<Exporting>().job else { return };
-    if frame > job.range[1] {
-        return finish(world, Ok(()));
-    }
+    let Some(job) = &world.resource::<Exporting>().job else { return Ok(()) };
     let (cut, entity, t) = (job.cut.clone(), job.entity, playhead(frame as f32, job.duration));
     // Someone else can have moved the playhead between two frames. The first frame may go anywhere.
-    let state = world.resource::<ActiveCutState>();
-    if !job.frames.is_empty() && state.cut_name.as_ref() != Some(&cut) {
-        return finish(world, Err("another cut was shown, or this one got another name".into()));
+    if !first && world.resource::<ActiveCutState>().cut_name.as_ref() != Some(&cut) {
+        return Err("another cut was shown, or this one got another name".into());
     }
     // Not by its name, which can be the id of another cut.
     if world.get::<IlTeatrinoCut>(entity).is_none() {
-        return finish(world, Err("the cut is gone".into()));
+        return Err("the cut is gone".into());
     }
     *world.resource_mut::<ActiveCutState>() = ActiveCutState { cut_name: Some(cut), t };
     ask(world, std::time::Instant::now());
+    Ok(())
+}
+/// The view of the editor, switched off by an export for this update.
+#[derive(Component)]
+pub struct Resting;
+/// Drawing the scene for the view too takes as long as for the picture. So the view shows each frame of an export once, in the update
+/// that is about to take its picture, and rests while the frame is set up.
+pub fn rest_view(
+    mut commands: Commands,
+    exporting: Res<Exporting>,
+    stills: Query<&Still>,
+    mut views: Query<(Entity, &mut Camera, Has<Resting>), With<jackdaw_extension::viewport::MainViewportCamera>>,
+) {
+    let rest = exporting.running() && stills.iter().any(|s| !s.steady);
+    for (e, mut camera, resting) in &mut views {
+        if rest && camera.is_active {
+            camera.is_active = false;
+            commands.entity(e).insert(Resting);
+        } else if !rest && resting {
+            camera.is_active = true;
+            commands.entity(e).remove::<Resting>();
+        }
+    }
+}
+/// Look at what the renderer takes, at the end of every update. Once two updates are alike, [`readback`] asks for the picture, and it
+/// is right if the update that draws it is like them too, whatever happens later. During an update this cannot be seen, because
+/// Jackdaw has the actors where the document has them for a while.
+///
+/// Within a cut, everything follows from the playhead at once. After a jump from another cut, an actor can keep its old pose for two
+/// updates. So the first frame is compared only once nothing else is pending, and until its picture is back.
+pub fn watch(world: &mut World) {
+    let Some(camera) = world.resource::<Exporting>().job.as_ref().filter(|j| !matches!(j.confirmed, Some(Err(_)))).and_then(|j| j.camera) else { return };
+    let look = |In(camera): In<Entity>, stills: Query<&Still>, inputs: inputs::SceneInputs, scope: CaptureScope| {
+        stills.get(camera).ok().map(|still| inputs.fingerprint(&still.cut, &scope))
+    };
+    let Some(drawn) = world.run_system_cached_with(look, camera).ok().flatten() else { return };
+    let Some(mut still) = world.get_mut::<Still>(camera) else { return };
+    if !still.dispatched {
+        let drawn = (!still.first || !still.blocked).then_some(drawn);
+        still.steady = drawn.is_some() && still.seen == drawn;
+        still.seen = drawn;
+        return;
+    }
+    compare(world);
+    let changed = |In(camera): In<Entity>, stills: Query<&Still>, state: Res<ActiveCutState>, inputs: inputs::SceneInputs| {
+        let still = stills.get(camera).ok()?;
+        if still.edited { Some("the cut was edited during the export") } else { inputs.changed(still, &state) }
+    };
+    let changed = world.run_system_cached_with(changed, camera).unwrap_or(Some("the picture could not be checked"));
+    let Some(still) = world.get::<Still>(camera) else { return };
+    let same = still.request.as_ref().is_some_and(|r| r.fingerprint == drawn);
+    let why = changed.or((!same).then_some("scene or material inputs changed"));
+    let result = why.map_or(Ok(()), |why| Err(format!("{}: {why}", still.path)));
+    if let Some(job) = &mut world.resource_mut::<Exporting>().job {
+        job.confirmed = Some(result);
+    }
+}
+/// The picture was drawn, so its camera is not needed any more.
+fn drawn(world: &mut World, camera: Entity) -> Result<(), String> {
+    let request = world.get_mut::<Still>(camera).and_then(|mut s| s.request.take()).ok_or("the request is gone")?;
+    world.despawn(camera);
+    let Some(job) = &mut world.resource_mut::<Exporting>().job else { return Ok(()) };
+    job.camera = None;
+    job.drawn.push_back(Drawn { request, since: std::time::Instant::now() });
+    job.confirmed.take().unwrap_or_else(|| Err("a picture was not checked".into()))
+}
+/// Write the pictures that are back. One that is late holds up those after it.
+fn receive(job: &mut Job) -> Result<(), String> {
+    while let Some(drawn) = job.drawn.front() {
+        let Some(image) = drawn.request.batch.lock().unwrap()[0].take() else {
+            let late = drawn.since.elapsed() > TIMEOUT;
+            return if late { Err("a picture did not come back from the renderer".into()) } else { Ok(()) };
+        };
+        let frame = job.range[0] + job.frames.len() as u32;
+        let sample = job.drawn.pop_front().map(|d| d.request.sample).unwrap_or_default();
+        image.and_then(|image| keep(job, frame, &sample, image)).map_err(|reason| format!("frame {frame}: {reason}"))?;
+    }
+    Ok(())
+}
+/// Read all files that the frames used once more. False while that takes.
+fn unchanged(world: &mut World) -> Result<bool, String> {
+    let server = world.get_resource::<AssetServer>().cloned();
+    let Some(job) = &mut world.resource_mut::<Exporting>().job else { return Ok(false) };
+    let used = || job.assets.iter().map(|(path, a)| (path.clone(), a["role"].as_str().unwrap_or_default().to_owned())).collect();
+    let recheck = job.recheck.get_or_insert_with(|| spawn_digest_job(server.as_ref(), used()));
+    let Some(now) = recheck.slot.lock().unwrap().clone() else { return Ok(false) };
+    for (path, old) in &job.assets {
+        if now.assets.get(path).and_then(|a| a.blake3.as_deref()) != old["blake3"].as_str() {
+            return Err(format!("the file {path} changed during the export"));
+        }
+    }
+    Ok(true)
 }
 /// Set up the camera for the frame at the playhead. `since` is when this frame was first asked for.
 fn ask(world: &mut World, since: std::time::Instant) {
     let t = world.resource::<ActiveCutState>().t;
     let Some(job) = &world.resource::<Exporting>().job else { return };
-    let path = job.partial.join(format!("{:04}.png", job.range[0] + job.frames.len() as u32)).to_string_lossy().into_owned();
+    let path = job.partial.join(format!("{:04}.png", job.next())).to_string_lossy().into_owned();
+    let first = job.next() == job.range[0];
     let (request, frozen) = (Request { cut: job.entity, t, size: job.size, cel: false, path }, job.frozen.clone());
     let camera = world.run_system_cached_with(set_up, request).ok().flatten();
     let Some(camera) = camera else { return finish(world, Err("the camera cannot be set up".into())) };
     if let Some(mut still) = world.get_mut::<Still>(camera) {
         still.frozen = Some(frozen);
         still.exported = true;
+        still.first = first;
         still.since = since;
     }
     if let Some(job) = &mut world.resource_mut::<Exporting>().job {
@@ -306,18 +458,6 @@ fn follow(world: &mut World, camera: Entity) {
     ask(world, since);
 }
 
-/// Take the picture of a frame. The request is over, and its inputs did not change until now.
-pub(super) fn received(world: &mut World, camera: Entity, sample: &serde_json::Value, image: image::DynamicImage) {
-    let Some(mut exporting) = world.get_resource_mut::<Exporting>() else { return };
-    // The export can have been stopped in the same update.
-    let Some(job) = exporting.job.as_mut().filter(|j| j.camera == Some(camera)) else { return };
-    let frame = job.range[0] + job.frames.len() as u32;
-    let kept = keep(job, frame, sample, image);
-    job.camera = None;
-    if let Err(reason) = kept {
-        finish(world, Err(format!("frame {frame}: {reason}")));
-    }
-}
 fn keep(job: &mut Job, frame: u32, sample: &serde_json::Value, image: image::DynamicImage) -> Result<(), String> {
     for (path, asset) in sample["assets"].as_object().into_iter().flatten() {
         // Each frame checks its own files. This compares them over all frames.
@@ -426,6 +566,7 @@ mod tests {
             .init_resource::<CaptureReadiness>()
             .init_resource::<Exporting>()
             .add_systems(PreUpdate, step)
+            .add_systems(Last, watch)
             .add_systems(Update, (compare, readback).chain());
         let status = PipelineStatus::default();
         status.record_report(0, u64::MAX);
@@ -456,13 +597,9 @@ mod tests {
                 let world = self.app.world_mut();
                 if let Some(shot) = world.query_filtered::<Entity, With<Screenshot>>().iter(world).next() {
                     self.seen.push(world.resource::<ActiveCutState>().t);
-                    let size = bevy::render::render_resource::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 };
-                    let kind = bevy::render::render_resource::TextureDimension::D2;
-                    let image = Image::new_fill(size, kind, &[value, 0, 0, 255], TextureFormat::Rgba8UnormSrgb, bevy::asset::RenderAssetUsages::default());
-                    world.trigger(ScreenshotCaptured { entity: shot, image });
-                    world.despawn(shot);
                     let before = world.resource::<Exporting>().job.as_ref().map(|j| j.frames.len());
-                    while self.app.world().resource::<Exporting>().job.as_ref().is_some_and(|j| Some(j.frames.len()) == before && j.camera.is_some()) {
+                    self.answer(shot, value, TextureFormat::Rgba8UnormSrgb);
+                    while self.app.world().resource::<Exporting>().job.as_ref().is_some_and(|j| Some(j.frames.len()) == before) {
                         assert!(start.elapsed().as_secs() < 20);
                         self.app.update();
                         std::thread::yield_now();
@@ -472,6 +609,26 @@ mod tests {
                 self.app.update();
                 std::thread::yield_now();
             }
+        }
+        /// Update until so many pictures wait for their answer.
+        fn shots(&mut self, count: usize) -> Vec<Entity> {
+            for _ in 0..5000 {
+                let world = self.app.world_mut();
+                let shots: Vec<_> = world.query_filtered::<Entity, With<Screenshot>>().iter(world).collect();
+                if shots.len() >= count || !world.resource::<Exporting>().running() {
+                    return shots;
+                }
+                self.app.update();
+                std::thread::yield_now();
+            }
+            panic!("{:?}", self.app.world().resource::<CaptureReadiness>());
+        }
+        fn answer(&mut self, shot: Entity, value: u8, format: TextureFormat) {
+            let size = bevy::render::render_resource::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 };
+            let kind = bevy::render::render_resource::TextureDimension::D2;
+            let image = Image::new_fill(size, kind, &[value, 0, 0, 255], format, bevy::asset::RenderAssetUsages::default());
+            self.app.world_mut().trigger(ScreenshotCaptured { entity: shot, image });
+            self.app.world_mut().despawn(shot);
         }
         fn last(&self) -> serde_json::Value {
             self.app.world().resource::<Exporting>().report().unwrap()
@@ -621,12 +778,12 @@ mod tests {
     fn new_post_processing_stops_it_before_the_picture_is_asked_for() {
         let mut stage = stage("post", 3);
         stage.begin(&[]).unwrap();
-        assert!(stage.picture(1));
-        // The camera is set up again for it, and the settings are still those of the start.
+        // The first camera is set up, and its picture not asked for. It is set up again, and the settings are still those of the start.
         stage.app.update();
+        assert_eq!(stage.app.world_mut().query::<&Still>().iter(stage.app.world()).map(|s| s.dispatched).collect::<Vec<_>>(), [false]);
         stage.app.world_mut().resource_mut::<post_process::ActivePostProcess>().0.enabled = true;
         while stage.picture(2) {}
-        assert_eq!((stage.last()["done"].as_u64(), stage.files("out.partial")), (Some(1), vec!["0000.png".into(), "stopped.json".into()]));
+        assert_eq!((stage.last()["done"].as_u64(), stage.files("out.partial")), (Some(0), vec!["stopped.json".into()]));
         assert!(stage.last()["reason"].as_str().unwrap().contains("edited during the export"), "{}", stage.last());
         fs::remove_dir_all(stage.dir).unwrap();
     }
@@ -639,6 +796,201 @@ mod tests {
         fs::write(stage.dir.join("prop.bin"), "two").unwrap();
         while stage.picture(2) {}
         assert!(stage.last()["reason"].as_str().unwrap().contains("prop.bin changed"), "{}", stage.last());
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn the_next_frames_are_set_up_while_pictures_come_back_in_any_order() {
+        let mut stage = stage("ahead", 6);
+        stage.begin(&[]).unwrap();
+        assert!(stage.picture(1));
+        let mut shots = stage.shots(1);
+        for count in 2..=AHEAD {
+            let new = stage.shots(count).into_iter().find(|shot| !shots.contains(shot)).unwrap();
+            shots.push(new);
+        }
+        for _ in 0..20 {
+            stage.app.update();
+        }
+        assert_eq!(stage.shots(AHEAD).len(), AHEAD, "no more than that wait at once");
+        assert_eq!(stage.playhead().1, 0.6);
+        stage.answer(shots[1], 3, TextureFormat::Rgba8UnormSrgb);
+        stage.app.update();
+        assert_eq!(stage.last()["done"], 1, "the picture before is still missing");
+        stage.answer(shots[0], 2, TextureFormat::Rgba8UnormSrgb);
+        stage.answer(shots[2], 4, TextureFormat::Rgba8UnormSrgb);
+        stage.app.update();
+        assert_eq!(stage.last()["done"], 4);
+        for value in 5..7 {
+            assert!(stage.picture(value));
+        }
+        while stage.picture(9) {}
+        assert_eq!(stage.last()["state"], "complete", "{}", stage.last());
+        let all = stage.json("out/sequence.json");
+        for (i, frame) in all["frames"].as_array().unwrap().iter().enumerate() {
+            let image = image::open(stage.dir.join("out").join(frame["file"].as_str().unwrap())).unwrap().into_rgb8();
+            assert_eq!((image.get_pixel(0, 0).0[0] as usize, frame["frame"].as_u64()), (i + 1, Some(i as u64)));
+            assert!((frame["camera"]["eye"][0].as_f64().unwrap() - i as f64 / 5.).abs() < 1e-6);
+        }
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    /// Something that a system changes once, in the update that draws the first picture.
+    #[derive(Resource, Clone, Copy, PartialEq)]
+    enum Late {
+        Nothing,
+        Cut,
+        Light,
+        Playhead,
+    }
+
+    #[test]
+    fn what_changes_in_the_update_that_draws_the_picture_stops_it() {
+        let late = |late: Res<Late>,
+                    mut done: Local<bool>,
+                    shots: Query<(), With<Screenshot>>,
+                    mut cuts: Query<&mut IlTeatrinoCut>,
+                    mut lights: Query<&mut DirectionalLight>,
+                    mut state: ResMut<ActiveCutState>| {
+            if shots.is_empty() || std::mem::replace(&mut *done, true) {
+                return;
+            }
+            match *late {
+                Late::Nothing => {}
+                Late::Cut => cuts.iter_mut().for_each(|mut c| c.start_fov += 5.),
+                Late::Light => lights.iter_mut().for_each(|mut l| l.illuminance = 1.),
+                Late::Playhead => state.t = 0.3,
+            }
+        };
+        for (what, why) in [(Late::Nothing, ""), (Late::Cut, "edited during the export"), (Late::Light, "inputs changed"), (Late::Playhead, "sample changed")] {
+            let mut stage = stage(&format!("late-{}", what as u8), 3);
+            stage.app.insert_resource(what).add_systems(PostUpdate, late);
+            stage.app.world_mut().spawn(DirectionalLight::default());
+            stage.begin(&[]).unwrap();
+            while stage.picture(1) {}
+            if why.is_empty() {
+                assert_eq!(stage.last()["state"], "complete", "{}", stage.last());
+            } else {
+                assert!(stage.last()["reason"].as_str().unwrap().contains(why), "{}", stage.last());
+                assert_eq!(stage.files("out.partial"), ["stopped.json"]);
+            }
+            fs::remove_dir_all(stage.dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_file_that_changes_after_the_last_frame_stops_it() {
+        let mut stage = stage("late-file", 2);
+        stage.begin(&[]).unwrap();
+        assert!(stage.picture(1));
+        let shot = stage.shots(1)[0];
+        fs::write(stage.dir.join("prop.bin"), "two").unwrap();
+        stage.answer(shot, 2, TextureFormat::Rgba8UnormSrgb);
+        while stage.picture(3) {}
+        assert!(stage.last()["reason"].as_str().is_some_and(|r| r.contains("prop.bin changed")), "{}", stage.last());
+        assert_eq!((stage.files("out.partial").len(), stage.dir.join("out").exists()), (3, false));
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn a_frame_takes_three_updates_and_the_view_shows_it_once() {
+        use jackdaw_extension::viewport::MainViewportCamera;
+        let mut stage = stage("three", 6);
+        let world = stage.app.world_mut();
+        // Reading files takes its own time.
+        let files: Vec<_> = world.query_filtered::<Entity, With<GltfSource>>().iter(world).collect();
+        files.into_iter().for_each(|e| _ = world.despawn(e));
+        let view = world.spawn((MainViewportCamera, Camera::default())).id();
+        // Somebody else switched this one off, so it stays off.
+        let off = world.spawn((MainViewportCamera, Camera { is_active: false, ..default() })).id();
+        stage.app.add_systems(PreUpdate, rest_view.after(step));
+        stage.begin(&[]).unwrap();
+        let mut updates = vec![];
+        while stage.app.world().resource::<Exporting>().running() {
+            stage.app.update();
+            let world = stage.app.world_mut();
+            let on = |e: Entity| world.get::<Camera>(e).unwrap().is_active;
+            assert!(!on(off));
+            updates.push((world.resource::<ActiveCutState>().t, on(view)));
+            let shots: Vec<_> = world.query_filtered::<Entity, With<Screenshot>>().iter(world).collect();
+            shots.into_iter().for_each(|shot| stage.answer(shot, 1, TextureFormat::Rgba8UnormSrgb));
+            assert!(updates.len() < 100);
+        }
+        // The first frame can come after another cut, and takes longer.
+        let frame = |i: usize| [false, false, true].map(|on| (i as f32 / 5., on));
+        let others: Vec<_> = updates.iter().copied().skip_while(|u| u.0 == 0.).take(15).collect();
+        assert_eq!(others, (1..6).flat_map(frame).collect::<Vec<_>>());
+        assert!(stage.app.world().get::<Camera>(view).unwrap().is_active);
+        fs::remove_dir_all(&stage.dir).unwrap();
+        // It is on again after an export that was stopped too.
+        stage.begin(&[]).unwrap();
+        stage.app.update();
+        assert!(!stage.app.world().get::<Camera>(view).unwrap().is_active);
+        finish(stage.app.world_mut(), Err("it was stopped".into()));
+        stage.app.update();
+        assert!(stage.app.world().get::<Camera>(view).unwrap().is_active);
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn an_actor_that_gets_its_pose_late_after_a_jump_is_waited_for() {
+        #[derive(Resource)]
+        struct Late(u32);
+        for late in [2, 3] {
+            let mut stage = stage(&format!("jump-{late}"), 3);
+            let status = PipelineStatus::default();
+            stage.app.insert_resource(status).init_asset::<StandardMaterial>().insert_resource(Late(late));
+            stage.app.world_mut().spawn((Mesh3d::default(), GlobalTransform::IDENTITY));
+            // The renderer reports each update two updates later.
+            let render = |status: Res<PipelineStatus>, mut last: Local<[u64; 2]>| {
+                status.record_report(0, last[0]);
+                *last = [last[1], status.submitted_epoch()];
+            };
+            // The pose of the new cut comes some updates after the jump, and then follows the playhead.
+            let pose = |state: Res<ActiveCutState>, late: Res<Late>, mut since: Local<u32>, mut meshes: Query<&mut GlobalTransform, With<Mesh3d>>| {
+                *since = if state.cut_name.as_deref() == Some("shot") { *since + 1 } else { 0 };
+                if *since > late.0 {
+                    meshes.iter_mut().for_each(|mut t| *t = GlobalTransform::from_xyz(1. + state.t, 0., 0.));
+                }
+            };
+            stage.app.add_systems(First, render).add_systems(PostUpdate, pose);
+            stage.begin(&[]).unwrap();
+            let shot = stage.shots(1)[0];
+            let world = stage.app.world_mut();
+            assert_eq!(world.query_filtered::<&GlobalTransform, With<Mesh3d>>().single(world).unwrap().translation().x, 1., "{late}");
+            stage.answer(shot, 1, TextureFormat::Rgba8UnormSrgb);
+            while stage.picture(1) {}
+            assert_eq!(stage.last()["state"], "complete", "{}", stage.last());
+            fs::remove_dir_all(stage.dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_scene_stays_as_it_is_until_the_first_picture_is_back() {
+        let mut stage = stage("back", 3);
+        let light = stage.app.world_mut().spawn(DirectionalLight::default()).id();
+        stage.begin(&[]).unwrap();
+        stage.shots(1);
+        for _ in 0..3 {
+            stage.app.update();
+        }
+        assert_eq!((stage.playhead().1, stage.app.world().resource::<Exporting>().running()), (0., true));
+        stage.app.world_mut().get_mut::<DirectionalLight>(light).unwrap().illuminance = 1.;
+        stage.app.update();
+        while stage.picture(1) {}
+        assert!(stage.last()["reason"].as_str().unwrap().contains("inputs changed"), "{}", stage.last());
+        assert_eq!(stage.files("out.partial"), ["stopped.json"]);
+        fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_read_stops_it() {
+        let mut stage = stage("format", 2);
+        stage.begin(&[]).unwrap();
+        let shot = stage.shots(1)[0];
+        stage.answer(shot, 1, TextureFormat::Rgba8Snorm);
+        while stage.picture(1) {}
+        assert!(stage.last()["reason"].as_str().is_some_and(|r| r.contains("unsupported capture format")), "{}", stage.last());
         fs::remove_dir_all(stage.dir).unwrap();
     }
 

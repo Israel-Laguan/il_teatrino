@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Exports of frames take about a third of the time**, and give the same pictures. The next frame is set up while the last one is on its way, and the view of the editor draws the scene once for each frame instead of all the time. [What was measured](docs/VERIFICATION.md#speed-of-an-export).
+- An export finds out at the end if a file changed that only an earlier frame used. The last frames can then be written already, but the folder stays `.partial`.
+
 ## [v1.1.0] - 2026-12-29
 
 This version is about silent acting and about cuts: faces, eyes, hands and held props that play on a timeline, settings and takes for each cut, and frames for a video. The mannequins are new too.

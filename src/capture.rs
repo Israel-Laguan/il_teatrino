@@ -126,7 +126,8 @@ pub fn install(app: &mut App) {
     app.init_resource::<CaptureReadiness>()
         .init_resource::<export::Exporting>()
         .init_resource::<inputs::Followed>()
-        .add_systems(PreUpdate, (export::step, hide_gizmos).chain())
+        .add_systems(PreUpdate, (export::step, (hide_gizmos, export::rest_view)).chain())
+        .add_systems(Last, export::watch)
         .add_systems(PostUpdate, inputs::follow.after(TransformSystems::Propagate));
     if let Some(render) = app.get_sub_app_mut(RenderApp) {
         render
@@ -208,7 +209,7 @@ struct PendingDigest {
     started: std::time::Instant,
 }
 
-type Batch = Arc<Mutex<Vec<Option<image::DynamicImage>>>>;
+type Batch = Arc<Mutex<Vec<Option<Result<image::DynamicImage, String>>>>>;
 
 /// Everything fixed when the screenshots were requested.
 struct Dispatched {
@@ -242,6 +243,12 @@ pub struct Still {
     digest_job: Option<PendingDigest>,
     /// Scene inputs drawn by the previous frame.
     seen: Option<String>,
+    /// For an export: the last two frames had the same inputs.
+    steady: bool,
+    /// For an export: the first frame, which can come after another cut.
+    first: bool,
+    /// For an export: more than the comparison of frames is pending.
+    blocked: bool,
     request: Option<Dispatched>,
 }
 
@@ -263,6 +270,9 @@ impl Still {
             exported: false,
             digest_job: None,
             seen: None,
+            steady: false,
+            first: false,
+            blocked: true,
             request: None,
         }
     }
@@ -753,7 +763,10 @@ pub fn readback(
             fail(&mut commands, &still.path, reason);
             continue;
         }
-        // Keep the pending camera until every image has arrived and its inputs are confirmed.
+        // Keep the pending camera until every image has arrived and its inputs are confirmed. An export does that itself.
+        if still.dispatched && still.exported {
+            continue;
+        }
         if still.dispatched {
             let still = &mut *still;
             let Some(request) = still.request.as_mut() else { continue };
@@ -771,13 +784,14 @@ pub fn readback(
                 fail(&mut commands, &still.path, "asset files changed".into());
                 continue;
             }
-            let mut images: Vec<_> = request.batch.lock().unwrap().iter_mut().filter_map(Option::take).collect();
-            if still.exported {
-                let (sample, image) = (request.sample.take(), images.swap_remove(0));
-                commands.entity(e).try_despawn();
-                commands.queue(move |world: &mut World| export::received(world, e, &sample, image));
-                continue;
-            }
+            let images: Result<Vec<_>, _> = request.batch.lock().unwrap().iter_mut().filter_map(Option::take).collect();
+            let images = match images {
+                Ok(images) => images,
+                Err(err) => {
+                    fail(&mut commands, &still.path, err);
+                    continue;
+                }
+            };
             let sample_id = match publish::check_free(&still.path, passes.is_some(), still.preview)
                 .and_then(|()| publish::publish(&still.path, request.sample.take(), images))
             {
@@ -892,8 +906,13 @@ pub fn readback(
         if digests_ready && !digests_complete {
             blockers.push(format!("missing_assets:{}", missing_assets.len()));
         }
-        // Compare whole frames only once nothing else is pending.
-        if blockers.is_empty() {
+        // Compare whole frames only once nothing else is pending. An export does it itself, at the end of each update.
+        if still.exported {
+            still.blocked = !blockers.is_empty();
+            if !still.steady {
+                blockers.push("scene_settling".to_owned());
+            }
+        } else if blockers.is_empty() {
             let drawn = Some(inputs.fingerprint(&still.cut, &scope));
             if still.seen != drawn {
                 blockers.push("scene_settling".to_owned());
@@ -988,20 +1007,10 @@ pub fn readback(
         still.request = Some(Dispatched { fingerprint, sample, digest, batch: batch.clone(), recheck: None });
         for (index, target) in targets.into_iter().enumerate() {
             let batch = batch.clone();
-            commands.spawn(Screenshot::image(target)).observe(
-                move |event: On<ScreenshotCaptured>, mut commands: Commands, mut readiness: ResMut<CaptureReadiness>| match event
-                    .image
-                    .clone()
-                    .try_into_dynamic()
-                {
-                    Ok(image) => batch.lock().unwrap()[index] = Some(image),
-                    Err(err) => {
-                        error!("Unsupported capture format: {err}");
-                        readiness.last_error = Some(format!("unsupported capture format: {err}"));
-                        commands.entity(e).try_despawn();
-                    }
-                },
-            );
+            commands.spawn(Screenshot::image(target)).observe(move |event: On<ScreenshotCaptured>| {
+                let image = event.image.clone().try_into_dynamic().map_err(|err| format!("unsupported capture format: {err}"));
+                batch.lock().unwrap()[index] = Some(image);
+            });
         }
     }
 }
