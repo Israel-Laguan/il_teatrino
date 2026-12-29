@@ -46,7 +46,7 @@ To prepare a plain-text draft from commits since the latest tag, run `scripts/ge
 **Cargo.toml:**
 ```toml
 [package]
-version = "1.0.0"  # Update this
+version = "1.1.0"  # Update this
 ```
 
 **jackdaw.toml:**
@@ -70,7 +70,7 @@ Keep release text in `CHANGELOG.md`; do not maintain a separate `RELEASE-vX.Y.Z.
 - Describe user-visible fixes.
 ```
 
-After that PR is merged to `main`, the release workflow derives `vX.Y.Z` from `Cargo.toml`, checks the dated changelog entry and confirms that the tag does not already exist. It copies the changelog body into the GitHub Release notes. Checksum files and bundle details are generated from CI artifacts; do not paste unverified hashes into the changelog.
+After that PR is merged to `main`, the release workflow derives `vX.Y.Z` from `Cargo.toml`, checks the dated changelog entry and confirms that the tag does not already exist. It copies the changelog body into the GitHub Release notes, and turns links that start with `docs/` into links to that tag. Checksum files and bundle details are generated from CI artifacts; do not paste unverified hashes into the changelog.
 
 ### Automatic Tag and Release
 

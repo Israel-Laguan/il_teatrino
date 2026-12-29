@@ -23,6 +23,7 @@ fn target(platform: &str) -> Result<&'static str> {
 
 struct Config {
     name: String,
+    repository: String,
     version: String,
     jackdaw: String,
     bevy: String,
@@ -36,6 +37,7 @@ impl Config {
         };
         Ok(Self {
             name: field(&cargo, "package", "name")?,
+            repository: field(&cargo, "package", "repository")?,
             version: field(&cargo, "package", "version")?,
             jackdaw: field(&pins, "jackdaw", "version")?,
             bevy: field(&pins, "jackdaw", "bevy")?,
@@ -84,7 +86,8 @@ impl Config {
         if body.is_empty() {
             return Err(format!("CHANGELOG.md section for {tag} is empty").into());
         }
-        Ok(body)
+        // A release page has no folder that relative links could start from.
+        Ok(body.replace("](docs/", &format!("]({}/blob/{tag}/docs/", self.repository)))
     }
     fn inspect(&self, platform: &str) -> Result<Value> {
         let path = self.bundle(platform)?;
