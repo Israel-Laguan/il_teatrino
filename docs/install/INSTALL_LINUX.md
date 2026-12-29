@@ -2,6 +2,8 @@
 
 This guide covers installing Il Teatrino on Linux x86_64 (x86_64-unknown-linux-gnu target).
 
+**Do you have projects from 1.0.0?** Copy them before you open them in 1.1.0. Version 1.0.0 cannot read the new settings of scenes that 1.1.0 has saved. See the [upgrade guide](../compatibility/UPGRADE_PATH.md#from-100-to-110).
+
 ## Option 1: Install Pre-built Bundle (Recommended)
 
 ### 1. Download the Bundle
