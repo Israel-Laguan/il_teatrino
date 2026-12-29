@@ -2,7 +2,7 @@
 
 Il Teatrino builds on Apple Silicon macOS with the `aarch64-apple-darwin` target. These prerequisites are required for both pre-built bundle installation and building from source.
 
-**Note:** Il Teatrino v1.1.0 requires an **Apple Silicon Mac** with the matching Jackdaw editor build. Intel Macs are not supported by this release.
+**Note:** Il Teatrino v1.1.1 requires an **Apple Silicon Mac** with the matching Jackdaw editor build. Intel Macs are not supported by this release.
 
 ## Required Software
 

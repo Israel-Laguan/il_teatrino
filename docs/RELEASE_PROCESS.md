@@ -46,7 +46,7 @@ To prepare a plain-text draft from commits since the latest tag, run `scripts/ge
 **Cargo.toml:**
 ```toml
 [package]
-version = "1.1.0"  # Update this
+version = "1.1.1"  # Update this
 ```
 
 **jackdaw.toml:**

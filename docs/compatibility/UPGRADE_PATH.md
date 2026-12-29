@@ -4,7 +4,13 @@ Before upgrading, save your project and note the Jackdaw target and full `sdk_ab
 
 To replace an installed version or build, close Jackdaw, run `jd extension uninstall il-teatrino`, install the replacement, and restart the editor. Keep a copy of the old bundle if you need to roll back.
 
+## From 1.1.0 to 1.1.1
+
+Replace the extension as above, and restart the editor. Only photos and the export of frames change: they no longer stop without a reason, and the export is faster. Scenes, scores and pictures stay the same, and you can go back to 1.1.0 without losing anything.
+
 ## From 1.0.0 to 1.1.0
+
+These steps are the same if you go to 1.1.1 at once.
 
 Both versions need Jackdaw 0.20.2, so the editor stays as it is.
 

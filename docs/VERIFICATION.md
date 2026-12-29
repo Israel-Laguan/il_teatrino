@@ -517,6 +517,22 @@ Measured on 2026-12-29 with Jackdaw 0.20.2, the published 1.1.0, `main` at `bb93
 - **Spread:** the medians of the rounds stay within 4% for both versions, except for one of nine rounds of 25 people without shadows. It took 248 ms instead of about 99 ms, for an unknown reason. Ragatta stays within 15%, and the small times of threers vary by up to 3 ms.
 - **Not tested:** other graphics cards, larger pictures and CelOutline. The programs of the comparison are in [issue 37](https://github.com/Israel-Laguan/il_teatrino/issues/37).
 
+### Photos that stopped
+
+Checked on 2026-12-29 on the graphics card above, with 20 photos of a scene at a time, each at another place of the cut. The table has the photos that finished. The others stopped with "scene or material inputs changed", although nothing had changed.
+
+| | 1.1.0 | 1.1.1 |
+| --- | --- | --- |
+| 1 person | 14 of 20 | 40 of 40 |
+| 25 people | 20 of 20 | 40 of 40 |
+| 1 person, no shadows | not measured | 40 of 40 |
+| 100 people | not measured | 40 of 40 |
+
+- **Why:** a photo compared the scene during an update, where Jackdaw can have the actors where the document has them. It is compared at the end of each update now, like an export. A change that is really drawn still cancels the photo.
+- **The same pictures:** the 34 photos that both versions finished are equal, pixel for pixel.
+- **Checks of 1.1.1:** `acting` passes `cuts`, `takes` and `faces`, and `export` without its part with the mouse, which needs a virtual display of its own.
+- **Not tested:** macOS, Windows and other graphics cards.
+
 ### Order and timeline
 
 Checked on 2026-12-27 with `acting order`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 39 checks, by hand and through MCP.
