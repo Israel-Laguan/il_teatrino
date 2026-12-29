@@ -469,7 +469,7 @@
     "external-verification.md"
   ],
   "patch_sha256": {
-    "patches/palm.patch": "6dc82cb68370e05dbff2ff9eddd4aeba56e65e68430ac87251e180e0f2fcf0f5",
+    "patches/palm.patch": "0d2f54c5b3679003d581af6f22c82e74ceff50d7d1e7e480602deeb6c4c1dd03",
     "patches/acting.patch": "46fde5f48b6da2aeaa5987dfc8abc30912c940cf4620202c9facdb6f57eeeffc",
     "patches/import.diff": "bda0d44c167a6964ffe1c2d1388dc8ec9b8b30520c09806230a3e5efda3d42c2",
     "patches/motion.diff": "d57d7e3fe2acd51e3a7115b47dc95908cd5f196e9f51c0f67a0f572c17e0faaf",

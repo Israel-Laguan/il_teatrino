@@ -49,3 +49,9 @@ crates/model/src/uri.rs | 4a443b906d | 4a443b906d | 4a443b906d | same
 The evaluate_cuts example changes only the import from il_teatrino_core to ragatta_core. It samples start, quarter, midpoint, three-quarter and end. Keep that example for checking segment splits. The source-only preservation example added in Phase 1 replayed successfully after the same crate rename. Its JSON output exactly matched the patched destination.
 
 The destination retains model-side viseme recognition but does not contain a viseme match in its runtime source at the pinned commit. Check NamedPose::keyed_face and keyed_joints for overlapping channel and timing behavior. A textual match alone cannot establish playback support.
+
+## Palm depth through the pipeline
+
+The historical model reader and the pinned destination lack this field. Source commit 2a45a8e changed both crates/model/src/rig.rs and crates/core/src/hand.rs. The high-poly generator writes a positive depth in metres under rig when it has a palm sample. The model reader deserializes that nested object via RigProfile::from_tag. src/canonical/model.rs defaults the profile if parsing fails. The hand setup in src/hands.rs passes the optional value to HandProfile::with_palm. The similarly named canonical pose profile does not carry the measurement.
+
+The [palm patch](patches/palm.patch) verifies both directions of serde conversion. An empty rig must parse, serialize its missing depth as an explicit JSON null, then parse again as None. A supplied 0.036 m must survive both conversions. Use Value::get to distinguish a missing key from null. The [acting patch](patches/acting.patch) carries the separate solver regression a_model_can_say_how_deep_its_palm_is for fallback, invalid values and measured hands. The destination still needs [runtime contact integration](issues/contact.md). Neither patch alone establishes a working grip.
