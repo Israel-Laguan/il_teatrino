@@ -8,6 +8,8 @@ Start with a working Jackdaw editor. Run `jd --version` and `jd extension abi` f
 | Windows x64 (MSVC) | [Prerequisites](install/INSTALL_WINDOWS_PREREQ.md) | [Windows](install/INSTALL_WINDOWS.md) | [Verify](install/INSTALL_WINDOWS_VERIFY.md) |
 | Apple Silicon Mac | [Prerequisites](install/INSTALL_MACOS_PREREQ.md) | [macOS](install/INSTALL_MACOS.md) | [Verify](install/INSTALL_MACOS_VERIFY.md) |
 
+**Do you have projects from 1.0.0?** Copy them before you open them in 1.1.0. Version 1.0.0 cannot read the new settings of scenes that 1.1.0 has saved. See the [upgrade guide](compatibility/UPGRADE_PATH.md#from-100-to-110).
+
 ## Use a prebuilt bundle
 
 1. Find v1.1.0 on the [project releases page](https://github.com/Israel-Laguan/il_teatrino/releases). If your target is missing, a source build requires a compatible editor SDK and matching project dependency pins. See [ABI compatibility](ABI_COMPATIBILITY.md).

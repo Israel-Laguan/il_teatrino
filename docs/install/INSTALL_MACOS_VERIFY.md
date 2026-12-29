@@ -38,7 +38,7 @@ Launch the Apple Silicon Jackdaw editor natively.
 
 ### Create a Test Cut
 
-1. Create a new scene or open an existing one with a visible object
+1. Create a new scene or open an existing one with a visible object. [Copy a project from 1.0.0 first](../compatibility/UPGRADE_PATH.md#from-100-to-110)
 2. In the Il Teatrino panel, under **Cuts**, click **Create Cut from Camera**
 3. A new cut with 120 frames should be created. In an empty scene it is named **CUT-01**
 4. Move the viewport camera to a different position

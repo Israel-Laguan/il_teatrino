@@ -24,6 +24,8 @@ Use **Jackdaw 0.20.2 with Bevy 0.20**. Run `jd extension abi` to see your editor
 
 The macOS build targets Apple Silicon and uses the matching Jackdaw 0.20.2 SDK.
 
+**Do you have projects from 1.0.0?** Copy them before you open them in 1.1.0. Version 1.0.0 cannot read the new settings of scenes that 1.1.0 has saved. See the [upgrade guide](docs/compatibility/UPGRADE_PATH.md#from-100-to-110).
+
 ### Install a prebuilt bundle
 
 Look for **v1.1.0** in [Releases](https://github.com/Israel-Laguan/il_teatrino/releases). If the matching asset isn't available yet, use the source instructions below. Download the `.jdext` and your platform's checksum file. Follow the platform guide to check the SHA-256 digest before installing. No compiler is needed for this path.

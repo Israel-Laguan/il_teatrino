@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 This version is about silent acting and about cuts: faces, eyes, hands and held props that play on a timeline, settings and takes for each cut, and frames for a video. The mannequins are new too.
 
-**Before you upgrade, keep a copy of your project.** Older scenes open in 1.1.0 and look the same, except for hands on held props. Once saved, version 1.0.0 cannot read their new settings. The [upgrade guide](docs/compatibility/UPGRADE_PATH.md#from-100-to-110) has the steps. This version needs Jackdaw 0.20.2, like 1.0.0.
+**Before you upgrade, keep a copy of your project.** Older scenes open in 1.1.0. Once saved, version 1.0.0 cannot read their new settings. Most scenes look the same, but hands on held props move, and some faces can change. The [upgrade guide](docs/compatibility/UPGRADE_PATH.md#from-100-to-110) has the steps and says what can look different. This version needs Jackdaw 0.20.2, like 1.0.0.
 
 ### Changed
 
