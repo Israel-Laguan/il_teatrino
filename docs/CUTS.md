@@ -94,6 +94,7 @@ To use settings of the active cut elsewhere, open the **Compare** window:
 - **A folder is complete if its name does not end in `.partial`.** It gets its final name last, together with `sequence.json`: size, 30 frames a second, the settings, the files that were used, and a checksum of each frame.
 - Without a `path`, it is a new folder in `exports/SCENE/` of the project, for which the scene must have been saved once. An existing folder is never replaced.
 - **If the export stops, the frames so far stay** in the folder ending in `.partial`, with the reason in `stopped.json`. After a crash or on a full disk the reason can be missing. An export cannot go on later, so start it again and remove the old folder yourself.
+- **While it runs, the view shows each frame once**, so it moves in small steps. Afterwards it is as before.
 - **An edit that changes the picture stops it.** Notes, labels and the selection do not. Play, moving the playhead, photos, `canonical.apply_pose_json` and `canonical.play_clip` are refused while it runs. Afterwards the playhead goes back to where it was.
 - The panel and `cut.readiness` say how far it is, and about how much space it takes.
 - `from` and `to` export a part of a cut. A cut of one frame shows its end, as after Play.

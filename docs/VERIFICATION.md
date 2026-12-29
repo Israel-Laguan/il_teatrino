@@ -477,6 +477,23 @@ Checked on 2026-12-27 with `acting export`, in Jackdaw 0.20.2 with the packed an
 - **Edited, stopped or refused:** a changed wrist ends the export and says why, and a note does not. The frames so far stay in the `.partial` folder, and no video is made of them. Play, `cut.apply`, `cut.capture` and a second export are refused while one runs.
 - **Not tested:** a full disk, a crash of the editor during an export, other graphics drivers, macOS and Windows.
 
+### Speed of an export
+
+Measured on 2026-12-29 on software Vulkan and 4 virtual cores, so only compare the numbers with each other. People walk on a floor, under a sun with shadows, at 960×402. Each number is the median time from one finished picture to the next, of three rounds with 12 pictures.
+
+| | 1.1.0 | Now |
+| --- | --- | --- |
+| 1 person | 888 ms | 274 ms |
+| 25 people | 2170 ms | 604 ms |
+| 100 people | 4288 ms | 1252 ms |
+| 100 people, no shadows | 1608 ms | 456 ms |
+
+- **Why:** one picture took 7 to 8 updates of the editor, and takes 3 now. The next frame is set up while pictures come back from the renderer. The view of the editor draws the scene in one of these updates, and no longer in all of them.
+- **The same pictures:** 376 pictures of 27 cuts are equal to those of the published 1.1.0, pixel for pixel. They are parts of all Matrix scenes, of the ten [demo scenes](#demo-scenes), and of two acting scenes. These exports were 1.8 to 4 times faster.
+- **What the renderer takes:** the scene is compared at the end of each update. During an update, Jackdaw has the actors where the document has them for a while, so a comparison there can miss a change.
+- **After a jump from another cut,** an actor can keep its old pose for two updates. The first frame waits for that, and 20 of 20 exports right after a jump equal the photo of their frame.
+- **Not tested:** a real graphics card. The comparison with other renderers is [issue 37](https://github.com/Israel-Laguan/il_teatrino/issues/37).
+
 ### Order and timeline
 
 Checked on 2026-12-27 with `acting order`, in Jackdaw 0.20.2 with the packed and signed extension, on software Vulkan and a virtual display. 39 checks, by hand and through MCP.
