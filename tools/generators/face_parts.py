@@ -297,7 +297,7 @@ def mouth(face, style, targets, colors, lod):
         # The edges hide behind the lips.
         a, b = bottom+(low-bottom)*.25, top+(rim-top)*.25
         px, py = np.broadcast_to(x*.985, (len(k), columns)), a+(b-a)*k
-        dark[state] = np.stack([px, py, face.z(px, py)+(.0013 if lod == 0 else .0015)], -1).reshape(-1, 3)
+        dark[state] = np.stack([px, py, face.z(px, py)+(.0015 if lod == 0 else .0016)], -1).reshape(-1, 3)
     inside.add(dark, grid(len(k), columns), front=np.ones(len(k)*columns))
     return [lips.finish('neutral'), inside.finish('neutral')]
 

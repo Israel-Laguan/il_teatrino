@@ -26,11 +26,13 @@ def generate_human_midground_texture(tex_dir: Path) -> bytes:
     base_rgb = (228.0, 192.0, 168.0)
     sub_y = np.linspace(-1.0, 1.0, 256, dtype=np.float32)[:, None]
     sub_x = np.linspace(-1.0, 1.0, 256, dtype=np.float32)[None, :]
-    grad = -sub_y * 11.0 - (sub_x ** 2) * 7.0
+    # Only on the head, down to the neck, so that no line shows where two parts of the body meet
+    grad = (-sub_y * 11.0 - (sub_x ** 2) * 7.0) * np.clip((0.62 - sub_y) / 0.3, 0.0, 1.0)
     for qy, qx in [(0, 0), (0, 256), (256, 0), (256, 256)]:
         arr[qy:qy + 256, qx:qx + 256, 0] = np.clip(base_rgb[0] + grad, 0, 255)
         arr[qy:qy + 256, qx:qx + 256, 1] = np.clip(base_rgb[1] + grad * 0.92, 0, 255)
         arr[qy:qy + 256, qx:qx + 256, 2] = np.clip(base_rgb[2] + grad * 0.85, 0, 255)
+        grad = np.zeros_like(grad)
     # Warm cheeks in the head quadrant (top-left), where the cheekbones are
     y, x = np.mgrid[0:256, 0:256]
     flush = sum(np.exp(-(((x - cx) / 13) ** 2) - ((y - 126) / 13) ** 2) for cx in (103, 153))[..., None] * 0.55
@@ -41,17 +43,17 @@ def generate_human_midground_texture(tex_dir: Path) -> bytes:
     return out.read_bytes()
 
 
-def _make_five_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, hand_d, sign, jname, detail):
+def _make_five_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, hand_d, sign, jname, detail, wrist, segs):
     """Build articulated stylized human hand lofts (5 fingers on LOD0, palm+thumb+clusters on LOD1)."""
     axis = "+X" if sign > 0 else "-X"
     lofts = []
 
     # 1. Contoured palm
     n_palm = 10 if detail == "lod0" else 6
-    s_palm = 16 if detail == "lod0" else 10
     p_len = hand_len * 0.58
     palm_ctrl = [
-        (wrist_x - hand_r * 0.28, 0.56, 0.62),
+        # The first ring is the last one of the forearm.
+        (wrist_x, wrist[0] / hand_r, wrist[1] / hand_d),
         (wrist_x + p_len * 0.25, 0.72, 0.88),
         (wrist_x + p_len * 0.65, 0.66, 1.02),
         (wrist_x + p_len * 0.96, 0.54, 0.96),
@@ -59,10 +61,10 @@ def _make_five_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, hand_
     ]
     ps = hp.sample_cubic_profile(palm_ctrl, n_palm)
     palm_rings = [
-        ([sign * xx, shoulder_y - 0.004 * (i / max(n_palm - 1, 1)), chest_z], max(hand_r * rt, 0.002), max(hand_d * rd, 0.002), i / max(n_palm - 1, 1), [(jname, 1.0)])
+        ([sign * xx, shoulder_y - 0.004 * (i / max(n_palm - 1, 1)), chest_z], max(hand_d * rd, 0.002), max(hand_r * rt, 0.002), i / max(n_palm - 1, 1), [(jname, 1.0)])
         for i, (xx, rt, rd) in enumerate(ps)
     ]
-    lofts.append((palm_rings, axis, s_palm, True, True))
+    lofts.append((palm_rings, axis, segs, True, True))
 
     # 2. Opposing thumb (forward +Z side, gently angled out and slightly down)
     n_th = 7 if detail == "lod0" else 5
@@ -131,10 +133,10 @@ def build_mg_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None,
         shoulder_y = float(wp["upper_arm.L"][1])
         hand_r = spec.hand_t * 0.50
         hand_d = spec.hand_d * 0.50
-        regs["body_hands"] = (
-            _make_five_finger_hand(wrist_x, shoulder_y, spec.chest_z, spec.hand_len, hand_r, hand_d, 1.0, "hand.L", detail)
-            + _make_five_finger_hand(wrist_x, shoulder_y, spec.chest_z, spec.hand_len, hand_r, hand_d, -1.0, "hand.R", detail)
-        )
+        regs["body_hands"] = [
+            loft for sign, name in ((1.0, "L"), (-1.0, "R")) for loft in
+            regs["hand"](_make_five_finger_hand(wrist_x, shoulder_y, spec.chest_z, spec.hand_len, hand_r, hand_d, sign, f"hand.{name}", detail, *regs["wrist"]), sign, name)
+        ]
     return regs
 
 
@@ -216,8 +218,7 @@ def _write_mg_body_glb(path, spec, rig, extras_tag, detail, helpers, morph_targe
                 if mt == "hair_length":
                     d_arr = np.zeros_like(verts)
                 else:
-                    mv, _, _, _, _, _ = hp.merge_lofts_np(morphed_regs[mt][rname], uv_rect, joint_index)
-                    d_arr = (mv - verts).astype(np.float32)
+                    d_arr = hp.morph_deltas(lofts, morphed_regs[mt][rname], verts, joint_index)
                 bv = len(chunks)
                 chunks.append(d_arr.tobytes())
                 t_acc = len(accessors)
