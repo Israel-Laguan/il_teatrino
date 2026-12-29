@@ -12,7 +12,7 @@ jd extension list
 
 Verify that:
 - `il-teatrino` appears in the list
-- The version is `1.0.0`
+- The version is `1.1.0`
 - Status is `enabled`
 
 If the extension is disabled, enable it:
@@ -38,7 +38,7 @@ Il Teatrino registers a Bevy plugin at editor startup. You must restart Jackdaw 
 
 ### Create a Test Cut
 
-1. Create a new scene or open an existing one with a visible object
+1. Create a new scene or open an existing one with a visible object. [Copy a project from 1.0.0 first](../compatibility/UPGRADE_PATH.md#from-100-to-110)
 2. In the Il Teatrino panel, under **Cuts**, click **Create Cut from Camera**
 3. A new cut with 120 frames should be created. In an empty scene it is named **CUT-01**
 4. Move the viewport camera to a different position
@@ -87,7 +87,7 @@ jd --version
 jd extension abi
 ```
 
-Il Teatrino v1.0.0 requires:
+Il Teatrino v1.1.0 requires:
 - Jackdaw: `0.20.2`
 - Bevy: `0.20`
 - Target: `x86_64-pc-windows-msvc`

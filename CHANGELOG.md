@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-29
+
+This version is about silent acting and about cuts: faces, eyes, hands and held props that play on a timeline, settings and takes for each cut, and frames for a video. The mannequins are new too.
+
+**Before you upgrade, keep a copy of your project.** Older scenes open in 1.1.0. Once saved, version 1.0.0 cannot read their new settings. Most scenes look the same, but hands on held props move, and some faces can change. The [upgrade guide](docs/compatibility/UPGRADE_PATH.md#from-100-to-110) has the steps and says what can look different. This version needs Jackdaw 0.20.2, like 1.0.0.
+
 ### Changed
 
 - **Mannequins look different.** The highpoly and midground packages have new eyes, mouths, noses, brows, beards and hair that lie on the skin and follow the [face shape](docs/CANONICAL_SKELETON_V1.md). Arms, legs, neck and torso flow into each other instead of being separate pieces, and palms are no longer upright. Their clothes are made the same way: shorts reach the knee, and tops hang over what is worn below. The lowpoly mannequin stays simple, and only the gaps of its face got smaller. Scenes open with the same settings. Run the generator again for the new files. Files that you generated before still work and look as they did.
