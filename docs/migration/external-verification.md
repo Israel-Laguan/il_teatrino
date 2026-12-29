@@ -6,6 +6,16 @@ The [v0.1.5 release](https://github.com/ch-bas/rocketbox-threejs/releases/tag/v0
 
 Choose different avatar IDs for further coverage. The newer mid archive yielded four additional successful conversions using tools.optimize.rocketbox_pack.convert with the v0.25 decoder and PNG textures. The native inspector recognized Female_Adult_09, Male_Adult_06, Business_Male_01 and Medical_Female_02 as canonical humanoid v1. Each had 67 morph targets, 17 pose controls, 18 facial channels, 10 finger chains, 15 visemes, eight gaze channels and two eye joints. No sockets or garment slots were declared. The bind animation is not a test of the full motion library.
 
+### Additional avatars
+
+Business_Male_01 | Medical_Female_02 | Female_Adult_09 | Male_Adult_06
+---|---|---|---
+![Business male 01](../images/Business_Male_01.webp) | ![Medical female 02](../images/Medical_Female_02.webp) | ![Female adult 09](../images/Female_Adult_09.webp) | ![Male adult 06](../images/Male_Adult_06.webp)
+
+[Upstream preview credits](../images/README.md). These images identify the inputs. We verified the converted outputs through inspection and did not capture new editor frames.
+
+### Reproduce the comparison
+
 To reproduce the comparison, download both mid archives separately. Verify each against the [asset manifest](asset-manifest.json) before running the following from the Il Teatrino root.
 
 ```sh
