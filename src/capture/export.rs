@@ -55,10 +55,12 @@ struct Job {
 /// A picture whose inputs did not change until it was drawn.
 struct Drawn {
     request: Dispatched,
+    /// When its frame was first set up.
     since: std::time::Instant,
 }
 /// So many pictures can be on their way at once. More would only need memory.
 const AHEAD: usize = 3;
+const LATE: &str = "a picture did not come back from the renderer";
 impl Job {
     /// The next frame to set up.
     fn next(&self) -> u32 {
@@ -286,8 +288,8 @@ fn advance(world: &mut World) -> Result<bool, String> {
             // The scene has to stay as it is until the first picture is back.
             let missing = |r: &Dispatched| r.batch.lock().unwrap()[0].is_none();
             let right = world.resource::<Exporting>().job.as_ref().is_some_and(|j| !matches!(j.confirmed, Some(Err(_))));
-            if right && still.first && still.since.elapsed() < TIMEOUT && still.request.as_ref().is_some_and(missing) {
-                return Ok(false);
+            if right && still.first && still.request.as_ref().is_some_and(missing) {
+                return if still.since.elapsed() > TIMEOUT { Err(LATE.into()) } else { Ok(false) };
             }
             drawn(world, camera.unwrap())?;
             false
@@ -391,11 +393,12 @@ pub fn watch(world: &mut World) {
 }
 /// The picture was drawn, so its camera is not needed any more.
 fn drawn(world: &mut World, camera: Entity) -> Result<(), String> {
-    let request = world.get_mut::<Still>(camera).and_then(|mut s| s.request.take()).ok_or("the request is gone")?;
+    let still = world.get_mut::<Still>(camera);
+    let (request, since) = still.and_then(|mut s| Some((s.request.take()?, s.since))).ok_or("the request is gone")?;
     world.despawn(camera);
     let Some(job) = &mut world.resource_mut::<Exporting>().job else { return Ok(()) };
     job.camera = None;
-    job.drawn.push_back(Drawn { request, since: std::time::Instant::now() });
+    job.drawn.push_back(Drawn { request, since });
     job.confirmed.take().unwrap_or_else(|| Err("a picture was not checked".into()))
 }
 /// Write the pictures that are back. One that is late holds up those after it.
@@ -403,7 +406,7 @@ fn receive(job: &mut Job) -> Result<(), String> {
     while let Some(drawn) = job.drawn.front() {
         let Some(image) = drawn.request.batch.lock().unwrap()[0].take() else {
             let late = drawn.since.elapsed() > TIMEOUT;
-            return if late { Err("a picture did not come back from the renderer".into()) } else { Ok(()) };
+            return if late { Err(LATE.into()) } else { Ok(()) };
         };
         let frame = job.range[0] + job.frames.len() as u32;
         let sample = job.drawn.pop_front().map(|d| d.request.sample).unwrap_or_default();
@@ -417,7 +420,10 @@ fn unchanged(world: &mut World) -> Result<bool, String> {
     let Some(job) = &mut world.resource_mut::<Exporting>().job else { return Ok(false) };
     let used = || job.assets.iter().map(|(path, a)| (path.clone(), a["role"].as_str().unwrap_or_default().to_owned())).collect();
     let recheck = job.recheck.get_or_insert_with(|| spawn_digest_job(server.as_ref(), used()));
-    let Some(now) = recheck.slot.lock().unwrap().clone() else { return Ok(false) };
+    let Some(now) = recheck.slot.lock().unwrap().clone() else {
+        let late = recheck.started.elapsed() > TIMEOUT;
+        return if late { Err("the files could not be read again at the end".into()) } else { Ok(false) };
+    };
     for (path, old) in &job.assets {
         if now.assets.get(path).and_then(|a| a.blake3.as_deref()) != old["blake3"].as_str() {
             return Err(format!("the file {path} changed during the export"));
@@ -981,6 +987,43 @@ mod tests {
         assert!(stage.last()["reason"].as_str().unwrap().contains("inputs changed"), "{}", stage.last());
         assert_eq!(stage.files("out.partial"), ["stopped.json"]);
         fs::remove_dir_all(stage.dir).unwrap();
+    }
+
+    #[test]
+    fn what_never_comes_back_stops_it() {
+        // The first picture, a later one, and the files at the end.
+        for what in ["first", "later", "files"] {
+            let mut stage = stage(&format!("never-{what}"), 2);
+            stage.begin(&[]).unwrap();
+            if what != "first" {
+                assert!(stage.picture(1));
+            }
+            let shot = stage.shots(1)[0];
+            if what == "files" {
+                let pending = PendingDigest { key: vec![], slot: default(), started: std::time::Instant::now() };
+                stage.app.world_mut().resource_mut::<Exporting>().job.as_mut().unwrap().recheck = Some(pending);
+                stage.answer(shot, 2, TextureFormat::Rgba8UnormSrgb);
+            }
+            for _ in 0..5 {
+                stage.app.update();
+            }
+            assert!(stage.app.world().resource::<Exporting>().running(), "{what}");
+            let world = stage.app.world_mut();
+            world.query::<&mut Still>().iter_mut(world).for_each(|mut s| s.since -= TIMEOUT);
+            let mut exporting = world.resource_mut::<Exporting>();
+            let job = exporting.job.as_mut().unwrap();
+            job.drawn.iter_mut().for_each(|d| d.since -= TIMEOUT);
+            job.recheck.iter_mut().for_each(|r| r.started -= TIMEOUT);
+            stage.app.update();
+            let (why, left) = match what {
+                "first" => (LATE, 1),
+                "later" => (LATE, 2),
+                _ => ("could not be read again", 3),
+            };
+            assert!(stage.last()["reason"].as_str().is_some_and(|r| r.contains(why)), "{what}: {}", stage.last());
+            assert_eq!((stage.files("out.partial").len(), stage.playhead()), (left, (Some("other".into()), 0.25)));
+            fs::remove_dir_all(stage.dir).unwrap();
+        }
     }
 
     #[test]
