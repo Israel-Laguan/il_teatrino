@@ -62,7 +62,8 @@ fn mannequin_onboarding_smoke_cut_character_and_capture() {
         .add_observer(canonical::detect_canonical_actors)
         .add_systems(First, preview::restore)
         .add_systems(Update, (humanoid::index_rigs, diagnostics::update, stage::stage_tracks, stage::pose, capture::readback).chain())
-        .add_systems(PostUpdate, preview::apply.before(TransformSystems::Propagate));
+        .add_systems(PostUpdate, preview::apply.before(TransformSystems::Propagate))
+        .add_systems(Last, capture::watch);
     app.finish();
     app.cleanup();
 

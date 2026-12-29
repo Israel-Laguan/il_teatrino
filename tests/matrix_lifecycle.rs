@@ -65,6 +65,7 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
     app.add_systems(First, preview::restore);
     app.add_systems(Update, (core_eval::evaluate_active_cut, core_eval::sync_core_placements, capture::readback).chain());
     app.add_systems(PostUpdate, preview::apply.before(TransformSystems::Propagate));
+    app.add_systems(Last, capture::watch);
 
     let node_id = SceneNodeId(0x3_0000_0001);
     let neo = app.world_mut().spawn((node_id, Transform::IDENTITY, Visibility::Inherited, core_eval::CorePlacementBinding { placement_id: "neo".into() })).id();
@@ -93,9 +94,10 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
             .world_mut()
             .spawn(Still::new(cut.into(), 0.5, epoch, 1, path.to_string_lossy().into_owned(), serde_json::json!({"cut": cut, "mode": "deterministic"})))
             .id();
-        // The second frame confirms that the scene has settled.
-        app.update();
-        app.update();
+        // Two frames show that the scene has settled, and the third one asks for the picture.
+        for _ in 0..3 {
+            app.update();
+        }
         let ss = app.world_mut().query_filtered::<Entity, With<Screenshot>>().single(app.world()).unwrap();
         let pixel = [10, 20, 30, 255];
         app.world_mut().trigger(ScreenshotCaptured {
@@ -110,6 +112,8 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
         });
         app.world_mut().despawn(ss);
         app.world_mut().flush();
+        // The files are read again, and the picture is published in the next frame.
+        app.update();
         app.update();
         assert!(app.world().get_entity(cam).is_err());
         let sample: serde_json::Value = serde_json::from_slice(&std::fs::read(&rec).unwrap()).unwrap();
@@ -132,9 +136,10 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
             .world_mut()
             .spawn(Still::new(cut.into(), 0.5, epoch, 1, path.to_string_lossy().into_owned(), serde_json::json!({"cut": cut, "mode": "deterministic"})))
             .id();
-        // The second frame confirms that the scene has settled.
-        app.update();
-        app.update();
+        // Two frames show that the scene has settled, and the third one asks for the picture.
+        for _ in 0..3 {
+            app.update();
+        }
         let ss = app.world_mut().query_filtered::<Entity, With<Screenshot>>().single(app.world()).unwrap();
         let pixel = [10, 20, 30, 255];
         app.world_mut().trigger(ScreenshotCaptured {
@@ -149,6 +154,8 @@ fn save_reopen_undo_redo_and_cold_vs_warm_across_four_cuts() {
         });
         app.world_mut().despawn(ss);
         app.world_mut().flush();
+        // The files are read again, and the picture is published in the next frame.
+        app.update();
         app.update();
         let sample: serde_json::Value = serde_json::from_slice(&std::fs::read(&rec).unwrap()).unwrap();
         assert_eq!(sample["png"]["blake3"].as_str().unwrap(), cold_hashes[cut].0, "cold vs warm PNG mismatch on {cut}");
