@@ -122,9 +122,9 @@ class FaceParts(unittest.TestCase):
                         cover = surface(lids, middle[:, 0], middle[:, 1])
                         self.assertFalse(np.isnan(cover).any(), (shape, part))
                         self.assertGreater((cover-middle[:, 2]).min(), 0, (shape, part))
-                    # An open eye lies in front of the skin.
-                    middle = mesh.corners(part, shape).mean(axis=1)[::3]
-                    self.assertGreater(np.nanmin(middle[:, 2]-surface(self.skin(package, lod, shape), middle[:, 0], middle[:, 1])), 0, (shape, part))
+                        # An open eye lies in front of the skin.
+                        middle = mesh.corners(part, shape).mean(axis=1)[::3]
+                        self.assertGreater(np.nanmin(middle[:, 2]-surface(self.skin(package, lod, shape), middle[:, 0], middle[:, 1])), 0, (shape, part))
 
     def test_hair_covers_the_skull(self):
         """The top of the head has hair on it, close to the skin, at both lengths and in every face shape."""

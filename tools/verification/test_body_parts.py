@@ -119,6 +119,36 @@ class BodyParts(unittest.TestCase):
                     for build in a.moves.keys() & b.moves.keys() & BUILDS:
                         self.assertLess(most(np.linalg.norm(a.moves[build][one]-b.moves[build][two], axis=1)), .006, (name, build))
 
+    def test_the_feet_stand_on_the_floor(self):
+        for region, _, which in self.each():
+            with self.subTest(**which):
+                self.assertAlmostEqual(region('body_feet').points[:, 1].min(), 0, 5)
+                self.assertGreater(region('body_lower_legs').points[:, 1].min(), 0)
+
+    def test_the_tag_says_where_the_palm_is(self):
+        """A prop rests 5 cm from the wrist, on the lowest skin of the first hand of the file."""
+        for package, short in (('highpoly', 'hp'), ('midground', 'mg')):
+            for body in BODIES:
+                for lod in (0, 1):
+                    with self.subTest(package=package, body=body, lod=lod):
+                        stem = 'il_teatrino_humanoid_v1' if body == 'adult' else f'archetypes/body_{body}'
+                        doc, blob, *_ = load_asset(self.out/package/f'{stem}_{short}_lod{lod}.glb')
+                        nodes = {n.get('name'): n for n in doc['nodes']}
+                        hand = Region(doc, blob, 'body_hands')
+                        for side, sign in (('L', 1), ('R', -1)):
+                            joint = np.sum([nodes[n]['translation'] for n in ('pelvis', 'spine', 'chest', f'upper_arm.{side}', f'forearm.{side}', f'hand.{side}')], axis=0)
+                            corners = (hand.points[hand.triangles]-joint)*[sign, 1, 1]
+                            # Rays straight up through the hand, across the width of a palm.
+                            depth = []
+                            for z in np.linspace(-.018, .018, 11):
+                                u, v, w = (corners[:, k][:, [0, 2]]-[.05, z] for k in range(3))
+                                cross = lambda a, b: a[:, 0]*b[:, 1]-a[:, 1]*b[:, 0]
+                                parts = np.stack([cross(v, w), cross(w, u), cross(u, v)], 1)
+                                total = parts.sum(1)
+                                hit = (np.abs(total) > 1e-12) & ((parts*np.sign(total)[:, None]) >= 0).all(1)
+                                depth += list(-(parts[hit]*corners[hit][:, :, 1]).sum(1)/total[hit])
+                            self.assertAlmostEqual(max(depth), doc['scenes'][0]['extras']['il_teatrino'].get('rig', {}).get('palm_depth_m', .043), delta=.002)
+
 
 if __name__ == '__main__':
     unittest.main()

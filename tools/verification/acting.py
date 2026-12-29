@@ -1773,16 +1773,22 @@ class Mouse:
             about = subprocess.run(['xdotool', 'getwindowgeometry', '--shell', ids[-1]], capture_output=True, text=True).stdout
             self.wide = .6*int(re.search(r'WIDTH=(\d+)', about)[1])-40
 
-    def labels(self):
+    def rows(self):
         body = json.dumps(dict(jsonrpc='2.0', id=1, method='world.query', params=dict(data=dict(components=[self.TEXT, self.PLACE, self.NODE])))).encode()
         request = urllib.request.Request(f'http://127.0.0.1:{self.port}/', body, {'Content-Type': 'application/json'})
         found = json.loads(urllib.request.urlopen(request, timeout=20).read())['result']
-        rows = [(c['components'][self.TEXT], *c['components'][self.PLACE][4:], *c['components'][self.NODE]['size']) for c in found]
-        # The first line of the window is as wide as its cards.
-        title = next((r for r in rows if r[0].startswith(self.titles)), None)
-        if title is None:
-            # While the window is built again, for example. The callers look again, and fail if nothing comes.
-            return []
+        return [(c['components'][self.TEXT], *c['components'][self.PLACE][4:], *c['components'][self.NODE]['size']) for c in found]
+
+    def labels(self):
+        # A window that is being built again has no title for a moment.
+        for _ in range(40):
+            rows = self.rows()
+            # The first line of the window is as wide as its cards.
+            if title := next((r for r in rows if r[0].startswith(self.titles)), None):
+                break
+            self.settle()
+        else:
+            raise LookupError((self.titles, 'the window is not there', [r[0] for r in rows][:40]))
         # The title of the panel is only as wide as its words.
         self.left = title[1]-title[3]/2
         self.right = self.left+max(title[3], self.wide)

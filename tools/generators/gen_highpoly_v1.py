@@ -953,6 +953,16 @@ def _write_hp_garment(path, mesh_name, spec, rig, variant, rgba, extras_tag, hel
     helpers["write_glb"](path, gltf, bin_blob)
 
 
+def palm_depth(hands, rig, joint_index):
+    """How far the lowest skin of a hand is below its joint, where the extension lets a prop rest (`HandProfile` in `crates/core/src/hand.rs`)."""
+    grip, half_width = 0.05, 0.018
+    points, *_, triangles = merge_lofts_np(hands, (0.0, 0.0, 1.0, 1.0), joint_index)
+    steps = np.array([(a, b, 16 - a - b) for a in range(17) for b in range(17 - a)]) / 16.0
+    skin = np.einsum("sc,tcv->tsv", steps, points[triangles.reshape(-1, 3)]).reshape(-1, 3) - rig["world_pos"]["hand.L"]
+    below = skin[(np.abs(skin[:, 0] - grip) < 0.002) & (np.abs(skin[:, 2]) <= half_width)]
+    return {"palm_depth_m": round(float(-below[:, 1].min()), 4)} if len(below) else {}
+
+
 def generate_archetype_highpoly(out_dir: Path, spec, rig, base_tag, morph_targets, matte_png: bytes, helpers):
     """Generate highpoly LOD0/LOD1/LOD2 + garments for one archetype, returning catalog metadata."""
     if spec.id == "adult":
@@ -967,9 +977,9 @@ def generate_archetype_highpoly(out_dir: Path, spec, rig, base_tag, morph_target
         g_prefix = f"highpoly/archetypes/garments/{spec.id}/"
 
     # Where a held prop touches the simple hand.
-    palm = {"palm_depth_m": round(spec.hand_t * 0.5 * 1.02, 4)}
-    v0 = _write_body_glb(out_dir / hp0_rel, spec, rig, dict(base_tag, rig=palm, quality="highpoly", lod=0, supports_finger_hands=True), "lod0", helpers, morph_targets, matte_png)
-    v1 = _write_body_glb(out_dir / hp1_rel, spec, rig, dict(base_tag, rig=palm, quality="highpoly", lod=1, supports_finger_hands=True), "lod1", helpers, morph_targets, matte_png)
+    palm = [palm_depth(build_hp_regions(spec, rig, helpers["_morph_scales"], detail)["body_hands"], rig, helpers["JOINT_INDEX"]) for detail in ("lod0", "lod1")]
+    v0 = _write_body_glb(out_dir / hp0_rel, spec, rig, dict(base_tag, rig=palm[0], quality="highpoly", lod=0, supports_finger_hands=True), "lod0", helpers, morph_targets, matte_png)
+    v1 = _write_body_glb(out_dir / hp1_rel, spec, rig, dict(base_tag, rig=palm[1], quality="highpoly", lod=1, supports_finger_hands=True), "lod1", helpers, morph_targets, matte_png)
     v2 = _write_hp_billboard(out_dir / hp2_rel, spec, rig, dict(base_tag, quality="highpoly", lod=2, kind="billboard"), helpers)
 
     garments = {

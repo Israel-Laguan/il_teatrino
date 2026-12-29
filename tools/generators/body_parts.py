@@ -214,7 +214,9 @@ class Finish:
         self.body, self.side, self.solids, self.shade, self.top = body, side, solids, shade, top
 
     def __call__(self, points, normals, joints, weights, joint_index):
-        p = blend(self.solids, points) if len(self.solids) > 1 else np.asarray(points, float)
+        p = blend(self.solids, points) if len(self.solids) > 1 else np.array(points, float)
+        # A sole stays flat on the floor.
+        p[:, 1] = np.maximum(p[:, 1], 0.)
         if self.solids:
             normals = self.light(p, normals)
         every = self.body.weights(p, self.side)

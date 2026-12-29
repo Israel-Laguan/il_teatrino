@@ -43,7 +43,7 @@ POSES = {
 
 EXPECTED_REGIONS = {
     "body_head", "body_torso", "body_upper_arms", "body_lower_arms",
-    "body_hands", "body_upper_legs", "body_lower_legs", "body_feet",
+    "body_hands", "body_hands_fingers", "body_upper_legs", "body_lower_legs", "body_feet",
 }
 
 
@@ -123,7 +123,7 @@ def verify_highpoly(catalog):
             assert float(np.max(np.abs(ibm_lp - ibmg))) < 1e-5, f"{entry['id']} hp garment {gk}: IBM mismatch"
             assert gg["meshes"][0].get("extras", {}).get("targetNames", []) == t_lp
         checked += 1
-    print(f"  PASS: {checked} archetypes verified (HP LOD0=10174v, HP LOD1=3242v, HP LOD2=4v, exact 17-joint IBMs vs LP, morphs, UVs, unit normals, min_y=0)")
+    print(f"  PASS: {checked} archetypes verified (HP LOD0=12944v, HP LOD1=4158v, HP LOD2=4v, exact 17-joint IBMs vs LP, morphs, UVs, unit normals, min_y=0)")
 
 
 def prov():
