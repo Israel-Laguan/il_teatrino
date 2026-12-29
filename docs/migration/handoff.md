@@ -1,0 +1,20 @@
+# Handoff for the next session
+
+Use [handoff.json](handoff.json) relative to this directory. The branch is `migration/phase-1-preservation`. Obtain its final SHA with `git rev-parse migration/phase-1-preservation`. The source and destination fields identify comparison inputs, not the documentation commit. Retain the branch or the bundle before publishing references.
+
+## Inventory
+
+218 records include 26 already present (25 identical module files and the cut evaluator with only a crate rename), three diverged, 11 direct, 82 requiring adaptation, 37 requiring reimplementation and 59 reference entries. The 130 proposed transfers exclude the three files where destination changes must be retained. These are implementation-level estimates. Identical code does not establish application parity.
+
+## Order and publication
+
+1. Compare both current heads to [the baseline](baseline.md). Keep destination playback.rs, NamedPose keys, speed, start and validation. Read #5 and review open overlaps in #3, #4, #7 and #9.
+2. Review the independent palm and acting patches. Build import, motion and optimization adapters before browser integration. Restore generator and body compatibility before runtime contact.
+3. Integrate scores, hand contact and staged cuts. Check captures and editor action mapping. Use the final verification unit to replay demos. Follow each unit’s depends_on array before scheduling it.
+4. The 14 issue files are local drafts. Before publishing, resolve links to an accessible immutable preservation commit. Use the destination’s existing issue when scope overlaps and record the resulting issue mapping. Obtain separate permission to publish.
+
+## Evidence to retain
+
+Keep the original normalization and retargeting code, skin and palm contact, carry and gaze timing, body replacement safety, corrected head geometry, seam tests, stable draw order, asynchronous export timeout and recovery. Retain the legacy scores, generators, model credits, driver-specific sheet metadata and test assets. [Verification](regression-matrix.md) distinguishes direct patch checks from source snapshots.
+
+Human review remains necessary for model redistribution, changes to blend and serialization contracts, acceptable visual differences across drivers and eventual retirement. The GPU test passed on retry after a readiness timeout. Monitor cold captures and verify missing external assets before claiming full playback parity.

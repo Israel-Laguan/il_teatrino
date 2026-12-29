@@ -45,3 +45,7 @@ crates/model/src/rig.rs | ae2397f350 | 2a308b9dd6 | ae2397f350 | changed
 crates/model/src/shelf.rs | 8f8c5bc77e | 8f8c5bc77e | 8f8c5bc77e | same
 crates/model/src/tag.rs | 14d7507461 | 14d7507461 | 14d7507461 | same
 crates/model/src/uri.rs | 4a443b906d | 4a443b906d | 4a443b906d | same
+
+The evaluate_cuts example changes only the import from il_teatrino_core to ragatta_core. It samples start, quarter, midpoint, three-quarter and end. Keep that example for checking segment splits. The source-only preservation example added in Phase 1 replayed successfully after the same crate rename. Its JSON output exactly matched the patched destination.
+
+The destination retains model-side viseme recognition but does not contain a viseme match in its runtime source at the pinned commit. Check NamedPose::keyed_face and keyed_joints for overlapping channel and timing behavior. A textual match alone cannot establish playback support.

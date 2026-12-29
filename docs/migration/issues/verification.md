@@ -54,3 +54,7 @@ The source compares 121 frames of acting plus a second cut and uses assets resol
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include all demo assets. Related tests include tools/verification, browser/test. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [tools/verification/old_scores.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/tools/verification/old_scores.rs) (`FRAMES`). Use [the eye-contact fixture](../fixtures/eye-contact.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

@@ -34,3 +34,7 @@ The loader reads GLB buffers and external resources. Detection handles VRM, Bipe
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include GLB pair in tests/assets. Related tests include canonicalize, models, motion. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [tools/verification/canonicalize.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/tools/verification/canonicalize.rs) (`cubic_motion_between_equal_keys_is_kept`). Use [the solvers fixture](../fixtures/solvers.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

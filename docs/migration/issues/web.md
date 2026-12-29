@@ -1,6 +1,6 @@
 # Expose portable model tools to browsers
 
-IT-WEB • IT-WEB-001 through IT-WEB-011 • Step 6 • Requires import optimize.
+IT-WEB • IT-WEB-001 through IT-WEB-012 • Step 6 • Requires import optimize.
 
 Il Teatrino `6309cab4e6bf47d47ec596f73392b9c1f7658693` → scene-cli `1668a5e1d1a165e1baa7cbc9a555ffe9bfcd602b`. Preserve this behavior before retirement. The source implementation has no direct path match. Audit overlaps before adding APIs.
 
@@ -20,6 +20,8 @@ The worker runs the Rust model tools through wasm-bindgen. The preview uses Thre
 - [browser/wasm/src/allocator.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/browser/wasm/src/allocator.rs) — HEADER, layout
 - [browser/wasm/src/lib.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/browser/wasm/src/lib.rs) — Source, Output, new, add, needs, inspect, joints, canonicalize, optimize, output, read, report
 
+- [browser/vite.config.ts](../../../browser/vite.config.ts) — defineConfig
+
 ## Implementation and acceptance
 
 1. Review [#9](https://github.com/Israel-Laguan/scene-cli/issues/9). Extend overlapping work there. Reproduce the source with `cd browser && npm ci && npm run wasm && npm test` in its own checkout.
@@ -28,3 +30,7 @@ The worker runs the Rust model tools through wasm-bindgen. The preview uses Thre
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include browser test buffers. Related tests include browser/test. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [browser/test/wasm.test.ts](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/browser/test/wasm.test.ts) (`test(`). Use [the solvers fixture](../fixtures/solvers.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

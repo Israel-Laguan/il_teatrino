@@ -24,3 +24,7 @@ The offline pipeline measures hip and leg dimensions and fits shared motion to s
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include Rocketbox and CMU. Related tests include test_anatomy, test_rocketbox, test_rocketbox_motion. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [tools/verification/test_anatomy.py](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/tools/verification/test_anatomy.py) (`test_fit_scales_travel_and_keeps_native_controls`). Use [the walk fixture](../fixtures/walk.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

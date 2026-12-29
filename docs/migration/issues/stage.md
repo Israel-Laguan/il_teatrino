@@ -41,3 +41,7 @@ The editor stores per-cut settings, takes and clip tracks and can export OTIO. T
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include demo-project. Related tests include cuts/tests, sequence, matrix_lifecycle. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [crates/core/tests/motion.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/crates/core/tests/motion.rs) (`follow_frames_are_deterministic_in_any_order_and_leave_the_input_alone`). Use [the point fixture](../fixtures/point.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

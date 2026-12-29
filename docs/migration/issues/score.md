@@ -25,3 +25,7 @@ check_score parses versions 1 through 3. Preserve original score data while bind
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include old_scores.json, demo actors. Related tests include performance/tests, old_scores. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [src/performance/tests.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/src/performance/tests.rs) (`legacy_grip_binds_without_losing_expression_or_speech`). Use [the talk fixture](../fixtures/talk.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

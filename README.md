@@ -2,6 +2,8 @@
 
 **A small stage for directing characters and shots in [Jackdaw](https://github.com/jbuehler23/jackdaw).** Il Teatrino is an experimental Jackdaw extension for composing cuts, posing humanoids and exploring character performance. It grew out of the [Ragatta](https://github.com/Israel-Laguan/ragatta) scene compositor.
 
+**Migration in progress.** Il Teatrino remains a working reference for [scene-cli](https://github.com/Israel-Laguan/scene-cli). See the [preservation status and test instructions](docs/migration/README.md).
+
 ## What it does
 
 - Create cuts from a camera, record start and end keys, and preview frames.

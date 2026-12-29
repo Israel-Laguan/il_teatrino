@@ -32,6 +32,7 @@ IT-BASE-025 | Model • Model inspection reports | [crates/model/src/report.rs](
 IT-BASE-026 | Model • Model catalog | [crates/model/src/shelf.rs](../../crates/model/src/shelf.rs) | ALREADY_PRESENT
 IT-BASE-027 | Model • Metadata tags | [crates/model/src/tag.rs](../../crates/model/src/tag.rs) | ALREADY_PRESENT
 IT-BASE-028 | Model • URI handling | [crates/model/src/uri.rs](../../crates/model/src/uri.rs) | ALREADY_PRESENT
+IT-BASE-029 | Sample cut states and split non-linear moves | [crates/core/examples/evaluate_cuts.rs](../../crates/core/examples/evaluate_cuts.rs) | ALREADY_PRESENT
 IT-PALM-001 | Optional rig.palm_depth_m | [crates/model/src/rig.rs](../../crates/model/src/rig.rs) | DIRECT_PORT
 IT-ACTING-001 | Eye and head tracking | [crates/core/src/gaze.rs](../../crates/core/src/gaze.rs) | DIRECT_PORT
 IT-ACTING-002 | Src • Gesture | [crates/core/src/gesture.rs](../../crates/core/src/gesture.rs) | DIRECT_PORT
@@ -53,7 +54,7 @@ IT-IMPORT-007 | Rest frames and inverse bind matrices | [tools/canonicalize/norm
 IT-IMPORT-008 | Skin weights and vertex normalization | [tools/canonicalize/normalize.rs](../../tools/canonicalize/normalize.rs) | EXTRACT_AND_ADAPT
 IT-IMPORT-009 | Canonicalize • Rocketbox | [tools/canonicalize/rocketbox.rs](../../tools/canonicalize/rocketbox.rs) | EXTRACT_AND_ADAPT
 IT-IMPORT-010 | Canonicalize • Rocketbox Profile | [tools/canonicalize/rocketbox_profile.rs](../../tools/canonicalize/rocketbox_profile.rs) | EXTRACT_AND_ADAPT
-IT-IMPORT-011 | tools/inspect main | [tools/inspect/main.rs](../../tools/inspect/main.rs) | EXTRACT_AND_ADAPT
+IT-IMPORT-011 | GLB and glTF inspection command | [tools/inspect/main.rs](../../tools/inspect/main.rs) | EXTRACT_AND_ADAPT
 IT-IMPORT-012 | Model • Array | [tools/model/array.rs](../../tools/model/array.rs) | EXTRACT_AND_ADAPT
 IT-IMPORT-013 | Model • Document | [tools/model/document.rs](../../tools/model/document.rs) | EXTRACT_AND_ADAPT
 IT-IMPORT-014 | Model • Files | [tools/model/files.rs](../../tools/model/files.rs) | EXTRACT_AND_ADAPT
@@ -70,11 +71,11 @@ IT-MOTION-006 | Canonicalize • Rocketbox Profile | [tools/canonicalize/rocketb
 IT-MOTION-007 | Canonicalize • Sample Cmu | [tools/canonicalize/sample_cmu.c](../../tools/canonicalize/sample_cmu.c) | EXTRACT_AND_ADAPT
 IT-OPTIMIZE-001 | Optimize • Clips | [tools/optimize/clips.rs](../../tools/optimize/clips.rs) | EXTRACT_AND_ADAPT
 IT-OPTIMIZE-002 | Optimize • Compare | [tools/optimize/compare.rs](../../tools/optimize/compare.rs) | EXTRACT_AND_ADAPT
-IT-OPTIMIZE-003 | Optimize • Geometry | [tools/optimize/geometry.rs](../../tools/optimize/geometry.rs) | EXTRACT_AND_ADAPT
+IT-OPTIMIZE-003 | Geometry simplification and protected detail | [tools/optimize/geometry.rs](../../tools/optimize/geometry.rs) | EXTRACT_AND_ADAPT
 IT-OPTIMIZE-004 | tools/optimize main | [tools/optimize/main.rs](../../tools/optimize/main.rs) | EXTRACT_AND_ADAPT
 IT-OPTIMIZE-005 | tools/optimize mod | [tools/optimize/mod.rs](../../tools/optimize/mod.rs) | EXTRACT_AND_ADAPT
 IT-OPTIMIZE-006 | Optimize • Rocketbox Pack | [tools/optimize/rocketbox_pack.py](../../tools/optimize/rocketbox_pack.py) | EXTRACT_AND_ADAPT
-IT-OPTIMIZE-007 | Optimize • Textures | [tools/optimize/textures.rs](../../tools/optimize/textures.rs) | EXTRACT_AND_ADAPT
+IT-OPTIMIZE-007 | Texture processing by role | [tools/optimize/textures.rs](../../tools/optimize/textures.rs) | EXTRACT_AND_ADAPT
 IT-WEB-001 | Bench • Job | [browser/bench/job.ts](../../browser/bench/job.ts) | EXTRACT_AND_ADAPT
 IT-WEB-002 | Bench • Page | [browser/bench/page.ts](../../browser/bench/page.ts) | EXTRACT_AND_ADAPT
 IT-WEB-003 | Bench • Run | [browser/bench/run.ts](../../browser/bench/run.ts) | EXTRACT_AND_ADAPT
@@ -86,6 +87,7 @@ IT-WEB-008 | Src • Preview | [browser/src/preview.ts](../../browser/src/previe
 IT-WEB-009 | Src • Worker | [browser/src/worker.ts](../../browser/src/worker.ts) | EXTRACT_AND_ADAPT
 IT-WEB-010 | Src • Allocator | [browser/wasm/src/allocator.rs](../../browser/wasm/src/allocator.rs) | EXTRACT_AND_ADAPT
 IT-WEB-011 | browser/wasm/src lib | [browser/wasm/src/lib.rs](../../browser/wasm/src/lib.rs) | EXTRACT_AND_ADAPT
+IT-WEB-012 | Build browser and benchmark entry points | [browser/vite.config.ts](../../browser/vite.config.ts) | EXTRACT_AND_ADAPT
 IT-BODIES-001 | Generators • Body Parts | [tools/generators/body_parts.py](../../tools/generators/body_parts.py) | EXTRACT_AND_ADAPT
 IT-BODIES-002 | Generators • Face Parts | [tools/generators/face_parts.py](../../tools/generators/face_parts.py) | EXTRACT_AND_ADAPT
 IT-BODIES-003 | Body archetypes and morph targets | [tools/generators/gen_canonical_v1.py](../../tools/generators/gen_canonical_v1.py) | EXTRACT_AND_ADAPT
@@ -99,8 +101,8 @@ IT-ASSEMBLY-002 | Body-region masking | [src/canonical.rs](../../src/canonical.r
 IT-ASSEMBLY-003 | Prop socket attachment | [src/canonical.rs](../../src/canonical.rs) | EXTRACT_AND_ADAPT
 IT-ASSEMBLY-004 | Body morph weights and proportions | [src/canonical.rs](../../src/canonical.rs) | EXTRACT_AND_ADAPT
 IT-ASSEMBLY-005 | Canonical • Diagnostics | [src/canonical/diagnostics.rs](../../src/canonical/diagnostics.rs) | EXTRACT_AND_ADAPT
-IT-ASSEMBLY-006 | Canonical • Model | [src/canonical/model.rs](../../src/canonical/model.rs) | EXTRACT_AND_ADAPT
-IT-ASSEMBLY-007 | Canonical • Playback | [src/canonical/playback.rs](../../src/canonical/playback.rs) | EXTRACT_AND_ADAPT
+IT-ASSEMBLY-006 | Model switching and safe disposal of pending attachments | [src/canonical/model.rs](../../src/canonical/model.rs) | EXTRACT_AND_ADAPT
+IT-ASSEMBLY-007 | Canonical clip sampling and pose restoration | [src/canonical/playback.rs](../../src/canonical/playback.rs) | EXTRACT_AND_ADAPT
 IT-ASSEMBLY-008 | Canonical • Poses | [src/canonical/poses.rs](../../src/canonical/poses.rs) | EXTRACT_AND_ADAPT
 IT-ASSEMBLY-009 | Canonical • Presets | [src/canonical/presets.rs](../../src/canonical/presets.rs) | EXTRACT_AND_ADAPT
 IT-ASSEMBLY-010 | Src • Humanoid | [src/humanoid.rs](../../src/humanoid.rs) | EXTRACT_AND_ADAPT
@@ -110,13 +112,13 @@ IT-SCORE-001 | Viseme interpolation and speech timing | [src/performance.rs](../
 IT-SCORE-002 | Performance serialization and playback | [src/performance.rs](../../src/performance.rs) | EXTRACT_AND_ADAPT
 IT-SCORE-003 | Expression tracks and facial limits | [src/performance.rs](../../src/performance.rs) | EXTRACT_AND_ADAPT
 IT-SCORE-004 | Performance • Channels | [src/performance/channels.rs](../../src/performance/channels.rs) | EXTRACT_AND_ADAPT
-IT-SCORE-005 | Performance • Gaze | [src/performance/gaze.rs](../../src/performance/gaze.rs) | EXTRACT_AND_ADAPT
+IT-SCORE-005 | Actor, camera and prop gaze targets | [src/performance/gaze.rs](../../src/performance/gaze.rs) | EXTRACT_AND_ADAPT
 IT-SCORE-006 | Performance • Gestures | [src/performance/gestures.rs](../../src/performance/gestures.rs) | EXTRACT_AND_ADAPT
-IT-SCORE-007 | Performance • Material Slots | [src/performance/material_slots.rs](../../src/performance/material_slots.rs) | EXTRACT_AND_ADAPT
+IT-SCORE-007 | Material slot overrides | [src/performance/material_slots.rs](../../src/performance/material_slots.rs) | EXTRACT_AND_ADAPT
 IT-SCORE-008 | Performance • Region | [src/performance/region.rs](../../src/performance/region.rs) | EXTRACT_AND_ADAPT
 IT-SCORE-009 | Performance • Reliability | [src/performance/reliability.rs](../../src/performance/reliability.rs) | EXTRACT_AND_ADAPT
 IT-SCORE-010 | Performance • Texture Replacement | [src/performance/texture_replacement.rs](../../src/performance/texture_replacement.rs) | EXTRACT_AND_ADAPT
-IT-CONTACT-001 | Src • Constraints | [src/constraints.rs](../../src/constraints.rs) | EXTRACT_AND_ADAPT
+IT-CONTACT-001 | Reach limits, IK and contact constraints | [src/constraints.rs](../../src/constraints.rs) | EXTRACT_AND_ADAPT
 IT-CONTACT-002 | Src • Hands | [src/hands.rs](../../src/hands.rs) | EXTRACT_AND_ADAPT
 IT-CONTACT-003 | Hands • Grip | [src/hands/grip.rs](../../src/hands/grip.rs) | EXTRACT_AND_ADAPT
 IT-CONTACT-004 | Object pickup and release | [src/hands/interact.rs](../../src/hands/interact.rs) | EXTRACT_AND_ADAPT
@@ -134,7 +136,7 @@ IT-STAGE-009 | Cuts • Files | [src/cuts/files.rs](../../src/cuts/files.rs) | R
 IT-STAGE-010 | Cuts • Labels | [src/cuts/labels.rs](../../src/cuts/labels.rs) | REIMPLEMENT
 IT-STAGE-011 | Cuts • Notes | [src/cuts/notes.rs](../../src/cuts/notes.rs) | REIMPLEMENT
 IT-STAGE-012 | Cuts • Order | [src/cuts/order.rs](../../src/cuts/order.rs) | REIMPLEMENT
-IT-STAGE-013 | Cuts • Otio | [src/cuts/otio.rs](../../src/cuts/otio.rs) | REIMPLEMENT
+IT-STAGE-013 | OpenTimelineIO interchange | [src/cuts/otio.rs](../../src/cuts/otio.rs) | REIMPLEMENT
 IT-STAGE-014 | Cuts • Scenes | [src/cuts/scenes.rs](../../src/cuts/scenes.rs) | REIMPLEMENT
 IT-STAGE-015 | Cuts • Sheet | [src/cuts/sheet.rs](../../src/cuts/sheet.rs) | REIMPLEMENT
 IT-STAGE-016 | Cuts • Spread | [src/cuts/spread.rs](../../src/cuts/spread.rs) | REIMPLEMENT
@@ -150,7 +152,7 @@ IT-CAPTURE-001 | Rendering and capture readiness | [src/capture.rs](../../src/ca
 IT-CAPTURE-002 | Capture • Cel | [src/capture/cel.rs](../../src/capture/cel.rs) | REIMPLEMENT
 IT-CAPTURE-003 | Capture • Depth Pass | [src/capture/depth_pass.rs](../../src/capture/depth_pass.rs) | REIMPLEMENT
 IT-CAPTURE-004 | Capture • Draw Order | [src/capture/draw_order.rs](../../src/capture/draw_order.rs) | REIMPLEMENT
-IT-CAPTURE-005 | Capture • Export | [src/capture/export.rs](../../src/capture/export.rs) | REIMPLEMENT
+IT-CAPTURE-005 | Overlapped frame export and timeout recovery | [src/capture/export.rs](../../src/capture/export.rs) | REIMPLEMENT
 IT-CAPTURE-006 | Capture • Inputs | [src/capture/inputs.rs](../../src/capture/inputs.rs) | REIMPLEMENT
 IT-CAPTURE-007 | Capture • Publish | [src/capture/publish.rs](../../src/capture/publish.rs) | REIMPLEMENT
 IT-CAPTURE-008 | Capture • Semantic Id Pass | [src/capture/semantic_id_pass.rs](../../src/capture/semantic_id_pass.rs) | REIMPLEMENT

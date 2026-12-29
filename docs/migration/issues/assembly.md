@@ -26,3 +26,7 @@ Slots advertised by metadata are claims. Validate the actual joint names and inv
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include generated catalog and compatible garments. Related tests include canonical/tests, model_report/tests. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [src/canonical/model.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/src/canonical/model.rs) (`a_body_can_be_replaced_while_its_parts_load`). Use [the editor fixture](../fixtures/editor.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

@@ -23,3 +23,7 @@ Grip parsing builds prop shapes, hand targets and hold windows. Resolve moving p
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include phone and baton, skinned hands. Related tests include constraints/tests, hands, palm_grip, two_hands. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [src/constraints/tests.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/src/constraints/tests.rs) (`a_prop_is_picked_up_passed_on_and_put_down`). Use [the handoff fixture](../fixtures/handoff.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

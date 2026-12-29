@@ -1,6 +1,6 @@
 # Read optional palm depth from model tags
 
-IT-PALM • IT-PALM-001 through IT-PALM-001 • Step 1 • Requires only the baseline.
+IT-PALM • IT-PALM-001 • Step 1 • Requires only the baseline.
 
 Il Teatrino `6309cab4e6bf47d47ec596f73392b9c1f7658693` → scene-cli `1668a5e1d1a165e1baa7cbc9a555ffe9bfcd602b`. Preserve this behavior before retirement. The destination ignores the optional depth.
 
@@ -18,3 +18,7 @@ RigProfile::from_tag deserializes rig.palm_depth_m as optional metres. The gener
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include synthetic rig tags. Related tests include model. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [crates/core/src/hand.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/crates/core/src/hand.rs) (`a_model_can_say_how_deep_its_palm_is`). Use [the solvers fixture](../fixtures/solvers.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.

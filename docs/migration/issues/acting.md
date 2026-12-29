@@ -18,9 +18,13 @@ Gaze uses head-local +Z and radians. Gesture::bends supplies digit targets. Shap
 
 ## Implementation and acceptance
 
-1. Review [#3](https://github.com/Israel-Laguan/scene-cli/issues/3) [#5](https://github.com/Israel-Laguan/scene-cli/issues/5). Extend overlapping work there. Reproduce the source with `cargo test --locked -p ragatta-core` in its own checkout.
+1. Review [#3](https://github.com/Israel-Laguan/scene-cli/issues/3) [#5](https://github.com/Israel-Laguan/scene-cli/issues/5). Extend overlapping work there. Reproduce the source with `cargo test --locked -p core` in its own checkout.
 2. Use [patches/acting.patch](../patches/acting.patch) (APPLIES_AND_TESTED). Check with git apply --check then apply in an isolated branch. Target `crates/ragatta-core/src`. Review [dependencies](../dependency-map.md) and the [full symbol index](../feature-inventory.json).
 3. Add destination tests before wiring consumers. Replay solvers.json. Compare alternating frame seeks, unreachable IK and wide prop contacts. Preserve playback exports.
 4. Run the affected destination suites and compare results to the pinned source. Reject silent changes to existing scene JSON or CLI behavior.
 
 Inputs and risks include synthetic shapes and joints. Related tests include core. Use [fixtures](../regression-matrix.md) and report any missing inputs. Keep attribution and avoid distributing external models. No editor dependency in the portable core, repository replacement or speculative anatomy modules.
+
+## Regression evidence
+
+Start with [crates/core/src/grasp.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/crates/core/src/grasp.rs) (`a_handle_lies_in_the_palm_and_every_digit_touches_it`). Use [the solvers fixture](../fixtures/solvers.json) for context. Fetch the preservation branch or its bundle for the migration files. The source baseline predates those files.
