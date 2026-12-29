@@ -100,9 +100,9 @@ The mesh changes only with `--simplify`. It reduces mostly the body, and the sea
 
 ```text
 il_teatrino_humanoid_v1_mg_lod0.glb — midground
-  size: 2.16 MB to 0.80 MB, textures included
-  triangles: 21496 to 12540
-  lossy: mesh: body 16376 to 8188 triangles, head and hands 5120 to 4352, about 0.9 mm
+  size: 2.33 MB to 0.89 MB, textures included
+  triangles: 23496 to 13930
+  lossy: mesh: body 17276 to 8638 triangles, head and hands 6220 to 5292, about 1.0 mm
 ```
 
 Use `--dry-run` to see the losses first and `--json` for the full reports before and after. The export is refused if:

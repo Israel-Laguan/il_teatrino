@@ -15,6 +15,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from tools.generators import body_parts, face_parts, hair_parts
+
 
 def generate_mannequin_matte_texture(tex_dir: Path) -> bytes:
     """Generate a 512x512 2x2-atlas alabaster/ivory-stone polished matte PNG."""
@@ -25,11 +27,13 @@ def generate_mannequin_matte_texture(tex_dir: Path) -> bytes:
     sub_y = np.linspace(-1.0, 1.0, 256, dtype=np.float32)[:, None]
     sub_x = np.linspace(-1.0, 1.0, 256, dtype=np.float32)[None, :]
     # Subtle studio vertical + horizontal highlight
-    grad = -sub_y * 10.0 - (sub_x ** 2) * 5.0
+    # Only on the head, down to the neck, so that no line shows where two parts of the body meet
+    grad = (-sub_y * 10.0 - (sub_x ** 2) * 5.0) * np.clip((0.62 - sub_y) / 0.3, 0.0, 1.0)
     for qy, qx in [(0, 0), (0, 256), (256, 0), (256, 256)]:
         arr[qy:qy + 256, qx:qx + 256, 0] = np.clip(base_rgb[0] + grad, 0, 255)
         arr[qy:qy + 256, qx:qx + 256, 1] = np.clip(base_rgb[1] + grad, 0, 255)
         arr[qy:qy + 256, qx:qx + 256, 2] = np.clip(base_rgb[2] + grad, 0, 255)
+        grad = np.zeros_like(grad)
     out = tex_dir / "skin_mannequin_matte.png"
     Image.fromarray(arr.astype(np.uint8), mode="RGB").save(out)
     return out.read_bytes()
@@ -206,8 +210,10 @@ def make_loft_np(rings, axis, segs, uv_rect, joint_index, cap_bottom=True, cap_t
 def merge_lofts_np(lofts, uv_rect, joint_index):
     vs, ns, uvs, js, ws, idxs = [], [], [], [], [], []
     offset = 0
-    for rings, axis, segs, cap_b, cap_t in lofts:
+    for rings, axis, segs, cap_b, cap_t, *finish in lofts:
         v, n, uv, j, w, idx = make_loft_np(rings, axis, segs, uv_rect, joint_index, cap_b, cap_t)
+        if finish:
+            v, n, j, w = finish[0](v, n, j, w, joint_index)
         vs.append(v)
         ns.append(n)
         uvs.append(uv)
@@ -227,17 +233,28 @@ def merge_lofts_np(lofts, uv_rect, joint_index):
     )
 
 
-def make_mannequin_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, hand_d, sign, jname, detail):
+def morph_deltas(lofts, morphed, verts, joint_index):
+    """How far each vertex of the merged `lofts` goes when they become `morphed`."""
+    out, start = [], 0
+    for base, other in zip(lofts, morphed, strict=True):
+        own = make_loft_np(*other[:3], (0, 0, 1, 1), joint_index, *other[3:5])[0] - make_loft_np(*base[:3], (0, 0, 1, 1), joint_index, *base[3:5])[0]
+        points = verts[start:start + len(own)].astype(float)
+        out.append(base[5].morph(points, own, other[5]) if len(base) > 5 else own)
+        start += len(own)
+    return np.concatenate(out).astype(np.float32)
+
+
+def make_mannequin_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, hand_d, sign, jname, detail, wrist, segs):
     """Build sculpted studio-mannequin 5-finger hand with palm tilted ~38 deg so all digits read clearly from front/3-4."""
     axis = "+X" if sign > 0 else "-X"
     lofts = []
 
     # 1. Contoured palm
     n_palm = 9 if detail == "lod0" else 5
-    s_palm = 14 if detail == "lod0" else 10
     p_len = hand_len * 0.56
     palm_ctrl = [
-        (wrist_x - hand_r * 0.28, 0.56, 0.62),
+        # The first ring is the last one of the forearm.
+        (wrist_x, wrist[0] / hand_r, wrist[1] / hand_d),
         (wrist_x + p_len * 0.25, 0.72, 0.88),
         (wrist_x + p_len * 0.65, 0.66, 1.04),
         (wrist_x + p_len * 0.96, 0.54, 0.98),
@@ -245,10 +262,10 @@ def make_mannequin_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, h
     ]
     ps = sample_cubic_profile(palm_ctrl, n_palm)
     palm_rings = [
-        ([sign * xx, shoulder_y - 0.004 * (i / max(n_palm - 1, 1)), chest_z], max(hand_r * rt, 0.002), max(hand_d * rd, 0.002), i / max(n_palm - 1, 1), [(jname, 1.0)])
+        ([sign * xx, shoulder_y - 0.004 * (i / max(n_palm - 1, 1)), chest_z], max(hand_d * rd, 0.002), max(hand_r * rt, 0.002), i / max(n_palm - 1, 1), [(jname, 1.0)])
         for i, (xx, rt, rd) in enumerate(ps)
     ]
-    lofts.append((palm_rings, axis, s_palm, True, True))
+    lofts.append((palm_rings, axis, segs, True, True))
 
     # 2. Opposing thumb (angled forward +Z and downward -Y for clear silhouette)
     n_th = 6 if detail == "lod0" else 4
@@ -310,16 +327,40 @@ def make_mannequin_finger_hand(wrist_x, shoulder_y, chest_z, hand_len, hand_r, h
     return lofts
 
 
-def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None, pad_torso=0.0, pad_limb=0.0):
+def face_relief(height, strength, half_width=1.0, neck=0.0, nape_least=0.0):
+    """Brows, eye sockets, cheekbones and chin on the front of a head ring. `height` goes from 0 at the chin to 1 at the crown.
+
+    Behind the chin, a ring is at least as wide and as deep as the neck that goes into it.
+    """
+    wider = max(neck / half_width - 1.0, 0.0)
+    bump = lambda at, width: math.exp(-(((height - at) / width) ** 2))
+
+    def fn(theta, du, dv):
+        front = np.maximum(np.cos(theta), 0.0)
+        pair = lambda at, width: np.exp(-(((theta - at) / width) ** 2)) + np.exp(-(((theta + at) / width) ** 2))
+        brow = bump(0.745, 0.055) * front**2.2 * 0.0040
+        socket = bump(0.61, 0.075) * pair(0.42, 0.26) * 0.0056
+        cheek = bump(0.43, 0.090) * pair(0.68, 0.30) * 0.0050
+        chin = bump(0.07, 0.070) * front**2.8 * 0.0045
+        # The back of the head draws in towards the neck.
+        nape = 1.0 - 0.30 * float(np.clip((0.42 - height) / 0.42, 0.0, 1.0)) ** 1.3 * float(np.clip(1.0 + height / 0.25, 0.0, 1.0))
+        nape = max(nape, nape_least)
+        du = du * (1.0 + wider * body_parts.ease(np.cos(theta), 0.45, -0.25))
+        return du, np.where(dv < 0.0, dv * nape, dv) + strength * (brow - socket + cheek + chin)
+
+    return fn
+
+
+def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None, pad_torso=0.0, pad_limb=0.0, relief=0.8, hem=False):
     """Build seamless anatomical high-poly loft definitions for all 8 `body_*` regions."""
     wp = rig["world_pos"]
     m = morph_scales_fn(morph_mode)
 
     if detail == "lod0":
-        s_core, s_limb, s_hand, s_foot = 40, 32, 24, 24
-        n_head, n_torso, n_uarm, n_farm, n_hand, n_thigh, n_shin, n_foot = 32, 34, 22, 20, 14, 24, 24, 16
+        s_core, s_limb, s_foot = 44, 32, 24
+        n_head, n_torso, n_uarm, n_farm, n_hand, n_thigh, n_shin, n_foot = 32, 40, 22, 20, 14, 24, 24, 18
     else:  # lod1 (smooth mid)
-        s_core, s_limb, s_hand, s_foot = 22, 18, 14, 14
+        s_core, s_limb, s_foot = 24, 18, 14
         n_head, n_torso, n_uarm, n_farm, n_hand, n_thigh, n_shin, n_foot = 16, 18, 12, 11, 9, 13, 13, 10
 
     foot_y = spec.foot_h
@@ -340,32 +381,42 @@ def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None,
     head_center_y = head_y + spec.head_h * 0.45
     head_bot_y = head_center_y - spec.head_h * 0.50
     head_top_y = head_center_y + spec.head_h * 0.50
-    head_cz = spec.head_z + 0.01
+    # Every offset grows with the head, so parts scaled by `head_scale` fit all bodies.
+    deep = spec.head_d / 0.19
+    head_cz = spec.head_z + 0.01 * deep
     hr_w = spec.head_w * 0.50
     hr_d = spec.head_d * 0.50
     nr_w = spec.neck_w * 0.50 * m["neck"]
     nr_d = spec.neck_d * 0.50 * m["neck"]
 
+    # The neck leans from the chest to the head. On a body with hardly any neck, it ends where the jaw begins.
+    high = shoulder_y + (neck_y - shoulder_y) * 0.45
+    lean = lambda y: spec.chest_z + (spec.neck_z - spec.chest_z) * min(max((y - high) / (neck_y + spec.neck_h * 0.5 - high), 0.0), 1.0)
+    neck_end = min(neck_y + spec.neck_h * 0.68, head_bot_y - 0.012 * deep)
+    neck_base = min(neck_y - min(0.025, spec.neck_h * 0.25), neck_end - spec.neck_h * 0.4)
+
     # Control points: (y, z, rx, rz, w_head)
     head_ctrl = [
-        (neck_y - 0.025, spec.neck_z, nr_w * 1.24, nr_d * 1.18, 0.0),
-        (neck_y + spec.neck_h * 0.35, spec.neck_z, nr_w * 0.96, nr_d * 0.96, 0.1),
-        (neck_y + spec.neck_h * 0.85, (spec.neck_z + head_cz) * 0.5, nr_w * 0.98, nr_d * 1.00, 0.5),
-        (head_bot_y + m["chin_dy"], head_cz + m["chin_dz"] + m["subchin"] * 0.7, hr_w * 0.48 * m["head_w_jaw"], hr_d * 0.46 + m["subchin"] * 0.5, 1.0),
-        (head_bot_y + spec.head_h * 0.10 + m["chin_dy"] * 0.4, head_cz + m["chin_dz"] * 0.4 + m["subchin"] * 0.4, hr_w * 0.76 * m["head_w_jaw"], hr_d * 0.80 + m["subchin"] * 0.4, 1.0),
-        (head_bot_y + spec.head_h * 0.28, head_cz + 0.005, hr_w * 0.92 * m["head_w_mid"], hr_d * 0.95 * m["head_d_mid"], 1.0),
-        (head_bot_y + spec.head_h * 0.48, head_cz + 0.006, hr_w * 1.00 * m["head_w_mid"], hr_d * 0.99 * m["head_d_mid"], 1.0),
-        (head_bot_y + spec.head_h * 0.66, head_cz + 0.002, hr_w * 1.01 * m["head_w_up"], hr_d * 1.00, 1.0),
-        (head_bot_y + spec.head_h * 0.84, head_cz - 0.006, hr_w * 0.86 * m["head_w_up"], hr_d * 0.88, 1.0),
-        (head_bot_y + spec.head_h * 0.95, head_cz - 0.010, hr_w * 0.56 * m["head_w_up"], hr_d * 0.58, 1.0),
-        (head_top_y + 0.004, head_cz - 0.010, hr_w * 0.12, hr_d * 0.12, 1.0),
+        (neck_base, lean(neck_base), nr_w * 1.08, nr_d * 1.04, 0.0),
+        ((neck_base + neck_end) * 0.5, lean((neck_base + neck_end) * 0.5), nr_w * 0.96, nr_d * 0.96, 0.1),
+        (neck_end, spec.neck_z * 0.6 + head_cz * 0.4, nr_w * 0.96, nr_d * 0.98, 0.5),
+        (max(head_bot_y + m["chin_dy"], neck_end + 0.002), head_cz + m["chin_dz"] + m["subchin"] * 0.7, hr_w * 0.48 * m["head_w_jaw"], hr_d * 0.46 + m["subchin"] * 0.5, 1.0),
+        (head_bot_y + spec.head_h * 0.10 + m["chin_dy"] * 0.4, head_cz + m["chin_dz"] * 0.4 + m["subchin"] * 0.12, hr_w * 0.76 * m["head_w_jaw"], hr_d * 0.80 + m["subchin"] * 0.12, 1.0),
+        (head_bot_y + spec.head_h * 0.28, head_cz + 0.005 * deep, hr_w * 0.92 * m["head_w_mid"], hr_d * 0.95 * m["head_d_mid"], 1.0),
+        (head_bot_y + spec.head_h * 0.48, head_cz + 0.006 * deep, hr_w * 1.00 * m["head_w_mid"], hr_d * 0.99 * m["head_d_mid"], 1.0),
+        (head_bot_y + spec.head_h * 0.66, head_cz + 0.002 * deep, hr_w * 1.01 * m["head_w_up"], hr_d * 1.00, 1.0),
+        (head_bot_y + spec.head_h * 0.84, head_cz - 0.006 * deep, hr_w * 0.86 * m["head_w_up"], hr_d * 0.88, 1.0),
+        (head_bot_y + spec.head_h * 0.95, head_cz - 0.010 * deep, hr_w * 0.55 * m["head_w_up"], hr_d * 0.57, 1.0),
+        (head_bot_y + spec.head_h * 0.988, head_cz - 0.010 * deep, hr_w * 0.27, hr_d * 0.28, 1.0),
+        (head_top_y, head_cz - 0.010 * deep, hr_w * 0.06, hr_d * 0.06, 1.0),
     ]
     head_samples = sample_cubic_profile(head_ctrl, n_head)
     head_rings = []
     for i, (yy, zz, rx, rz, wh) in enumerate(head_samples):
         v_loc = i / (n_head - 1)
         wh = float(np.clip(wh, 0.0, 1.0))
-        head_rings.append(([0.0, yy, zz], max(rx, 0.002), max(rz, 0.002), v_loc, [("head", wh), ("neck", 1.0 - wh)]))
+        # For a +Y loft, U points along Z and V points along X.
+        head_rings.append(([0.0, yy, zz], max(rz, 0.002), max(rx, 0.002), v_loc, [("head", wh), ("neck", 1.0 - wh)], face_relief((yy - head_bot_y) / spec.head_h, relief * deep, max(rx, 0.002), nr_w * 0.98 if yy < head_bot_y + spec.head_h * 0.3 else 0.0, (zz - spec.neck_z * 0.6 - head_cz * 0.4 + nr_d) / max(rz, 0.002) if yy < head_bot_y + spec.head_h * 0.12 else 0.0)))
 
     ears = []
     ear_y, ear_z = head_bot_y + spec.head_h * 0.55, head_cz - 0.01
@@ -409,23 +460,33 @@ def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None,
             return du, dv
         return fn
 
-    t_bot = hip_y - spec.pelvis_h * 0.22
-    t_top = neck_y + 0.018
+    up = neck_y - shoulder_y
+    # The body ends in a broad dome between the legs, and a top in an open hem that hangs around them.
+    around = max(pelv_rx, hip_x + (spec.thigh_t * 0.56) * m["thigh"] + pad_limb), max(pelv_rz, (spec.thigh_t * 0.60) * m["thigh"] + pad_limb)
+    dome = spec.thigh_t * 0.44
     # (y, z, rx, rz, w_spine, w_chest, bust_f, hump_f, belly_f, glute_f)
-    torso_ctrl = [
-        (t_bot, 0.0, pelv_rx * (0.72 if pad_torso > 0.0 else 0.48), pelv_rz * (0.72 if pad_torso > 0.0 else 0.48), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-        (hip_y, 0.0, pelv_rx * 0.96, pelv_rz * 0.98, 0.0, 0.0, 0.0, 0.0, belly_z * 0.2, 0.024),
+    torso_ctrl = [(hip_y - spec.thigh_t * 0.55, 0.0, around[0] * 1.02, around[1] * 1.04, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)] if hem else []
+    torso_ctrl += [
+        (hip_y, 0.0, *(around if hem else (pelv_rx * 0.96, pelv_rz * 0.98)), 0.0, 0.0, 0.0, 0.0, belly_z * 0.2, 0.024),
         (pelvis_y + spec.pelvis_h * 0.35, m["torso_z"] * 0.3, pelv_rx * 1.04, pelv_rz * 1.02, 0.2, 0.0, 0.0, 0.0, belly_z * 0.5, 0.018),
         (spine_y + spec.spine_h * 0.22, spec.spine_z + m["torso_z"], waist_rx * 0.95, waist_rz * 0.96, 1.0, 0.0, 0.0, 0.0, belly_z * 1.0, 0.0),
         (spine_y + spec.spine_h * 0.72, spec.spine_z + m["torso_z"] * 0.6, (waist_rx + chest_rx) * 0.48, (waist_rz + chest_rz) * 0.49, 0.7, 0.3, bust_z * 0.15, hump_z * 0.2, belly_z * 0.5, 0.0),
         (chest_y + spec.chest_h * 0.26, spec.chest_z, chest_rx * 0.96, chest_rz * 0.99, 0.1, 0.9, bust_z * 0.85, hump_z * 0.8, 0.0, 0.0),
         (chest_y + spec.chest_h * 0.54, spec.chest_z, chest_rx * 1.06, chest_rz * 1.02, 0.0, 1.0, bust_z * 1.00, hump_z * 1.0, 0.0, 0.0),
         (shoulder_y, spec.chest_z, chest_rx * 1.08, chest_rz * 0.92, 0.0, 1.0, bust_z * 0.25, hump_z * 0.6, 0.0, 0.0),
-        (chest_y + spec.chest_h * 0.84, spec.chest_z, chest_rx * 0.80, chest_rz * 0.76, 0.0, 0.85, 0.0, hump_z * 0.3, 0.0, 0.0),
-        (neck_y - 0.005, spec.neck_z, nr_w * 1.18 + pad_torso * 0.4, nr_d * 1.14 + pad_torso * 0.4, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0),
-        (t_top, spec.neck_z, nr_w * 0.92 + pad_torso * 0.2, nr_d * 0.92 + pad_torso * 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        (shoulder_y + up * 0.55, lean(shoulder_y + up * 0.55), chest_rx * 1.00, chest_rz * 0.86, 0.0, 1.0, 0.0, hump_z * 0.4, 0.0, 0.0),
+        # The shoulders slope up to the neck.
+        (neck_y, lean(neck_y), chest_rx * 0.70, max(chest_rz * 0.72, nr_d * 1.1 + pad_torso * 0.5), 0.0, 0.7, 0.0, 0.0, 0.0, 0.0),
+        (neck_y + spec.neck_h * 0.20, lean(neck_y + spec.neck_h * 0.20), nr_w * 1.38 + pad_torso * 0.5, nr_d * 1.20 + pad_torso * 0.4, 0.0, 0.35, 0.0, 0.0, 0.0, 0.0),
+        (neck_y + spec.neck_h * 0.38, lean(neck_y + spec.neck_h * 0.38), nr_w * 0.98 + pad_torso * 0.2, nr_d * 0.94 + pad_torso * 0.2, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0),
+        (neck_y + spec.neck_h * 0.54, spec.neck_z, nr_w * 0.62 + pad_torso * 0.2, nr_d * 0.62 + pad_torso * 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
     ]
     torso_samples = sample_cubic_profile(torso_ctrl, n_torso)
+    if not hem:
+        # Rings of the dome, closer together towards its middle.
+        first, turns = torso_ctrl[0], np.linspace(math.pi * 0.5, 0.0, n_torso // 5 + 1)[:-1]
+        lowest = [(hip_y - dome * math.sin(a), first[1], first[2] * max(math.cos(a), 0.02), first[3] * max(math.cos(a), 0.02), *first[4:-1], first[-1] * math.cos(a)) for a in turns]
+        torso_samples = np.concatenate([lowest, sample_cubic_profile(torso_ctrl, n_torso - len(lowest))])
     torso_rings = []
     for i, row in enumerate(torso_samples):
         yy, zz, rx, rz, ws, wc, fb, bh, fbl, gl = row
@@ -439,32 +500,31 @@ def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None,
         # For a +Y loft, U points along Z and V points along X.
         torso_rings.append(([0.0, yy, zz], max(rz, 0.002), max(rx, 0.002), v_loc, jw, sfn))
 
-    # --- 3/4/5. Seamless Arms & Hands (full overlapping rounded caps, zero air gap) ---
+    # --- 3/4/5. Arms: one tube from the shoulder to the wrist, cut at the elbow ---
     uarm_r = spec.upper_arm_t * 0.50 * m["uarm"] + pad_limb
     farm_r = spec.forearm_t * 0.50 * m["farm"] + pad_limb
     hand_r = spec.hand_t * 0.50
     hand_d = spec.hand_d * 0.50
-
-    def arm_loft(x0, x1, r0, r1, bulge, sign, jname, parent_jname, ov0, ov1, n_rings, blend_p=0.0):
-        axis = "+X" if sign > 0 else "-X"
-        rings = []
-        xs = x0 - ov0
-        xe = x1 + ov1
-        for i in range(n_rings):
-            t = i / (n_rings - 1)
-            xx = sign * (xs + (xe - xs) * t)
-            # Rounded spherical end caps (no sausage pinch)
-            cap = math.sqrt(max(0.05, 1.0 - ((t - 0.5) * 1.92) ** 8))
-            r = (r0 + (r1 - r0) * t + bulge * math.sin(math.pi * t)) * cap
-            wp_w = blend_p * max(0.0, 1.0 - t * 3.5) if parent_jname else 0.0
-            jw = [(jname, 1.0 - wp_w)] + ([(parent_jname, wp_w)] if wp_w > 1e-4 else [])
-            rings.append(([xx, shoulder_y, spec.chest_z], max(r, 0.002), max(r * 0.96, 0.002), t, jw))
-        return (rings, axis, s_limb, True, True)
+    # The same places in every morph, so that each vertex keeps its meaning.
+    uarm_0, farm_0 = spec.upper_arm_t * 0.50, spec.forearm_t * 0.50
+    arm_in = shoulder_x - max(uarm_0 * 1.3, shoulder_x - spec.chest_w * 0.35)
+    arm_ctrl = [
+        # (x, thickness along Z, along Y)
+        (arm_in, uarm_r * 0.55, uarm_r * 0.58),
+        (shoulder_x - uarm_0 * 0.20, uarm_r * 1.10, uarm_r * 1.12),
+        (shoulder_x + uarm_0 * 0.90, uarm_r * 1.16, uarm_r * 1.12),
+        (shoulder_x + (elbow_x - shoulder_x) * 0.52, uarm_r * 1.05, uarm_r * 1.04),
+        (elbow_x - uarm_0 * 0.90, uarm_r * 0.90, uarm_r * 0.88),
+        (elbow_x, (uarm_r * 0.88 + farm_r) * 0.50, (uarm_r * 0.86 + farm_r * 0.98) * 0.50),
+        (elbow_x + (wrist_x - elbow_x) * 0.26, farm_r * 1.13, farm_r * 1.08),
+        (elbow_x + (wrist_x - elbow_x) * 0.70, farm_r * 0.90, farm_r * 0.82),
+        (wrist_x, farm_r * 0.76, farm_r * 0.60),
+    ]
 
     def hand_loft(sign, jname):
         axis = "+X" if sign > 0 else "-X"
         h_ctrl = [
-            (wrist_x - hand_r * 0.30, 0.55, 0.62),
+            (wrist_x, farm_r * 0.60 / hand_r, farm_r * 0.76 / hand_d),
             (wrist_x + spec.hand_len * 0.18, 0.92, 0.92),
             (wrist_x + spec.hand_len * 0.45, 1.02, 1.04),
             (wrist_x + spec.hand_len * 0.72, 0.92, 0.96),
@@ -472,27 +532,39 @@ def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None,
             (wrist_x + spec.hand_len * 1.02, 0.18, 0.22),
         ]
         hs = sample_cubic_profile(h_ctrl, n_hand)
-        rings = []
-        for i, (xx, rt, rd) in enumerate(hs):
-            t = i / (n_hand - 1)
-            rings.append(([sign * xx, shoulder_y, spec.chest_z], max(hand_r * rt, 0.002), max(hand_d * rd, 0.002), t, [(jname, 1.0)]))
-        return (rings, axis, s_hand, True, True)
+        rings = [
+            ([sign * xx, shoulder_y, spec.chest_z], max(hand_d * rd, 0.002), max(hand_r * rt, 0.002), i / (n_hand - 1), [(jname, 1.0)])
+            for i, (xx, rt, rd) in enumerate(hs)
+        ]
+        return (rings, axis, s_limb, True, True)
 
-    # --- 6/7. Seamless Thighs & Shins (full overlapping hip/knee/ankle caps) ---
+    def tube(ctrl, at, centre):
+        """Rings at the places `at` of a limb. `centre` gives the middle of the ring from its values."""
+        return [(centre(a, *row), max(row[0], 0.002), max(row[1], 0.002), 0.0, []) for a, row in zip(at, body_parts.curve(at, ctrl))]
+
+    def limb(rings, axis, side, solids, shade=None):
+        n = len(rings)
+        return ([(*ring[:3], i / (n - 1), *ring[4:]) for i, ring in enumerate(rings)], axis, s_limb, True, True, body.finish(side, solids, shade))
+
+    # --- 6/7. Legs: one tube from inside the pelvis into the foot, cut at the knee ---
     thigh_r = spec.thigh_t * 0.50 * m["thigh"] + pad_limb
     shin_r = spec.shin_t * 0.50 * m["shin"] + pad_limb
-
-    def leg_loft(x, y0, y1, r_top, r_bot, bulge_pos, bulge, jname, ov_bot, ov_top, n_rings):
-        rings = []
-        yb = y0 - ov_bot
-        yt = y1 + ov_top
-        for i in range(n_rings):
-            t = i / (n_rings - 1)
-            yy = yb + (yt - yb) * t
-            cap = math.sqrt(max(0.05, 1.0 - ((t - 0.5) * 1.92) ** 8))
-            r = (r_bot + (r_top - r_bot) * t + bulge * math.exp(-((t - bulge_pos) / 0.28) ** 2)) * cap
-            rings.append(([x, yy, 0.0], max(r, 0.002), max(r * 1.04, 0.002), t, [(jname, 1.0)]))
-        return (rings, "+Y", s_limb, True, True)
+    thigh_0, shin_0 = spec.thigh_t * 0.50, spec.shin_t * 0.50
+    leg_top, leg_end = hip_y + thigh_0 * 1.35, foot_y * 0.42
+    leg_ctrl = [
+        # (y, depth, half width, x, z)
+        (leg_top, thigh_r * 0.55, thigh_r * 0.52, hip_x * 0.64, 0.0),
+        (hip_y + thigh_0 * 0.85, thigh_r * 0.88, thigh_r * 0.80, hip_x * 0.78, 0.0),
+        (hip_y + thigh_0 * 0.35, thigh_r * 1.04, thigh_r * 1.00, hip_x * 0.90, 0.0),
+        (hip_y - thigh_0 * 0.60, thigh_r * 1.12, thigh_r * 1.12, hip_x, 0.0),
+        (hip_y - (hip_y - knee_y) * 0.52, thigh_r * 1.00, thigh_r * 0.99, hip_x, 0.0),
+        (knee_y + thigh_0 * 0.75, thigh_r * 0.82, thigh_r * 0.82, hip_x, 0.0),
+        (knee_y, (thigh_r * 0.78 + shin_r * 0.98) * 0.50, (thigh_r * 0.80 + shin_r * 1.00) * 0.50, hip_x, 0.0),
+        (knee_y - (knee_y - foot_y) * 0.28, shin_r * 1.16, shin_r * 1.10, hip_x, -shin_0 * 0.14),
+        (knee_y - (knee_y - foot_y) * 0.68, shin_r * 0.86, shin_r * 0.84, hip_x, -shin_0 * 0.08),
+        (foot_y + shin_0 * 0.20, shin_r * 0.68, shin_r * 0.64, hip_x, 0.0),
+        (leg_end, shin_r * 0.62, shin_r * 0.58, hip_x, 0.0),
+    ]
 
     # --- 8. Sculpted Feet (flat sole anchored at y=0.0) ---
     def foot_loft(x, jname):
@@ -509,35 +581,67 @@ def build_hp_regions(spec, rig, morph_scales_fn, detail="lod0", morph_mode=None,
             hy = max(spec.foot_h * 0.50 * rh, 0.002)
             # U is +Y (height), V is -X (width) -> ru = hy, rv = half_w keeps min_y = 0.0
             rings.append(([x, hy, zz], hy, max(spec.foot_w * 0.50 * rw, 0.002), i / (n_foot - 1), [(jname, 1.0)]))
-        return (rings, "+Z", s_foot, True, True)
+        return rings
 
-    # Ensure upper arms seat seamlessly inside the torso shoulder socket on every archetype (including Herculean)
-    uarm_ov0 = max(uarm_r * 1.65, shoulder_x - chest_rx * 0.68)
+    def torso_weights(y):
+        at = np.array([ring[0][1] for ring in torso_rings])
+        return {bone: np.interp(y, at, [dict(ring[4])[bone] for ring in torso_rings]) for bone in ("pelvis", "spine", "chest", "neck")}
+
+    body = body_parts.Body(spec, rig, torso_weights, pad_limb)
+    # The solids are finer than the meshes, so that the shading does not show the rings.
+    fine_torso = [([0.0, row[0], row[1]], max(row[3], 0.002), max(row[2], 0.002), 0.0, [], torso_shape(*(max(v, 0.0) for v in (row[6], row[7], row[8], row[9]))))
+                  for row in sample_cubic_profile(torso_ctrl, 140)]
+    near = spec.upper_arm_t * 0.35
+    torso_solid = body_parts.Solid(fine_torso, (1, 2, 0), near, dome=0.0 if hem else dome)
+    # The neck goes on upwards as it is, without the jaw.
+    only_neck = [ring for ring in head_rings if ring[0][1] <= neck_end + 0.001]
+    neck_solid = body_parts.Solid([*only_neck, ([0.0, head_top_y, only_neck[-1][0][2]], *only_neck[-1][1:])], (1, 2, 0), near)
+    shoulder_k, hip_k, neck_k, ankle_k = spec.upper_arm_t * 0.55, spec.thigh_t * 0.42, spec.neck_w * 0.26, spec.shin_t * 0.40
+    arms, legs, feet, sides = {}, {}, {}, ((1.0, "L"), (-1.0, "R"))
+    upper_at = body_parts.places(arm_in, elbow_x, [(shoulder_x, uarm_0), (elbow_x, uarm_0)], n_uarm)
+    lower_at = body_parts.places(elbow_x, wrist_x, [(elbow_x, uarm_0), (wrist_x, farm_0)], n_farm)
+    thigh_at = body_parts.places(knee_y, leg_top, [(knee_y, shin_0), (hip_y, thigh_0)], n_thigh)
+    shin_at = body_parts.places(leg_end, knee_y, [(knee_y, shin_0), (foot_y, shin_0)], n_shin)
+    for sign, name in sides:
+        middle = lambda x, *_, sign=sign: [sign * x, shoulder_y, spec.chest_z]
+        on_leg = lambda y, _d, _w, x, z, sign=sign: [sign * x, y, z]
+        arms[name] = body_parts.Solid(tube(arm_ctrl, np.linspace(arm_in, wrist_x, 120), middle), (0, 2, 1), near, sign)
+        legs[name] = body_parts.Solid(tube(leg_ctrl, np.linspace(leg_end, leg_top, 160), on_leg), (1, 2, 0), near)
+        feet[name] = body_parts.Solid(foot_loft(sign * hip_x, f"foot.{name}"), (2, 1, 0), near)
+
+    def arm(at, sign, name):
+        return limb(tube(arm_ctrl, at, lambda x, *_: [sign * x, shoulder_y, spec.chest_z]), "+X" if sign > 0 else "-X", sign, [(arms[name], 0), (torso_solid, shoulder_k)])
+
+    def leg(at, sign, name):
+        return limb(tube(leg_ctrl, at, lambda y, _d, _w, x, z: [sign * x, y, z]), "+Y", sign, [(legs[name], 0), (torso_solid, hip_k), (feet[name], ankle_k)])
+
+    def hand(lofts, sign, name):
+        # Only the wrist takes its shading from the arm.
+        shade = lambda p: 1 - body_parts.ease(np.abs(p[:, 0]), wrist_x, wrist_x + spec.hand_len * 0.34)
+        return [(*loft, body_parts.Hand(body, sign, [(arms[name], 0)], shade)) for loft in lofts]
+
+    wrist = arm_ctrl[-1][2], arm_ctrl[-1][1]
+    torso_all = [(torso_solid, 0), (neck_solid, neck_k)] + [(arms[n], shoulder_k) for n in "LR"] + ([] if hem else [(legs[n], hip_k) for n in "LR"])
+    at_neck = lambda p: 1 - body_parts.ease(p[:, 1], neck_base + (neck_end - neck_base) * 0.75, neck_end)
+    at_ankle = lambda p: body_parts.ease(p[:, 1], foot_y * 0.45, foot_y * 0.75) * (1 - body_parts.ease(p[:, 2], shin_r * 1.2, shin_r * 2.4))
     return {
-        "body_head": [(head_rings, "+Y", s_core, True, True)] + ears,
-        "body_torso": [(torso_rings, "+Y", s_core, True, True)],
-        "body_upper_arms": [
-            arm_loft(shoulder_x, elbow_x, uarm_r * 1.12, uarm_r * 0.88, uarm_r * 0.14, 1.0, "upper_arm.L", "chest", uarm_ov0, uarm_r * 0.35, n_uarm, blend_p=0.35),
-            arm_loft(shoulder_x, elbow_x, uarm_r * 1.12, uarm_r * 0.88, uarm_r * 0.14, -1.0, "upper_arm.R", "chest", uarm_ov0, uarm_r * 0.35, n_uarm, blend_p=0.35),
+        "body_head": [(head_rings, "+Y", s_core, True, True, body.neck([(neck_solid, 0), (torso_solid, neck_k)], at_neck, neck_end))] + ears,
+        "body_torso": [(torso_rings, "+Y", s_core, True, True, body.finish(0, torso_all))],
+        "body_upper_arms": [arm(upper_at, *side) for side in sides],
+        "body_lower_arms": [arm(lower_at, *side) for side in sides],
+        "body_hands": hand([hand_loft(1.0, "hand.L")], 1.0, "L") + hand([hand_loft(-1.0, "hand.R")], -1.0, "R"),
+        "body_hands_fingers": [
+            loft for sign, name in sides for loft in
+            hand(make_mannequin_finger_hand(wrist_x, shoulder_y, spec.chest_z, spec.hand_len, hand_r, hand_d, sign, f"hand.{name}", detail, wrist, s_limb), sign, name)
         ],
-        "body_lower_arms": [
-            arm_loft(elbow_x, wrist_x, farm_r * 1.08, farm_r * 0.78, farm_r * 0.12, 1.0, "forearm.L", None, farm_r * 0.35, farm_r * 0.25, n_farm),
-            arm_loft(elbow_x, wrist_x, farm_r * 1.08, farm_r * 0.78, farm_r * 0.12, -1.0, "forearm.R", None, farm_r * 0.35, farm_r * 0.25, n_farm),
+        "body_upper_legs": [leg(thigh_at, *side) for side in sides],
+        "body_lower_legs": [leg(shin_at, *side) for side in sides],
+        "body_feet": [
+            (foot_loft(sign * hip_x, f"foot.{name}"), "+Z", s_foot, True, True, body.finish(sign, [(feet[name], 0), (legs[name], ankle_k)], at_ankle)) for sign, name in sides
         ],
-        "body_hands": [hand_loft(1.0, "hand.L"), hand_loft(-1.0, "hand.R")],
-        "body_hands_fingers": (
-            make_mannequin_finger_hand(wrist_x, shoulder_y, spec.chest_z, spec.hand_len, hand_r, hand_d, 1.0, "hand.L", detail)
-            + make_mannequin_finger_hand(wrist_x, shoulder_y, spec.chest_z, spec.hand_len, hand_r, hand_d, -1.0, "hand.R", detail)
-        ),
-        "body_upper_legs": [
-            leg_loft(hip_x, knee_y, hip_y, thigh_r * 1.12, thigh_r * 0.80, 0.65, thigh_r * 0.10, "thigh.L", thigh_r * 0.35, thigh_r * 0.70, n_thigh),
-            leg_loft(-hip_x, knee_y, hip_y, thigh_r * 1.12, thigh_r * 0.80, 0.65, thigh_r * 0.10, "thigh.R", thigh_r * 0.35, thigh_r * 0.70, n_thigh),
-        ],
-        "body_lower_legs": [
-            leg_loft(hip_x, foot_y, knee_y, shin_r * 1.06, shin_r * 0.68, 0.62, shin_r * 0.22, "shin.L", shin_r * 0.20, shin_r * 0.35, n_shin),
-            leg_loft(-hip_x, foot_y, knee_y, shin_r * 1.06, shin_r * 0.68, 0.62, shin_r * 0.22, "shin.R", shin_r * 0.20, shin_r * 0.35, n_shin),
-        ],
-        "body_feet": [foot_loft(hip_x, "foot.L"), foot_loft(-hip_x, "foot.R")],
+        # For hands that another package makes.
+        "hand": hand,
+        "wrist": (wrist, s_limb),
     }
 
 
@@ -675,8 +779,7 @@ def _write_body_glb(path, spec, rig, extras_tag, detail, helpers, morph_targets=
                 if mt == "hair_length":
                     d_arr = np.zeros_like(verts)
                 else:
-                    mv, _, _, _, _, _ = merge_lofts_np(morphed_regs[mt][rname], uv_rect, joint_index)
-                    d_arr = (mv - verts).astype(np.float32)
+                    d_arr = morph_deltas(lofts, morphed_regs[mt][rname], verts, joint_index)
                 bv = len(chunks)
                 chunks.append(d_arr.tobytes())
                 t_acc = len(accessors)
@@ -775,46 +878,18 @@ def _write_hp_billboard(path, spec, rig, extras_tag, helpers):
 
 
 def _hp_garment_lofts(spec, rig, variant, morph_scales_fn, morph_mode=None):
-    regs = build_hp_regions(spec, rig, morph_scales_fn, detail="lod1", morph_mode=morph_mode, pad_torso=0.040, pad_limb=0.032)
-    if variant == "tunic":
-        torso = list(regs["body_torso"])
-        rings, axis, segs, _, cap_top = torso[0]
-        torso[0] = (rings, axis, segs, False, cap_top)
-        return torso
-    if variant == "jacket":
-        torso = list(regs["body_torso"])
-        rings, axis, segs, _, cap_top = torso[0]
-        torso[0] = (rings, axis, segs, False, cap_top)
-        return torso + list(regs["body_upper_arms"]) + list(regs["body_lower_arms"])
-    wp = rig["world_pos"]
-    hip_y = float(wp["thigh.L"][1])
-    knee_y = float(wp["shin.L"][1])
-    hip_x = float(wp["thigh.L"][0])
-    m = morph_scales_fn(morph_mode)
-    pelv_rx = spec.pelvis_w * 0.50 * m["torso_w"] + 0.040
-    pelv_rz = spec.pelvis_d * 0.50 * m["torso_d"] + 0.040
-    cuff = [
-        # Match the lower garment to the narrow tunic hem, then flare into
-        # the pelvis while it remains tucked beneath the shirt.
-        ([0.0, hip_y - spec.pelvis_h * 0.22, 0.0], pelv_rx * 0.72, pelv_rz * 0.72, 0.0, [("pelvis", 1.0)]),
-        ([0.0, hip_y + spec.pelvis_h * 0.04, 0.0], pelv_rx * 0.78, pelv_rz * 0.78, 0.5, [("pelvis", 1.0)]),
-        ([0.0, hip_y + spec.pelvis_h * 0.30, 0.0], pelv_rx * 0.88, pelv_rz * 0.88, 1.0, [("pelvis", 1.0)]),
-    ]
-    if variant == "trousers":
-        upper_legs = [(*loft[:4], False) for loft in regs["body_upper_legs"]]
-        return [(cuff, "+Y", 20, True, False)] + upper_legs + list(regs["body_lower_legs"])
-    thigh_r = spec.thigh_t * 0.50 * m["thigh"] + 0.020
-    y_bot = hip_y - (hip_y - knee_y) * 0.52
-    lofts = [(cuff, "+Y", 20, True, False)]
-    for sgn, jn in [(1.0, "thigh.L"), (-1.0, "thigh.R")]:
-        sr = []
-        for i in range(8):
-            t = i / 7.0
-            yy = y_bot + (hip_y + 0.03 - y_bot) * t
-            r = thigh_r * (0.94 + 0.14 * t)
-            sr.append(([sgn * hip_x, yy, 0.0], r, r * 1.04, t, [(jn, 1.0)]))
-        lofts.append((sr, "+Y", 18, True, False))
-    return lofts
+    """Clothes are the same tubes as the body, a little wider, so they bend as it does. A top hangs over what is worn below."""
+    top = variant in ("tunic", "jacket")
+    pads = dict(pad_torso=0.040, pad_limb=0.032) if top else dict(pad_torso=0.026, pad_limb=0.020)
+    regs = build_hp_regions(spec, rig, morph_scales_fn, detail="lod1", morph_mode=morph_mode, hem=top, **pads)
+    rings, axis, segs, closed, _, finish = regs["body_torso"][0]
+    if top:
+        torso = [(rings, axis, segs, False, True, finish)]
+        return torso if variant == "tunic" else torso + regs["body_upper_arms"] + regs["body_lower_arms"]
+    waist = float(rig["world_pos"]["spine"][1]) + spec.spine_h * 0.10
+    hips = [([ring for ring in rings if ring[0][1] <= waist], axis, segs, closed, False, finish)]
+    # Shorts cover the whole thigh, because the part of the body below them is hidden.
+    return hips + regs["body_upper_legs"] + (regs["body_lower_legs"] if variant == "trousers" else [])
 
 
 def _write_hp_garment(path, mesh_name, spec, rig, variant, rgba, extras_tag, helpers, morph_targets=None, mat_name=None):
@@ -841,8 +916,7 @@ def _write_hp_garment(path, mesh_name, spec, rig, variant, rgba, extras_tag, hel
             if mt == "hair_length":
                 d_arr = np.zeros_like(verts)
             else:
-                mv, _, _, _, _, _ = merge_lofts_np(_hp_garment_lofts(spec, rig, variant, helpers["_morph_scales"], mt), (0.0, 0.0, 1.0, 1.0), helpers["JOINT_INDEX"])
-                d_arr = (mv - verts).astype(np.float32)
+                d_arr = morph_deltas(lofts, _hp_garment_lofts(spec, rig, variant, helpers["_morph_scales"], mt), verts, helpers["JOINT_INDEX"])
             bv = len(chunks)
             chunks.append(d_arr.tobytes())
             t_acc = len(accessors)
@@ -879,6 +953,16 @@ def _write_hp_garment(path, mesh_name, spec, rig, variant, rgba, extras_tag, hel
     helpers["write_glb"](path, gltf, bin_blob)
 
 
+def palm_depth(hands, rig, joint_index):
+    """How far the lowest skin of a hand is below its joint, where the extension lets a prop rest (`HandProfile` in `crates/core/src/hand.rs`)."""
+    grip, half_width = 0.05, 0.018
+    points, *_, triangles = merge_lofts_np(hands, (0.0, 0.0, 1.0, 1.0), joint_index)
+    steps = np.array([(a, b, 16 - a - b) for a in range(17) for b in range(17 - a)]) / 16.0
+    skin = np.einsum("sc,tcv->tsv", steps, points[triangles.reshape(-1, 3)]).reshape(-1, 3) - rig["world_pos"]["hand.L"]
+    below = skin[(np.abs(skin[:, 0] - grip) < 0.002) & (np.abs(skin[:, 2]) <= half_width)]
+    return {"palm_depth_m": round(float(-below[:, 1].min()), 4)} if len(below) else {}
+
+
 def generate_archetype_highpoly(out_dir: Path, spec, rig, base_tag, morph_targets, matte_png: bytes, helpers):
     """Generate highpoly LOD0/LOD1/LOD2 + garments for one archetype, returning catalog metadata."""
     if spec.id == "adult":
@@ -892,8 +976,10 @@ def generate_archetype_highpoly(out_dir: Path, spec, rig, base_tag, morph_target
         hp2_rel = f"highpoly/archetypes/body_{spec.id}_hp_lod2.glb"
         g_prefix = f"highpoly/archetypes/garments/{spec.id}/"
 
-    v0 = _write_body_glb(out_dir / hp0_rel, spec, rig, dict(base_tag, quality="highpoly", lod=0, supports_finger_hands=True), "lod0", helpers, morph_targets, matte_png)
-    v1 = _write_body_glb(out_dir / hp1_rel, spec, rig, dict(base_tag, quality="highpoly", lod=1, supports_finger_hands=True), "lod1", helpers, morph_targets, matte_png)
+    # Where a held prop touches the simple hand.
+    palm = [palm_depth(build_hp_regions(spec, rig, helpers["_morph_scales"], detail)["body_hands"], rig, helpers["JOINT_INDEX"]) for detail in ("lod0", "lod1")]
+    v0 = _write_body_glb(out_dir / hp0_rel, spec, rig, dict(base_tag, rig=palm[0], quality="highpoly", lod=0, supports_finger_hands=True), "lod0", helpers, morph_targets, matte_png)
+    v1 = _write_body_glb(out_dir / hp1_rel, spec, rig, dict(base_tag, rig=palm[1], quality="highpoly", lod=1, supports_finger_hands=True), "lod1", helpers, morph_targets, matte_png)
     v2 = _write_hp_billboard(out_dir / hp2_rel, spec, rig, dict(base_tag, quality="highpoly", lod=2, kind="billboard"), helpers)
 
     garments = {
@@ -927,311 +1013,49 @@ def generate_archetype_highpoly(out_dir: Path, spec, rig, base_tag, morph_target
     }
 
 
-def make_rounded_box_np(center, size, u_segs=18, v_segs=10, exp=0.55, shape=None):
-    """Build a smooth superellipsoid rounded form with UVs and unit outward normals."""
-    cx, cy, cz = [float(x) for x in center]
-    hx, hy, hz = [max(float(s) * 0.5, 1e-4) for s in size]
-    u = np.linspace(0.0, 1.0, u_segs + 1, dtype=np.float32)
-    v = np.linspace(0.0, 1.0, v_segs + 1, dtype=np.float32)
-    theta = (u * 2.0 * math.pi) - math.pi  # (U+1,)
-    phi = (v - 0.5) * math.pi              # (V+1,)
+def write_accessories(out_dir: Path, quality, build_regions, colors, roughness, helpers):
+    """Hair, facial hair, noses, eyes, mouths, brows and effects in LOD0 and LOD1, fitted to the head of one package."""
+    joint, shapes = helpers["ADULT_RIG"]["world_pos"]["head"], helpers["FACE_MORPH_TARGETS"]
+    result = {}
+    for lod, suffix in [(0, ""), (1, "_lod1")]:
+        head = lambda mode: build_regions(helpers["ADULT"], helpers["ADULT_RIG"], helpers["_morph_scales"], f"lod{lod}", morph_mode=mode)["body_head"][0][0]
+        rest = head(None)
+        face, skull = face_parts.Face(rest, joint), hair_parts.Skull(rest, joint)
+        bent = {mode: hair_parts.Skull(head(mode), joint) for mode in shapes}
+        warps = {mode: face_parts.warp(skull, to) for mode, to in bent.items()}
 
-    ct = np.cos(theta)[None, :]
-    st = np.sin(theta)[None, :]
-    cp = np.cos(phi)[:, None]
-    sp = np.sin(phi)[:, None]
+        def save(folder, stem, name, socket, parts, targets=(), warps=warps, **style):
+            rel = f"{quality}/{folder}/{stem}{suffix}.glb"
+            tag = {"schema": 1, "kind": "prop", "quality": quality, "lod": lod, "socket": socket, **style, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]}
+            face_parts.write(out_dir / rel, name, parts, tag, helpers, targets, roughness, warps)
+            return f"models/canonical/{rel}"
 
-    def spow(a, e):
-        return np.sign(a) * (np.abs(a) ** e)
-
-    x = cx + hx * spow(cp, exp) * spow(st, exp)
-    y = np.broadcast_to(cy + hy * spow(sp, exp), x.shape)
-    z = cz + hz * spow(cp, exp) * spow(ct, exp)
-    # Shape the eyelids and lips in the plane of the face.  The same
-    # deformation is used for each morph so vertex correspondence is stable.
-    if shape in ("sclera", "lid_upper", "lid_lower", "lash_upper", "lip_up", "lip_lo", "cavity"):
-        t = np.clip((x - cx) / hx, -1.0, 1.0)
-        if shape == "sclera":
-            y = cy + (y - cy) * (1.0 - 0.55 * np.abs(t))
-        elif shape in ("lid_upper", "lash_upper"):
-            y = y + hy * 0.55 * (1.0 - t * t)
-        elif shape == "lid_lower":
-            y = y - hy * 0.4 * (1.0 - t * t)
-        elif shape == "lip_up":
-            y = y + hy * (0.25 * (1.0 - t * t) - 0.22 * np.exp(-(t / 0.22) ** 2))
-        elif shape == "lip_lo":
-            y = y - hy * 0.35 * (1.0 - t * t)
-        z = z - hz * 0.25 * t * t
-    pts = np.stack([x, y, z], axis=-1).reshape(-1, 3).astype(np.float32)
-
-    uvs = np.empty((v_segs + 1, u_segs + 1, 2), dtype=np.float32)
-    uvs[:, :, 0] = u[None, :]
-    uvs[:, :, 1] = 1.0 - v[:, None]
-    uvs = uvs.reshape(-1, 2)
-
-    stride = u_segs + 1
-    vv = np.arange(v_segs, dtype=np.uint32)[:, None]
-    uu = np.arange(u_segs, dtype=np.uint32)[None, :]
-    a = vv * stride + uu
-    b = a + 1
-    c = (vv + 1) * stride + uu
-    d = c + 1
-    tris = np.concatenate([
-        np.stack([a, b, d], axis=-1).reshape(-1, 3),
-        np.stack([a, d, c], axis=-1).reshape(-1, 3),
-    ], axis=0)
-
-    norms = np.zeros_like(pts)
-    p0, p1, p2 = pts[tris[:, 0]], pts[tris[:, 1]], pts[tris[:, 2]]
-    fn = np.cross(p1 - p0, p2 - p0)
-    np.add.at(norms, tris[:, 0], fn)
-    np.add.at(norms, tris[:, 1], fn)
-    np.add.at(norms, tris[:, 2], fn)
-
-    # Weld seam normals (u=0 and u=u_segs)
-    i0 = np.arange(v_segs + 1) * stride
-    i1 = i0 + u_segs
-    n_avg = norms[i0] + norms[i1]
-    ln = np.linalg.norm(n_avg, axis=1, keepdims=True)
-    ok = ln[:, 0] > 1e-8
-    n_avg[ok] /= ln[ok]
-    n_avg[~ok] = np.array([0.0, 0.0, -1.0], np.float32)
-    norms[i0] = n_avg
-    norms[i1] = n_avg
-
-    lengths = np.linalg.norm(norms, axis=1, keepdims=True)
-    safe = lengths[:, 0] > 1e-8
-    norms[safe] /= lengths[safe]
-    norms[~safe] = np.array([0.0, 1.0, 0.0], np.float32)
-    # Explicit pole normals
-    norms[:stride] = np.array([0.0, -1.0, 0.0], np.float32)
-    norms[-stride:] = np.array([0.0, 1.0, 0.0], np.float32)
-    return pts, norms.astype(np.float32), uvs, tris.reshape(-1)
-
-
-def merge_rounded_boxes_np(boxes, u_segs=18, v_segs=10, exp=0.55, shape_tags=None):
-    vs, ns, uvs, idxs = [], [], [], []
-    offset = 0
-    for i, (center, size, _) in enumerate(boxes):
-        shape = shape_tags[i] if shape_tags else None
-        v, n, uv, idx = make_rounded_box_np(center, size, u_segs=u_segs, v_segs=v_segs, exp=exp, shape=shape)
-        vs.append(v)
-        ns.append(n)
-        uvs.append(uv)
-        idxs.append(idx + offset)
-        offset += len(v)
-    idx_all = np.concatenate(idxs, axis=0)
-    idx_dtype = np.uint16 if offset < 65535 else np.uint32
-    return (
-        np.concatenate(vs, axis=0),
-        np.concatenate(ns, axis=0),
-        np.concatenate(uvs, axis=0),
-        idx_all.astype(idx_dtype),
-    )
-
-
-def _write_smooth_prop_glb(path, prop_name, primitives, extras_tag, helpers, u_segs, v_segs, morph_targets=None, mat_names=None, roughness=0.72, exp=0.55):
-    """Write a smooth superellipsoid rigid prop GLB (1 or more material primitives) with optional morph targets."""
-    chunks, accessors, materials, out_prims = [], [], [], []
-    morph_box = helpers["morph_box"]
-    pad4 = helpers["pad4"]
-
-    for m_idx, (boxes, rgba, box_tags) in enumerate(primitives):
-        shapes = box_tags if extras_tag.get("lod") == 0 and extras_tag.get("socket") in ("eyes", "mouth") else None
-        verts, norms, uvs, indices = merge_rounded_boxes_np(boxes, u_segs=u_segs, v_segs=v_segs, exp=exp, shape_tags=shapes)
-        idx_ct = 5123 if indices.dtype == np.uint16 else 5125
-        attrs = {}
-        for aname, arr, ct, ty, mm in [
-            ("POSITION", verts, 5126, "VEC3", True),
-            ("NORMAL", norms, 5126, "VEC3", False),
-            ("TEXCOORD_0", uvs, 5126, "VEC2", False),
-        ]:
-            bv = len(chunks)
-            chunks.append(arr.tobytes())
-            acc = {"bufferView": bv, "componentType": ct, "count": len(arr), "type": ty}
-            if mm:
-                acc["min"] = arr.min(axis=0).tolist()
-                acc["max"] = arr.max(axis=0).tolist()
-            attrs[aname] = len(accessors)
-            accessors.append(acc)
-        bv = len(chunks)
-        chunks.append(indices.tobytes())
-        idx_acc = len(accessors)
-        accessors.append({"bufferView": bv, "componentType": idx_ct, "count": len(indices), "type": "SCALAR"})
-
-        prim = {"attributes": attrs, "indices": idx_acc, "material": m_idx}
-        if morph_targets:
-            targets = []
-            for mode in morph_targets:
-                m_boxes = [(*morph_box(c, s, j, mode, box_tags[i] if box_tags else None), j) for i, (c, s, j) in enumerate(boxes)]
-                mv, _, _, _ = merge_rounded_boxes_np(m_boxes, u_segs=u_segs, v_segs=v_segs, exp=exp, shape_tags=shapes)
-                if extras_tag.get("socket") == "mouth" and mode in ("mouth_smile", "mouth_sad", "mouth_smirk"):
-                    # Move the ends of the complete lips and cavity together.
-                    # This preserves the connection between corners and lip edges.
-                    stride = (u_segs + 1) * (v_segs + 1)
-                    for i, (center, size, _) in enumerate(boxes):
-                        part = mv[i * stride:(i + 1) * stride]
-                        t = np.clip((part[:, 0] - center[0]) / (size[0] * 0.5), -1.0, 1.0)
-                        if mode == "mouth_smile":
-                            part[:, 1] += 0.006 * t * t
-                        elif mode == "mouth_sad":
-                            part[:, 1] -= 0.004 * t * t
-                        else:
-                            part[:, 1] += 0.006 * np.maximum(-t, 0.0) ** 2
-                d_arr = (mv - verts).astype(np.float32)
-                bv = len(chunks)
-                chunks.append(d_arr.tobytes())
-                t_acc = len(accessors)
-                accessors.append({
-                    "bufferView": bv, "componentType": 5126, "count": len(d_arr), "type": "VEC3",
-                    "min": d_arr.min(axis=0).tolist(), "max": d_arr.max(axis=0).tolist(),
-                })
-                targets.append({"POSITION": t_acc})
-            prim["targets"] = targets
-        out_prims.append(prim)
-        mname = mat_names[m_idx] if mat_names else f"{prop_name}_mat{m_idx}"
-        rgh = 0.44 if mname == "skin" else roughness
-        materials.append({"name": mname, "pbrMetallicRoughness": {"baseColorFactor": rgba, "metallicFactor": 0.02, "roughnessFactor": rgh}})
-
-    views, offset = [], 0
-    for c in chunks:
-        cp = pad4(c)
-        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(c)})
-        offset += len(cp)
-    bin_blob = b"".join(pad4(c) for c in chunks)
-
-    mesh_def = {"name": prop_name, "primitives": out_prims}
-    if morph_targets:
-        mesh_def["weights"] = [0.0] * len(morph_targets)
-        mesh_def["extras"] = {"targetNames": list(morph_targets)}
-
-    gltf = {
-        "asset": {"version": "2.0", "generator": "il-teatrino gen_highpoly_v1.py"},
-        "scene": 0,
-        "scenes": [{"name": "Scene", "nodes": [0], "extras": {"il_teatrino": extras_tag}}],
-        "nodes": [{"name": prop_name, "mesh": 0, "extras": {"il_teatrino": extras_tag}}],
-        "materials": materials,
-        "meshes": [mesh_def],
-        "buffers": [{"byteLength": len(bin_blob)}],
-        "bufferViews": views,
-        "accessors": accessors,
-    }
-    helpers["write_glb"](path, gltf, bin_blob)
+        eyes, mouths, brows = (helpers[f"{part}_EXPR_MORPHS"] for part in ("EYE", "MOUTH", "BROW"))
+        result[f"lod{lod}"] = {
+            "hair_styles": {
+                # Hair hangs from the head, so it is made again for each shape.
+                sid: save("hair", f"hair_{sid}", f"Hair_{sid}", "hair", hair_parts.build({"rest": skull, **bent}, sid, colors["hair"], lod), ["hair_length", *shapes], {}, style=sid)
+                for sid in hair_parts.GROWTH
+            },
+            "facial_hair": {
+                sid: save("hair", f"facial_{sid}", f"FacialHair_{sid}", "facial_hair", face_parts.beard(face, sid, colors["stubble" if sid == "light_stubble" else "hair"], lod), style=sid)
+                for sid in ("light_stubble", "mustache", "goatee", "chin")
+            },
+            "nose_styles": {sid: save("face", f"nose_{sid}", f"Nose_{sid}", "nose", face_parts.nose(face, sid, colors["skin"], lod), style=sid) for sid in face_parts.NOSES},
+            "eye_styles": {sid: save("face", f"eyes_{sid}", f"Eyes_{sid}", "eyes", face_parts.eyes(face, sid, eyes, colors, lod), eyes, style=sid) for sid in face_parts.EYES},
+            "mouth_styles": {sid: save("face", f"mouth_{sid}", f"Mouth_{sid}", "mouth", face_parts.mouth(face, sid, mouths, colors, lod), mouths, style=sid) for sid in face_parts.MOUTHS},
+            "eyebrows": save("face", "eyebrows", "Eyebrows", "eyebrows", face_parts.brows(face, brows, colors["brow"], lod), brows),
+            "face_fx": {fid: save("face", f"fx_{fid}", f"FaceFX_{fid}", f"fx_{fid}", face_parts.effect(face, fid, colors[fid], lod)) for fid in ("blush", "tears", "sweat")},
+        }
+    return result
 
 
 def generate_highpoly_accessories(out_dir: Path, helpers):
-    """Generate smooth highpoly LOD0 & LOD1 hair, facial hair, noses, eyes, mouths, eyebrows, and FX."""
-    hw, hh, hd = 0.17, 0.21, 0.19
-    cy, cz = 0.0945, 0.01
-    top_y = cy + hh * 0.50
-    w_outer, d_outer = hw + 0.022, hd + 0.022
-    face_z = cz + hd * 0.50
-    hair_rgba = [0.24, 0.18, 0.14, 1.0]
-    stubble_rgba = [0.46, 0.39, 0.34, 1.0]
-    skin_rgba = [0.91, 0.89, 0.86, 1.0]
-    white_rgba = [0.96, 0.96, 0.98, 1.0]
-    iris_rgba = [0.16, 0.24, 0.36, 1.0]
-    lash_rgba = [0.10, 0.08, 0.07, 1.0]
-    lip_rgba = [0.68, 0.34, 0.32, 1.0]
-    cavity_rgba = [0.22, 0.06, 0.08, 1.0]
-    brow_rgba = [0.22, 0.16, 0.12, 1.0]
-
-    hair_styles = {
-        "straight": ([([0.0, top_y + 0.014, cz], [w_outer, 0.036, d_outer], None), ([0.0, cy + hh * 0.06, cz - d_outer * 0.50 - 0.012], [w_outer, hh * 0.92, 0.032], None), ([w_outer * 0.50 + 0.004, cy + hh * 0.08, cz - 0.015], [0.024, hh * 0.80, d_outer * 0.58], None), ([-(w_outer * 0.50 + 0.004), cy + hh * 0.08, cz - 0.015], [0.024, hh * 0.80, d_outer * 0.58], None)], ["hair_top", "hair_back", "hair_side", "hair_side"]),
-        "semibald": ([([w_outer * 0.50 + 0.005, cy - hh * 0.04, cz - 0.025], [0.026, hh * 0.42, d_outer * 0.58], None), ([-(w_outer * 0.50 + 0.005), cy - hh * 0.04, cz - 0.025], [0.026, hh * 0.42, d_outer * 0.58], None), ([0.0, cy - hh * 0.08, cz - d_outer * 0.50 - 0.010], [w_outer + 0.010, hh * 0.44, 0.030], None)], ["hair_fringe", "hair_fringe", "hair_fringe"]),
-        "ponytail": ([([0.0, top_y + 0.012, cz], [w_outer, 0.032, d_outer], None), ([0.0, cy + hh * 0.14, cz - d_outer * 0.50 - 0.008], [w_outer * 0.96, hh * 0.72, 0.026], None), ([0.0, cy + hh * 0.02, cz - d_outer * 0.50 - 0.038], [0.056, 0.040, 0.040], None), ([0.0, cy - hh * 0.36, cz - d_outer * 0.50 - 0.050], [0.052, 0.15, 0.048], None)], ["hair_top", "hair_top", "hair_top", "hair_tail"]),
-        "twintails": ([([0.0, top_y + 0.006, cz - 0.025], [w_outer * 0.98, 0.085, d_outer * 0.88], None), ([0.0, cy + hh * 0.28, cz + 0.025], [w_outer * 0.78, 0.05, 0.035], None), ([w_outer * 0.46, cy + hh * 0.15, cz - 0.045], [0.055, 0.055, 0.07], None), ([-w_outer * 0.46, cy + hh * 0.15, cz - 0.045], [0.055, 0.055, 0.07], None), ([w_outer * 0.48, cy - 0.015, cz - 0.075], [0.070, 0.11, 0.078], None), ([w_outer * 0.58, cy - 0.105, cz - 0.090], [0.075, 0.12, 0.080], None), ([w_outer * 0.43, cy - 0.195, cz - 0.060], [0.062, 0.09, 0.070], None), ([-w_outer * 0.48, cy - 0.015, cz - 0.075], [0.070, 0.11, 0.078], None), ([-w_outer * 0.58, cy - 0.105, cz - 0.090], [0.075, 0.12, 0.080], None), ([-w_outer * 0.43, cy - 0.195, cz - 0.060], [0.062, 0.09, 0.070], None)], ["hair_top", "hair_fringe", "hair_tie", "hair_tie", "hair_tail", "hair_tail", "hair_tail", "hair_tail", "hair_tail", "hair_tail"]),
-        # Rounded crown and temple puffs sit behind the forehead plane.
-        "afro": ([([0.0, top_y + 0.035, cz - 0.055], [hw + 0.10, 0.16, hd + 0.01], None), ([0.0, cy + 0.085, cz - 0.072], [hw + 0.12, 0.17, 0.17], None), ([0.0, cy + 0.125, cz + 0.025], [hw + 0.06, 0.075, 0.055], None), ([hw * 0.50 + 0.035, cy + 0.055, cz - 0.060], [0.07, hh * 0.66, 0.15], None), ([-(hw * 0.50 + 0.035), cy + 0.055, cz - 0.060], [0.07, hh * 0.66, 0.15], None)], ["hair_puff", "hair_puff", "hair_puff", "hair_puff", "hair_puff"]),
-        "curly": ([([0.0, top_y + 0.028, cz], [w_outer + 0.036, 0.058, d_outer + 0.028], None), ([w_outer * 0.50 + 0.018, cy + 0.035, cz - 0.015], [0.048, hh * 0.72, 0.078], None), ([-(w_outer * 0.50 + 0.018), cy + 0.035, cz - 0.015], [0.048, hh * 0.72, 0.078], None), ([0.0, cy + 0.015, cz - d_outer * 0.50 - 0.022], [w_outer + 0.042, hh * 0.78, 0.062], None)], ["hair_top", "hair_curl", "hair_curl", "hair_curl"]),
+    colors = {
+        "hair": [0.24, 0.18, 0.14, 1.0], "stubble": [0.46, 0.39, 0.34, 1.0], "brow": [0.22, 0.16, 0.12, 1.0],
+        "skin": face_parts.skin_color((out_dir / "textures/skin_mannequin_matte.png").read_bytes()),
+        "eye_sclera": [0.96, 0.96, 0.98, 1.0], "eye_iris": [0.16, 0.24, 0.36, 1.0], "eye_lash": [0.10, 0.08, 0.07, 1.0],
+        "eye_pupil": [0.025, 0.025, 0.035, 1.0], "eye_highlight": [1.0, 1.0, 1.0, 1.0], "lips": [0.68, 0.34, 0.32, 1.0], "mouth_cavity": [0.055, 0.012, 0.016, 1.0],
+        "blush": [0.92, 0.45, 0.48, 1.0], "tears": [0.42, 0.78, 0.96, 1.0], "sweat": [0.55, 0.86, 0.98, 1.0],
     }
-    facial_styles = {
-        "light_stubble": ([([0.0, 0.022, face_z + 0.002], [hw * 0.88, 0.060, 0.008], None), ([0.0, 0.048, face_z + 0.002], [hw * 0.54, 0.016, 0.008], None)], stubble_rgba),
-        "mustache": ([([0.0, 0.050, face_z + 0.008], [0.096, 0.022, 0.018], None), ([0.048, 0.044, face_z + 0.006], [0.018, 0.022, 0.016], None), ([-0.048, 0.044, face_z + 0.006], [0.018, 0.022, 0.016], None)], hair_rgba),
-        "goatee": ([([0.0, 0.050, face_z + 0.008], [0.088, 0.020, 0.016], None), ([0.036, 0.028, face_z + 0.007], [0.016, 0.042, 0.015], None), ([-0.036, 0.028, face_z + 0.007], [0.016, 0.042, 0.015], None), ([0.0, 0.004, face_z + 0.006], [0.084, 0.030, 0.020], None)], hair_rgba),
-        "chin": ([([0.0, -0.006, face_z + 0.005], [0.072, 0.044, 0.024], None), ([0.0, -0.026, face_z + 0.008], [0.052, 0.028, 0.022], None)], hair_rgba),
-    }
-    noses = {
-        "straight": [([0.0, 0.092, face_z + 0.013], [0.026, 0.048, 0.026], None), ([0.0, 0.072, face_z + 0.016], [0.032, 0.016, 0.022], None)],
-        "button": [([0.0, 0.085, face_z + 0.011], [0.024, 0.026, 0.022], None), ([0.0, 0.079, face_z + 0.016], [0.030, 0.015, 0.018], None)],
-        "wide": [([0.0, 0.090, face_z + 0.012], [0.036, 0.042, 0.024], None), ([0.0, 0.073, face_z + 0.015], [0.056, 0.018, 0.024], None)],
-        "long": [([0.0, 0.092, face_z + 0.019], [0.022, 0.062, 0.038], None), ([0.0, 0.063, face_z + 0.025], [0.026, 0.018, 0.028], None)],
-        "aquiline": [([0.0, 0.100, face_z + 0.018], [0.024, 0.028, 0.036], None), ([0.0, 0.082, face_z + 0.023], [0.024, 0.028, 0.040], None), ([0.0, 0.067, face_z + 0.018], [0.028, 0.016, 0.030], None)],
-        "flat": [([0.0, 0.088, face_z + 0.006], [0.034, 0.038, 0.012], None), ([0.0, 0.074, face_z + 0.008], [0.046, 0.014, 0.014], None)],
-    }
-    eye_specs = {
-        "standard": (0.038, 0.118, 0.034, 0.022, 0.015, 0.016, 0.004, 0.007),
-        "anime_big": (0.039, 0.118, 0.042, 0.040, 0.026, 0.030, 0.006, 0.012),
-        "almond_asian": (0.039, 0.119, 0.038, 0.014, 0.014, 0.011, 0.004, 0.006),
-        "comic": (0.037, 0.120, 0.040, 0.034, 0.012, 0.014, 0.005, 0.010),
-        "bored": (0.038, 0.118, 0.036, 0.020, 0.015, 0.013, 0.005, 0.012),
-        "round": (0.038, 0.118, 0.030, 0.028, 0.016, 0.018, 0.004, 0.009),
-    }
-    mouth_specs = {"standard": (0.048, 0.008), "full": (0.052, 0.013), "thin": (0.050, 0.005), "small_anime": (0.028, 0.006), "comic": (0.068, 0.009)}
-    brow_boxes = [([0.028, 0.145, face_z + 0.006], [0.022, 0.007, 0.006], None), ([0.048, 0.145, face_z + 0.006], [0.020, 0.007, 0.006], None), ([-0.028, 0.145, face_z + 0.006], [0.022, 0.007, 0.006], None), ([-0.048, 0.145, face_z + 0.006], [0.020, 0.007, 0.006], None)]
-    fx_specs = {
-        "blush": ([([0.050, 0.086, face_z + 0.003], [0.032, 0.016, 0.004], None), ([-0.050, 0.086, face_z + 0.003], [0.032, 0.016, 0.004], None)], [0.92, 0.45, 0.48, 1.0]),
-        "tears": ([([0.038, 0.098, face_z + 0.005], [0.018, 0.008, 0.005], None), ([-0.038, 0.098, face_z + 0.005], [0.018, 0.008, 0.005], None), ([0.040, 0.072, face_z + 0.005], [0.008, 0.046, 0.005], None), ([-0.040, 0.072, face_z + 0.005], [0.008, 0.046, 0.005], None)], [0.42, 0.78, 0.96, 1.0]),
-        "sweat": ([([0.068, 0.148, face_z + 0.002], [0.014, 0.022, 0.010], None), ([0.068, 0.132, face_z + 0.003], [0.020, 0.016, 0.012], None)], [0.55, 0.86, 0.98, 1.0]),
-    }
-
-    result = {}
-    for lod_idx, (u_segs, v_segs, suffix) in [(0, (18, 10, "")), (1, (10, 6, "_lod1"))]:
-        hm, fm, nm, em, mm, fxm = {}, {}, {}, {}, {}, {}
-        for sid, (boxes, tags) in hair_styles.items():
-            rel = f"highpoly/hair/hair_{sid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"Hair_{sid}", [(boxes, hair_rgba, tags)],
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "hair", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, morph_targets=["hair_length"], mat_names=["hair"], roughness=0.72, exp=0.72 if sid == "afro" else 0.50)
-            hm[sid] = f"models/canonical/{rel}"
-        for sid, (boxes, rgba) in facial_styles.items():
-            rel = f"highpoly/hair/facial_{sid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"FacialHair_{sid}", [(boxes, rgba, None)],
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "facial_hair", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, mat_names=["hair_stubble" if sid == "light_stubble" else "hair"], roughness=0.78)
-            fm[sid] = f"models/canonical/{rel}"
-        for sid, boxes in noses.items():
-            rel = f"highpoly/face/nose_{sid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"Nose_{sid}", [(boxes, skin_rgba, None)],
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "nose", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, mat_names=["skin"], roughness=0.44, exp=0.65)
-            nm[sid] = f"models/canonical/{rel}"
-        for sid, (ex, ey, w, h, iw, ih, lash_h, lid_h) in eye_specs.items():
-            sclera = [([ex, ey, face_z + 0.002], [w, h, 0.006], None), ([-ex, ey, face_z + 0.002], [w, h, 0.006], None)]
-            iris = [([ex, ey, face_z + 0.0045], [iw, ih, 0.005], None), ([-ex, ey, face_z + 0.0045], [iw, ih, 0.005], None)]
-            lids = [([ex, ey + h * 0.42, face_z + 0.0065], [w + 0.004, lid_h, 0.005], None), ([-ex, ey + h * 0.42, face_z + 0.0065], [w + 0.004, lid_h, 0.005], None), ([ex, ey - h * 0.45, face_z + 0.0065], [w + 0.004, lid_h * 0.7, 0.005], None), ([-ex, ey - h * 0.45, face_z + 0.0065], [w + 0.004, lid_h * 0.7, 0.005], None)]
-            lashes = [([ex, ey + h * 0.50, face_z + 0.0085], [w + 0.005, lash_h, 0.004], None), ([-ex, ey + h * 0.50, face_z + 0.0085], [w + 0.005, lash_h, 0.004], None)]
-            prims = [(sclera, white_rgba, ["sclera", "sclera"]), (iris, iris_rgba, ["iris", "iris"]), (lids, skin_rgba, ["lid_upper", "lid_upper", "lid_lower", "lid_lower"]), (lashes, lash_rgba, ["lash_upper", "lash_upper"])]
-            if lod_idx == 0:
-                pupils = [([side * ex, ey, face_z + 0.0075], [iw * 0.45, ih * 0.55, 0.002], None) for side in (1, -1)]
-                highlights = [([side * ex - iw * 0.15, ey + ih * 0.17, face_z + 0.009], [iw * 0.18, ih * 0.18, 0.001], None) for side in (1, -1)]
-                prims += [(pupils, [0.025, 0.025, 0.035, 1.0], ["iris", "iris"]), (highlights, white_rgba, ["iris", "iris"])]
-            rel = f"highpoly/face/eyes_{sid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"Eyes_{sid}", prims,
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "eyes", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, morph_targets=helpers["EYE_EXPR_MORPHS"], mat_names=["eye_sclera", "eye_iris", "skin", "eye_lash"] + (["eye_pupil", "eye_highlight"] if lod_idx == 0 else []), roughness=0.40, exp=0.70)
-            em[sid] = f"models/canonical/{rel}"
-        for sid, (mw, lh) in mouth_specs.items():
-            my = 0.036
-            lips = [([0.0, my + lh * 0.45, face_z + 0.004], [mw, lh, 0.006], None), ([0.0, my - lh * 0.45, face_z + 0.004], [mw, lh, 0.006], None)]
-            cavity = [([0.0, my, face_z + 0.002], [mw * 0.96, lh * 0.6, 0.005], None)]
-            rel = f"highpoly/face/mouth_{sid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"Mouth_{sid}", [(lips, lip_rgba, ["lip_up", "lip_lo"]), (cavity, cavity_rgba, ["cavity"])],
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "mouth", "style": sid, "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, morph_targets=helpers["MOUTH_EXPR_MORPHS"], mat_names=["lips", "mouth_cavity"], roughness=0.50, exp=0.70)
-            mm[sid] = f"models/canonical/{rel}"
-        brows_rel = f"highpoly/face/eyebrows{suffix}.glb"
-        _write_smooth_prop_glb(out_dir / brows_rel, "Eyebrows", [(brow_boxes, brow_rgba, ["brow_in", "brow_out", "brow_in", "brow_out"])],
-                               {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": "eyebrows", "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                               helpers, u_segs, v_segs, morph_targets=helpers["BROW_EXPR_MORPHS"], mat_names=["hair"], roughness=0.72)
-        for fid, (boxes, rgba) in fx_specs.items():
-            rel = f"highpoly/face/fx_{fid}{suffix}.glb"
-            _write_smooth_prop_glb(out_dir / rel, f"FaceFX_{fid}", [(boxes, rgba, None)],
-                                   {"schema": 1, "kind": "prop", "quality": "highpoly", "lod": lod_idx, "socket": f"fx_{fid}", "offset_m": [0, 0, 0], "rot_deg": [0, 0, 0]},
-                                   helpers, u_segs, v_segs, roughness=0.35, exp=0.75)
-            fxm[fid] = f"models/canonical/{rel}"
-        result[f"lod{lod_idx}"] = {
-            "hair_styles": hm, "facial_hair": fm, "nose_styles": nm,
-            "eye_styles": em, "mouth_styles": mm, "eyebrows": f"models/canonical/{brows_rel}", "face_fx": fxm,
-        }
-    return result
+    return write_accessories(out_dir, "highpoly", build_hp_regions, colors, {"": 0.45, "skin": 0.44, "hair": 0.72, "hair_stubble": 0.78, "eye_lash": 0.70, "mouth_cavity": 0.85}, helpers)

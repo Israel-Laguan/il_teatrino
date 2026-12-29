@@ -56,6 +56,7 @@ pub fn measure(
                     Some([joint(a)?, joint(b)?, joint(c)?])
                 }),
             )
+            .with_palm(profile.palm_depth_m)
         });
         cmds.entity(root).insert(HandRig::new(hands));
     }

@@ -23,7 +23,7 @@ mod presets;
 
 pub use il_teatrino_model::tag::{CANONICAL_SKELETON_V1, IlTeatrinoTag, is_canonical_humanoid, parse_actor_tag, parse_extras_json};
 use model::{Target, cancel_switch, switch_model};
-pub use model::{detect_canonical_actors, redetect};
+pub use model::{detect_canonical_actors, drop_parts_of_old_bodies, redetect};
 pub use poses::canonical_pose_spec;
 use presets::*;
 

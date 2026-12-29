@@ -3,7 +3,6 @@
 | Plan | Status |
 | --- | --- |
 | [PR-015](PR-015.md) Jackdaw Update | Waits for the first stable Jackdaw after 0.20.2. Then it comes before anything else |
-| [PR-017](PR-017.md) Mannequin Quality | Next |
 
 Single tasks need no plan. They are in [TASKS.md](../TASKS.md).
 
@@ -21,6 +20,7 @@ A plan is deleted once it is merged. First move what is open to [TASKS.md](../TA
 | `972a71c` | PR-011 |
 | `497de23` | PR-012 |
 | `92bb023` | PR-013, PR-014 and PR-016 |
+| `7444d85` | PR-017 |
 
 The pull request of each plan is in `git show 19db29e:tracker/prs/README.md`.
 

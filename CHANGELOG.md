@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
+- **Mannequins look different.** The highpoly and midground packages have new eyes, mouths, noses, brows, beards and hair that lie on the skin and follow the [face shape](docs/CANONICAL_SKELETON_V1.md). Arms, legs, neck and torso flow into each other instead of being separate pieces, and palms are no longer upright. Their clothes are made the same way: shorts reach the knee, and tops hang over what is worn below. The lowpoly mannequin stays simple, and only the gaps of its face got smaller. Scenes open with the same settings. Run the generator again for the new files. Files that you generated before still work and look as they did.
+- A model without finger joints can say [how deep its palm is](docs/CANONICAL_SKELETON_V1.md#21-base-skeleton-kind-canonical_humanoid). The new mannequins do, so props lie on their thinner palms, and their arms stand a little differently in a grip.
 - **The Il Teatrino, Acting and Compare windows are built from cards** that open and close. The Il Teatrino panel follows the [order of the work](docs/CUTS.md#in-the-panel): cuts, playhead, takes and photo, notes and labels, export, picture look, and tools for the selected actor. No button or command is gone.
 - The report of a model is one line in the panel, and opens with a click. Its problems are always visible.
 - The reason of a refused button stands at the bottom of each window, also for buttons that only wrote it to the log before.
@@ -83,6 +85,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - **Mannequins that come into view with a cut show their own face.** Their eyes, mouth, brows and hair stood still, or showed the expression of another mannequin, until something about them changed. Scenes with several mannequins can look different for that reason: they show the expressions that were set.
+- The editor no longer crashes if the quality or the model of a mannequin changes while its hair, face or prop is still loading.
 - **Captures no longer depend on which model loads first.** Two editor sessions could draw the same frame with different pixels. Where two surfaces have the same depth in a pixel, the last one drawn wins, and solid meshes are drawn in the order of the scene now. Transparent ones are not sorted. Such pixels can differ once from captures of earlier versions. [What was measured](docs/VERIFICATION.md#determinism).
 - **Crowds with automatic detail run faster.** An actor near the size where its detail changes made the editor replace all actors of the same file, every few frames.
 - The contact sheet stays in the Compare window when its scene gets another name after another tab was open.

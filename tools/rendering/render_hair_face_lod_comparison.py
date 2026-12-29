@@ -62,7 +62,8 @@ def check_one(label, lp_rel, hp0_rel, hp1_rel):
     vh0, th0 = inspect(hp0_rel)
     vh1, th1 = inspect(hp1_rel)
     assert vh0 > vh1 > vlp, f"{label}: bad LOD vertex order HP0={vh0} HP1={vh1} LP={vlp}"
-    assert th0 == tlp and th1 == tlp, f"{label}: morph mismatch {th0} vs {th1} vs {tlp}"
+    # The simple parts do not follow the shapes of the face.
+    assert th0 == th1 and th0[: len(tlp)] == tlp, f"{label}: morph mismatch {th0} vs {th1} vs {tlp}"
     return vlp, vh1, vh0
 
 
@@ -140,6 +141,8 @@ def main():
             def attach(tag, aid, morphs=None):
                 bid = f"{pid}_{tag}"
                 p = {"id": bid, "assetId": aid, "transform": {"pos": [x, 0, 0], "rot": [0, 0, 0], "scale": [1, 1, 1]}}
+                # The editor sets the shape of the face on every part that has it.
+                morphs = {**(morphs or {}), **({fshape: 1.0} if fshape and rkey != "LP0" else {})}
                 if morphs:
                     p["morphWeights"] = morphs
                 placements[bid] = p

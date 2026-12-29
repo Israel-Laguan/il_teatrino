@@ -65,6 +65,14 @@ python3 -m tools.verification.session dist/acting
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
 | Hands and grips | `hands dist/acting`, `two_hands dist/acting` and `hand_controls dist/acting` | `hands/` |
 
+The generated mannequins have tests that need no editor. Each runs the generator first, which takes about a minute:
+
+```bash
+python3 -m unittest tools.verification.test_face_parts tools.verification.test_body_parts
+```
+
+They measure that eyes, mouths, noses, brows and hair lie on the skin in every expression and face shape, and that no joint opens. `python3 -m tools.rendering.mannequin_sheets ASSETS OUT` draws the sheets to look at, and its `compare` puts two versions side by side. It needs a Ragatta checkout.
+
 The checks with the mouse also save pictures of the window for a person to look at, if `import` of ImageMagick is installed. They pass without it.
 
 `old_scores` compares two versions of the extension frame by frame, in a scene of two cuts that a newer version first moves to its own form. It needs no editor and only the avatar in this repository. With several full heads, run it once for each, because every app watches its files and Linux limits how many can:
@@ -335,7 +343,7 @@ Measured on 2026-12-25 on the full heads of the [v0.1.5 archives](ROCKETBOX_PIPE
 - **Not fixed:** `smirking`. Every correction that was tried parts the lips and shows the teeth, which looks worse in the renders than the hidden overlap. For PR-013, every shape of the mouth was tried as a correction. The two best ones, `MouthUpperUpRight` and `MouthLowerDownRight`, showed a white line of teeth on both heads that were rendered.
 - **Not found:** floating teeth. They stayed behind the lips in the renders of two heads.
 - `face.set` has these limits only with `limits`.
-- The mannequin has no facial morphs. Its face is in the [mannequin plan](../tracker/prs/PR-017.md).
+- The body of the mannequin has no facial morphs. Its expressions are in the separate face parts.
 
 Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently.
 
@@ -384,6 +392,8 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 - **Not tested:** other graphics drivers, macOS and Windows.
 
 - **Mannequins that come into view:** four mannequins 40 m apart, each with an expression and a cut of its own. A cut to one gives the same picture as opening the scene on it, for each of them and also when they come back. Before, all eight of these pictures were different by 1,900 to 2,600 of 102,400 pixels, because the face did not move. Rocketbox avatars and the body of the mannequin were not affected.
+- **The new mannequin, on 2026-12-29:** all parts of `acting`, the walkthrough, the hand checks and the ten demo sheets were run with it. Its palm is 0.15 mm from where the extension puts it, and was 0.29 mm before. It is thinner, so in a grip the hands are 2.5 cm closer to the prop and the elbows move by up to 1.3 cm. Arms that reach without a prop stand exactly as before. No score of another model changed.
+- **A body that is replaced while its parts load** no longer ends the editor: in four starts, quality and styles of four mannequins changed 288 times without a pause. Before, every start crashed after 120.
 - **All parts repeated on 2026-12-28**, with the same extension as before. Some failed at first, because the checks opened a scene in the first second after the start. The editor brings its start tab forward in one of its first frames, and a scene opened before that is then behind it. Nothing is lost, and a click shows it. This happened in 3 of 10 starts with the extension, which makes the first frames slower, and in none of 36 starts without it. The checks now wait for 30 frames, and it did not happen in 26 starts.
 
 ### Settings per cut

@@ -690,6 +690,13 @@ def cuts(out, folder, project, port):
 
 def takes(out, folder, project, port):
     """A photo keeps the whole cut as a take, and the take brings all of it back. Clone, erase and duplicate are one step each."""
+    try:
+        return use_takes(out, folder, project, port)
+    finally:
+        (project/'assets/scenes/way.bsn').unlink(missing_ok=True)
+
+
+def use_takes(out, folder, project, port):
     two_cuts(project)
     photos = folder/'photos'
     for old in photos.glob('*'):
@@ -885,7 +892,7 @@ def takes(out, folder, project, port):
             editor.wait_file(photos/f'pose{n}.png.sample.json', 60)
             editor.measure(5)
             stage.check('a pose outside of takes is named' if n == 1 else 'but not of someone who is not in shot', ('Actor1' in said) == (n == 1), said[:300])
-        # A way of the actor itself, which the cut does not have.
+        # A way of the actor itself, which the cut does not have. `search` looks at every scene, so it goes again below.
         text = (project/'assets/scenes/two.bsn').read_text()
         old = 'start: glam::Vec3 { x: 0.0, y: 0.0, z: 0.0 }'
         (project/'assets/scenes/way.bsn').write_text(text.replace(old, old.replace('x: 0.0', 'x: 0.25')))
@@ -896,8 +903,6 @@ def takes(out, folder, project, port):
         starts = {n['name']: n['now']['track']['start'] for n in state(stage, 'acting')['nodes'] if n['shown'] and 'track' in n['now']}
         stage.check('a copy moves the way of the actor itself', starts['Actor0'] == [.25, 0, 0] and starts[copy] == [.25, 0, -1], starts)
         checks.update(stage.checks)
-    # `search` looks at every scene of the project, and this one has the labels of another.
-    (project/'assets/scenes/way.bsn').unlink()
     return checks
 
 
@@ -1768,13 +1773,22 @@ class Mouse:
             about = subprocess.run(['xdotool', 'getwindowgeometry', '--shell', ids[-1]], capture_output=True, text=True).stdout
             self.wide = .6*int(re.search(r'WIDTH=(\d+)', about)[1])-40
 
-    def labels(self):
+    def rows(self):
         body = json.dumps(dict(jsonrpc='2.0', id=1, method='world.query', params=dict(data=dict(components=[self.TEXT, self.PLACE, self.NODE])))).encode()
         request = urllib.request.Request(f'http://127.0.0.1:{self.port}/', body, {'Content-Type': 'application/json'})
         found = json.loads(urllib.request.urlopen(request, timeout=20).read())['result']
-        rows = [(c['components'][self.TEXT], *c['components'][self.PLACE][4:], *c['components'][self.NODE]['size']) for c in found]
-        # The first line of the window is as wide as its cards.
-        title = next(r for r in rows if r[0].startswith(self.titles))
+        return [(c['components'][self.TEXT], *c['components'][self.PLACE][4:], *c['components'][self.NODE]['size']) for c in found]
+
+    def labels(self):
+        # A window that is being built again has no title for a moment.
+        for _ in range(40):
+            rows = self.rows()
+            # The first line of the window is as wide as its cards.
+            if title := next((r for r in rows if r[0].startswith(self.titles)), None):
+                break
+            self.settle()
+        else:
+            raise LookupError((self.titles, 'the window is not there', [r[0] for r in rows][:40]))
         # The title of the panel is only as wide as its words.
         self.left = title[1]-title[3]/2
         self.right = self.left+max(title[3], self.wide)

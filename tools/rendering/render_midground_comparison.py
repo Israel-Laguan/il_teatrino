@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from tools.generators.gen_canonical_v1 import FACE_MORPH_TARGETS
 from tools.paths import DEMO_PROJECT, RAGATTA_ROOT as ROOT
 
 ASSETS_ROOT = DEMO_PROJECT / "assets"
@@ -116,8 +117,10 @@ def verify_all(cat):
         v1 = sum(len(read_acc(g1, b1, p["attributes"]["POSITION"])) for m in g1["meshes"] for p in m["primitives"])
         vl = sum(len(read_acc(gl, bl, p["attributes"]["POSITION"])) for m in gl["meshes"] for p in m["primitives"])
         assert v0 > v1 > vl, f"{m0_r}: v0={v0} v1={v1} vl={vl}"
-        assert g0["meshes"][0].get("extras", {}).get("targetNames", []) == gl["meshes"][0].get("extras", {}).get("targetNames", [])
-        assert g1["meshes"][0].get("extras", {}).get("targetNames", []) == gl["meshes"][0].get("extras", {}).get("targetNames", [])
+        # The lowpoly parts do not follow the face shapes.
+        expected = gl["meshes"][0].get("extras", {}).get("targetNames", []) + FACE_MORPH_TARGETS
+        for g in (g0, g1):
+            assert g["meshes"][0].get("extras", {}).get("targetNames", []) == expected, m0_r
 
     for key in ["hair_styles", "facial_hair", "nose_styles", "eye_styles", "mouth_styles", "face_fx"]:
         for sid, lp_r in cat[key].items():
@@ -125,7 +128,7 @@ def verify_all(cat):
             acc_cnt += 1
     check_acc(cat["eyebrows"], mg0["eyebrows"], mg1["eyebrows"])
     acc_cnt += 1
-    print(f"  PASS: {checked} archetypes + {acc_cnt} accessories verified (MG LOD0=11182v, MG LOD1=3712v, MG LOD2=4v, exact 17-joint IBMs vs LP, morphs, UVs, unit normals, min_y=0)")
+    print(f"  PASS: {checked} archetypes + {acc_cnt} accessories verified (MG LOD0=12192v, MG LOD1=3904v, MG LOD2=4v, exact 17-joint IBMs vs LP, morphs, UVs, unit normals, min_y=0)")
 
 
 def prov():
