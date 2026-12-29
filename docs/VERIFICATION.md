@@ -492,7 +492,30 @@ Measured on 2026-12-29 on software Vulkan and 4 virtual cores, so only compare t
 - **The same pictures:** 376 pictures of 27 cuts are equal to those of the published 1.1.0, pixel for pixel. They are parts of all Matrix scenes, of the ten [demo scenes](#demo-scenes), and of two acting scenes. These exports were 1.8 to 4 times faster.
 - **What the renderer takes:** the scene is compared at the end of each update. During an update, Jackdaw has the actors where the document has them for a while, so a comparison there can miss a change.
 - **After a jump from another cut,** an actor can keep its old pose for two updates. The first frame waits for that, and 20 of 20 exports right after a jump equal the photo of their frame.
-- **Not tested:** a real graphics card. The comparison with other renderers is [issue 37](https://github.com/Israel-Laguan/il_teatrino/issues/37).
+- **Not tested:** other renderers than software Vulkan and the graphics card below, macOS and Windows.
+
+#### On a graphics card, and against other renderers
+
+Measured on 2026-12-29 with Jackdaw 0.20.2, the published 1.1.0, `main` at `bb93d54`, Ragatta `f666b62` and threers 0.1.8. The computer has an Intel Core Ultra 5 226V with its built-in Arc graphics, Mesa 26.1.4, Linux 7.3.11, X11 and a 60 Hz screen. The same scenes and size as above, but 48 pictures in at least three rounds. All programs ran in turns.
+
+| | 1.1.0 | Now | Ragatta | threers |
+| --- | --- | --- | --- | --- |
+| 1 person | 148 ms* | 56 ms | 37 ms | 7 ms |
+| 25 people | 206 ms | 100 ms | 57 ms | 18 ms |
+| 100 people | 467 ms | 217 ms | 113 ms | 43 ms |
+| 1 person, no shadows | 149 ms* | 57 ms | 28 ms | 5 ms |
+| 25 people, no shadows | 189 ms | 99 ms | 42 ms | 11 ms |
+| 100 people, no shadows | 453 ms | 214 ms | 82 ms | 29 ms |
+
+\* 1.1.0 finished none of these exports. The times come from the few pictures before each stop.
+
+- **The gain is smaller than on software Vulkan:** 1.9 to 2.2 times with 25 and 100 people, and about 2.6 times with one person.
+- **Ragatta is 1.5 to 2.6 times faster** than the export here. **threers is the fastest,** but it ran in a small program without an editor, cuts or checks.
+- **1.1.0 cannot export the scenes with one person here.** It stops after 1 to 8 pictures with "scene or material inputs changed". The version now finished every export. The likely cause is the comparison during an update, see above. That is not proved.
+- **The same pictures:** every picture that both versions finished is equal, pixel for pixel. Ragatta is almost identical. threers shows the same people, poses, camera and shadows, but is darker.
+- **The screen is not the limit.** Without vsync, a frame of the open editor takes 7 to 13 ms instead of 16 to 17 ms, but the export times change by at most 8 ms. What limits them was not examined.
+- **Spread:** the medians of the rounds stay within 4% for both versions, except for one of nine rounds of 25 people without shadows. It took 248 ms instead of about 99 ms, for an unknown reason. Ragatta stays within 15%, and the small times of threers vary by up to 3 ms.
+- **Not tested:** other graphics cards, larger pictures and CelOutline. The programs of the comparison are in [issue 37](https://github.com/Israel-Laguan/il_teatrino/issues/37).
 
 ### Order and timeline
 
