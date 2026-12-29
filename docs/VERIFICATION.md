@@ -392,6 +392,8 @@ Checked on 2026-12-25 with the **packed and signed extension** in Jackdaw 0.20.2
 - **Not tested:** other graphics drivers, macOS and Windows.
 
 - **Mannequins that come into view:** four mannequins 40 m apart, each with an expression and a cut of its own. A cut to one gives the same picture as opening the scene on it, for each of them and also when they come back. Before, all eight of these pictures were different by 1,900 to 2,600 of 102,400 pixels, because the face did not move. Rocketbox avatars and the body of the mannequin were not affected.
+- **The new mannequin, on 2026-12-29:** all parts of `acting`, the walkthrough, the hand checks and the ten demo sheets were run with it. Its palm is 0.05 mm from where the extension puts it, and was 0.29 mm before. It is thinner, so in a grip the hands are 2.5 cm closer to the prop and the elbows move by up to 1.3 cm. Arms that reach without a prop stand exactly as before. No score of another model changed.
+- **A body that is replaced while its parts load** no longer ends the editor: in four starts, quality and styles of four mannequins changed 288 times without a pause. Before, every start crashed after 120.
 - **All parts repeated on 2026-12-28**, with the same extension as before. Some failed at first, because the checks opened a scene in the first second after the start. The editor brings its start tab forward in one of its first frames, and a scene opened before that is then behind it. Nothing is lost, and a click shows it. This happened in 3 of 10 starts with the extension, which makes the first frames slower, and in none of 36 starts without it. The checks now wait for 30 frames, and it did not happen in 26 starts.
 
 ### Settings per cut

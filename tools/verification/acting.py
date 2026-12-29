@@ -1779,7 +1779,10 @@ class Mouse:
         found = json.loads(urllib.request.urlopen(request, timeout=20).read())['result']
         rows = [(c['components'][self.TEXT], *c['components'][self.PLACE][4:], *c['components'][self.NODE]['size']) for c in found]
         # The first line of the window is as wide as its cards.
-        title = next(r for r in rows if r[0].startswith(self.titles))
+        title = next((r for r in rows if r[0].startswith(self.titles)), None)
+        if title is None:
+            # While the window is built again, for example. The callers look again, and fail if nothing comes.
+            return []
         # The title of the panel is only as wide as its words.
         self.left = title[1]-title[3]/2
         self.right = self.left+max(title[3], self.wide)
