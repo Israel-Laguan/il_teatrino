@@ -507,7 +507,7 @@ Measured on 2026-12-29 with Jackdaw 0.20.2, the published 1.1.0, `main` at `bb93
 | 25 people, no shadows | 189 ms | 99 ms | 42 ms | 11 ms |
 | 100 people, no shadows | 453 ms | 214 ms | 82 ms | 29 ms |
 
-\* 1.1.0 finished none of these exports. The times come from the few pictures before each stop.
+\* 1.1.0 finished none of the exports with one person, and all of the others. The marked times come from the few pictures before each stop.
 
 - **The gain is smaller than on software Vulkan:** 1.9 to 2.2 times with 25 and 100 people, and about 2.6 times with one person.
 - **Ragatta is 1.5 to 2.6 times faster** than the export here. **threers is the fastest,** but it ran in a small program without an editor, cuts or checks.
