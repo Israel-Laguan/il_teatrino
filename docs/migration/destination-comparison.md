@@ -1,0 +1,47 @@
+# Compare before transferring
+
+[Issue #5](https://github.com/Israel-Laguan/scene-cli/issues/5) records the copy. The table compares Git blobs from commits, excluding worktree edits. Map crates/core to crates/ragatta-core. The 11 unchanged model files and 14 unchanged core files only establish source identity.
+
+* The model crate retains the il_teatrino_model name. The old rig parser accepts unknown fields but drops palm_depth_m. The source adds Option<f32> with serde defaults. Absent depth may serialize as null. Do not confuse the tag RigProfile with the canonical RigProfile in core.
+* The destination adds playback.rs, FaceBlend and PoseKey. In model.rs NamedPose adds play_once, speed, start_sec and keys with defaults. pose.rs validates key problems and scene-shared canonical clip references. Preserve these checks, playback re-exports and the renamed ragatta_core crate. Validate consumers constructing struct literals.
+* gaze, gesture, grasp (including pose), hand, hold and shape were omitted. Destination studio/rig.rs already handles lookAt and rest gaze. Integrate these paths deliberately. Never replace the destination lib.rs, runtime or workspace dependency declarations wholesale.
+* Keep the existing CLI, MCP, renderer, system monitoring and resource policies. Review #3 for pose/clip blending, #4 for standalone face tracks, #7 for imported model resolution and #9 for cubic interpolation. Neither source score layering nor canonical rebaking proves those destination issues solved. #2 concerns the scene format, #8 the fresh library and #12 upstream render fixes.
+
+Path | Historical | Source | Destination | Result
+---|---|---|---|---
+crates/core/src/action.rs | abc96c704a | abc96c704a | abc96c704a | same
+crates/core/src/assembly.rs | 83d1d64a2b | 83d1d64a2b | 83d1d64a2b | same
+crates/core/src/beat.rs | cc80db5337 | cc80db5337 | cc80db5337 | same
+crates/core/src/canonical.rs | 37936690ba | 37936690ba | 37936690ba | same
+crates/core/src/character.rs | dad593824c | dad593824c | dad593824c | same
+crates/core/src/diff.rs | b054c95871 | b054c95871 | b054c95871 | same
+crates/core/src/gaze.rs | a4210e8d05 | a4210e8d05 | absent | omitted
+crates/core/src/gesture.rs | 8da3b755f7 | 8da3b755f7 | absent | omitted
+crates/core/src/grasp.rs | b133d1a880 | b133d1a880 | absent | omitted
+crates/core/src/grasp/pose.rs | 3554e3ec63 | 3554e3ec63 | absent | omitted
+crates/core/src/group.rs | 7577ec1388 | 7577ec1388 | 7577ec1388 | same
+crates/core/src/hand.rs | 42535f45f4 | ef2e7f8dbc | absent | omitted
+crates/core/src/history.rs | 16f39c4939 | 16f39c4939 | 16f39c4939 | same
+crates/core/src/hold.rs | 6bb0a27256 | 6bb0a27256 | absent | omitted
+crates/core/src/lib.rs | 6aa4691b30 | 6aa4691b30 | dd20426ab8 | changed
+crates/core/src/lighting.rs | 6f2dc7838b | 6f2dc7838b | 6f2dc7838b | same
+crates/core/src/model.rs | 4bd14cd1b9 | 4bd14cd1b9 | 07010f753b | changed
+crates/core/src/particles.rs | 072556d3c2 | 072556d3c2 | 072556d3c2 | same
+crates/core/src/policy.rs | a4960944bc | a4960944bc | a4960944bc | same
+crates/core/src/pose.rs | 229cc5c80c | 229cc5c80c | 231713415c | changed
+crates/core/src/rig.rs | 04c3de48a8 | 04c3de48a8 | 04c3de48a8 | same
+crates/core/src/sequence.rs | 242b5c1913 | 242b5c1913 | 242b5c1913 | same
+crates/core/src/shape.rs | 9f7185309d | 9f7185309d | absent | omitted
+crates/core/src/status.rs | b386f00a80 | b386f00a80 | b386f00a80 | same
+crates/model/src/capabilities.rs | df6592ecbb | df6592ecbb | df6592ecbb | same
+crates/model/src/channels.rs | b8583d5768 | b8583d5768 | b8583d5768 | same
+crates/model/src/face.rs | 5218738a3c | 5218738a3c | 5218738a3c | same
+crates/model/src/image.rs | 24dd3b3f8b | 24dd3b3f8b | 24dd3b3f8b | same
+crates/model/src/inventory.rs | 2b0fc41651 | 2b0fc41651 | 2b0fc41651 | same
+crates/model/src/lib.rs | 8204b927a7 | 8204b927a7 | 8204b927a7 | same
+crates/model/src/limits.rs | 040e8be025 | 040e8be025 | 040e8be025 | same
+crates/model/src/report.rs | 580720b113 | 580720b113 | 580720b113 | same
+crates/model/src/rig.rs | ae2397f350 | 2a308b9dd6 | ae2397f350 | changed
+crates/model/src/shelf.rs | 8f8c5bc77e | 8f8c5bc77e | 8f8c5bc77e | same
+crates/model/src/tag.rs | 14d7507461 | 14d7507461 | 14d7507461 | same
+crates/model/src/uri.rs | 4a443b906d | 4a443b906d | 4a443b906d | same

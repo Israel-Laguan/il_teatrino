@@ -1,0 +1,36 @@
+{
+  "provenance": "Expected values transcribed from pinned Rust assertions. Run cargo test --locked --lib TEST_NAME for each case.",
+  "units": "metres, seconds, frames at 30 fps, degrees unless explicitly radians",
+  "cases": [
+    {
+      "source": "src/performance/tests.rs",
+      "test": "legacy_grip_binds_without_losing_expression_or_speech",
+      "input": {"version":1,"tracks":{"happy":[[0,0],[30,1]]},"visemes":[{"startSec":0.1,"endSec":0.4,"viseme":"PP","weight":1}],"grip":{"path":"models//props/./mug.glb","R":[0,0,0],"half":[0.1,0.1,0.1],"position":[0,1,0]}},
+      "expected": {"happy_frame_15":0.5,"PP_frame_6":1,"bound_path":"models/props/mug.glb","stored_score":"unchanged","tolerance":0}
+    },
+    {
+      "source": "src/canonical/tests.rs",
+      "test": "garment_rebind_validates_ibms_and_rejects_mismatch",
+      "input": {"joints":["pelvis","spine"],"base_bind_y":[0,1],"garment_bind_y":[[0,1],[0,5]]},
+      "expected": ["rebind to base joints","despawn"]
+    },
+    {
+      "source":"src/canonical/tests.rs",
+      "test":"body_region_masks_hide_covered_regions",
+      "input":{"slot":"top","path":"jacket.glb","hide_body_regions":["torso"]},
+      "expected":{"body_torso":"Hidden","body_head":"Inherited"}
+    },
+    {
+      "source":"src/constraints/tests.rs",
+      "test":"socket_attaches_gun_proxy_with_zero_gap_and_look_at_aim_at_order",
+      "input":{"agent":[1,0,2],"hand.R":[0.3,1.2,0.4],"metric_offset":[0,0,0.05]},
+      "expected":{"world":[1.3,1.2,2.45],"gap_below_m":0.00001,"look_and_aim_error_below_deg":0.05}
+    },
+    {
+      "source":"src/constraints/tests.rs",
+      "test":"a_prop_is_picked_up_passed_on_and_put_down",
+      "input":{"actor":[3,0,-2],"yaw_rad":1,"right":[30,90],"left":[80,150],"left_approach":20,"carry":[[0,"world"],[35,"R"],[85,"L"],[140,"world"]]},
+      "expected":{"actor_local_centres_and_max_world_error_m":[[[0,30,35],[-0.1,1.1,0.3],0.0001],[[85],[0,1.2,0.3],0.001],[[140,150,200],[0.15,1,0.3],0.001]]}
+    }
+  ]
+}

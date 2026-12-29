@@ -1,0 +1,2724 @@
+diff --git a/Cargo.toml b/Cargo.toml
+new file mode 100644
+index 0000000..097c1fe
+--- /dev/null
++++ b/Cargo.toml
+@@ -0,0 +1,40 @@
++[package]
++name = "il-teatrino"
++version = "1.1.1"
++edition = "2024"
++rust-version = "1.95.0"
++authors = ["Israel Antonio Rosale Laguan <israellaguan@gmail.com>"]
++# `jd extension pack` reads publisher, license and homepage from here.
++license = "MIT OR Apache-2.0"
++repository = "https://github.com/Israel-Laguan/il_teatrino"
++
++# An editor extension is a Bevy library built on jackdaw_extension.
++# jackdaw builds it in .jackdaw/ against the editor's SDK; `cargo check`
++# works standalone.
++
++# Keeps this project out of any cargo workspace it was created inside.
++# Delete to join the surrounding workspace instead.
++[workspace]
++members = ["crates/core", "crates/model"]
++default-members = ["."]
++
++[package.metadata.jackdaw]
++# Display name in the editor's extension list. Defaults to the package name.
++label = "Il Teatrino"
++
++[dependencies]
++bevy = { version = "0.20", default-features = false, features = ["bevy_post_process"] }
++jackdaw_extension = "=0.20.2"
++il_teatrino_core = { package = "core", path = "crates/core" }
++il_teatrino_model = { path = "crates/model" }
++sha2 = "0.11"
++image = { version = "0.25", default-features = false, features = ["png"] }
++serde = { version = "1", features = ["derive"] }
++serde_json = "1"
++blake3 = "1"
++# Names on contact sheets. Bevy brings the font, and the editor has this crate already.
++ab_glyph = "0.2"
++
++# Standalone Cargo builds. jd build manages its own SDK build profile.
++[profile.release]
++strip = "debuginfo"
+diff --git a/LICENSE b/LICENSE
+new file mode 100644
+index 0000000..261eeb9
+--- /dev/null
++++ b/LICENSE
+@@ -0,0 +1,201 @@
++                                 Apache License
++                           Version 2.0, January 2004
++                        http://www.apache.org/licenses/
++
++   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
++
++   1. Definitions.
++
++      "License" shall mean the terms and conditions for use, reproduction,
++      and distribution as defined by Sections 1 through 9 of this document.
++
++      "Licensor" shall mean the copyright owner or entity authorized by
++      the copyright owner that is granting the License.
++
++      "Legal Entity" shall mean the union of the acting entity and all
++      other entities that control, are controlled by, or are under common
++      control with that entity. For the purposes of this definition,
++      "control" means (i) the power, direct or indirect, to cause the
++      direction or management of such entity, whether by contract or
++      otherwise, or (ii) ownership of fifty percent (50%) or more of the
++      outstanding shares, or (iii) beneficial ownership of such entity.
++
++      "You" (or "Your") shall mean an individual or Legal Entity
++      exercising permissions granted by this License.
++
++      "Source" form shall mean the preferred form for making modifications,
++      including but not limited to software source code, documentation
++      source, and configuration files.
++
++      "Object" form shall mean any form resulting from mechanical
++      transformation or translation of a Source form, including but
++      not limited to compiled object code, generated documentation,
++      and conversions to other media types.
++
++      "Work" shall mean the work of authorship, whether in Source or
++      Object form, made available under the License, as indicated by a
++      copyright notice that is included in or attached to the work
++      (an example is provided in the Appendix below).
++
++      "Derivative Works" shall mean any work, whether in Source or Object
++      form, that is based on (or derived from) the Work and for which the
++      editorial revisions, annotations, elaborations, or other modifications
++      represent, as a whole, an original work of authorship. For the purposes
++      of this License, Derivative Works shall not include works that remain
++      separable from, or merely link (or bind by name) to the interfaces of,
++      the Work and Derivative Works thereof.
++
++      "Contribution" shall mean any work of authorship, including
++      the original version of the Work and any modifications or additions
++      to that Work or Derivative Works thereof, that is intentionally
++      submitted to Licensor for inclusion in the Work by the copyright owner
++      or by an individual or Legal Entity authorized to submit on behalf of
++      the copyright owner. For the purposes of this definition, "submitted"
++      means any form of electronic, verbal, or written communication sent
++      to the Licensor or its representatives, including but not limited to
++      communication on electronic mailing lists, source code control systems,
++      and issue tracking systems that are managed by, or on behalf of, the
++      Licensor for the purpose of discussing and improving the Work, but
++      excluding communication that is conspicuously marked or otherwise
++      designated in writing by the copyright owner as "Not a Contribution."
++
++      "Contributor" shall mean Licensor and any individual or Legal Entity
++      on behalf of whom a Contribution has been received by Licensor and
++      subsequently incorporated within the Work.
++
++   2. Grant of Copyright License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      copyright license to reproduce, prepare Derivative Works of,
++      publicly display, publicly perform, sublicense, and distribute the
++      Work and such Derivative Works in Source or Object form.
++
++   3. Grant of Patent License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      (except as stated in this section) patent license to make, have made,
++      use, offer to sell, sell, import, and otherwise transfer the Work,
++      where such license applies only to those patent claims licensable
++      by such Contributor that are necessarily infringed by their
++      Contribution(s) alone or by combination of their Contribution(s)
++      with the Work to which such Contribution(s) was submitted. If You
++      institute patent litigation against any entity (including a
++      cross-claim or counterclaim in a lawsuit) alleging that the Work
++      or a Contribution incorporated within the Work constitutes direct
++      or contributory patent infringement, then any patent licenses
++      granted to You under this License for that Work shall terminate
++      as of the date such litigation is filed.
++
++   4. Redistribution. You may reproduce and distribute copies of the
++      Work or Derivative Works thereof in any medium, with or without
++      modifications, and in Source or Object form, provided that You
++      meet the following conditions:
++
++      (a) You must give any other recipients of the Work or
++          Derivative Works a copy of this License; and
++
++      (b) You must cause any modified files to carry prominent notices
++          stating that You changed the files; and
++
++      (c) You must retain, in the Source form of any Derivative Works
++          that You distribute, all copyright, patent, trademark, and
++          attribution notices from the Source form of the Work,
++          excluding those notices that do not pertain to any part of
++          the Derivative Works; and
++
++      (d) If the Work includes a "NOTICE" text file as part of its
++          distribution, then any Derivative Works that You distribute must
++          include a readable copy of the attribution notices contained
++          within such NOTICE file, excluding those notices that do not
++          pertain to any part of the Derivative Works, in at least one
++          of the following places: within a NOTICE text file distributed
++          as part of the Derivative Works; within the Source form or
++          documentation, if provided along with the Derivative Works; or,
++          within a display generated by the Derivative Works, if and
++          wherever such third-party notices normally appear. The contents
++          of the NOTICE file are for informational purposes only and
++          do not modify the License. You may add Your own attribution
++          notices within Derivative Works that You distribute, alongside
++          or as an addendum to the NOTICE text from the Work, provided
++          that such additional attribution notices cannot be construed
++          as modifying the License.
++
++      You may add Your own copyright statement to Your modifications and
++      may provide additional or different license terms and conditions
++      for use, reproduction, or distribution of Your modifications, or
++      for any such Derivative Works as a whole, provided Your use,
++      reproduction, and distribution of the Work otherwise complies with
++      the conditions stated in this License.
++
++   5. Submission of Contributions. Unless You explicitly state otherwise,
++      any Contribution intentionally submitted for inclusion in the Work
++      by You to the Licensor shall be under the terms and conditions of
++      this License, without any additional terms or conditions.
++      Notwithstanding the above, nothing herein shall supersede or modify
++      the terms of any separate license agreement you may have executed
++      with Licensor regarding such Contributions.
++
++   6. Trademarks. This License does not grant permission to use the trade
++      names, trademarks, service marks, or product names of the Licensor,
++      except as required for reasonable and customary use in describing the
++      origin of the Work and reproducing the content of the NOTICE file.
++
++   7. Disclaimer of Warranty. Unless required by applicable law or
++      agreed to in writing, Licensor provides the Work (and each
++      Contributor provides its Contributions) on an "AS IS" BASIS,
++      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
++      implied, including, without limitation, any warranties or conditions
++      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
++      PARTICULAR PURPOSE. You are solely responsible for determining the
++      appropriateness of using or redistributing the Work and assume any
++      risks associated with Your exercise of permissions under this License.
++
++   8. Limitation of Liability. In no event and under no legal theory,
++      whether in tort (including negligence), contract, or otherwise,
++      unless required by applicable law (such as deliberate and grossly
++      negligent acts) or agreed to in writing, shall any Contributor be
++      liable to You for damages, including any direct, indirect, special,
++      incidental, or consequential damages of any character arising as a
++      result of this License or out of the use or inability to use the
++      Work (including but not limited to damages for loss of goodwill,
++      work stoppage, computer failure or malfunction, or any and all
++      other commercial damages or losses), even if such Contributor
++      has been advised of the possibility of such damages.
++
++   9. Accepting Warranty or Additional Liability. While redistributing
++      the Work or Derivative Works thereof, You may choose to offer,
++      and charge a fee for, acceptance of support, warranty, indemnity,
++      or other liability obligations and/or rights consistent with this
++      License. However, in accepting such obligations, You may act only
++      on Your own behalf and on Your sole responsibility, not on behalf
++      of any other Contributor, and only if You agree to indemnify,
++      defend, and hold each Contributor harmless for any liability
++      incurred by, or claims asserted against, such Contributor by reason
++      of your accepting any such warranty or additional liability.
++
++   END OF TERMS AND CONDITIONS
++
++   APPENDIX: How to apply the Apache License to your work.
++
++      To apply the Apache License to your work, attach the following
++      boilerplate notice, with the fields enclosed by brackets "[]"
++      replaced with your own identifying information. (Don't include
++      the brackets!)  The text should be enclosed in the appropriate
++      comment syntax for the file format. We also recommend that a
++      file or class name and description of purpose be included on the
++      same "printed page" as the copyright notice for easier
++      identification within third-party archives.
++
++   Copyright [yyyy] [name of copyright owner]
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++   you may not use this file except in compliance with the License.
++   You may obtain a copy of the License at
++
++       http://www.apache.org/licenses/LICENSE-2.0
++
++   Unless required by applicable law or agreed to in writing, software
++   distributed under the License is distributed on an "AS IS" BASIS,
++   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++   See the License for the specific language governing permissions and
++   limitations under the License.
+diff --git a/tools/Cargo.toml b/tools/Cargo.toml
+new file mode 100644
+index 0000000..b24b249
+--- /dev/null
++++ b/tools/Cargo.toml
+@@ -0,0 +1,92 @@
++[package]
++name = "il-teatrino-tools"
++version = "0.1.0"
++edition = "2024"
++rust-version = "1.95.0"
++publish = false
++
++# Keep the portable checks and offline tools independent of Bevy and Jackdaw.
++[workspace]
++# One lock file, so the browser and the commands use the same image and mesh code.
++members = ["../browser/wasm"]
++
++[profile.browser]
++inherits = "release"
++lto = true
++codegen-units = 1
++
++[lib]
++name = "model_tools"
++path = "model/lib.rs"
++
++[[bin]]
++name = "canonicalize"
++path = "canonicalize/main.rs"
++
++[[bin]]
++name = "inspect"
++path = "inspect/main.rs"
++
++[[bin]]
++name = "optimize"
++path = "optimize/main.rs"
++
++[[bin]]
++name = "rocketbox-profile"
++path = "canonicalize/rocketbox_profile.rs"
++
++[[bin]]
++name = "release"
++path = "release/main.rs"
++
++[[test]]
++name = "canonicalize"
++path = "verification/canonicalize.rs"
++
++[[test]]
++name = "documents"
++path = "verification/documents.rs"
++
++[[test]]
++name = "fixtures"
++path = "verification/fixtures.rs"
++
++[[test]]
++name = "models"
++path = "verification/models.rs"
++
++[[test]]
++name = "optimize"
++path = "verification/optimize.rs"
++
++[dependencies]
++glam = "0.33"
++gltf = { version = "1.4", default-features = false }
++il_teatrino_core = { package = "core", path = "../crates/core" }
++il_teatrino_model = { path = "../crates/model" }
++image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
++ktx2 = "0.5"
++meshopt = "0.6"
++serde_json = { version = "1", features = ["float_roundtrip"] }
++sha2 = "0.11"
++toml = "1"
++
++[dev-dependencies]
++gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
++tempfile = "3"
++
++[[test]]
++name = "release"
++path = "release/tests.rs"
++
++[[example]]
++name = "exports"
++path = "verification/exports.rs"
++
++[[example]]
++name = "motion"
++path = "verification/motion.rs"
++
++[[example]]
++name = "faces"
++path = "verification/faces.rs"
+diff --git a/tools/optimize/clips.rs b/tools/optimize/clips.rs
+new file mode 100644
+index 0000000..2dc5ed0
+--- /dev/null
++++ b/tools/optimize/clips.rs
+@@ -0,0 +1,163 @@
++//! Drop animation keys that change no joint by more than the profile allows.
++use crate::Result;
++use crate::array::{Array, Data};
++use crate::document::{Model, list, list_mut};
++use crate::scene::{Clip, Tree};
++use glam::{DMat4, DQuat, DVec3, DVec4};
++use serde_json::{Value, json};
++use std::collections::BTreeSet;
++use std::fmt;
++
++pub struct Change {
++    pub name: String,
++    /// Stored values before and after.
++    pub keys: (usize, usize),
++    /// Largest change of a joint, in metres.
++    pub error: f64,
++}
++
++impl fmt::Display for Change {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        write!(f, "clip {}: {} to {} keys, within {:.3} mm", self.name, self.keys.0, self.keys.1, self.error * 1000.)
++    }
++}
++
++fn keys(model: &Model, animation: &Value) -> usize {
++    list(animation, "samplers").iter().filter_map(|s| model.array(&s["output"]).ok()).map(Array::len).sum()
++}
++
++/// Largest distance in metres between the poses of two versions of a clip. A joint that turns or grows also moves the skin around it, so each
++/// joint is compared at its pivot and 10 cm away from it.
++pub fn error(a: (&Model, &Value), b: (&Model, &Value), tree: &Tree, metres: f64) -> Result<f64> {
++    let (a, b) = (Clip::new(a.0, a.1)?, Clip::new(b.0, b.1)?);
++    let mut times = a.times();
++    times.extend(b.times());
++    times.sort_by(f64::total_cmp);
++    let between: Vec<_> = times.windows(2).filter(|w| w[1] - w[0] > 1e-3).map(|w| (w[0] + w[1]) / 2.).collect();
++    times.extend(between);
++    let mut worst = 0f64;
++    for t in times {
++        let (a, b) = (tree.worlds(a.locals(t)), tree.worlds(b.locals(t)));
++        worst = tree.order.iter().map(|&i| joint_error(&a[i], &b[i], metres)).fold(worst, f64::max);
++    }
++    Ok(worst)
++}
++
++pub fn joint_error(a: &DMat4, b: &DMat4, metres: f64) -> f64 {
++    let pivot = ((a.w_axis - b.w_axis).truncate() * metres).length();
++    let turned = [(a.x_axis, b.x_axis), (a.y_axis, b.y_axis), (a.z_axis, b.z_axis)];
++    // Relative to the longer axis, so a change of size counts whatever the units are.
++    let change = |a: DVec4, b: DVec4| (a - b).length() / a.length().max(b.length()).max(f64::MIN_POSITIVE);
++    turned.into_iter().map(|(a, b)| pivot + 0.1 * change(a, b)).fold(pivot, f64::max)
++}
++
++/// Keys that straight interpolation cannot replace within `tolerance`.
++fn needed(times: &Array, values: &Array, rotation: bool, tolerance: f64) -> Vec<u32> {
++    let row = |i: usize| -> [f64; 4] { std::array::from_fn(|c| if c < values.width { values.get(i, c) } else { 0. }) };
++    let fits = |a: usize, b: usize, i: usize| {
++        let u = (times.get(i, 0) - times.get(a, 0)) / (times.get(b, 0) - times.get(a, 0));
++        let (from, to, at) = (row(a), row(b), row(i));
++        if rotation {
++            let [from, to, at] = [from, to, at].map(|q| DQuat::from_array(q).normalize());
++            return from.slerp(to, u).angle_between(at) <= tolerance;
++        }
++        let [from, to, at] = [from, to, at].map(|v| DVec3::new(v[0], v[1], v[2]));
++        from.lerp(to, u).distance(at) <= tolerance
++    };
++    let last = times.len() - 1;
++    let (mut out, mut start) = (vec![0], 0);
++    while start < last {
++        // shortcut: at most 64 keys per step keeps long clips quick, raise it for clips that hold still for seconds.
++        let mut end = start + 1;
++        while end < last && end - start < 64 && (start + 1..=end).all(|i| fits(start, end + 1, i)) {
++            end += 1;
++        }
++        out.push(end as u32);
++        start = end;
++    }
++    out
++}
++
++fn constant(values: &Array) -> bool {
++    values.len() > 1 && (1..values.len()).all(|i| (0..values.width).all(|c| values.get(i, c) == values.get(0, c)))
++}
++
++/// One attempt. Without a tolerance only repeated values go, which changes nothing.
++fn thin(model: &mut Model, animation: &Value, tolerance: Option<(f64, bool)>, metres: f64) -> Result<Value> {
++    let mut out = animation.clone();
++    let length = |s: &Value| model.array(&s["input"]).map_or(0., |a| a.bounds().1[0]);
++    // One sampler with its last key keeps the clip's length.
++    let longest = list(animation, "samplers").iter().map(length).fold(0., f64::max);
++    let mut keeper = list(animation, "samplers").iter().position(|s| length(s) == longest && !model.array(&s["output"]).is_ok_and(constant));
++    keeper = keeper.or_else(|| list(animation, "samplers").iter().position(|s| length(s) == longest));
++    for (s, sampler) in list(animation, "samplers").iter().enumerate() {
++        let paths: BTreeSet<_> = list(animation, "channels").iter().filter(|c| c["sampler"] == s).filter_map(|c| c["target"]["path"].as_str()).collect();
++        let (times, values) = (model.array(&sampler["input"])?.clone(), model.array(&sampler["output"])?.clone());
++        if sampler["interpolation"] == "CUBICSPLINE" || times.len() != values.len() || paths.len() != 1 {
++            continue;
++        }
++        let path = paths.first().copied().unwrap_or("");
++        let rotation = path == "rotation";
++        let mut keep: Vec<u32> = (0..times.len() as u32).collect();
++        if constant(&values) {
++            keep = if keeper == Some(s) { vec![0, times.len() as u32 - 1] } else { vec![0] };
++        } else if let Some((error, _)) = tolerance
++            && sampler["interpolation"] != "STEP"
++            && path != "weights"
++        {
++            // The turn of one joint moves everything below it, so start from an angle for a short limb.
++            let limit = if rotation {
++                error * 4.
++            } else if path == "scale" {
++                error
++            } else {
++                error / metres
++            };
++            let fewer = needed(&times, &values, rotation, limit);
++            // Fewer keys need their own times and about 150 bytes of JSON, so a small cut would lose quality for nothing.
++            if (times.len() - fewer.len()) * values.width * 2 > fewer.len() * 4 + 150 {
++                keep = fewer;
++            }
++        }
++        let mut new = values.select(&keep);
++        if rotation && tolerance.is_some_and(|t| t.1) && new.component() == 5126 {
++            let short = new.to_floats().iter().map(|v| (v.clamp(-1., 1.) * 32767.).round() as i16).collect();
++            new = Array { data: Data::I16(short), width: 4, normalized: true };
++        }
++        if keep.len() < times.len() {
++            let input = model.push("SCALAR", times.select(&keep));
++            model.doc["accessors"][input]["min"] = json!([0.]);
++            out["samplers"][s]["input"] = json!(input);
++        }
++        if new != values {
++            let output = model.push(["", "SCALAR", "VEC2", "VEC3", "VEC4"][new.width], new);
++            out["samplers"][s]["output"] = json!(output);
++        }
++    }
++    Ok(out)
++}
++
++pub fn reduce(model: &mut Model, tree: &Tree, budget: f64, metres: f64) -> Result<Vec<Change>> {
++    let mut changes = Vec::new();
++    for a in 0..list(&model.doc, "animations").len() {
++        let original = model.doc["animations"][a].clone();
++        let before = keys(model, &original);
++        // Short values for rotations first, then full precision when those are too coarse.
++        let attempts = [(1., true), (0.5, true), (0.2, true), (0.05, true), (0.5, false), (0.2, false), (0.05, false)];
++        let attempts = attempts.map(|(share, short)| Some((share * budget, short))).into_iter().filter(|_| budget > 0.).chain([None]);
++        for attempt in attempts {
++            let start = model.arrays.len();
++            let new = thin(model, &original, attempt, metres)?;
++            let error = if attempt.is_none() { 0. } else { error((model, &original), (model, &new), tree, metres)? };
++            if error <= budget {
++                let name = original["name"].as_str().map_or_else(|| format!("{a}"), str::to_owned);
++                changes.push(Change { name, keys: (before, keys(model, &new)), error });
++                model.doc["animations"][a] = new;
++                break;
++            }
++            model.arrays.truncate(start);
++            list_mut(&mut model.doc, "accessors").truncate(start);
++        }
++    }
++    Ok(changes)
++}
+diff --git a/tools/optimize/compare.rs b/tools/optimize/compare.rs
+new file mode 100644
+index 0000000..9730b7f
+--- /dev/null
++++ b/tools/optimize/compare.rs
+@@ -0,0 +1,91 @@
++//! Refuse an export that no longer does what the source did.
++use super::{Outcome, Profile, clips, textures};
++use crate::Result;
++use crate::document::{Model, list};
++use crate::scene::Tree;
++use il_teatrino_model::{Status, texture_image, texture_slots};
++
++/// A texture slot of a material and the image in it.
++struct Slot {
++    name: String,
++    layout: Option<String>,
++    size: Option<(u32, u32)>,
++}
++
++fn slots(model: &Model) -> Vec<Slot> {
++    let textures = list(&model.doc, "textures");
++    let materials = list(&model.doc, "materials").iter().enumerate();
++    let named = materials.flat_map(|(m, material)| texture_slots(material).into_iter().map(move |(slot, t)| (format!("material {m} {slot}"), t)));
++    named
++        .map(|(name, t)| {
++            let image = textures.get(t).and_then(texture_image).and_then(|i| model.images.get(i));
++            let (layout, size) = (image.and_then(|i| textures::signature(&i.bytes)), image.and_then(|i| il_teatrino_model::image::size(&i.bytes)));
++            Slot { name, layout, size }
++        })
++        .collect()
++}
++
++fn rank(status: Status) -> u8 {
++    match status {
++        Status::Verified => 3,
++        Status::Claimed => 2,
++        Status::Unsupported | Status::Unknown => 1,
++        Status::Missing => 0,
++    }
++}
++
++pub fn check(before: &Model, after: &Model, tree: &Tree, profile: &Profile, outcome: &Outcome, metres: f64) -> Result<()> {
++    let mut problems = Vec::new();
++    for (name, old) in &outcome.before.capabilities {
++        let new = &outcome.after.capabilities[name];
++        if rank(new.status) < rank(old.status) || new.missing.iter().any(|m| !old.missing.contains(m)) {
++            problems.push(format!("{name} would be lost"));
++        }
++    }
++    // Problems of the source stay, new ones may not appear.
++    let known: Vec<_> = outcome.before.problems.iter().map(|p| &p.message).collect();
++    problems.extend(outcome.after.problems.iter().filter(|p| !known.contains(&&p.message)).map(|p| p.message.clone()));
++    if outcome.before.inventory.morph_targets != outcome.after.inventory.morph_targets {
++        problems.push("morph targets would be lost".into());
++    }
++
++    let (old, new) = (slots(before), slots(after));
++    if old.len() != new.len() {
++        problems.push("a material would lose a texture".into());
++    }
++    for (old, new) in old.iter().zip(&new) {
++        if old.name != new.name || old.layout != new.layout {
++            problems.push(format!("{} would change its color space or format", old.name));
++        }
++        let limit = profile.texture.unwrap_or(u32::MAX);
++        if new.size.is_none_or(|(w, h)| w.max(h) > limit) {
++            problems.push(format!("{} would be larger than {limit} pixels", new.name));
++        }
++    }
++
++    // Measured on the finished model, not taken from the reduction.
++    let animations = [before, after].map(|m| list(&m.doc, "animations"));
++    if animations[0].len() != animations[1].len() {
++        problems.push("a clip would be lost".into());
++    }
++    for (a, b) in animations[0].iter().zip(animations[1]) {
++        let error = clips::error((before, a), (after, b), tree, metres)?;
++        // A nanometre covers rounding in the comparison itself.
++        if error > profile.clip_error + 1e-9 {
++            problems.push(format!("clip {} would move a joint by {:.3} mm", a["name"], error * 1000.));
++        }
++    }
++
++    match &outcome.mesh {
++        Some(mesh) => {
++            for (region, (from, to, budget)) in [("the body", mesh.body), ("the head and hands", mesh.detail)] {
++                if to > budget {
++                    problems.push(format!("{region} would keep {to} of {from} triangles, more than the {budget} of this profile. Use a gentler one"));
++                }
++            }
++        }
++        None if outcome.before.inventory.triangles != outcome.after.inventory.triangles => problems.push("the mesh would change".into()),
++        None => {}
++    }
++    if problems.is_empty() { Ok(()) } else { Err(problems.join("; ")) }
++}
+diff --git a/tools/optimize/geometry.rs b/tools/optimize/geometry.rs
+new file mode 100644
+index 0000000..92021ca
+--- /dev/null
++++ b/tools/optimize/geometry.rs
+@@ -0,0 +1,248 @@
++//! Reduce triangles, mostly on the body. Every vertex that stays keeps its skin weights, morph targets and texture coordinates.
++use super::Reduction;
++use crate::Result;
++use crate::array::{Array, Data};
++use crate::canonicalize::detect;
++use crate::document::{Model, index, list};
++use crate::scene::Tree;
++use glam::{DMat3, DMat4};
++use il_teatrino_core::CanonicalBone as Bone;
++use meshopt::{SimplifyOptions, VertexDataAdapter, simplify_with_attributes_and_locks};
++use serde_json::{Value, json};
++use std::collections::{BTreeMap, BTreeSet};
++use std::fmt;
++
++/// How far above its share a region may end, because seams and outlines cannot move.
++const SLACK: f64 = 1.1;
++
++#[derive(Default)]
++pub struct Change {
++    /// Triangles before and after, and the most the profile accepts.
++    pub body: (usize, usize, usize),
++    pub detail: (usize, usize, usize),
++    /// False when the head and hands were not recognized, so everything used the gentler share.
++    pub regions: bool,
++    /// Largest change of the surface that the reduction estimates, in metres.
++    pub error: f64,
++}
++
++impl Change {
++    pub fn to_json(&self) -> Value {
++        let region = |r: (usize, usize, usize)| json!({"before": r.0, "after": r.1, "budget": r.2});
++        json!({"body": region(self.body), "head_and_hands": region(self.detail), "regions_found": self.regions, "max_error_m": self.error})
++    }
++}
++
++impl fmt::Display for Change {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        let ((b0, b1, _), (d0, d1, _)) = (self.body, self.detail);
++        if self.regions {
++            write!(f, "mesh: body {b0} to {b1} triangles, head and hands {d0} to {d1}")?;
++        } else {
++            write!(f, "mesh: {d0} to {d1} triangles, head and hands not recognized")?;
++        }
++        write!(f, ", about {:.1} mm", self.error * 1000.)
++    }
++}
++
++/// Joints of the head and hands.
++fn detail_joints(model: &Model, tree: &Tree) -> Option<BTreeSet<usize>> {
++    let rig = detect::detect(&model.doc, tree, &[]).ok()?;
++    let tops = [Bone::Head, Bone::LeftHand, Bone::RightHand].map(|b| rig.bones[&b]);
++    Some(tree.order.iter().copied().filter(|&i| tops.contains(&i) || tree.ancestors(i).any(|a| tops.contains(&a))).collect())
++}
++
++/// How one node uses a mesh.
++struct User {
++    /// Joints of its skin, if it has one.
++    joints: Option<Vec<usize>>,
++    /// Without a skin, whether it hangs from the head or a hand.
++    attached: bool,
++}
++
++/// The most that a transform stretches a distance, or slightly more when it shears.
++fn stretch(m: &DMat4) -> f64 {
++    let m = DMat3::from_mat4(*m);
++    let square = m.transpose() * m;
++    [square.x_axis, square.y_axis, square.z_axis].map(|c| c.abs().element_sum()).into_iter().fold(0., f64::max).sqrt()
++}
++
++/// For each vertex, whether it mostly follows the head or a hand.
++fn detail_vertices(model: &Model, primitive: &Value, user: &User, joints: Option<&BTreeSet<usize>>, count: usize) -> Result<Vec<bool>> {
++    let Some(joints) = joints else { return Ok(vec![true; count]) };
++    let Some(names) = &user.joints else { return Ok(vec![user.attached; count]) };
++    let mut share = vec![(0f64, 0f64); count];
++    for set in 0..4 {
++        let [j, w] = [format!("JOINTS_{set}"), format!("WEIGHTS_{set}")].map(|k| &primitive["attributes"][k]);
++        if j.is_null() || w.is_null() {
++            break;
++        }
++        let (j, w) = (model.array(j)?, model.array(w)?);
++        for (v, share) in share.iter_mut().enumerate() {
++            for c in 0..j.width.min(w.width) {
++                let weight = w.get(v, c);
++                share.1 += weight;
++                if names.get(j.get(v, c) as usize).is_some_and(|n| joints.contains(n)) {
++                    share.0 += weight;
++                }
++            }
++        }
++    }
++    Ok(share.into_iter().map(|(detail, all)| detail > all / 2.).collect())
++}
++
++/// `metres` converts the skeleton's units. The vertices of a skin may use others, so the bind matrices supply the rest.
++pub fn simplify(model: &mut Model, tree: &Tree, limits: &Reduction, metres: f64) -> Result<Change> {
++    let joints = detail_joints(model, tree);
++    let rest = tree.rest(&model.doc);
++    let mut change = Change { regions: joints.is_some(), ..Change::default() };
++    // The strictest user decides about a shared mesh: the largest one for the error, and any head or hand for the detail.
++    let mut meshes: BTreeMap<usize, (Vec<User>, f64)> = BTreeMap::new();
++    for &i in &tree.order {
++        let node = &model.doc["nodes"][i];
++        let Some(mesh) = index(&node["mesh"]) else { continue };
++        let skin = index(&node["skin"]).map(|s| &model.doc["skins"][s]);
++        let bones = skin.map(|s| list(s, "joints").iter().filter_map(index).collect::<Vec<_>>());
++        let mut size = stretch(&rest[i]);
++        if let (Some(skin), Some(bones)) = (skin, &bones) {
++            let binds = model.array(&skin["inverseBindMatrices"]).ok().filter(|a| a.width == 16 && a.len() >= bones.len());
++            let bind = |n: usize| binds.map_or(DMat4::IDENTITY, |a| DMat4::from_cols_array(&std::array::from_fn(|c| a.get(n, c))));
++            size = bones.iter().enumerate().filter(|(_, j)| **j < rest.len()).map(|(n, j)| stretch(&(rest[*j] * bind(n)))).fold(0., f64::max);
++        }
++        let attached = joints.as_ref().is_some_and(|j| j.contains(&i));
++        let (users, unit) = meshes.entry(mesh).or_default();
++        users.push(User { joints: bones, attached });
++        *unit = unit.max(size * metres);
++    }
++    for (mesh, (users, unit)) in meshes {
++        for p in 0..list(&model.doc["meshes"][mesh], "primitives").len() {
++            let primitive = model.doc["meshes"][mesh]["primitives"][p].clone();
++            if primitive["mode"].as_u64().unwrap_or(4) != 4 {
++                continue;
++            }
++            let positions = model.array(&primitive["attributes"]["POSITION"])?;
++            let (count, points) = (positions.len(), positions.to_floats());
++            let indices = if primitive["indices"].is_null() { (0..count as u32).collect() } else { model.array(&primitive["indices"])?.indices() };
++            let mut detail = vec![false; count];
++            for user in &users {
++                let more = detail_vertices(model, &primitive, user, joints.as_ref(), count)?;
++                detail.iter_mut().zip(more).for_each(|(all, one)| *all |= one);
++            }
++            let (fine, coarse): (Vec<_>, Vec<_>) = indices.as_chunks::<3>().0.iter().partition(|t| t.iter().all(|v| detail[*v as usize]));
++            // Both regions touch at these vertices, so neither may move them. The other copies on a seam count as well.
++            let key = |v: u32| points[v as usize * 3..][..3].iter().map(|x: &f32| x.to_bits()).collect::<Vec<_>>();
++            let of = |set: &[&[u32; 3]]| set.iter().flat_map(|t| t.iter().map(|v| key(*v))).collect::<BTreeSet<_>>();
++            let (a, b) = (of(&fine), of(&coarse));
++            let locks: Vec<_> = (0..count as u32).map(|v| a.contains(&key(v)) && b.contains(&key(v))).collect();
++            let shape = shape(model, &primitive, count)?;
++            let mut kept: Vec<u32> = Vec::new();
++            for (triangles, share, total) in [(coarse, limits.body, &mut change.body), (fine, limits.detail, &mut change.detail)] {
++                let source: Vec<u32> = triangles.into_iter().flatten().copied().collect();
++                let target = (source.len() as f64 / 3. * share).round() as usize;
++                let (made, error) =
++                    if share >= 1. || source.is_empty() { (source.clone(), 0.) } else { reduce(&source, &points, &shape, &locks, target, limits.error / unit) };
++                *total = (total.0 + source.len() / 3, total.1 + made.len() / 3, total.2 + target);
++                change.error = change.error.max(error * unit);
++                kept.extend(made);
++            }
++            if kept.len() == indices.len() {
++                continue;
++            }
++            if kept.is_empty() {
++                return Err("a mesh part would vanish. Use a gentler profile".into());
++            }
++            rebuild(model, mesh, p, &primitive, &kept);
++        }
++    }
++    for total in [&mut change.body, &mut change.detail] {
++        total.2 = (total.2 as f64 * SLACK).ceil() as usize;
++    }
++    Ok(change)
++}
++
++/// Numbers per vertex that steer the reduction: a normal, a texture coordinate and the mixed morph offsets.
++const SHAPE: usize = 5 + MIXED;
++/// The library accepts 32 numbers, fewer than the offsets of a face. Adding them up with fixed random signs keeps the distance
++/// between the offsets of two vertices close to what it was over all targets together.
++const MIXED: usize = 24;
++
++fn sign(column: usize, k: usize) -> f64 {
++    let mut x = ((column * MIXED + k) as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
++    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++    if (x ^ (x >> 27)) >> 63 == 0 { 1. } else { -1. }
++}
++
++fn shape(model: &Model, primitive: &Value, count: usize) -> Result<Vec<f32>> {
++    let mut out = vec![0.; count * SHAPE];
++    for (name, start, width) in [("NORMAL", 0, 3), ("TEXCOORD_0", 3, 2)] {
++        if primitive["attributes"][name].is_null() {
++            continue;
++        }
++        let a = model.array(&primitive["attributes"][name])?;
++        for v in 0..count {
++            for c in 0..width.min(a.width) {
++                out[v * SHAPE + start + c] = a.get(v, c) as f32;
++            }
++        }
++    }
++    let targets = list(primitive, "targets");
++    for (t, target) in targets.iter().enumerate().filter(|(_, t)| !t["POSITION"].is_null()) {
++        let a = model.array(&target["POSITION"])?;
++        for v in 0..count {
++            for c in 0..3 {
++                let (column, offset) = (t * 3 + c, a.get(v, c));
++                if offset == 0. {
++                    continue;
++                }
++                let mixed = &mut out[v * SHAPE + 5..][..MIXED];
++                if targets.len() * 3 <= MIXED {
++                    mixed[column] = offset as f32;
++                } else {
++                    mixed.iter_mut().enumerate().for_each(|(k, m)| *m += (offset * sign(column, k) / (MIXED as f64).sqrt()) as f32);
++                }
++            }
++        }
++    }
++    Ok(out)
++}
++
++fn reduce(source: &[u32], points: &[f32], shape: &[f32], locks: &[bool], target: usize, limit: f64) -> (Vec<u32>, f64) {
++    let bytes: Vec<u8> = points.iter().flat_map(|v| v.to_ne_bytes()).collect();
++    let Ok(vertices) = VertexDataAdapter::new(&bytes, 12, 0) else { return (source.to_vec(), 0.) };
++    let options = SimplifyOptions::LockBorder | SimplifyOptions::ErrorAbsolute | SimplifyOptions::Sparse;
++    let mut error = 0.;
++    // The library measures positions as shares of the largest side, and the offsets have to count like positions.
++    let side = |c: usize| {
++        let values = source.iter().map(|v| points[*v as usize * 3 + c]);
++        values.clone().fold(f32::NEG_INFINITY, f32::max) - values.fold(f32::INFINITY, f32::min)
++    };
++    let mut weights = [1. / side(0).max(side(1)).max(side(2)).max(f32::MIN_POSITIVE); SHAPE];
++    weights[..5].copy_from_slice(&[0.01, 0.01, 0.01, 0.02, 0.02]);
++    let stride = SHAPE * size_of::<f32>();
++    let made = simplify_with_attributes_and_locks(source, &vertices, shape, &weights, stride, locks, target * 3, limit as f32, options, Some(&mut error));
++    (made, error.into())
++}
++
++/// Give a primitive its own copy of the vertices it still uses.
++fn rebuild(model: &mut Model, mesh: usize, p: usize, primitive: &Value, kept: &[u32]) {
++    let used: Vec<u32> = kept.iter().copied().collect::<BTreeSet<_>>().into_iter().collect();
++    let place: BTreeMap<_, _> = used.iter().enumerate().map(|(new, old)| (*old, new as u32)).collect();
++    let indices: Vec<u32> = kept.iter().map(|v| place[v]).collect();
++    let data = if used.len() <= 65535 { Data::U16(indices.iter().map(|i| *i as u16).collect()) } else { Data::U32(indices) };
++    let mut out = primitive.clone();
++    out["indices"] = json!(model.push("SCALAR", Array { data, width: 1, normalized: false }));
++    let mut copied = BTreeMap::new();
++    let mut copy = |slot: &mut Value| {
++        let Some(old) = index(slot) else { return };
++        let new = *copied.entry(old).or_insert_with(|| {
++            let array = model.arrays[old].select(&used);
++            let kind = model.doc["accessors"][old]["type"].as_str().unwrap_or("VEC3").to_owned();
++            model.push(&kind, array)
++        });
++        *slot = json!(new);
++    };
++    out["attributes"].as_object_mut().into_iter().flat_map(|a| a.values_mut()).for_each(&mut copy);
++    let targets = out.get_mut("targets").and_then(Value::as_array_mut);
++    targets.into_iter().flatten().filter_map(Value::as_object_mut).flat_map(|t| t.values_mut()).for_each(&mut copy);
++    model.doc["meshes"][mesh]["primitives"][p] = out;
++}
+diff --git a/tools/optimize/main.rs b/tools/optimize/main.rs
+new file mode 100644
+index 0000000..c9db113
+--- /dev/null
++++ b/tools/optimize/main.rs
+@@ -0,0 +1,78 @@
++//! Make models smaller for a chosen use. The sources are never changed.
++use model_tools::document::Model;
++use model_tools::optimize::{PROFILES, Profile, optimize};
++use model_tools::{Result, glb_name, shown};
++use serde_json::{Value, json};
++use std::path::{Path, PathBuf};
++use std::process::ExitCode;
++
++const USAGE: &str =
++    "usage: optimize --profile lossless|cinematic|midground|background [--simplify] [--json] [--dry-run | --out DIRECTORY] MODEL.glb|MODEL.gltf ...
++  --simplify  also reduce triangles, mostly on the body
++  --dry-run   check everything, list the changes and write nothing
++  --json      print the reports of both versions as JSON";
++
++struct Options {
++    profile: &'static Profile,
++    out: PathBuf,
++    simplify: bool,
++    dry_run: bool,
++    json: bool,
++    files: Vec<PathBuf>,
++}
++
++fn options() -> Option<Options> {
++    let mut args = std::env::args_os().skip(1);
++    let (mut profile, mut out, mut files) = (None, None, Vec::new());
++    let (mut simplify, mut dry_run, mut json) = (false, false, false);
++    while let Some(arg) = args.next() {
++        match arg.to_str() {
++            Some("--profile") => {
++                let name = args.next()?;
++                profile = Some(PROFILES.iter().find(|p| p.name == name)?);
++            }
++            Some("--out") => out = Some(args.next()?.into()),
++            Some("--simplify") => simplify = true,
++            Some("--dry-run") => dry_run = true,
++            Some("--json") => json = true,
++            _ if arg.to_string_lossy().starts_with("--") => return None,
++            _ => files.push(arg.into()),
++        }
++    }
++    let out = out.or_else(|| dry_run.then(PathBuf::new))?;
++    (!files.is_empty()).then_some(Options { profile: profile?, out, simplify, dry_run, json, files })
++}
++
++fn convert(file: &Path, options: &Options) -> Result<Value> {
++    let (export, outcome) = optimize(&Model::read(file)?, &glb_name(file)?, options.profile, options.simplify)?;
++    // The losses come before the file.
++    if !options.json {
++        print!("{} — {}\n{outcome}", shown(file), options.profile.name);
++    }
++    let written = if options.dry_run { None } else { Some(export.write(&options.out)?) };
++    if let Some(path) = written.as_ref().filter(|_| !options.json) {
++        println!("  wrote {}", shown(path));
++    }
++    Ok(json!({"file": shown(file), "written": written.as_deref().map(shown), "report": outcome.to_json()}))
++}
++
++fn main() -> ExitCode {
++    let Some(options) = options() else {
++        eprintln!("{USAGE}");
++        return ExitCode::from(2);
++    };
++    let (mut failed, mut reports) = (false, Vec::new());
++    for file in &options.files {
++        match convert(file, &options) {
++            Ok(report) => reports.push(report),
++            Err(e) => {
++                eprintln!("{} — {e}", shown(file));
++                failed = true;
++            }
++        }
++    }
++    if options.json {
++        println!("{:#}", Value::from(reports));
++    }
++    ExitCode::from(u8::from(failed))
++}
+diff --git a/tools/optimize/mod.rs b/tools/optimize/mod.rs
+new file mode 100644
+index 0000000..a7a65b2
+--- /dev/null
++++ b/tools/optimize/mod.rs
+@@ -0,0 +1,125 @@
++//! Make a model smaller and prove what the result still does.
++pub mod clips;
++pub mod compare;
++pub mod geometry;
++pub mod textures;
++
++use crate::Result;
++use crate::canonicalize::{detect, normalize};
++use crate::document::Model;
++use crate::files::Export;
++use crate::scene::Tree;
++use il_teatrino_model::ModelReport;
++use serde_json::{Value, json};
++use std::fmt;
++
++/// Limits of a profile. The numbers are starting values, to tune after looking at the results.
++pub struct Profile {
++    pub name: &'static str,
++    /// Longest side of a texture in pixels.
++    pub texture: Option<u32>,
++    /// Largest change of a joint, in metres.
++    pub clip_error: f64,
++    /// Mesh reduction, only on request.
++    pub mesh: Option<Reduction>,
++}
++
++pub struct Reduction {
++    /// Share of the triangles to keep on the body.
++    pub body: f64,
++    /// Share to keep on the head and hands.
++    pub detail: f64,
++    /// Largest change of the surface, in metres.
++    pub error: f64,
++}
++
++pub const PROFILES: [Profile; 4] = [
++    Profile { name: "lossless", texture: None, clip_error: 0., mesh: None },
++    Profile { name: "cinematic", texture: Some(2048), clip_error: 1e-4, mesh: Some(Reduction { body: 0.75, detail: 1., error: 0.003 }) },
++    Profile { name: "midground", texture: Some(1024), clip_error: 5e-4, mesh: Some(Reduction { body: 0.5, detail: 0.85, error: 0.01 }) },
++    Profile { name: "background", texture: Some(512), clip_error: 2e-3, mesh: Some(Reduction { body: 0.2, detail: 0.5, error: 0.04 }) },
++];
++
++pub struct Outcome {
++    pub profile: &'static str,
++    pub before: ModelReport,
++    pub after: ModelReport,
++    /// Size of the source and the export, with the files beside them.
++    pub bytes: (usize, usize),
++    /// Every change that loses information.
++    pub lossy: Vec<String>,
++    pub clips: Vec<clips::Change>,
++    pub mesh: Option<geometry::Change>,
++    /// Metres per unit found from the skeleton. None if one unit was taken as a metre.
++    pub metres: Option<f64>,
++}
++
++/// Metres per unit of the model's world, measured like in `canonicalize`. None without a humanoid to measure.
++fn measured(model: &Model, tree: &Tree) -> Option<f64> {
++    let rig = detect::detect(&model.doc, tree, &[]).ok()?;
++    Some(normalize::measure(&tree.rest(&model.doc), &rig).ok()?.scale)
++}
++
++/// Returns the finished export. Nothing is written, and an export that breaks the profile's promises is an error.
++pub fn optimize(source: &Model, name: &str, profile: &Profile, simplify: bool) -> Result<(Export, Outcome)> {
++    let (_, before) = source.export(name)?;
++    let tree = Tree::new(&source.doc)?;
++    let measured = measured(source, &tree);
++    // The unit of glTF. A model in smaller units then keeps more than the profile asks for, and the outcome says so.
++    let metres = measured.unwrap_or(1.);
++    let mut model = source.clone();
++    let mut lossy = Vec::new();
++    if !source.decoded.is_empty() {
++        lossy.push(format!("unpacked {}, which Bevy cannot load", source.decoded.join(", ")));
++    }
++    let mesh = match (&profile.mesh, simplify) {
++        (_, false) => None,
++        (None, true) => return Err(format!("--simplify changes the mesh, which the {} profile does not allow", profile.name)),
++        (Some(limits), true) => Some(geometry::simplify(&mut model, &tree, limits, metres)?),
++    };
++    if let Some(mesh) = &mesh {
++        lossy.push(mesh.to_string());
++    }
++    lossy.extend(textures::shrink(&mut model, profile.texture)?);
++    let clips = clips::reduce(&mut model, &tree, profile.clip_error, metres)?;
++    lossy.extend(clips.iter().filter(|c| c.error > 0.).map(clips::Change::to_string));
++    model.drop_unused_images()?;
++    model.prune();
++    let (export, after) = model.export(name)?;
++    let outcome = Outcome { profile: profile.name, before, after, bytes: (source.size, export.size()), lossy, clips, mesh, metres: measured };
++    compare::check(source, &model, &tree, profile, &outcome, metres)?;
++    Ok((export, outcome))
++}
++
++impl Outcome {
++    pub fn to_json(&self) -> Value {
++        json!({
++            "profile": self.profile,
++            "bytes": {"before": self.bytes.0, "after": self.bytes.1},
++            "lossy": self.lossy,
++            "metres_per_unit": self.metres,
++            "clips": self.clips.iter().map(|c| json!({"name": c.name, "keys_before": c.keys.0, "keys_after": c.keys.1, "max_error_m": c.error})).collect::<Vec<_>>(),
++            "mesh": self.mesh.as_ref().map(geometry::Change::to_json),
++            "before": self.before,
++            "after": self.after,
++        })
++    }
++}
++
++impl fmt::Display for Outcome {
++    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
++        let mb = |n: usize| n as f64 / 1e6;
++        writeln!(f, "  size: {:.2} MB to {:.2} MB, textures included", mb(self.bytes.0), mb(self.bytes.1))?;
++        writeln!(f, "  triangles: {} to {}", self.before.inventory.triangles, self.after.inventory.triangles)?;
++        if self.metres.is_none() {
++            writeln!(f, "  no humanoid to measure, so the limits count one unit as a metre")?;
++        }
++        if self.lossy.is_empty() {
++            writeln!(f, "  nothing is lost")?;
++        }
++        for change in &self.lossy {
++            writeln!(f, "  lossy: {change}")?;
++        }
++        Ok(())
++    }
++}
+diff --git a/tools/optimize/rocketbox_pack.py b/tools/optimize/rocketbox_pack.py
+new file mode 100644
+index 0000000..7c9734b
+--- /dev/null
++++ b/tools/optimize/rocketbox_pack.py
+@@ -0,0 +1,240 @@
++"""Offline conversion of pinned Rocketbox archives. Never downloads at runtime."""
++import argparse
++from copy import deepcopy
++import ctypes
++import hashlib
++import json
++from pathlib import Path
++import shutil
++import subprocess
++import tempfile
++import zipfile
++
++import numpy as np
++
++from tools.canonicalize import anatomy, import_rocketbox, retarget_to_canonical_v1, rocketbox_profile
++from tools.canonicalize.import_rocketbox import expand, metric_positions, add_controls, pad4
++from tools.canonicalize import import_rocketbox_motion as motion
++from tools.canonicalize.import_rocketbox_motion import load_asset, write_glb, pack, evaluate
++from tools.canonicalize.retarget_to_canonical_v1 import read_accessor
++
++OUT = motion.OUT/'v2'
++ACTORS = [f'{s}_{a}_01' for a in ['Adult','Child'] for s in ['Female','Male']]
++LEVELS = ['mid','low','high','full']
++
++
++def digest(data):
++    return hashlib.sha256(data).hexdigest()
++
++
++def profile(doc):
++    return dict(**anatomy.detect_family(doc), joints=[len(s['joints']) for s in doc['skins']])
++
++
++def compact(doc, arrays):
++    """Lossless sparse morph deltas. Preserve a dense zero when no vertex moves."""
++    targets={i for m in doc['meshes'] for p in m['primitives']
++             for t in p.get('targets',[]) for i in t.values()}
++    blob=bytearray()
++    doc['bufferViews']=[]
++    shared={}
++    def store(a):
++        data=a.tobytes()
++        key=digest(data)
++        if key not in shared:
++            shared[key]=len(doc['bufferViews'])
++            doc['bufferViews'].append(dict(buffer=0,byteOffset=len(blob),byteLength=len(data)))
++            blob.extend(pad4(data))
++        return shared[key]
++    for i,(acc,a) in enumerate(zip(doc['accessors'],arrays,strict=True)):
++        acc.pop('byteOffset',None)
++        for key in ['min','max']:
++            if key in acc:
++                acc[key]=getattr(a,key)(axis=0).tolist()
++        if i in targets and len(a)<=65535:
++            ids=np.flatnonzero(np.any(a!=0,axis=1)).astype('<u2')
++            if 0<len(ids)<len(a)*.75:
++                acc.pop('bufferView',None)
++                acc['sparse']=dict(count=len(ids),indices=dict(componentType=5123,bufferView=store(ids)),
++                                   values=dict(bufferView=store(a[ids])))
++                continue
++        acc['bufferView']=store(a)
++    doc['buffers']=[dict(byteLength=len(blob))]
++    return bytes(blob)
++
++
++def textures(doc, images, folder, tmp, encoder):
++    color={doc['textures'][m['pbrMetallicRoughness']['baseColorTexture']['index']]['source']
++           for m in doc['materials'] if 'baseColorTexture' in m.get('pbrMetallicRoughness',{})}
++    for i,(img,data) in enumerate(zip(doc['images'],images,strict=True)):
++        mode='srgb' if i in color else 'linear'
++        name=digest(data+mode.encode())+('.ktx2' if encoder else '.png')
++        target=folder/name
++        if not target.exists():
++            if encoder:
++                png=tmp/'image.png'
++                png.write_bytes(data)
++                subprocess.run([encoder,'--t2','--genmipmap','--zcmp','6','--assign_oetf',mode,
++                                '--threads','2',str(tmp/name),str(png)],check=True)
++                shutil.copyfile(tmp/name,target)
++            else:
++                target.write_bytes(data)
++        img.pop('bufferView')
++        img.pop('mimeType')
++        img['uri']=name
++
++
++def convert(path, label, decoder, folder, tmp, encoder):
++    doc,blob,_=load_asset(path)
++    info=profile(doc)
++    arrays,images=expand(doc,blob,decoder)
++    metric_positions(doc,arrays)
++    native=deepcopy(doc)
++    add_controls(doc, info['family'])
++    doc['scenes'][0]['extras']['il_teatrino'].update(avatar=label,**info)
++    textures(doc,images,folder,tmp,encoder)
++    blob=compact(doc,arrays)
++    motion.bind_player(folder/path.name,doc,blob)
++    info['triangles']=sum(doc['accessors'][p['indices']]['count']//3 for m in doc['meshes'] for p in m['primitives'])
++    info['morphs']=max(len(m.get('extras',{}).get('targetNames',[])) for m in doc['meshes'])
++    info['textures']=[i['uri'] for i in doc['images']]
++    info['layout']=[[m['name'] for m in doc['materials']],
++                    [[p['material'] for p in m['primitives']] for m in doc['meshes']],
++                    [[doc['nodes'][i]['name'] for i in s['joints']] for s in doc['skins']]]
++    return info,native
++
++
++def reduce_clip(doc, arrays, anim):
++    """Reduce constant curves and quantize rotations only within the whole-rig FK budget."""
++    times,base=evaluate(doc,arrays,anim)
++    work=list(arrays)
++    packed={}
++    for ch in anim['channels']:
++        i=anim['samplers'][ch['sampler']]['output']
++        a=arrays[i]
++        if ch['target']['path']=='rotation':
++            q=np.rint(np.clip(a,-1,1)*32767).astype('<i2')
++            packed[i]=q
++            work[i]=q.astype('f4')/32767
++    _,trial=evaluate(doc,work,anim)
++    error=max(float(np.max(np.linalg.norm(trial[n][:,:3,3]-m[:,:3,3],axis=1))) for n,m in base.items())
++    if error>.0005:
++        packed={}
++        error=0.
++    return packed,error
++
++
++def export_clips(path,folder):
++    doc,blob,_=load_asset(path)
++    arrays=[read_accessor(doc,blob,i) for i in range(len(doc['accessors']))]
++    index={}
++    for a in doc['animations']:
++        if a['name'].endswith('_in_place'):
++            continue
++        group=[a]+[b for b in doc['animations'] if b['name']==a['name']+'_in_place']
++        result={**doc,'animations':deepcopy(group),'accessors':[]}
++        remap={}
++        values=[]
++        def add(arr,acc):
++            key=(arr.dtype.str,arr.shape,digest(arr.tobytes()))
++            if key not in remap:
++                remap[key]=len(values)
++                values.append(arr)
++                result['accessors'].append({**acc,'count':len(arr)})
++            return remap[key]
++        for j,anim in enumerate(result['animations']):
++            packed,error=reduce_clip(doc,arrays,group[j])
++            for s in anim['samplers']:
++                src,dst=s['input'],s['output']
++                acc=doc['accessors'][dst].copy()
++                data=arrays[dst]
++                if dst in packed:
++                    data=packed[dst]
++                    acc.update(componentType=5122,normalized=True)
++                keys=arrays[src]
++                if np.all(data==data[0]):
++                    data=data[:1]
++                    keys=keys[:1]
++                s['input']=add(keys[:,None],doc['accessors'][src])
++                s['output']=add(data,acc)
++            index[anim['name']]=dict(file=a['name']+'.glb#Animation'+str(j),max_fk_m=error,
++                                     duration=float(arrays[src][-1]),**anim.get('extras',{}))
++        write_glb(folder/(a['name']+'.glb'),result,pack(result,values,[]))
++    return index
++
++
++def bake_family(family, native, avatar, anims, decoder, folder, tmp):
++    base=family.split('_')[0]
++    work=tmp/family
++    work.mkdir()
++    shutil.copyfile(avatar,work/f'{base.title()}_Adult_01.mid.canonical.glb')
++    index=motion.bake(anims,decoder,base,output=work,fit=native if family.endswith('_child') else None)
++    clips=export_clips(work/(base+'.glb'),folder)
++    assert clips.keys()==index.keys()
++    return clips
++
++
++def main():
++    ap=argparse.ArgumentParser(description=__doc__)
++    ap.add_argument('archives',type=Path,help='mid.zip, high.zip, full.zip, low.zip, animations.zip')
++    ap.add_argument('--decoder',required=True,type=Path)
++    ap.add_argument('--toktx',type=Path)
++    ap.add_argument('--actors',nargs='+',default=ACTORS)
++    ap.add_argument('--all',action='store_true')
++    ap.add_argument('--out',type=Path,default=OUT)
++    args=ap.parse_args()
++    out=args.out
++    out.mkdir(parents=True,exist_ok=True)
++    zips={l:zipfile.ZipFile(args.archives/(l+'.zip')) for l in LEVELS+['animations']}
++    catalog=json.loads(zips['mid'].read('index.json'))
++    assert catalog['version']=='0.1.5'
++    decoder=ctypes.CDLL(str(args.decoder.resolve()))
++    files=[Path(__file__),Path(motion.__file__),Path(import_rocketbox.__file__),Path(anatomy.__file__),
++           Path(retarget_to_canonical_v1.__file__),*rocketbox_profile.PROFILE_SOURCES,args.decoder,args.archives/'animations.zip']
++    if args.toktx:
++        files.append(args.toktx)
++    recipe=digest(b''.join(f.read_bytes() for f in files))
++    manifest=out/'catalog.json'
++    index=json.loads(manifest.read_text()) if manifest.exists() else dict(schema=1,avatars={},clips={})
++    entries={e['id']:e for e in catalog['avatars']}
++    with tempfile.TemporaryDirectory() as td:
++        tmp=Path(td)
++        for f in ['LICENSE-ROCKETBOX.md','CREDITS.md']:
++            (out/f).write_bytes(zips['mid'].read(f))
++        for sex in ('female','male'):
++            name=f'rocketbox-anims-{sex}.glb'
++            (tmp/name).write_bytes(zips['animations'].read(name))
++        for label in dict.fromkeys(ACTORS+list(entries) if args.all else ACTORS+args.actors):
++            entry=entries[label]
++            key=digest((recipe+json.dumps(entry,sort_keys=True)).encode())
++            prev=index['avatars'].get(label,{})
++            if prev.get('key')==key and all((out/p).is_file() and digest((out/p).read_bytes())==h for p,h in prev['files'].items()):
++                print('cached',label)
++                continue
++            levels={}
++            paths=[]
++            for level in LEVELS:
++                data=entry['levels'][level]
++                src=tmp/data['file']
++                raw=zips[level].read(src.name)
++                if digest(raw)!=data['sha256']:
++                    raise ValueError(src.name)
++                src.write_bytes(raw)
++                info,native=convert(src,label,decoder,out,tmp,args.toktx)
++                info['file']=src.name
++                paths.extend([src.name,*info['textures']])
++                levels[level]=info
++                if level=='mid':
++                    family=info['family']
++                    if label in ACTORS:
++                        index['clips'][family]=bake_family(family,native,out/src.name,tmp,decoder,out/family,tmp)
++                        paths.extend(str(p.relative_to(out)) for p in (out/family).glob('*.glb'))
++                assert info['family']==family and info['layout']==levels['mid']['layout']
++            index['avatars'][label]=dict(key=key,family=family,levels=levels,
++                                         files={p:digest((out/p).read_bytes()) for p in paths})
++            temporary=manifest.with_suffix('.partial')
++            temporary.write_text(json.dumps(index,indent=2,sort_keys=True))
++            temporary.replace(manifest)
++            print(label,family,len(paths))
++if __name__=='__main__':
++    main()
+diff --git a/tools/optimize/textures.rs b/tools/optimize/textures.rs
+new file mode 100644
+index 0000000..0c3f2be
+--- /dev/null
++++ b/tools/optimize/textures.rs
+@@ -0,0 +1,268 @@
++//! Limit texture sizes without mixing up color, normal and data textures.
++use crate::Result;
++use crate::document::{Image, Model, index, list, list_mut, mime, remove};
++use glam::Vec3;
++use il_teatrino_model::image::size;
++use il_teatrino_model::{texture_image, texture_slots};
++use image::{DynamicImage, ImageFormat, ImageReader, codecs::jpeg::JpegEncoder, imageops::FilterType};
++use serde_json::{Value, json};
++use std::collections::{BTreeMap, BTreeSet};
++use std::io::Cursor;
++
++/// What the shader reads from an image.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
++pub enum Role {
++    Color,
++    Normal,
++    Data,
++}
++
++fn role(slot: &str) -> Role {
++    match slot {
++        "normalTexture" | "clearcoatNormalTexture" => Role::Normal,
++        "emissiveTexture" | "diffuseTexture" | "specularGlossinessTexture" => Role::Color,
++        _ if slot.ends_with("ColorTexture") => Role::Color,
++        _ => Role::Data,
++    }
++}
++
++/// The roles of each image, from the material slots that use it.
++pub fn roles(model: &Model) -> Vec<BTreeSet<Role>> {
++    let mut out = vec![BTreeSet::new(); model.images.len()];
++    let textures = list(&model.doc, "textures");
++    for (slot, texture) in list(&model.doc, "materials").iter().flat_map(texture_slots) {
++        if let Some(roles) = textures.get(texture).and_then(texture_image).and_then(|i| out.get_mut(i)) {
++            roles.insert(role(&slot));
++        }
++    }
++    out
++}
++
++pub fn shrink(model: &mut Model, limit: Option<u32>) -> Result<Vec<String>> {
++    let Some(limit) = limit else { return Ok(Vec::new()) };
++    separate(model, limit);
++    let roles = roles(model);
++    let mut changes = Vec::new();
++    for (i, roles) in roles.iter().enumerate() {
++        let image = &mut model.images[i];
++        let (w, h) = size(&image.bytes).ok_or("an image is damaged or has an unknown format")?;
++        if w.max(h) <= limit || roles.is_empty() {
++            continue;
++        }
++        let name = model.doc["images"][i]["name"].as_str().or(image.uri.as_deref()).map_or_else(|| format!("image {i}"), str::to_owned);
++        let new = if mime(&image.bytes) == Some("image/ktx2") { drop_levels(&image.bytes, limit) } else { Some(resize(&image.bytes, limit, roles)?) };
++        match new {
++            Some(bytes) => {
++                let (nw, nh) = size(&bytes).ok_or("resizing failed")?;
++                changes.push(format!("{name}: {w}x{h} to {nw}x{nh}"));
++                image.bytes = bytes;
++            }
++            None => return Err(format!("{name} is {w}x{h} and stores no smaller level. Export it with mipmaps, or as PNG")),
++        }
++    }
++    // Two entries may have named one file. If they differ now, only the first keeps the name and the others are embedded.
++    for i in 1..model.images.len() {
++        let (done, rest) = model.images.split_at_mut(i);
++        if rest[0].uri.is_some() && done.iter().any(|d| d.uri == rest[0].uri && d.bytes != rest[0].bytes) {
++            rest[0].uri = None;
++        }
++    }
++    Ok(changes)
++}
++
++/// Every texture index in a material, with its slot. The same places as in `texture_slots`.
++fn each_slot(value: &mut Value, visit: &mut dyn FnMut(&str, &mut Value)) {
++    for (key, child) in value.as_object_mut().into_iter().flatten() {
++        if key.ends_with("Texture") && index(&child["index"]).is_some() {
++            visit(key, &mut child["index"]);
++        } else if key != "extras" {
++            each_slot(child, visit);
++        }
++    }
++}
++
++/// Give each role its own copy of an image that will be resized, because colors and data are averaged differently.
++fn separate(model: &mut Model, limit: u32) {
++    let shared: Vec<_> = roles(model).into_iter().map(|roles| if roles.len() > 1 { roles.into_iter().next() } else { None }).collect();
++    let large = |i: usize| size(&model.images[i].bytes).is_some_and(|(w, h)| w.max(h) > limit) && mime(&model.images[i].bytes) != Some("image/ktx2");
++    let shared: BTreeMap<_, _> = shared.into_iter().enumerate().filter(|(i, _)| large(*i)).filter_map(|(i, first)| Some((i, first?))).collect();
++    let (mut images, mut textures) = (BTreeMap::new(), BTreeMap::new());
++    let mut materials = model.doc["materials"].take();
++    for material in materials.as_array_mut().into_iter().flatten() {
++        each_slot(material, &mut |slot, texture| {
++            let (old, role) = (index(texture).unwrap(), role(slot));
++            let Some(image) = list(&model.doc, "textures").get(old).and_then(texture_image) else { return };
++            // The first role keeps the original.
++            if shared.get(&image).is_none_or(|first| *first == role) {
++                return;
++            }
++            let copy = *images.entry((image, role)).or_insert_with(|| {
++                let entry = model.doc["images"][image].clone();
++                list_mut(&mut model.doc, "images").push(entry);
++                model.images.push(Image { bytes: model.images[image].bytes.clone(), uri: None });
++                model.images.len() - 1
++            });
++            *texture = json!(*textures.entry((old, role)).or_insert_with(|| {
++                let mut entry = model.doc["textures"][old].clone();
++                entry["source"] = json!(copy);
++                list_mut(&mut model.doc, "textures").push(entry);
++                list(&model.doc, "textures").len() - 1
++            }));
++        });
++    }
++    if !materials.is_null() {
++        model.doc["materials"] = materials;
++    } else {
++        remove(&mut model.doc, "materials");
++    }
++}
++
++fn linear(v: f32) -> f32 {
++    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
++}
++
++fn srgb(v: f32) -> f32 {
++    if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1. / 2.4) - 0.055 }
++}
++
++/// Average colors as light, normals as directions and everything else as plain numbers.
++fn resize(bytes: &[u8], limit: u32, roles: &BTreeSet<Role>) -> Result<Vec<u8>> {
++    let damaged = |e: image::ImageError| format!("an image is damaged: {e}");
++    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
++    let format = reader.format();
++    let source = reader.decode().map_err(damaged)?;
++    let kind = source.color();
++    let only = |role| roles.len() == 1 && roles.contains(&role);
++    let mut pixels = source.to_rgba32f();
++    if only(Role::Color) {
++        pixels.pixels_mut().for_each(|p| p.0[..3].iter_mut().for_each(|v| *v = linear(*v)));
++    }
++    let mut pixels = DynamicImage::ImageRgba32F(pixels).resize(limit, limit, FilterType::Triangle).to_rgba32f();
++    for p in pixels.pixels_mut() {
++        if only(Role::Color) {
++            p.0[..3].iter_mut().for_each(|v| *v = srgb(*v));
++        } else if only(Role::Normal) {
++            let n = (Vec3::new(p.0[0], p.0[1], p.0[2]) * 2. - 1.).normalize_or(Vec3::Z) * 0.5 + 0.5;
++            p.0[..3].copy_from_slice(&n.to_array());
++        }
++    }
++    let pixels = DynamicImage::ImageRgba32F(pixels);
++    let small: DynamicImage = match kind {
++        image::ColorType::L8 => pixels.to_luma8().into(),
++        image::ColorType::La8 => pixels.to_luma_alpha8().into(),
++        image::ColorType::Rgb8 => pixels.to_rgb8().into(),
++        image::ColorType::L16 => pixels.to_luma16().into(),
++        image::ColorType::La16 => pixels.to_luma_alpha16().into(),
++        image::ColorType::Rgb16 => pixels.to_rgb16().into(),
++        image::ColorType::Rgba16 => pixels.to_rgba16().into(),
++        _ => pixels.to_rgba8().into(),
++    };
++    let mut out = Vec::new();
++    if format == Some(ImageFormat::Jpeg) {
++        small.write_with_encoder(JpegEncoder::new_with_quality(&mut out, 92)).map_err(damaged)?;
++    } else {
++        small.write_to(&mut Cursor::new(&mut out), ImageFormat::Png).map_err(damaged)?;
++    }
++    Ok(out)
++}
++
++/// Remove the largest levels of a KTX2 texture. The remaining blocks are copied, so nothing is compressed twice.
++fn drop_levels(bytes: &[u8], limit: u32) -> Option<Vec<u8>> {
++    use ktx2::{Header, LevelIndex, Reader};
++    let reader = Reader::new(bytes).ok()?;
++    let mut header = reader.header();
++    // Global compression data describes every level, so it cannot be cut.
++    if header.index.sgd_byte_length != 0 || header.pixel_depth > 1 {
++        return None;
++    }
++    let levels: Vec<_> = reader.levels().map(|l| (l.data, l.uncompressed_byte_length)).collect();
++    let first = (0..levels.len()).find(|l| (header.pixel_width.max(header.pixel_height) >> l) <= limit)?;
++    let levels = &levels[first..];
++    let section = |offset: u32, length: u32| bytes.get(offset as usize..(offset + length) as usize);
++    let dfd = section(header.index.dfd_byte_offset, header.index.dfd_byte_length)?;
++    let kvd = section(header.index.kvd_byte_offset, header.index.kvd_byte_length)?;
++
++    header.pixel_width = (header.pixel_width >> first).max(1);
++    header.pixel_height = (header.pixel_height >> first).max(1);
++    header.level_count = levels.len() as u32;
++    header.index.dfd_byte_offset = (Header::LENGTH + levels.len() * LevelIndex::LENGTH) as u32;
++    header.index.kvd_byte_offset = if kvd.is_empty() { 0 } else { header.index.dfd_byte_offset + header.index.dfd_byte_length };
++    header.index.sgd_byte_offset = 0;
++    let mut out = header.as_bytes().to_vec();
++    out.resize(header.index.dfd_byte_offset as usize, 0);
++    out.extend_from_slice(dfd);
++    out.extend_from_slice(kvd);
++    // Uncompressed levels start at a multiple of their block size. 48 covers every size up to 16 bytes.
++    let align = if header.supercompression_scheme.is_some() { 1 } else { 48 };
++    for (i, (data, uncompressed)) in levels.iter().enumerate().rev() {
++        out.resize(out.len().next_multiple_of(align), 0);
++        let entry = LevelIndex { byte_offset: out.len() as u64, byte_length: data.len() as u64, uncompressed_byte_length: *uncompressed };
++        out[Header::LENGTH + i * LevelIndex::LENGTH..][..LevelIndex::LENGTH].copy_from_slice(&entry.as_bytes());
++        out.extend_from_slice(data);
++    }
++    Reader::new(&out).ok()?;
++    Some(out)
++}
++
++/// The stored layout that decides how the shader reads an image: format, channels and transfer function.
++pub fn signature(bytes: &[u8]) -> Option<String> {
++    if mime(bytes) == Some("image/ktx2") {
++        let reader = ktx2::Reader::new(bytes).ok()?;
++        let header = reader.header();
++        return Some(format!("ktx2 {:?} {:?} {:?}", header.format, reader.color_model(), reader.transfer_function()));
++    }
++    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
++    let format = reader.format()?;
++    let color = image::ImageDecoder::color_type(&reader.into_decoder().ok()?);
++    Some(format!("{format:?} {color:?}"))
++}
++
++impl Model {
++    /// Remove textures that no material names, and then images that no texture names.
++    pub fn drop_unused_images(&mut self) -> Result<()> {
++        let count = list(&self.doc, "textures").len();
++        // The new numbers would turn a missing texture into a wrong one.
++        if list(&self.doc, "materials").iter().flat_map(texture_slots).any(|(_, t)| t >= count) {
++            return Err("a material names a missing texture".into());
++        }
++        if list(&self.doc, "textures").iter().filter_map(texture_image).any(|i| i >= self.images.len()) {
++            return Err("a texture names a missing image".into());
++        }
++        // Extensions of the whole file, such as VRM, may name textures by number.
++        if self.doc.get("extensions").and_then(Value::as_object).is_some_and(|e| e.keys().any(|k| k != "KHR_lights_punctual")) {
++            return Ok(());
++        }
++        let slots: BTreeSet<_> = list(&self.doc, "materials").iter().flat_map(texture_slots).map(|(_, t)| t).collect();
++        for material in self.doc.get_mut("materials").and_then(Value::as_array_mut).into_iter().flatten() {
++            each_slot(material, &mut |_, texture| {
++                if let Some(new) = slots.iter().position(|t| Some(*t) == index(texture)) {
++                    *texture = json!(new);
++                }
++            });
++        }
++        let mut keep = 0..;
++        if let Some(textures) = self.doc.get_mut("textures").and_then(Value::as_array_mut) {
++            textures.retain(|_| slots.contains(&keep.next().unwrap()));
++        }
++        let used: BTreeSet<_> = list(&self.doc, "textures").iter().filter_map(texture_image).collect();
++        for texture in self.doc.get_mut("textures").and_then(Value::as_array_mut).into_iter().flatten() {
++            if let Some(source) = texture.get_mut("source")
++                && let Some(new) = used.iter().position(|u| Some(*u) == index(source))
++            {
++                *source = json!(new);
++            }
++        }
++        let mut keep = 0..;
++        self.images.retain(|_| used.contains(&keep.next().unwrap()));
++        let mut keep = 0..;
++        if let Some(images) = self.doc.get_mut("images").and_then(Value::as_array_mut) {
++            images.retain(|_| used.contains(&keep.next().unwrap()));
++        }
++        for key in ["images", "textures"] {
++            if list(&self.doc, key).is_empty() {
++                remove(&mut self.doc, key);
++            }
++        }
++        Ok(())
++    }
++}
+diff --git a/tools/verification/compressed.rs b/tools/verification/compressed.rs
+new file mode 100644
+index 0000000..3bebbe7
+--- /dev/null
++++ b/tools/verification/compressed.rs
+@@ -0,0 +1,110 @@
++//! Pack a model the way common web optimizers do: quantized, meshopt-compressed and with WebP textures.
++use glam::{DMat4, DVec3};
++use gltf::binary::{Glb, Header};
++use meshopt::ffi;
++use model_tools::array::{Array, Data};
++use model_tools::document::{Model, attributes, index, list};
++use serde_json::{Value, json};
++use std::io::Cursor;
++
++/// Largest position a 16-bit value can store here, in metres.
++const RANGE: f32 = 2.;
++
++fn encode_vertices(bytes: &[u8], stride: usize) -> Vec<u8> {
++    let count = bytes.len() / stride;
++    // SAFETY: the output has the size the library asks for and the input holds `count * stride` bytes.
++    unsafe {
++        let mut out = vec![0; ffi::meshopt_encodeVertexBufferBound(count, stride)];
++        let size = ffi::meshopt_encodeVertexBuffer(out.as_mut_ptr(), out.len(), bytes.as_ptr().cast(), count, stride);
++        out.truncate(size);
++        out
++    }
++}
++
++pub fn compress(model: &Model) -> Vec<u8> {
++    let mut model = model.clone();
++    let mut filters = vec![("NONE", None::<Vec<u8>>); model.arrays.len()];
++    for (name, i, _) in attributes(&model.doc) {
++        let Data::F32(values) = &model.arrays[i].data else { continue };
++        match name.as_str() {
++            "POSITION" => {
++                let data = values.iter().map(|v| (v / RANGE * 32767.).round() as i16).collect();
++                model.arrays[i] = Array { data: Data::I16(data), width: 3, normalized: true };
++            }
++            "NORMAL" if values.len() < 200_000 => {
++                let four: Vec<f32> = values.as_chunks::<3>().0.iter().flat_map(|n| [n[0], n[1], n[2], 1.]).collect();
++                let mut out = vec![0u32; values.len() / 3];
++                // SAFETY: `out` has four bytes per vertex and `four` has four floats.
++                unsafe { ffi::meshopt_encodeFilterOct(out.as_mut_ptr().cast(), out.len(), 4, 8, four.as_ptr()) };
++                filters[i] = ("OCTAHEDRAL", Some(out.iter().flat_map(|w| w.to_ne_bytes()).collect()));
++                model.arrays[i] = Array { data: Data::I8(vec![0; values.len()]), width: 3, normalized: true };
++            }
++            "TEXCOORD_0" => {
++                let mut out = vec![0u32; values.len()];
++                // SAFETY: two floats of input and output per vertex.
++                unsafe {
++                    let mode = ffi::meshopt_EncodeExpMode_meshopt_EncodeExpSeparate;
++                    ffi::meshopt_encodeFilterExp(out.as_mut_ptr().cast(), values.len() / 2, 8, 20, values.as_ptr(), mode);
++                }
++                filters[i] = ("EXPONENTIAL", Some(out.iter().flat_map(|w| w.to_ne_bytes()).collect()));
++            }
++            _ => {}
++        }
++    }
++    // The bind matrices undo the quantization scale.
++    for skin in list(&model.doc, "skins") {
++        let i = index(&skin["inverseBindMatrices"]).unwrap();
++        let grow = DMat4::from_scale(DVec3::splat(RANGE.into()));
++        let a = &model.arrays[i];
++        let scaled = (0..a.len()).flat_map(|e| (DMat4::from_cols_array(&std::array::from_fn(|c| a.get(e, c))) * grow).as_mat4().to_cols_array()).collect();
++        model.arrays[i] = Array::floats(16, scaled);
++    }
++
++    let indices: Vec<_> = list(&model.doc, "meshes").iter().flat_map(|m| list(m, "primitives")).filter_map(|p| index(&p["indices"])).collect();
++    let vertices: Vec<_> = attributes(&model.doc).into_iter().map(|a| a.1).collect();
++    let (mut blob, mut views, mut fallback) = (Vec::new(), Vec::new(), 0);
++    let mut doc = model.doc.clone();
++    for (i, (acc, array)) in doc["accessors"].as_array_mut().unwrap().iter_mut().zip(&model.arrays).enumerate() {
++        let (bytes, stride) = match &filters[i].1 {
++            Some(bytes) => (bytes.clone(), bytes.len() / array.len()),
++            None => array.bytes(if indices.contains(&i) { 1 } else { 4 }),
++        };
++        let (mode, data) = if indices.contains(&i) {
++            ("TRIANGLES", meshopt::encode_index_buffer(&array.indices(), array.indices().iter().max().unwrap().wrapping_add(1) as usize).unwrap())
++        } else {
++            ("ATTRIBUTES", encode_vertices(&bytes, stride))
++        };
++        let mut view = json!({"buffer": 1, "byteOffset": fallback, "byteLength": bytes.len(), "extensions": {"EXT_meshopt_compression": {
++            "buffer": 0, "byteOffset": blob.len(), "byteLength": data.len(), "byteStride": stride, "count": array.len(), "mode": mode, "filter": filters[i].0,
++        }}});
++        if vertices.contains(&i) {
++            view["byteStride"] = json!(stride);
++        }
++        fallback += bytes.len().next_multiple_of(4);
++        blob.extend(data);
++        blob.resize(blob.len().next_multiple_of(4), 0);
++        (acc["bufferView"], acc["componentType"], acc["count"]) = (json!(views.len()), json!(array.component()), json!(array.len()));
++        if array.normalized {
++            acc["normalized"] = json!(true);
++        }
++        views.push(view);
++    }
++    for (image, data) in doc["images"].as_array_mut().into_iter().flatten().zip(&model.images) {
++        let mut webp = Vec::new();
++        image::load_from_memory(&data.bytes).unwrap().write_to(&mut Cursor::new(&mut webp), image::ImageFormat::WebP).unwrap();
++        *image = json!({"mimeType": "image/webp", "bufferView": views.len()});
++        views.push(json!({"buffer": 0, "byteOffset": blob.len(), "byteLength": webp.len()}));
++        blob.extend(webp);
++        blob.resize(blob.len().next_multiple_of(4), 0);
++    }
++    for texture in doc["textures"].as_array_mut().into_iter().flatten() {
++        let source = texture.as_object_mut().unwrap().remove("source").unwrap();
++        texture["extensions"] = json!({"EXT_texture_webp": {"source": source}});
++    }
++    doc["bufferViews"] = json!(views);
++    doc["buffers"] = json!([{"byteLength": blob.len()}, {"byteLength": fallback, "extensions": {"EXT_meshopt_compression": {"fallback": true}}}]);
++    let extensions: Value = json!(["EXT_meshopt_compression", "KHR_mesh_quantization", "EXT_texture_webp"]);
++    (doc["extensionsUsed"], doc["extensionsRequired"]) = (extensions.clone(), extensions);
++    let header = Header { magic: *b"glTF", version: 2, length: 0 };
++    Glb { header, json: serde_json::to_vec(&doc).unwrap().into(), bin: Some(blob.into()) }.to_vec().unwrap()
++}
+diff --git a/tools/verification/fixtures.rs b/tools/verification/fixtures.rs
+new file mode 100644
+index 0000000..1cf637c
+--- /dev/null
++++ b/tools/verification/fixtures.rs
+@@ -0,0 +1,228 @@
++//! Portable checks using only the repository's two models and the editor's pose definitions.
++#[allow(dead_code, reason = "each test file uses a part of it")]
++mod support;
++
++use glam::{DMat3, DVec3, Mat4, Vec3};
++use gltf::{Gltf, binary::Glb, image::Source};
++use il_teatrino_core::HandProfile;
++use il_teatrino_model::rig::{DIGITS, RigProfile};
++use model_tools::{document::Model, scene::Tree};
++use serde_json::{Value, json};
++use std::collections::{BTreeSet, HashMap};
++use std::fs;
++use std::path::Path;
++use std::process::Command;
++use support::{AVATAR, MANNEQUIN, POSES, model, poses, world_matrices};
++
++const PROFILE_TOOL: &str = env!("CARGO_BIN_EXE_rocketbox-profile");
++
++#[test]
++fn jackdaw_versions() {
++    let settings: toml::Table = toml::from_str(include_str!("../../jackdaw.toml")).unwrap();
++    let lock: toml::Table = toml::from_str(include_str!("../../Cargo.lock")).unwrap();
++    for (package, field) in [("jackdaw_extension", "version"), ("bevy", "bevy")] {
++        let mut found = lock["package"].as_array().unwrap().iter().filter(|p| p["name"].as_str() == Some(package));
++        let version = found.next().expect("missing SDK package")["version"].as_str().unwrap();
++        assert!(found.next().is_none(), "multiple locked versions of {package}");
++        let expected = settings["jackdaw"][field].as_str().unwrap();
++        let actual = if package == "bevy" { version.rsplit_once('.').unwrap().0 } else { version };
++        assert_eq!(actual, expected, "{package} version differs from jackdaw.toml");
++    }
++}
++
++#[test]
++fn mannequin_bind_pose() {
++    let model = Gltf::open(model(MANNEQUIN)).unwrap();
++    let world = world_matrices(&model, "");
++    let mut skins = model.skins();
++    let skin = skins.next().unwrap();
++    assert!(skins.next().is_none());
++    let parents: HashMap<_, _> = model.nodes().flat_map(|n| n.children().map(move |child| (child.index(), n.name()))).collect();
++    let expected = [
++        ("pelvis", None),
++        ("spine", Some("pelvis")),
++        ("chest", Some("spine")),
++        ("neck", Some("chest")),
++        ("head", Some("neck")),
++        ("upper_arm.L", Some("chest")),
++        ("forearm.L", Some("upper_arm.L")),
++        ("hand.L", Some("forearm.L")),
++        ("upper_arm.R", Some("chest")),
++        ("forearm.R", Some("upper_arm.R")),
++        ("hand.R", Some("forearm.R")),
++        ("thigh.L", Some("pelvis")),
++        ("shin.L", Some("thigh.L")),
++        ("foot.L", Some("shin.L")),
++        ("thigh.R", Some("pelvis")),
++        ("shin.R", Some("thigh.R")),
++        ("foot.R", Some("shin.R")),
++    ];
++    let inverses = skin.reader(|_| model.blob.as_deref()).read_inverse_bind_matrices().unwrap();
++    assert_eq!(skin.joints().len(), expected.len());
++    assert_eq!(inverses.len(), expected.len());
++    for ((joint, inverse), (name, parent)) in skin.joints().zip(inverses).zip(expected) {
++        assert_eq!(joint.name(), Some(name));
++        if parent.is_some() {
++            assert_eq!(parents[&joint.index()], parent, "{name}");
++        }
++        let bind = world[name] * Mat4::from_cols_array_2d(&inverse);
++        assert!(bind.abs_diff_eq(Mat4::IDENTITY, 1e-5), "bad inverse bind matrix for {name}");
++    }
++}
++
++#[test]
++fn neck_and_spine_isolation() {
++    let model = Gltf::open(model(AVATAR)).unwrap();
++    let rest = world_matrices(&model, "");
++    for (pose, parts) in [("neck=10,30,-15", ["Hand", "Clavicle"]), ("spine=10,30,-15", ["Thigh", "Foot"])] {
++        let moved = world_matrices(&model, pose);
++        assert!(!moved["Bip01 Head"].abs_diff_eq(rest["Bip01 Head"], 1e-6));
++        for part in parts {
++            for side in ["L", "R"] {
++                let name = format!("Bip01 {side} {part}");
++                assert!(moved[name.as_str()].abs_diff_eq(rest[name.as_str()], 1e-6), "{pose} moved {name}");
++            }
++        }
++    }
++}
++
++#[test]
++fn editor_pose_limb_directions() {
++    let model = Gltf::open(model(AVATAR)).unwrap();
++    for pose in POSES {
++        let spec = poses::canonical_pose_spec(pose).unwrap();
++        assert!(!spec.is_empty());
++        let world = world_matrices(&model, spec);
++        for (side, lateral) in [("L", Vec3::X), ("R", Vec3::NEG_X)] {
++            let pivot = |part| world[format!("Bip01 {side} {part}").as_str()].w_axis.truncate();
++            for (control, start, end, axis) in [
++                ("upper_arm", "UpperArm", "Forearm", lateral),
++                ("forearm", "Forearm", "Hand", lateral),
++                ("thigh", "Thigh", "Calf", Vec3::NEG_Y),
++                ("shin", "Calf", "Foot", Vec3::NEG_Y),
++            ] {
++                let delta = pivot(end) - pivot(start);
++                let target = world[format!("{control}.{side}").as_str()].transform_vector3(axis);
++                assert!(delta.length() > 0. && delta.abs_diff_eq(target * delta.length(), 1e-5), "{pose} {control}.{side}");
++            }
++        }
++    }
++}
++
++#[test]
++fn hand_profiles_match_the_skin() {
++    for (file, measured) in [(AVATAR, true), (MANNEQUIN, false)] {
++        let source = Model::read(&model(file)).unwrap();
++        let worlds = Tree::new(&source.doc).unwrap().rest(&source.doc);
++        let rig = RigProfile::from_tag(&source.doc["scenes"][0]["extras"]["il_teatrino"]).unwrap_or_default();
++        let (points, triangles) = (support::skinned(&source, &worlds), support::triangles(&source));
++        for side in ["L", "R"] {
++            let frame = worlds[support::node(&source.doc, &format!("hand.{side}"))];
++            let joint = |name: &String| (frame.inverse() * worlds[support::node(&source.doc, name)]).as_mat4();
++            let hand = HandProfile::measure(side == "L", DIGITS.map(|d| rig.fingers.get(&format!("{d}.{side}")).map(|names| names.each_ref().map(joint))))
++                .with_palm(rig.palm_depth_m);
++            assert_eq!((hand.measured, hand.digits.iter().all(Option::is_some)), (measured, measured), "{file}");
++            // A straight handle touches the highest skin across the palm.
++            let depth = hand.palm.dot(hand.normal);
++            let up = frame.transform_vector3(hand.normal.as_dvec3());
++            let skin = (-5..=5)
++                .flat_map(|k| {
++                    let start = hand.palm - hand.normal * depth + hand.across * hand.width * k as f32 / 10.;
++                    let start = frame.transform_point3(start.as_dvec3());
++                    triangles.iter().filter_map(|t| hit(start, up, t.map(|i| points[i]))).filter(|d| *d < 0.1).collect::<Vec<_>>()
++                })
++                .fold(0., f64::max);
++            assert!((skin - f64::from(depth)).abs() < 0.002, "{file} {side}: skin at {skin}, palm at {depth}");
++        }
++    }
++}
++
++/// Distance along a ray to a triangle.
++fn hit(start: DVec3, direction: DVec3, [a, b, c]: [DVec3; 3]) -> Option<f64> {
++    let [x, y, z] = DMat3::from_cols(b - a, c - a, -direction).inverse().mul_vec3(start - a).to_array();
++    (x >= 0. && y >= 0. && x + y <= 1. && z > 0.).then_some(z)
++}
++
++#[test]
++fn textures_and_credits() {
++    let path = model(AVATAR);
++    let dir = path.parent().unwrap();
++    for filename in ["CREDITS.md", "LICENSE-ROCKETBOX.md"] {
++        assert!(!fs::read_to_string(dir.join(filename)).unwrap().trim().is_empty(), "{filename}");
++    }
++    let model = Gltf::open(&path).unwrap();
++    let textures: BTreeSet<_> = model
++        .images()
++        .map(|image| match image.source() {
++            Source::Uri { uri, .. } => dir.join(uri),
++            _ => panic!("expected external textures"),
++        })
++        .collect();
++    let files: BTreeSet<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|ext| ext == "ktx2")).collect();
++    assert_eq!(textures.len(), 7);
++    assert_eq!(textures, files);
++    for path in textures {
++        // Reader validates the signature and the byte range of every level.
++        let texture = ktx2::Reader::new(fs::read(&path).unwrap()).unwrap();
++        assert!(texture.levels().len() > 1 && texture.levels().all(|level| !level.data.is_empty()), "invalid mipmaps in {}", path.display());
++    }
++}
++
++#[test]
++fn rocketbox_profile() {
++    let glb = Glb::from_reader(fs::File::open(model(AVATAR)).unwrap()).unwrap();
++    let mut doc: Value = serde_json::from_slice(&glb.json).unwrap();
++    let tag = &mut doc["scenes"][0]["extras"]["il_teatrino"];
++    let family = tag["family"].as_str().unwrap().to_owned();
++    let rig = tag["rig"].take();
++    let generate = |family: &str| -> Value {
++        use std::process::Stdio;
++        let mut child = Command::new(PROFILE_TOOL).args(["--profile", family]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
++        serde_json::to_writer(child.stdin.take().unwrap(), &doc).unwrap();
++        let output = child.wait_with_output().unwrap();
++        assert!(output.status.success());
++        serde_json::from_slice(&output.stdout).unwrap()
++    };
++    assert_eq!(generate(&family), rig);
++    assert_eq!(rig["fingers"].as_object().unwrap().len(), 10);
++    assert_eq!(rig["fingers"]["index.R"], json!(["Bip01 R Finger1", "Bip01 R Finger11", "Bip01 R Finger12"]));
++    assert_eq!(rig["eyes"], json!(["Bip01 LEye", "Bip01 REye"]));
++    let aliases = rig["aliases"].as_object().unwrap();
++    assert_eq!(aliases.len(), 67);
++    for channel in ["JawOpen", "PP"] {
++        assert!(aliases.values().any(|value| value == channel));
++    }
++    assert!(rig["in_place_clips"].as_array().unwrap().contains(&json!("walk")));
++    assert_eq!(generate("")["in_place_clips"], json!([]));
++    assert_eq!(generate("example_child")["height_m"], 1.4);
++}
++
++#[test]
++fn upgrade_only_adds_rig_to_a_copy() {
++    let tmp = tempfile::tempdir().unwrap();
++    let source = tmp.path().join("legacy.glb");
++    let out = tmp.path().join("updated");
++    let target = out.join("legacy.glb");
++    let upgrade = |path: &Path| Command::new(PROFILE_TOOL).arg("--out").arg(&out).arg(path).output().unwrap();
++
++    let mut glb = Glb::from_reader(fs::File::open(model(AVATAR)).unwrap()).unwrap();
++    let expected: Value = serde_json::from_slice(&glb.json).unwrap();
++    let mut legacy = expected.clone();
++    legacy["scenes"][0]["extras"]["il_teatrino"].as_object_mut().unwrap().remove("rig").unwrap();
++    glb.json = serde_json::to_vec(&legacy).unwrap().into();
++    let original = glb.to_vec().unwrap();
++    fs::write(&source, &original).unwrap();
++    let result = upgrade(&source);
++    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
++    assert_eq!(fs::read(&source).unwrap(), original);
++    let updated = Glb::from_reader(fs::File::open(&target).unwrap()).unwrap();
++    assert_eq!(serde_json::from_slice::<Value>(&updated.json).unwrap(), expected);
++    assert_eq!(updated.bin, glb.bin);
++
++    fs::write(&target, b"keep").unwrap();
++    assert!(!upgrade(&source).status.success());
++    assert_eq!(fs::read(target).unwrap(), b"keep");
++    let other = model(MANNEQUIN);
++    assert!(!upgrade(&other).status.success());
++    assert!(!out.join(other.file_name().unwrap()).exists());
++}
+diff --git a/tools/verification/optimize.rs b/tools/verification/optimize.rs
+new file mode 100644
+index 0000000..f5a1f2b
+--- /dev/null
++++ b/tools/verification/optimize.rs
+@@ -0,0 +1,398 @@
++//! Shrink original and converted models with every profile and check what is left.
++#[allow(dead_code, reason = "each test file uses a part of it")]
++mod support;
++
++use glam::{DQuat, DVec3};
++use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
++use model_tools::array::Array;
++use model_tools::canonicalize::canonicalize;
++use model_tools::document::{Image, Model, index, list, list_mut, remove};
++use model_tools::optimize::{Outcome, PROFILES, Profile, Reduction, clips, compare, geometry, optimize};
++use model_tools::scene::{Clip, Tree, local};
++use serde_json::{Value, json};
++use std::collections::{BTreeMap, BTreeSet};
++use std::io::Cursor;
++use std::process::{Command, Output};
++use support::*;
++
++/// Three seconds of recorded motion, 30 keys each second for every joint, most of them still.
++fn record(model: &mut Model, moving: &[&str]) {
++    let joints: Vec<_> = list(&model.doc["skins"][0], "joints").iter().filter_map(index).collect();
++    let input = model.push("SCALAR", Array::floats(1, (0..=90).map(|k| k as f32 / 30.).collect()));
++    model.doc["accessors"][input]["min"] = json!([0.]);
++    let (mut channels, mut samplers) = (Vec::new(), Vec::new());
++    for (n, joint) in joints.into_iter().enumerate() {
++        let node = &model.doc["nodes"][joint];
++        let rest = local(node).to_scale_rotation_translation().1;
++        let moves = moving.iter().any(|m| node["name"] == *m);
++        let angle = |k: i32| if moves { 0.4 * (f64::from(k) / 14. + n as f64).sin() } else { 0. };
++        let values = (0..=90).flat_map(|k| (rest * DQuat::from_rotation_x(angle(k))).as_quat().to_array()).collect();
++        let output = model.push("VEC4", Array::floats(4, values));
++        channels.push(json!({"sampler": n, "target": {"node": joint, "path": "rotation"}}));
++        samplers.push(json!({"input": input, "output": output}));
++    }
++    // Morph targets move too, with few keys because no profile thins them out.
++    let targets = |n: &Value| index(&n["mesh"]).map_or(0, |m| list(&model.doc["meshes"][m]["primitives"][0], "targets").len());
++    let (face, count) = list(&model.doc, "nodes").iter().map(targets).enumerate().find(|(_, count)| *count > 0).unwrap();
++    let input = model.push("SCALAR", Array::floats(1, vec![0., 1., 3.]));
++    model.doc["accessors"][input]["min"] = json!([0.]);
++    let output = model.push("SCALAR", Array::floats(1, (0..count * 3).map(|i| (i % 7) as f32 / 7.).collect()));
++    channels.push(json!({"sampler": samplers.len(), "target": {"node": face, "path": "weights"}}));
++    samplers.push(json!({"input": input, "output": output}));
++    list_mut(&mut model.doc, "animations").push(json!({"name": "recorded", "channels": channels, "samplers": samplers}));
++}
++
++/// The model as a reader of its file sees it.
++fn stored(model: &Model) -> Model {
++    let dir = tempfile::tempdir().unwrap();
++    Model::read(&model.export("stored.glb").unwrap().0.write(dir.path()).unwrap()).unwrap()
++}
++
++/// Both characters before and after conversion, with a recorded clip.
++fn models() -> Vec<(&'static str, Model)> {
++    let mut avatar = native_rocketbox();
++    record(&mut avatar, &["Bip01 Spine1", "Bip01 R UpperArm", "Bip01 R Forearm", "Bip01 Head"]);
++    let mut mannequin = mixamo_mannequin(Storage::Armature);
++    record(&mut mannequin, &["mixamorig:Spine2", "mixamorig:LeftArm", "mixamorig:LeftLeg"]);
++    let converted = [&avatar, &mannequin].map(|m| {
++        let mut m = m.clone();
++        canonicalize(&mut m, &[]).unwrap();
++        m
++    });
++    let [avatar2, mannequin2] = converted;
++    let models = [("avatar", avatar), ("mannequin", mannequin), ("converted avatar", avatar2), ("converted mannequin", mannequin2)];
++    models.map(|(name, m)| (name, stored(&m))).to_vec()
++}
++
++/// The result as a reader of the file sees it.
++fn shrink(source: &Model, profile: &Profile, simplify: bool) -> Result<(Model, Outcome), String> {
++    let dir = tempfile::tempdir().unwrap();
++    let (export, outcome) = optimize(source, "small.glb", profile, simplify)?;
++    assert_eq!(outcome.after.passed, outcome.before.passed);
++    Ok((Model::read(&export.write(dir.path())?)?, outcome))
++}
++
++/// Times and values of the morph target track.
++fn weights(model: &Model) -> [Vec<f32>; 2] {
++    let animation = &model.doc["animations"][0];
++    let channel = list(animation, "channels").iter().find(|c| c["target"]["path"] == "weights").expect("the clip lost its morph targets");
++    let sampler = &animation["samplers"][index(&channel["sampler"]).unwrap()];
++    ["input", "output"].map(|k| model.array(&sampler[k]).unwrap().to_floats())
++}
++
++fn primitives(model: &Model) -> impl Iterator<Item = &Value> {
++    list(&model.doc, "meshes").iter().flat_map(|m| list(m, "primitives"))
++}
++
++/// Largest movement of a vertex in the source's units, found by skinning both models.
++fn drift(a: &Model, b: &Model) -> f64 {
++    let clips = [a, b].map(|m| Clip::new(m, &m.doc["animations"][0]).unwrap());
++    let trees = [a, b].map(|m| Tree::new(&m.doc).unwrap());
++    let at = |i: usize, t: f64| skinned([a, b][i], &trees[i].worlds(clips[i].locals(t)));
++    [0., 0.31, 0.77, 1.234, 2.05, 2.9, 3.].into_iter().map(|t| distance(&at(0, t), &at(1, t))).fold(0., f64::max)
++}
++
++#[test]
++fn every_profile_keeps_its_clip_promise() {
++    for (name, source) in models() {
++        let (mut smallest, mut lossless_keys) = (usize::MAX, usize::MAX);
++        for profile in &PROFILES {
++            let (out, outcome) = shrink(&source, profile, false).unwrap_or_else(|e| panic!("{name} {}: {e}", profile.name));
++            let (clip, moved) = (&outcome.clips[0], drift(&source, &out));
++            assert!(clip.error <= profile.clip_error, "{name}");
++            // Skin further than 10 cm from its joint may move a little more than the joint.
++            assert!(moved <= profile.clip_error * 3. + 1e-6, "{name} {}: {moved}", profile.name);
++            // Stored models are already compact, so only a lossy profile has to save something.
++            assert!(outcome.bytes.1 + usize::from(profile.clip_error > 0.) <= outcome.bytes.0, "{name} {}: {:?}", profile.name, outcome.bytes);
++            // A stronger profile never makes a larger file, and the strongest one drops half of the recorded keys.
++            assert!(outcome.bytes.1 <= smallest, "{name} {}", profile.name);
++            smallest = outcome.bytes.1;
++            assert!(weights(&source) == weights(&out), "{name} {}: morph targets play differently", profile.name);
++            let joint_keys = clip.keys.1 - weights(&out)[1].len();
++            assert!(profile.name != "background" || joint_keys * 100 < lossless_keys * 55, "{name}: {:?}", clip.keys);
++            lossless_keys = lossless_keys.min(joint_keys);
++            let end = |m: &Model| Clip::new(m, &m.doc["animations"][0]).unwrap().times().into_iter().fold(0., f64::max);
++            assert_eq!(end(&source), end(&out));
++
++            // Without --simplify the mesh decodes to the same numbers.
++            assert_eq!(primitives(&source).count(), primitives(&out).count());
++            for (a, b) in primitives(&source).zip(primitives(&out)) {
++                let same = |a: &Value, b: &Value| source.array(a).unwrap() == out.array(b).unwrap();
++                assert!(same(&a["indices"], &b["indices"]));
++                let sets = |p: &Value| [vec![p["attributes"].clone()], list(p, "targets").to_vec()].concat();
++                for (a, b) in sets(a).iter().zip(sets(b)) {
++                    assert_eq!(a.as_object().unwrap().len(), b.as_object().unwrap().len());
++                    assert!(a.as_object().unwrap().iter().all(|(k, v)| same(v, &b[k])));
++                }
++            }
++            if profile.name == "lossless" {
++                assert!(outcome.lossy.is_empty() && source.images.iter().zip(&out.images).all(|(a, b)| a.bytes == b.bytes));
++                assert!(moved < 1e-9, "{name}: {moved}");
++            }
++        }
++    }
++}
++
++/// Everything stored for each vertex of a primitive.
++fn vertices(model: &Model, p: &Value) -> Vec<Vec<u64>> {
++    let sets = std::iter::once(&p["attributes"]).chain(list(p, "targets"));
++    let arrays: Vec<_> = sets.flat_map(|s| s.as_object().unwrap().values()).map(|v| model.array(v).unwrap()).collect();
++    (0..arrays[0].len()).map(|v| arrays.iter().flat_map(|a| (0..a.width).map(|c| a.get(v, c).to_bits())).collect()).collect()
++}
++
++/// Edges that only one triangle uses. A crack adds some.
++fn open_edges(model: &Model, p: &Value) -> BTreeSet<[[u64; 3]; 2]> {
++    let (position, indices) = (model.array(&p["attributes"]["POSITION"]).unwrap(), model.array(&p["indices"]).unwrap().indices());
++    let mut count = BTreeMap::new();
++    for t in indices.as_chunks::<3>().0 {
++        for (a, b) in [(0, 1), (1, 2), (2, 0)] {
++            let mut edge = [t[a], t[b]].map(|v| std::array::from_fn(|c| position.get(v as usize, c).to_bits()));
++            edge.sort_unstable();
++            *count.entry(edge).or_insert(0) += 1;
++        }
++    }
++    count.into_iter().filter(|(_, n)| *n == 1).map(|(e, _)| e).collect()
++}
++
++#[test]
++fn simplify_spares_head_and_hands_and_leaves_no_cracks() {
++    for (name, source) in models() {
++        assert!(shrink(&source, &PROFILES[0], true).is_err_and(|e| e.contains("lossless")));
++        for profile in &PROFILES[1..] {
++            let result = shrink(&source, profile, true);
++            if name.ends_with("avatar") && profile.name == "cinematic" {
++                // Its few triangles cannot lose a quarter within 3 mm, and the export says so.
++                assert!(result.is_err_and(|e| e.contains("more than the")));
++                continue;
++            }
++            let (out, outcome) = result.unwrap_or_else(|e| panic!("{name} {}: {e}", profile.name));
++            let mesh = outcome.mesh.unwrap();
++            let share = |r: (usize, usize, usize)| r.1 as f64 / r.0 as f64;
++            assert!(mesh.regions && mesh.body.1 <= mesh.body.2 && mesh.detail.1 <= mesh.detail.2);
++            assert!(mesh.error <= profile.mesh.as_ref().unwrap().error, "{name} {}: {}", profile.name, mesh.error);
++            assert!(share(mesh.body) + 0.1 < share(mesh.detail), "{name} {}: {mesh}", profile.name);
++            assert_eq!(outcome.after.inventory.triangles as usize, mesh.body.1 + mesh.detail.1);
++            for (a, b) in primitives(&source).zip(primitives(&out)) {
++                let known: BTreeSet<_> = vertices(&source, a).into_iter().collect();
++                assert!(vertices(&out, b).iter().all(|v| known.contains(v)), "{name}: a vertex lost its weights, morphs or coordinates");
++                let (before, after) = (open_edges(&source, a), open_edges(&out, b));
++                assert!(after.is_subset(&before), "{name} {}: {} cracks", profile.name, after.difference(&before).count());
++            }
++        }
++    }
++}
++
++fn picture(w: u32, h: u32, pixel: impl Fn(u32, u32) -> [u8; 3], format: ImageFormat) -> Image {
++    let mut bytes = Vec::new();
++    DynamicImage::from(RgbImage::from_fn(w, h, |x, y| Rgb(pixel(x, y)))).write_to(&mut Cursor::new(&mut bytes), format).unwrap();
++    Image { bytes, uri: None }
++}
++
++/// The mannequin with one large texture for each role, and one nobody uses.
++fn textured() -> Model {
++    let mut source = Model::read(&model(MANNEQUIN)).unwrap();
++    let stripes = |x: u32, _| if x.is_multiple_of(2) { [0; 3] } else { [255; 3] };
++    let tilted = |x: u32, _| if x.is_multiple_of(2) { [218, 128, 218] } else { [37, 128, 218] };
++    source.images = vec![
++        picture(1200, 600, stripes, ImageFormat::Jpeg),
++        picture(1200, 600, tilted, ImageFormat::Png),
++        picture(1200, 600, stripes, ImageFormat::Png),
++        picture(1200, 600, stripes, ImageFormat::Png),
++    ];
++    source.doc["images"] = json!([{"name": "color"}, {"name": "normal"}, {"name": "rough"}, {"name": "unused"}]);
++    source.doc["textures"] = json!([{"source": 2}, {"source": 0}, {"source": 1}]);
++    source.doc["materials"].as_array_mut().unwrap().iter_mut().for_each(|m| *m = json!({}));
++    source.doc["materials"][0] = json!({
++        "normalTexture": {"index": 2},
++        "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicRoughnessTexture": {"index": 0}},
++    });
++    source
++}
++
++#[test]
++fn textures_shrink_by_role() {
++    let (out, outcome) = shrink(&textured(), &PROFILES[3], false).unwrap();
++    assert_eq!(outcome.lossy.iter().filter(|l| l.contains("1200x600 to 512x256")).count(), 3);
++    assert_eq!(out.images.len(), 3);
++    let middle = |slot: &Value| {
++        let image = index(&out.doc["textures"][index(&slot["index"]).unwrap()]["source"]).unwrap();
++        image::load_from_memory(&out.images[image].bytes).unwrap().to_rgb8()
++    };
++    let average = |i: &RgbImage| i.pixels().map(|p| f64::from(p.0[0])).sum::<f64>() / f64::from(i.width() * i.height());
++    let material = &out.doc["materials"][0];
++    // Half black and half white is light at 50%, which sRGB stores as 188. Data stays at the plain average.
++    let color = average(&middle(&material["pbrMetallicRoughness"]["baseColorTexture"]));
++    let data = average(&middle(&material["pbrMetallicRoughness"]["metallicRoughnessTexture"]));
++    assert!((color - 187.).abs() < 4. && (data - 127.5).abs() < 2., "{color} {data}");
++    for p in middle(&material["normalTexture"]).pixels() {
++        let n = DVec3::from_array(p.0.map(|v| f64::from(v) / 127.5 - 1.));
++        assert!((n.length() - 1.).abs() < 0.02, "{n}");
++    }
++
++    // KTX2: the levels that stay are copied.
++    let source = Model::read(&model(AVATAR)).unwrap();
++    let profile = Profile { name: "tiny", texture: Some(128), clip_error: 0., mesh: None };
++    let (out, _) = shrink(&source, &profile, false).unwrap();
++    for (old, new) in source.images.iter().zip(&out.images) {
++        let [old, new] = [old, new].map(|i| ktx2::Reader::new(&i.bytes).unwrap());
++        assert_eq!((new.header().pixel_width, new.header().level_count), (128, 8));
++        assert_eq!((new.header().format, new.transfer_function()), (old.header().format, old.transfer_function()));
++        assert!(old.levels().skip(2).map(|l| l.data).eq(new.levels().map(|l| l.data)));
++    }
++}
++
++#[test]
++fn shared_and_orphaned_textures() {
++    // One image is the color and the roughness, a second entry names the same file, and a texture is in no material.
++    let mut source = textured();
++    source.images.truncate(2);
++    source.images[0].uri = Some("skin.jpg".into());
++    source.images.push(source.images[0].clone());
++    source.doc["images"] = json!([{"name": "skin"}, {"name": "orphan"}, {"name": "twin"}]);
++    source.doc["textures"] = json!([{"source": 1}, {"source": 0}, {"source": 2}]);
++    source.doc["materials"][0] = json!({
++        "pbrMetallicRoughness": {"baseColorTexture": {"index": 1}, "metallicRoughnessTexture": {"index": 1}},
++        "occlusionTexture": {"index": 2},
++    });
++    let (out, _) = shrink(&source, &PROFILES[3], false).unwrap();
++    assert_eq!((out.images.len(), list(&out.doc, "textures").len()), (3, 3));
++    let average = |slot: &Value| {
++        let image = index(&out.doc["textures"][index(&slot["index"]).unwrap()]["source"]).unwrap();
++        let pixels = image::load_from_memory(&out.images[image].bytes).unwrap().to_rgb8();
++        pixels.pixels().map(|p| f64::from(p.0[0])).sum::<f64>() / f64::from(pixels.width() * pixels.height())
++    };
++    let material = &out.doc["materials"][0];
++    assert!((average(&material["pbrMetallicRoughness"]["baseColorTexture"]) - 187.).abs() < 4.);
++    for data in [&material["pbrMetallicRoughness"]["metallicRoughnessTexture"], &material["occlusionTexture"]] {
++        assert!((average(data) - 127.5).abs() < 2.);
++    }
++}
++
++#[test]
++fn growing_joints_count_as_clip_changes() {
++    let mut source = Model::read(&model(MANNEQUIN)).unwrap();
++    let hand = node(&source.doc, "hand.L");
++    let mut clip = |middle: f32| {
++        let input = source.push("SCALAR", Array::floats(1, vec![0., 1., 2.]));
++        let output = source.push("VEC3", Array::floats(3, [1., 1., 1., middle, 1., 1., 1., 1., 1.].to_vec()));
++        json!({"samplers": [{"input": input, "output": output}], "channels": [{"sampler": 0, "target": {"node": hand, "path": "scale"}}]})
++    };
++    let (still, grows) = (clip(1.), clip(1.25));
++    let tree = Tree::new(&source.doc).unwrap();
++    let error = clips::error((&source, &grows), (&source, &still), &tree, 1.).unwrap();
++    assert!((error - 0.02).abs() < 1e-6, "{error}");
++}
++
++/// Add a bumpy sheet of 1 m with 800 triangles, used by the given nodes.
++fn add_sheet(model: &mut Model, morph: bool, users: &[(&str, f64)]) {
++    let bump = |i: usize| ((i % 21) as f32 * 1.7).sin() * ((i / 21) as f32 * 2.3).cos();
++    let sheet = |z: f32| (0..441).flat_map(|i| [(i % 21) as f32 / 20., (i / 21) as f32 / 20., bump(i) * z]).collect::<Vec<_>>();
++    let points = model.push("VEC3", Array::floats(3, sheet(if morph { 0. } else { 0.002 })));
++    let offsets = (0..441).flat_map(|i| [0., 0., bump(i) * 0.1]).collect();
++    let offsets = model.push("VEC3", Array::floats(3, offsets));
++    let corners = (0..400).flat_map(|q| {
++        let a = (q / 20 * 21 + q % 20) as f32;
++        [a, a + 1., a + 21., a + 1., a + 22., a + 21.]
++    });
++    let mut indices = Array::floats(1, corners.collect());
++    indices.data = model_tools::array::Data::U32(indices.to_floats().iter().map(|v| *v as u32).collect());
++    let indices = model.push("SCALAR", indices);
++    let targets = if morph { json!([{"POSITION": offsets}]) } else { json!([]) };
++    list_mut(&mut model.doc, "meshes").push(json!({"primitives": [{"attributes": {"POSITION": points}, "indices": indices, "targets": targets}]}));
++    let mesh = list(&model.doc, "meshes").len() - 1;
++    for (parent, scale) in users {
++        list_mut(&mut model.doc, "nodes").push(json!({"mesh": mesh, "scale": [scale, 0.1, 0.1]}));
++        let (i, parent) = (list(&model.doc, "nodes").len() - 1, node(&model.doc, parent));
++        list_mut(&mut model.doc["nodes"][parent], "children").push(json!(i));
++    }
++}
++
++#[test]
++fn simplify_respects_every_user_of_a_mesh_and_its_morph_targets() {
++    let reduce = |morph: bool, users: &[(&str, f64)], limits: Reduction| {
++        let mut m = Model::read(&model(MANNEQUIN)).unwrap();
++        for mesh in m.doc["nodes"].as_array_mut().unwrap() {
++            remove(mesh, "mesh");
++        }
++        add_sheet(&mut m, morph, users);
++        let tree = Tree::new(&m.doc).unwrap();
++        geometry::simplify(&mut m, &tree, &limits, 1.).unwrap()
++    };
++    let tight = || Reduction { body: 0.1, detail: 0.1, error: 0.003 };
++    let small = reduce(false, &[("chest", 0.1)], tight());
++    assert!(small.body.0 == 800 && small.body.1 < 300, "{small}");
++    // The bumps are 2 mm, or 200 mm where a second user is stretched a hundred times.
++    let stretched = reduce(false, &[("chest", 0.1), ("chest", 100.)], tight());
++    assert!(stretched.body.1 > small.body.1 * 2 && stretched.error <= 0.003, "{stretched}");
++    // The sheet is flat, and only its morph target has bumps.
++    let flat = Reduction { body: 0.1, detail: 0.1, error: 0.003 };
++    let morphing = reduce(true, &[("chest", 1.)], flat);
++    assert!(morphing.body.1 > small.body.1 * 2, "{morphing}");
++    // Anything that hangs from the head has its share, also when the body uses the same mesh.
++    for users in [&[("head", 0.1)][..], &[("chest", 0.1), ("head", 0.1)]] {
++        let eyes = reduce(false, users, Reduction { body: 0.1, detail: 1., error: 1. });
++        assert_eq!((eyes.body, eyes.detail.0, eyes.detail.1), ((0, 0, 0), 800, 800));
++    }
++}
++
++#[test]
++fn a_worse_model_is_refused() {
++    let mut source = textured();
++    record(&mut source, &["upper_arm.L"]);
++    let profile = &PROFILES[2];
++    let (good, outcome) = shrink(&source, profile, false).unwrap();
++    let tree = Tree::new(&source.doc).unwrap();
++    let check = |change: &dyn Fn(&mut Model)| {
++        let mut bad = good.clone();
++        change(&mut bad);
++        let after = bad.export("bad.glb").unwrap().1;
++        let outcome =
++            Outcome { after, profile: outcome.profile, before: outcome.before.clone(), bytes: (0, 0), lossy: vec![], clips: vec![], mesh: None, metres: None };
++        compare::check(&source, &bad, &tree, profile, &outcome, 1.)
++    };
++    assert_eq!(check(&|_| {}), Ok(()));
++    type Case<'a> = (&'a str, &'a dyn Fn(&mut Model));
++    let cases: [Case; 7] = [
++        ("a clip would be lost", &|m| list_mut(&mut m.doc, "animations").clear()),
++        ("would move a joint", &|m| m.doc["animations"][0]["channels"].as_array_mut().unwrap().clear()),
++        ("garments would be lost", &|m| {
++            // Claimed only, because the file cannot prove them.
++            m.doc["scenes"][0]["extras"]["il_teatrino"].as_object_mut().unwrap().remove("slots");
++        }),
++        ("lose a texture", &|m| drop(m.doc["materials"][0].as_object_mut().unwrap().remove("normalTexture"))),
++        ("color space or format", &|m| m.images.swap(0, 1)),
++        ("larger than 1024", &|m| m.images = source.images[..3].to_vec()),
++        ("would be lost", &|m| {
++            // The mannequin repeats its tag on a node.
++            let untag = |v: &mut Value| drop(v.as_object_mut().unwrap().remove("extras"));
++            untag(&mut m.doc["scenes"][0]);
++            list_mut(&mut m.doc, "nodes").iter_mut().for_each(untag);
++        }),
++    ];
++    for (expected, change) in cases {
++        let error = check(change).unwrap_err();
++        assert!(error.contains(expected), "{expected}: {error}");
++    }
++}
++
++#[test]
++fn the_command_lists_losses_and_never_overwrites() {
++    let run = |args: &[&str]| -> Output { Command::new(env!("CARGO_BIN_EXE_optimize")).args(args).output().unwrap() };
++    let (dir, file) = (tempfile::tempdir().unwrap(), model(MANNEQUIN));
++    let (out, file) = (dir.path().join("out"), file.to_str().unwrap());
++    let args = ["--profile", "midground", "--simplify", "--out", out.to_str().unwrap(), file];
++    let dry = run(&[&args[..], &["--dry-run"]].concat());
++    assert!(dry.status.success() && !out.exists());
++    assert!(String::from_utf8_lossy(&dry.stdout).contains("lossy: mesh: body 17276 to"));
++
++    let made = run(&[&args[..], &["--json"]].concat());
++    let json: Value = serde_json::from_slice(&made.stdout).unwrap();
++    let written = std::fs::read(json[0]["written"].as_str().unwrap()).unwrap();
++    assert_eq!(json[0]["report"]["bytes"]["after"], written.len());
++    let report = il_teatrino_model::inspect(&written, &|_| None).unwrap();
++    assert_eq!(json[0]["report"]["after"], serde_json::to_value(report).unwrap());
++
++    assert!(!run(&args).status.success(), "the file exists");
++    assert_eq!(run(&["--profile", "huge", "--dry-run", file]).status.code(), Some(2));
++    assert_eq!(run(&["--dry-run", file]).status.code(), Some(2));
++}
+diff --git a/tools/verification/support.rs b/tools/verification/support.rs
+new file mode 100644
+index 0000000..10c17fd
+--- /dev/null
++++ b/tools/verification/support.rs
+@@ -0,0 +1,301 @@
++//! Shared by the portable tests: the shipped models, the editor's poses and rigs to convert.
++#[path = "../../src/canonical/poses.rs"]
++pub mod poses;
++
++use glam::{DMat4, DQuat, DVec3, EulerRot, Mat4, Quat};
++use gltf::{Gltf, Node};
++use il_teatrino_core::CanonicalBone;
++use model_tools::array::{Array, Data};
++use model_tools::document::{Model, index, list, list_mut, remove};
++use model_tools::scene::{Tree, local, set_local};
++use serde_json::{Value, json};
++use std::collections::HashMap;
++use std::path::{Path, PathBuf};
++
++pub const MANNEQUIN: &str = "canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb";
++pub const AVATAR: &str = "rocketbox/v2/Female_Adult_01.low.glb";
++/// Editor poses that move every limb.
++pub const POSES: [&str; 5] = ["stand_idle", "stand_talk", "seated", "aim_pistol", "write_pad_knee"];
++
++pub fn model(file: &str) -> PathBuf {
++    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/assets/models").join(file)
++}
++
++/// Named world transforms with a pose applied as the editor applies it.
++pub fn world_matrices<'a>(model: &'a Gltf, spec: &str) -> HashMap<&'a str, Mat4> {
++    fn visit<'a>(node: Node<'a>, parent: Mat4, rotations: &mut HashMap<&str, Quat>, world: &mut HashMap<&'a str, Mat4>) {
++        let mut local = Mat4::from_cols_array_2d(&node.transform().matrix());
++        if let Some(rotation) = node.name().and_then(|name| rotations.remove(name)) {
++            local *= Mat4::from_quat(rotation);
++        }
++        let transform = parent * local;
++        if let Some(name) = node.name() {
++            world.insert(name, transform);
++        }
++        for child in node.children() {
++            visit(child, transform, rotations, world);
++        }
++    }
++
++    let mut rotations: HashMap<_, _> = poses::parse_bone_overrides(spec)
++        .into_iter()
++        .map(|(name, [x, y, z])| (name, Quat::from_euler(EulerRot::XYZ, x.to_radians(), y.to_radians(), z.to_radians())))
++        .collect();
++    assert_eq!(rotations.len(), spec.split_terminator(';').count(), "invalid pose {spec}");
++    let mut world = HashMap::new();
++    for root in model.scenes().next().unwrap().nodes() {
++        visit(root, Mat4::IDENTITY, &mut rotations, &mut world);
++    }
++    assert!(rotations.is_empty(), "unknown controls {rotations:?}");
++    world
++}
++
++pub fn node(doc: &Value, name: &str) -> usize {
++    list(doc, "nodes").iter().position(|n| n["name"] == name).unwrap_or_else(|| panic!("no node {name}"))
++}
++
++/// The matrix each joint of a skin had when its vertices were authored.
++pub fn bind_worlds(model: &Model, skin: &Value) -> Vec<DMat4> {
++    let a = model.array(&skin["inverseBindMatrices"]).unwrap();
++    (0..a.len()).map(|e| DMat4::from_cols_array(&std::array::from_fn(|c| a.get(e, c))).inverse()).collect()
++}
++
++fn keys(model: &mut Model, times: &[f32], width: usize, values: Vec<f32>) -> (usize, usize) {
++    let input = model.push("SCALAR", Array::floats(1, times.to_vec()));
++    model.doc["accessors"][input]["min"] = json!([0.]);
++    let kind = ["SCALAR", "", "VEC3", "VEC4"][width - 1];
++    (input, model.push(kind, Array::floats(width, values)))
++}
++
++/// A clip that turns the listed joints by up to `degrees`, each with its own keys, and carries the pelvis along.
++pub fn add_clip(model: &mut Model, pelvis: &str, joints: &[&str], degrees: f64) {
++    let (mut channels, mut samplers) = (Vec::new(), Vec::new());
++    for (j, name) in joints.iter().enumerate() {
++        let target = node(&model.doc, name);
++        let rest = local(&model.doc["nodes"][target]).to_scale_rotation_translation().1;
++        let times: Vec<f32> = (0..4 + j % 3).map(|k| k as f32 / (3 + j % 3) as f32).collect();
++        let turn = |k: usize| {
++            let angle = (k as f64 * 1.7 + j as f64).sin() * degrees;
++            (rest * DQuat::from_euler(EulerRot::XYZ, angle.to_radians(), 0., angle.to_radians() / 2.)).as_quat().to_array()
++        };
++        let cubic = j == 1;
++        let values = (0..times.len()).flat_map(|k| if cubic { [[0.; 4], turn(k), [0.; 4]].concat() } else { turn(k).to_vec() }).collect();
++        let (input, output) = keys(model, &times, 4, values);
++        channels.push(json!({"sampler": samplers.len(), "target": {"node": target, "path": "rotation"}}));
++        samplers.push(json!({"input": input, "output": output, "interpolation": if cubic { "CUBICSPLINE" } else { "LINEAR" }}));
++    }
++    let target = node(&model.doc, pelvis);
++    let place = local(&model.doc["nodes"][target]).w_axis.truncate();
++    let values = (0..3).flat_map(|k| (place * (1. + 0.05 * f64::from(k))).as_vec3().to_array()).collect();
++    let (input, output) = keys(model, &[0., 0.4, 1.], 3, values);
++    channels.push(json!({"sampler": samplers.len(), "target": {"node": target, "path": "translation"}}));
++    samplers.push(json!({"input": input, "output": output}));
++    // Morph targets keep their own track.
++    let face =
++        list(&model.doc, "nodes").iter().position(|n| index(&n["mesh"]).is_some_and(|m| !list(&model.doc["meshes"][m]["primitives"][0], "targets").is_empty()));
++    if let Some(face) = face {
++        let mesh = index(&model.doc["nodes"][face]["mesh"]).unwrap();
++        let count = list(&model.doc["meshes"][mesh]["primitives"][0], "targets").len();
++        let (input, output) = keys(model, &[0., 1.], 1, (0..count * 2).map(|i| if i == count { 1. } else { 0. }).collect());
++        channels.push(json!({"sampler": samplers.len(), "target": {"node": face, "path": "weights"}}));
++        samplers.push(json!({"input": input, "output": output}));
++    }
++    list_mut(&mut model.doc, "animations").push(json!({"name": "test", "channels": channels, "samplers": samplers}));
++}
++
++/// The shipped avatar as it was before conversion: no controls, no tag, and every joint where its inverse bind matrix puts it.
++pub fn native_rocketbox() -> Model {
++    let mut source = Model::read(&model(AVATAR)).unwrap();
++    remove(&mut source.doc, "animations");
++    remove(&mut source.doc["scenes"][0], "extras");
++    let first = CanonicalBone::CORE_BONES.iter().map(|b| node(&source.doc, b.crosswalk_name())).min().unwrap();
++    assert_eq!(first + 17, list(&source.doc, "nodes").len(), "the controls come last");
++    let mut chains = [
++        ["Bip01", "Bip01 Pelvis"],
++        ["Bip01 Spine", "Bip01 Spine1"],
++        ["Bip01 Spine1", "Bip01 Spine2"],
++        ["Bip01 Spine2", "Bip01 Neck"],
++        ["Bip01 Neck", "Bip01 Head"],
++    ]
++    .map(|pair| pair.map(str::to_owned))
++    .to_vec();
++    for side in ["L", "R"] {
++        let named = |part: &str| if ["Neck", "Pelvis"].contains(&part) { format!("Bip01 {part}") } else { format!("Bip01 {side} {part}") };
++        for pair in [
++            ["Neck", "Clavicle"],
++            ["Clavicle", "UpperArm"],
++            ["UpperArm", "Forearm"],
++            ["Forearm", "Hand"],
++            ["Pelvis", "Thigh"],
++            ["Thigh", "Calf"],
++            ["Calf", "Foot"],
++        ] {
++            chains.push(pair.map(named));
++        }
++    }
++    list_mut(&mut source.doc, "nodes").truncate(first);
++    let root = node(&source.doc, "Bip01");
++    list_mut(&mut source.doc["nodes"][root], "children").retain(|c| index(c).unwrap() < first);
++    let mut worlds = HashMap::from([(root, DMat4::IDENTITY)]);
++    let skin = source.doc["skins"][0].clone();
++    worlds.extend(list(&skin, "joints").iter().filter_map(index).zip(bind_worlds(&source, &skin)));
++    for [parent, child] in chains {
++        let (p, c) = (node(&source.doc, &parent), node(&source.doc, &child));
++        set_local(&mut source.doc["nodes"][c], &(worlds[&p].inverse() * worlds[&c]));
++        list_mut(&mut source.doc["nodes"][p], "children").push(json!(c));
++    }
++    source.prune();
++    source
++}
++
++/// How a file stores the mannequin.
++#[derive(Clone, Copy, PartialEq)]
++pub enum Storage {
++    /// Z up and centimetres everywhere, facing -Y as Blender does.
++    ZUpCentimetres,
++    /// The same data below an armature node that turns and scales it to glTF space.
++    Armature,
++    /// Metres and Y up, facing backwards.
++    Backwards,
++}
++
++const MIXAMO: [(&str, &str); 17] = [
++    ("pelvis", "Hips"),
++    ("spine", "Spine"),
++    ("chest", "Spine2"),
++    ("neck", "Neck"),
++    ("head", "Head"),
++    ("upper_arm.L", "LeftArm"),
++    ("forearm.L", "LeftForeArm"),
++    ("hand.L", "LeftHand"),
++    ("upper_arm.R", "RightArm"),
++    ("forearm.R", "RightForeArm"),
++    ("hand.R", "RightHand"),
++    ("thigh.L", "LeftUpLeg"),
++    ("shin.L", "LeftLeg"),
++    ("foot.L", "LeftFoot"),
++    ("thigh.R", "RightUpLeg"),
++    ("shin.R", "RightLeg"),
++    ("foot.R", "RightFoot"),
++];
++
++pub fn mixamo_name(control: &str) -> String {
++    format!("mixamorig:{}", MIXAMO.iter().find(|m| m.0 == control).unwrap().1)
++}
++
++/// The shipped mannequin with Mixamo names, turned joints, one index finger per hand and other axes and units.
++pub fn mixamo_mannequin(storage: Storage) -> Model {
++    let mut source = Model::read(&model(MANNEQUIN)).unwrap();
++    remove(&mut source.doc["scenes"][0], "extras");
++    source.doc["nodes"].as_array_mut().unwrap().iter_mut().for_each(|n| drop(remove(n, "extras")));
++    let tree = Tree::new(&source.doc).unwrap();
++    let rest = tree.rest(&source.doc);
++    // Blender space: X right, Y back, Z up, in centimetres.
++    let blender = DMat4::from_scale(DVec3::splat(100.)) * DMat4::from_rotation_x(90f64.to_radians());
++    let half_turn = DMat4::from_rotation_y(std::f64::consts::PI);
++    // From the mannequin's metres to the source's world, and to its vertices.
++    let (world, vertex) = match storage {
++        Storage::ZUpCentimetres => (blender, blender),
++        Storage::Armature => (DMat4::IDENTITY, blender),
++        Storage::Backwards => (half_turn, half_turn),
++    };
++    let joints: Vec<_> = list(&source.doc["skins"][0], "joints").iter().filter_map(index).collect();
++    let mut worlds = HashMap::new();
++    for (n, &j) in joints.iter().enumerate() {
++        let turned = DMat4::from_rotation_x(n as f64) * DMat4::from_rotation_z(n as f64 * 0.7);
++        let place = world.transform_point3(rest[j].w_axis.truncate());
++        let scale = if storage == Storage::Armature { 0.01 } else { 1. };
++        worlds.insert(j, DMat4::from_translation(place) * turned * DMat4::from_scale(DVec3::splat(scale)));
++    }
++    let bind = world * vertex.inverse();
++    let inverse = joints.iter().flat_map(|j| (worlds[j].inverse() * bind).as_mat4().to_cols_array()).collect();
++    let inverse = source.push("MAT4", Array::floats(16, inverse));
++    source.doc["skins"][0]["inverseBindMatrices"] = json!(inverse);
++    let turn = glam::DMat3::from_quat(vertex.to_scale_rotation_translation().1);
++    let mut done = std::collections::BTreeSet::new();
++    for (name, a, morph) in model_tools::document::attributes(&source.doc) {
++        if !["POSITION", "NORMAL"].contains(&name.as_str()) || !done.insert(a) {
++            continue;
++        }
++        let Data::F32(values) = &mut source.arrays[a].data else { panic!("expected floats") };
++        for v in values.as_chunks_mut::<3>().0 {
++            let p = DVec3::new(v[0].into(), v[1].into(), v[2].into());
++            let p = match (name.as_str(), morph) {
++                ("NORMAL", _) => turn * p,
++                (_, true) => vertex.transform_vector3(p),
++                _ => vertex.transform_point3(p),
++            };
++            v.copy_from_slice(&p.as_vec3().to_array());
++        }
++    }
++    let root = tree.order.iter().copied().find(|&i| tree.parents[i].is_none()).unwrap();
++    let armature = if storage == Storage::Armature { bind } else { DMat4::IDENTITY };
++    set_local(&mut source.doc["nodes"][root], &armature);
++    source.doc["nodes"][root]["name"] = json!("Armature");
++    for &j in &joints {
++        let parent = tree.parents[j].and_then(|p| worlds.get(&p)).copied().unwrap_or(armature);
++        set_local(&mut source.doc["nodes"][j], &(parent.inverse() * worlds[&j]));
++        let name = source.doc["nodes"][j]["name"].as_str().unwrap().to_owned();
++        source.doc["nodes"][j]["name"] = json!(mixamo_name(&name));
++    }
++    // Mixamo fingers run along local Y, so they need aligned controls.
++    for (side, control, outwards) in [("Left", "hand.L", 1.), ("Right", "hand.R", -1.)] {
++        let mut above = node(&source.doc, &mixamo_name(control));
++        let mut above_world = worlds[&above];
++        let hand = rest[node(&Model::read(&model(MANNEQUIN)).unwrap().doc, control)].w_axis.truncate();
++        for segment in 1..=4 {
++            let place = hand + DVec3::new(outwards * (0.06 + 0.03 * f64::from(segment)), 0., 0.02);
++            let frame = DMat4::from_rotation_z(-outwards * 90f64.to_radians());
++            let scale = if storage == Storage::Armature { 0.01 } else { 1. };
++            let (_, turn, _) = (world * frame).to_scale_rotation_translation();
++            let finger = DMat4::from_scale_rotation_translation(DVec3::splat(scale), turn, world.transform_point3(place));
++            let mut new = json!({"name": format!("mixamorig:{side}HandIndex{segment}")});
++            set_local(&mut new, &(above_world.inverse() * finger));
++            list_mut(&mut source.doc, "nodes").push(new);
++            let i = list(&source.doc, "nodes").len() - 1;
++            list_mut(&mut source.doc["nodes"][above], "children").push(json!(i));
++            (above, above_world) = (i, finger);
++        }
++    }
++    source.prune();
++    source
++}
++
++/// Every skinned vertex in world space.
++pub fn skinned(model: &Model, worlds: &[DMat4]) -> Vec<DVec3> {
++    let mut out = Vec::new();
++    for node in list(&model.doc, "nodes").iter().filter(|n| !n["skin"].is_null()) {
++        let skin = &model.doc["skins"][index(&node["skin"]).unwrap()];
++        let binds = bind_worlds(model, skin);
++        let moves: Vec<_> = list(skin, "joints").iter().filter_map(index).zip(binds).map(|(j, bind)| worlds[j] * bind.inverse()).collect();
++        for p in list(&model.doc["meshes"][index(&node["mesh"]).unwrap()], "primitives") {
++            let [position, joints, weights] = ["POSITION", "JOINTS_0", "WEIGHTS_0"].map(|k| model.array(&p["attributes"][k]).unwrap());
++            out.extend((0..position.len()).map(|v| {
++                let at = DVec3::from_array(std::array::from_fn(|c| position.get(v, c)));
++                let total: f64 = (0..4).map(|c| weights.get(v, c)).sum();
++                (0..4).map(|c| moves[joints.get(v, c) as usize].transform_point3(at) * weights.get(v, c) / total).sum::<DVec3>()
++            }));
++        }
++    }
++    out
++}
++
++/// The corners of every triangle, as indices into `skinned`.
++pub fn triangles(model: &Model) -> Vec<[usize; 3]> {
++    let (mut out, mut first) = (Vec::new(), 0);
++    for node in list(&model.doc, "nodes").iter().filter(|n| !n["skin"].is_null()) {
++        for p in list(&model.doc["meshes"][index(&node["mesh"]).unwrap()], "primitives") {
++            assert!(p["mode"].as_u64().unwrap_or(4) == 4 && !p["indices"].is_null(), "only indexed triangle lists are supported");
++            let corners = model.array(&p["indices"]).unwrap();
++            out.extend((0..corners.len() / 3).map(|t| std::array::from_fn(|c| first + corners.get(t * 3 + c, 0) as usize)));
++            first += model.array(&p["attributes"]["POSITION"]).unwrap().len();
++        }
++    }
++    out
++}
++
++/// Largest distance between matching points.
++pub fn distance(a: &[DVec3], b: &[DVec3]) -> f64 {
++    assert_eq!(a.len(), b.len());
++    a.iter().zip(b).map(|(a, b)| a.distance(*b)).fold(0., f64::max)
++}
+diff --git a/tools/verification/test_rocketbox_pack.py b/tools/verification/test_rocketbox_pack.py
+new file mode 100644
+index 0000000..39f38c2
+--- /dev/null
++++ b/tools/verification/test_rocketbox_pack.py
+@@ -0,0 +1,51 @@
++"""Validate generated v2 files independently of the editor."""
++import unittest
++import json
++from tools.canonicalize.rocketbox_profile import rig_profile
++from tools.optimize.rocketbox_pack import OUT, ACTORS, LEVELS, digest, load_asset, read_accessor
++import numpy as np
++
++@unittest.skipUnless((OUT/'catalog.json').exists(),'Generate v2 with rocketbox_pack.py first')
++class PackTests(unittest.TestCase):
++    def setUp(self):
++        self.catalog=json.loads((OUT/'catalog.json').read_text())
++
++    def test_tiers(self):
++        for name in ACTORS:
++            actor=self.catalog['avatars'][name]
++            for path,sha in actor['files'].items():
++                self.assertEqual(digest((OUT/path).read_bytes()),sha)
++            for tier in LEVELS:
++                info=actor['levels'][tier]
++                self.assertEqual(info['layout'],actor['levels']['mid']['layout'])
++                self.assertEqual(info['morphs'],175 if tier=='full' else 67)
++                doc,blob,_=load_asset(OUT/info['file'])
++                tag=doc['scenes'][0]['extras']['il_teatrino']
++                # Packs from before rig tags still load in the editor, but this test is about new ones.
++                self.assertIn('rig',tag,f'{OUT/info["file"]} is too old: it has no rig data. Make a new pack with rocketbox_pack.py. An upgrade as in docs/ROCKETBOX.md is enough for the editor, but leaves old checksums in the catalog')
++                self.assertEqual(tag['rig'],rig_profile(doc,actor['family']))
++                if tier=='full':
++                    targets={n for m in doc['meshes'] for n in m.get('extras',{}).get('targetNames',[])}
++                    extra=targets-set(tag['rig']['aliases'])
++                    self.assertEqual(len(extra),108)
++                    self.assertTrue(all(n.startswith(tuple(tag['rig']['full_prefixes'])) for n in extra))
++                sampler=doc['animations'][0]['samplers'][0]
++                np.testing.assert_equal(read_accessor(doc,blob,sampler['input']),[0.,1.])
++                self.assertTrue(any('sparse' in a for a in doc['accessors']))
++                for path in info['textures']:
++                    if path.endswith('.ktx2'):
++                        self.assertGreater(int.from_bytes((OUT/path).read_bytes()[40:44],'little'),1)
++
++    def test_motion(self):
++        for family,clips in self.catalog['clips'].items():
++            self.assertEqual(len(clips),29)
++            for key,meta in clips.items():
++                path,label=meta['file'].split('#Animation')
++                doc,blob,_=load_asset(OUT/family/path)
++                clip=doc['animations'][int(label)]
++                self.assertEqual(clip['name'],key)
++                self.assertLessEqual(meta['max_fk_m'],.0005)
++                for sampler in clip['samplers']:
++                    t=read_accessor(doc,blob,sampler['input'])
++                    self.assertTrue(np.all(np.diff(t)>0))
++                    self.assertEqual(len(t),doc['accessors'][sampler['output']]['count'])
