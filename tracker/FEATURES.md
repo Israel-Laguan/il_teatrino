@@ -18,14 +18,8 @@ Two rules hold for every feature: old scenes open and look the same, and old sco
 - **Goal:** move to each new stable Jackdaw without losing scenes, and see breakage early.
 - **Done when:** scenes from the previous version open with equal values, and their captures match or each difference is explained. The plan is [PR-015](prs/PR-015.md).
 
-<a id="f-044"></a>
-### F-044: Mannequin quality
-
-- **Goal:** generated bodies, faces and hair that hold up in close shots. The plan is [PR-017](prs/PR-017.md).
-
 ## Not reached
 
-- **Cold and warm captures with the same bytes** were a goal of the capture (F-002). One or two pixels can still differ between two starts of the editor, see [determinism](../docs/VERIFICATION.md#determinism).
 - **The browser page** for the model tools (F-026) works, but is not hosted anywhere.
 
 ## Left out on purpose

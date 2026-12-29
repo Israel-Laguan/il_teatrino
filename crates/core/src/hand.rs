@@ -95,6 +95,14 @@ impl HandProfile {
         hand
     }
 
+    /// A hand without finger joints, whose model says how deep its palm is.
+    pub fn with_palm(mut self, depth: Option<f32>) -> Self {
+        if let Some(depth) = depth.filter(|d| !self.measured && (0.002..=0.1).contains(d)) {
+            self.palm.y = -depth;
+        }
+        self
+    }
+
     fn side(&self) -> f32 {
         self.along.cross(self.normal).dot(self.across).signum()
     }
@@ -293,6 +301,26 @@ mod tests {
             step = if step == 0. { 0.04 } else { 0.03 };
             world
         })
+    }
+
+    #[test]
+    fn a_model_can_say_how_deep_its_palm_is() {
+        for left in [true, false] {
+            let hand = HandProfile::measure(left, [None; 5]);
+            // Older mannequins do not say it, and keep their grips.
+            assert_eq!(hand.with_palm(None), hand);
+            assert_eq!(hand.palm.y, -0.043);
+            let thin = hand.with_palm(Some(0.0175));
+            assert_eq!((thin.palm.y, thin.palm.x), (-0.0175, hand.palm.x));
+            for wrong in [f32::NAN, -0.02, 0., 3.] {
+                assert_eq!(hand.with_palm(Some(wrong)), hand);
+            }
+            // Finger joints are measured, which is more exact.
+            let side = if left { 1. } else { -1. };
+            let measured = HandProfile::measure(left, [0.02, 0.03, 0.01, -0.01, -0.03].map(|z| Some(finger(side, z, [0.; 3]))));
+            assert!(measured.measured);
+            assert_eq!(measured.with_palm(Some(0.0175)), measured);
+        }
     }
 
     #[test]

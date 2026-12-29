@@ -125,7 +125,7 @@ def verify_all(cat):
             acc_cnt += 1
     check_acc(cat["eyebrows"], mg0["eyebrows"], mg1["eyebrows"])
     acc_cnt += 1
-    print(f"  PASS: {checked} archetypes + {acc_cnt} accessories verified (MG LOD0=11182v, MG LOD1=3712v, MG LOD2=4v, exact 17-joint IBMs vs LP, morphs, UVs, unit normals, min_y=0)")
+    print(f"  PASS: {checked} archetypes + {acc_cnt} accessories verified (MG LOD0=12192v, MG LOD1=3904v, MG LOD2=4v, exact 17-joint IBMs vs LP, morphs, UVs, unit normals, min_y=0)")
 
 
 def prov():

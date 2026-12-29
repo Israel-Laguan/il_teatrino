@@ -329,8 +329,10 @@ def generate_archetype_midground(out_dir: Path, spec, rig, base_tag, morph_targe
         mg2_rel = f"midground/archetypes/body_{spec.id}_mg_lod2.glb"
         g_prefix = f"midground/archetypes/garments/{spec.id}/"
 
-    v0 = _write_mg_body_glb(out_dir / mg0_rel, spec, rig, dict(base_tag, quality="midground", lod=0), "lod0", helpers, morph_targets, skin_png)
-    v1 = _write_mg_body_glb(out_dir / mg1_rel, spec, rig, dict(base_tag, quality="midground", lod=1), "lod1", helpers, morph_targets, skin_png)
+    # Where a held prop touches the palm.
+    palm = {"palm_depth_m": round(spec.hand_t * 0.5 * 0.70, 4)}
+    v0 = _write_mg_body_glb(out_dir / mg0_rel, spec, rig, dict(base_tag, rig=palm, quality="midground", lod=0), "lod0", helpers, morph_targets, skin_png)
+    v1 = _write_mg_body_glb(out_dir / mg1_rel, spec, rig, dict(base_tag, rig=palm, quality="midground", lod=1), "lod1", helpers, morph_targets, skin_png)
     v2 = _write_mg_billboard(out_dir / mg2_rel, spec, rig, dict(base_tag, quality="midground", lod=2, kind="billboard"), helpers)
 
     garments = {

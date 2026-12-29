@@ -14,6 +14,8 @@ pub struct RigProfile {
     full_prefixes: Vec<String>,
     pub in_place_clips: Vec<String>,
     pub height_m: Option<f32>,
+    /// From the joint of the hand to the skin of the palm, on a model without finger joints. The older mannequins do not say it.
+    pub palm_depth_m: Option<f32>,
 }
 
 #[derive(Debug, PartialEq, Clone, Copy)]

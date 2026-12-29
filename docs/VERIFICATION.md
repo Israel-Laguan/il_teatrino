@@ -65,6 +65,14 @@ python3 -m tools.verification.session dist/acting
 | Every control of the Acting window with the mouse | `acting dist/acting window`, on X11 with xdotool | `acting/window/`, with pictures in `profile/project/window/` |
 | Hands and grips | `hands dist/acting`, `two_hands dist/acting` and `hand_controls dist/acting` | `hands/` |
 
+The generated mannequins have tests that need no editor. Each runs the generator first, which takes about a minute:
+
+```bash
+python3 -m unittest tools.verification.test_face_parts tools.verification.test_body_parts
+```
+
+They measure that eyes, mouths, noses, brows and hair lie on the skin in every expression and face shape, and that no joint opens. `python3 -m tools.rendering.mannequin_sheets ASSETS OUT` draws the sheets to look at, and its `compare` puts two versions side by side. It needs a Ragatta checkout.
+
 The checks with the mouse also save pictures of the window for a person to look at, if `import` of ImageMagick is installed. They pass without it.
 
 `old_scores` compares two versions of the extension frame by frame, in a scene of two cuts that a newer version first moves to its own form. It needs no editor and only the avatar in this repository. With several full heads, run it once for each, because every app watches its files and Linux limits how many can:
@@ -335,7 +343,7 @@ Measured on 2026-12-25 on the full heads of the [v0.1.5 archives](ROCKETBOX_PIPE
 - **Not fixed:** `smirking`. Every correction that was tried parts the lips and shows the teeth, which looks worse in the renders than the hidden overlap. For PR-013, every shape of the mouth was tried as a correction. The two best ones, `MouthUpperUpRight` and `MouthLowerDownRight`, showed a white line of teeth on both heads that were rendered.
 - **Not found:** floating teeth. They stayed behind the lips in the renders of two heads.
 - `face.set` has these limits only with `limits`.
-- The mannequin has no facial morphs. Its face is in the [mannequin plan](../tracker/prs/PR-017.md).
+- The body of the mannequin has no facial morphs. Its expressions are in the separate face parts.
 
 Names of FACS, SRanipal and Headbox were compared with the ARKit shapes of the same heads. The jaw, the tongue, and the blink and eye turns of FACS move the same way (correlation of 0.96 or more). The weakest matches are the chin, the lip press, the lip funnel and the cheeks (0.3 to 0.7), because the conventions define them differently.
 

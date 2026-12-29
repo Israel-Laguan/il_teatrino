@@ -119,7 +119,8 @@ fn hand_profiles_match_the_skin() {
         for side in ["L", "R"] {
             let frame = worlds[support::node(&source.doc, &format!("hand.{side}"))];
             let joint = |name: &String| (frame.inverse() * worlds[support::node(&source.doc, name)]).as_mat4();
-            let hand = HandProfile::measure(side == "L", DIGITS.map(|d| rig.fingers.get(&format!("{d}.{side}")).map(|names| names.each_ref().map(joint))));
+            let hand = HandProfile::measure(side == "L", DIGITS.map(|d| rig.fingers.get(&format!("{d}.{side}")).map(|names| names.each_ref().map(joint))))
+                .with_palm(rig.palm_depth_m);
             assert_eq!((hand.measured, hand.digits.iter().all(Option::is_some)), (measured, measured), "{file}");
             // A straight handle touches the highest skin across the palm.
             let depth = hand.palm.dot(hand.normal);

@@ -383,7 +383,7 @@ fn the_command_lists_losses_and_never_overwrites() {
     let args = ["--profile", "midground", "--simplify", "--out", out.to_str().unwrap(), file];
     let dry = run(&[&args[..], &["--dry-run"]].concat());
     assert!(dry.status.success() && !out.exists());
-    assert!(String::from_utf8_lossy(&dry.stdout).contains("lossy: mesh: body 16376 to"));
+    assert!(String::from_utf8_lossy(&dry.stdout).contains("lossy: mesh: body 17276 to"));
 
     let made = run(&[&args[..], &["--json"]].concat());
     let json: Value = serde_json::from_slice(&made.stdout).unwrap();

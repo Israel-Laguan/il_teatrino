@@ -90,6 +90,8 @@ For example, a model with one articulated index finger and custom facial targets
 - **Facial channels** map native morph names to performance channels through `aliases`. Names of ARKit, FACS (`AU_12_L_LipCornerPuller`, `AU12_L`), SRanipal (`Mouth_Smile_Left`), Oculus visemes and the Headbox shapes of Rocketbox need no entry. If a model has a channel in several conventions, an alias comes first, then the channel's own name, Oculus, ARKit, FACS, SRanipal and Headbox. The others play only by their own names. A shape without a side plays the mean of both, but nothing of an expression that has only one side, like `smirking`. A score can use either spelling. Use only one spelling per track. Each entry in `exclusive_groups` lists channel names in priority order. The first positive keyed channel in a group suppresses the others.
 - **Packaged assets** can specify `full_prefixes` for facial channels that need full geometry. `height_m` estimates projected size for level selection and defaults to 1.75 metres. For a [named clip in a motion family](PROJECT_MODELS.md#related-assets), `in_place_clips` declares which files have a second animation. In-place playback selects `#Animation1` for these clips. Ordinary playback uses `#Animation0`.
 
+`rig.palm_depth_m` is optional: how far the skin of the palm is from the joint of the hand, for a model without finger joints. A held prop rests there. Without it, the distance is 0.043 m, which was the palm of the older mannequins.
+
 ### 2.2 Compatible Skinned Garment (`kind: "garment"`)
 
 ```json
@@ -245,20 +247,22 @@ The generator places skin presets in the package’s `textures/` directory, incl
 ### Multi-LOD Support (`LOD0` / `LOD1` / `LOD2`) & `highpoly` Polished Matte Mannequin Package
 Every generated archetype in `catalog.json` exposes both a default **`lowpoly`** package and a **`highpoly`** polished matte mannequin package under `packages`, each with `LOD0`/`LOD1`/`LOD2` and identical contract parity (8 `body_*` nodes, 17-joint IBMs, morph targets, UVs, sockets, and refitted garments):
 - **`lowpoly` package (default):**
-  - **`LOD0`:** Smooth-shaded parametric loft (`2,410` verts) with seam-welded unit normals and 2×2 atlas `TEXCOORD_0` UVs.
+  - **`LOD0`:** Smooth-shaded parametric loft (`2,708` verts) with seam-welded unit normals and 2×2 atlas `TEXCOORD_0` UVs.
   - **`LOD1` (`*_lod1.glb`):** Low-poly box silhouette (`480–528` verts).
   - **`LOD2` (`*_lod2.glb`):** 4-vertex alpha-masked (`alphaMode: "MASK"`, `doubleSided: true`) 2D billboard card (`128×256` RGBA silhouette PNG).
 - **`highpoly` package (`highpoly/`):**
-  - **`LOD0` (`*_hp_lod0.glb`):** `11,706` verts — seamless anatomical polished matte mannequin, Catmull-Rom cubic-interpolated profiles, satin-matte PBR (`roughnessFactor: 0.44`, `metallicFactor: 0.02`), embedded `textures/skin_mannequin_matte.png`, plus toggleable `body_hands` (ovoid) / `body_hands_fingers` (tilted 5-finger fanned hand) controlled by `has_fingers` (`set_hands`, `hands_ovoid`, `hands_fingers`, `toggle_fingers`).
-  - **`LOD1` (`*_hp_lod1.glb`):** Same seamless anatomy & toggleable hand nodes at mid tessellation (`3,910` verts).
+  - **`LOD0` (`*_hp_lod0.glb`):** `12,944` verts — polished matte mannequin, satin-matte PBR (`roughnessFactor: 0.44`, `metallicFactor: 0.02`), embedded `textures/skin_mannequin_matte.png`, plus toggleable `body_hands` (ovoid) / `body_hands_fingers` (tilted 5-finger fanned hand) controlled by `has_fingers` (`set_hands`, `hands_ovoid`, `hands_fingers`, `toggle_fingers`).
+  - **`LOD1` (`*_hp_lod1.glb`):** Same anatomy & toggleable hand nodes at mid tessellation (`4,158` verts).
   - **`LOD2` (`*_hp_lod2.glb`):** 4-vertex alpha-masked 2D billboard card (`256×512` studio matte silhouette PNG).
   - **Refitted garments:** Smooth high-res `tunic`, `jacket`, `shorts`, and `trousers` under `highpoly/garments/` and `highpoly/archetypes/garments/<id>/`.
-  - **Hair & face forms (`highpoly_accessories` in `catalog.json`):** All 31 head-socketed assets (`6 hair`, `4 facial hair`, `6 noses`, `6 eyes`, `5 mouths`, `eyebrows`, `3 face FX`) ship matching smooth superellipsoid `LOD0` and `LOD1` (`*_lod1.glb`) GLBs under `highpoly/hair/` and `highpoly/face/` with exact morph target parity (and hide automatically on `LOD2`).
+  - **Hair & face forms (`highpoly_accessories` in `catalog.json`):** All 31 head-socketed assets (`6 hair`, `4 facial hair`, `6 noses`, `6 eyes`, `5 mouths`, `eyebrows`, `3 face FX`) ship matching `LOD0` and `LOD1` (`*_lod1.glb`) GLBs under `highpoly/hair/` and `highpoly/face/` with the same morph targets in both (and hide automatically on `LOD2`).
 - **`midground` package (`midground/`, 5–20m stylized human):**
-  - **`LOD0` (`*_mg_lod0.glb`):** `11,182` verts — warm stylized human with integrated facial relief (brow ridge, orbital eye sockets, cheekbones, chin), articulated 5-finger hands (palm + opposing thumb + 4 curled fingers), tucked ears, and embedded `textures/skin_human_midground.png` (`roughnessFactor: 0.56`).
-  - **`LOD1` (`*_mg_lod1.glb`):** `3,712` verts — 10–20m crowd human with sculpted face & thumb + finger-cluster hands.
+  - **`LOD0` (`*_mg_lod0.glb`):** `12,192` verts — warm stylized human with integrated facial relief (brow ridge, orbital eye sockets, cheekbones, chin), articulated 5-finger hands (palm + opposing thumb + 4 curled fingers), tucked ears, and embedded `textures/skin_human_midground.png` (`roughnessFactor: 0.56`).
+  - **`LOD1` (`*_mg_lod1.glb`):** `3,904` verts — 10–20m crowd human with sculpted face & thumb + finger-cluster hands.
   - **`LOD2` (`*_mg_lod2.glb`):** `4` verts — alpha-masked 2D billboard card (`256×512` warm human silhouette PNG).
-  - **Hair, face & garments:** All 31 contoured accessories (`midground_accessories` in `catalog.json`, including nostril-winged noses & fuller lips) and smooth refitted garments under `midground/`.
+  - **Hair, face & garments:** All 31 accessories (`midground_accessories` in `catalog.json`), fitted to its own head and in warmer colours, and refitted garments under `midground/`.
+- **How highpoly and midground bodies are joined:** an arm and a leg are one tube each. `body_*` nodes cut it at the elbow, wrist and knee, and both sides of a cut have the same ring, so no pose opens a gap. Shoulders, hips, ankles and the neck flow into each other. Weights and morphs depend only on the place on the body, so regions and garments that touch bend and grow alike, also in a mix of morphs. Lowpoly keeps its simple parts.
+- **Face parts and hair follow the face shape:** in these two packages, every accessory also has the targets `face_round`, `face_pointy_chin`, `face_double_chin`, `face_wide` and `face_square`, after its own. The lowpoly parts do not.
 - **Operators:** `il_teatrino.canonical.set_quality` (`quality`: `"lowpoly" | "highpoly" | "midground"`), `quality_lowpoly` (`LowPoly`), `quality_highpoly` (`HighPoly`), `quality_midground` (`Midground`), `il_teatrino.canonical.set_lod` (`lod`: `0 | 1 | 2` or `"lod0" | "lod1" | "lod2"`), plus panel buttons `lod_0` (`LOD0`), `lod_1` (`LOD1`), `lod_2` (`LOD2`). Active garments and socket props are automatically hidden on `LOD2`.
 
 ### Post-Processing (`il_teatrino.post.*`) & Skin Sheen / Rim (`MaterialExtension`)

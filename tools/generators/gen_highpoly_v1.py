@@ -966,8 +966,10 @@ def generate_archetype_highpoly(out_dir: Path, spec, rig, base_tag, morph_target
         hp2_rel = f"highpoly/archetypes/body_{spec.id}_hp_lod2.glb"
         g_prefix = f"highpoly/archetypes/garments/{spec.id}/"
 
-    v0 = _write_body_glb(out_dir / hp0_rel, spec, rig, dict(base_tag, quality="highpoly", lod=0, supports_finger_hands=True), "lod0", helpers, morph_targets, matte_png)
-    v1 = _write_body_glb(out_dir / hp1_rel, spec, rig, dict(base_tag, quality="highpoly", lod=1, supports_finger_hands=True), "lod1", helpers, morph_targets, matte_png)
+    # Where a held prop touches the simple hand.
+    palm = {"palm_depth_m": round(spec.hand_t * 0.5 * 1.02, 4)}
+    v0 = _write_body_glb(out_dir / hp0_rel, spec, rig, dict(base_tag, rig=palm, quality="highpoly", lod=0, supports_finger_hands=True), "lod0", helpers, morph_targets, matte_png)
+    v1 = _write_body_glb(out_dir / hp1_rel, spec, rig, dict(base_tag, rig=palm, quality="highpoly", lod=1, supports_finger_hands=True), "lod1", helpers, morph_targets, matte_png)
     v2 = _write_hp_billboard(out_dir / hp2_rel, spec, rig, dict(base_tag, quality="highpoly", lod=2, kind="billboard"), helpers)
 
     garments = {
