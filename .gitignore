@@ -12,3 +12,4 @@ release-metadata.json
 /browser/node_modules/
 /browser/pkg/
 /browser/dist/
+/experiments/
