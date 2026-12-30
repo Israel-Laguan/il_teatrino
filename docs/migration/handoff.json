@@ -1,0 +1,531 @@
+{
+  "source": "6309cab4e6bf47d47ec596f73392b9c1f7658693",
+  "destination": "1668a5e1d1a165e1baa7cbc9a555ffe9bfcd602b",
+  "units": [
+    {
+      "unit": "base",
+      "depends_on": [],
+      "package": "destination-comparison.md",
+      "status": "REQUIRES_MANUAL_PORT",
+      "issue": null,
+      "ids": [
+        "IT-BASE-001",
+        "IT-BASE-002",
+        "IT-BASE-003",
+        "IT-BASE-004",
+        "IT-BASE-005",
+        "IT-BASE-006",
+        "IT-BASE-007",
+        "IT-BASE-008",
+        "IT-BASE-009",
+        "IT-BASE-010",
+        "IT-BASE-011",
+        "IT-BASE-012",
+        "IT-BASE-013",
+        "IT-BASE-014",
+        "IT-BASE-015",
+        "IT-BASE-016",
+        "IT-BASE-017",
+        "IT-BASE-018",
+        "IT-BASE-019",
+        "IT-BASE-020",
+        "IT-BASE-021",
+        "IT-BASE-022",
+        "IT-BASE-023",
+        "IT-BASE-024",
+        "IT-BASE-025",
+        "IT-BASE-026",
+        "IT-BASE-027",
+        "IT-BASE-028",
+        "IT-BASE-029"
+      ]
+    },
+    {
+      "unit": "palm",
+      "depends_on": [],
+      "package": "patches/palm.patch",
+      "status": "APPLIES_AND_TESTED",
+      "issue": "issues/palm.md",
+      "ids": [
+        "IT-PALM-001"
+      ]
+    },
+    {
+      "unit": "acting",
+      "depends_on": [],
+      "package": "patches/acting.patch",
+      "status": "APPLIES_AND_TESTED",
+      "issue": "issues/acting.md",
+      "ids": [
+        "IT-ACTING-001",
+        "IT-ACTING-002",
+        "IT-ACTING-003",
+        "IT-ACTING-004",
+        "IT-ACTING-005",
+        "IT-ACTING-006",
+        "IT-ACTING-007",
+        "IT-ACTING-008",
+        "IT-ACTING-009",
+        "IT-ACTING-010"
+      ]
+    },
+    {
+      "unit": "import",
+      "depends_on": [
+        "palm"
+      ],
+      "package": "patches/import.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/import.md",
+      "ids": [
+        "IT-IMPORT-001",
+        "IT-IMPORT-002",
+        "IT-IMPORT-003",
+        "IT-IMPORT-004",
+        "IT-IMPORT-005",
+        "IT-IMPORT-006",
+        "IT-IMPORT-007",
+        "IT-IMPORT-008",
+        "IT-IMPORT-009",
+        "IT-IMPORT-010",
+        "IT-IMPORT-011",
+        "IT-IMPORT-012",
+        "IT-IMPORT-013",
+        "IT-IMPORT-014",
+        "IT-IMPORT-015",
+        "IT-IMPORT-016",
+        "IT-IMPORT-017",
+        "IT-IMPORT-018"
+      ]
+    },
+    {
+      "unit": "motion",
+      "depends_on": [
+        "import"
+      ],
+      "package": "patches/motion.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/motion.md",
+      "ids": [
+        "IT-MOTION-001",
+        "IT-MOTION-002",
+        "IT-MOTION-003",
+        "IT-MOTION-004",
+        "IT-MOTION-005",
+        "IT-MOTION-006",
+        "IT-MOTION-007"
+      ]
+    },
+    {
+      "unit": "optimize",
+      "depends_on": [
+        "import",
+        "motion"
+      ],
+      "package": "patches/optimize.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/optimize.md",
+      "ids": [
+        "IT-OPTIMIZE-001",
+        "IT-OPTIMIZE-002",
+        "IT-OPTIMIZE-003",
+        "IT-OPTIMIZE-004",
+        "IT-OPTIMIZE-005",
+        "IT-OPTIMIZE-006",
+        "IT-OPTIMIZE-007"
+      ]
+    },
+    {
+      "unit": "web",
+      "depends_on": [
+        "import",
+        "optimize"
+      ],
+      "package": "patches/web.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/web.md",
+      "ids": [
+        "IT-WEB-001",
+        "IT-WEB-002",
+        "IT-WEB-003",
+        "IT-WEB-004",
+        "IT-WEB-005",
+        "IT-WEB-006",
+        "IT-WEB-007",
+        "IT-WEB-008",
+        "IT-WEB-009",
+        "IT-WEB-010",
+        "IT-WEB-011",
+        "IT-WEB-012"
+      ]
+    },
+    {
+      "unit": "bodies",
+      "depends_on": [
+        "palm"
+      ],
+      "package": "patches/bodies.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/bodies.md",
+      "ids": [
+        "IT-BODIES-001",
+        "IT-BODIES-002",
+        "IT-BODIES-003",
+        "IT-BODIES-004",
+        "IT-BODIES-005",
+        "IT-BODIES-006",
+        "IT-BODIES-007",
+        "IT-BODIES-008"
+      ]
+    },
+    {
+      "unit": "assembly",
+      "depends_on": [
+        "bodies"
+      ],
+      "package": "patches/assembly.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/assembly.md",
+      "ids": [
+        "IT-ASSEMBLY-001",
+        "IT-ASSEMBLY-002",
+        "IT-ASSEMBLY-003",
+        "IT-ASSEMBLY-004",
+        "IT-ASSEMBLY-005",
+        "IT-ASSEMBLY-006",
+        "IT-ASSEMBLY-007",
+        "IT-ASSEMBLY-008",
+        "IT-ASSEMBLY-009",
+        "IT-ASSEMBLY-010",
+        "IT-ASSEMBLY-011",
+        "IT-ASSEMBLY-012"
+      ]
+    },
+    {
+      "unit": "score",
+      "depends_on": [
+        "acting"
+      ],
+      "package": "patches/score.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/score.md",
+      "ids": [
+        "IT-SCORE-001",
+        "IT-SCORE-002",
+        "IT-SCORE-003",
+        "IT-SCORE-004",
+        "IT-SCORE-005",
+        "IT-SCORE-006",
+        "IT-SCORE-007",
+        "IT-SCORE-008",
+        "IT-SCORE-009",
+        "IT-SCORE-010"
+      ]
+    },
+    {
+      "unit": "contact",
+      "depends_on": [
+        "acting",
+        "palm",
+        "score",
+        "assembly"
+      ],
+      "package": "patches/contact.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/contact.md",
+      "ids": [
+        "IT-CONTACT-001",
+        "IT-CONTACT-002",
+        "IT-CONTACT-003",
+        "IT-CONTACT-004",
+        "IT-CONTACT-005",
+        "IT-CONTACT-006"
+      ]
+    },
+    {
+      "unit": "stage",
+      "depends_on": [
+        "assembly",
+        "score"
+      ],
+      "package": "patches/stage.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/stage.md",
+      "ids": [
+        "IT-STAGE-001",
+        "IT-STAGE-002",
+        "IT-STAGE-003",
+        "IT-STAGE-004",
+        "IT-STAGE-005",
+        "IT-STAGE-006",
+        "IT-STAGE-007",
+        "IT-STAGE-008",
+        "IT-STAGE-009",
+        "IT-STAGE-010",
+        "IT-STAGE-011",
+        "IT-STAGE-012",
+        "IT-STAGE-013",
+        "IT-STAGE-014",
+        "IT-STAGE-015",
+        "IT-STAGE-016",
+        "IT-STAGE-017",
+        "IT-STAGE-018",
+        "IT-STAGE-019",
+        "IT-STAGE-020",
+        "IT-STAGE-021",
+        "IT-STAGE-022",
+        "IT-STAGE-023",
+        "IT-STAGE-024"
+      ]
+    },
+    {
+      "unit": "capture",
+      "depends_on": [
+        "stage",
+        "contact"
+      ],
+      "package": "patches/capture.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/capture.md",
+      "ids": [
+        "IT-CAPTURE-001",
+        "IT-CAPTURE-002",
+        "IT-CAPTURE-003",
+        "IT-CAPTURE-004",
+        "IT-CAPTURE-005",
+        "IT-CAPTURE-006",
+        "IT-CAPTURE-007",
+        "IT-CAPTURE-008",
+        "IT-CAPTURE-009",
+        "IT-CAPTURE-010",
+        "IT-CAPTURE-011",
+        "IT-CAPTURE-012",
+        "IT-CAPTURE-013",
+        "IT-CAPTURE-014",
+        "IT-CAPTURE-015",
+        "IT-CAPTURE-016",
+        "IT-CAPTURE-017",
+        "IT-CAPTURE-018",
+        "IT-CAPTURE-019",
+        "IT-CAPTURE-020",
+        "IT-CAPTURE-021",
+        "IT-CAPTURE-022",
+        "IT-CAPTURE-023",
+        "IT-CAPTURE-024",
+        "IT-CAPTURE-025",
+        "IT-CAPTURE-026"
+      ]
+    },
+    {
+      "unit": "editor",
+      "depends_on": [
+        "stage"
+      ],
+      "package": "patches/editor.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/editor.md",
+      "ids": [
+        "IT-EDITOR-001",
+        "IT-EDITOR-002",
+        "IT-EDITOR-003",
+        "IT-EDITOR-004",
+        "IT-EDITOR-005",
+        "IT-EDITOR-006",
+        "IT-EDITOR-007",
+        "IT-EDITOR-008",
+        "IT-EDITOR-009",
+        "IT-EDITOR-010",
+        "IT-EDITOR-011"
+      ]
+    },
+    {
+      "unit": "verification",
+      "depends_on": [
+        "capture",
+        "editor",
+        "web",
+        "motion"
+      ],
+      "package": "patches/verification.diff",
+      "status": "REFERENCE_DIFF",
+      "issue": "issues/verification.md",
+      "ids": [
+        "IT-VERIFICATION-001",
+        "IT-VERIFICATION-002",
+        "IT-VERIFICATION-003",
+        "IT-VERIFICATION-004",
+        "IT-VERIFICATION-005",
+        "IT-VERIFICATION-006",
+        "IT-VERIFICATION-007",
+        "IT-VERIFICATION-008",
+        "IT-VERIFICATION-009",
+        "IT-VERIFICATION-010",
+        "IT-VERIFICATION-011",
+        "IT-VERIFICATION-012",
+        "IT-VERIFICATION-013",
+        "IT-VERIFICATION-014",
+        "IT-VERIFICATION-015",
+        "IT-VERIFICATION-016",
+        "IT-VERIFICATION-017",
+        "IT-VERIFICATION-018",
+        "IT-VERIFICATION-019",
+        "IT-VERIFICATION-020",
+        "IT-VERIFICATION-021",
+        "IT-VERIFICATION-022",
+        "IT-VERIFICATION-023",
+        "IT-VERIFICATION-024",
+        "IT-VERIFICATION-025",
+        "IT-VERIFICATION-026",
+        "IT-VERIFICATION-027",
+        "IT-VERIFICATION-028",
+        "IT-VERIFICATION-029",
+        "IT-VERIFICATION-030",
+        "IT-VERIFICATION-031",
+        "IT-VERIFICATION-032",
+        "IT-VERIFICATION-033",
+        "IT-VERIFICATION-034",
+        "IT-VERIFICATION-035",
+        "IT-VERIFICATION-036",
+        "IT-VERIFICATION-037"
+      ]
+    }
+  ],
+  "issues": [
+    "issues/palm.md",
+    "issues/acting.md",
+    "issues/import.md",
+    "issues/motion.md",
+    "issues/optimize.md",
+    "issues/web.md",
+    "issues/bodies.md",
+    "issues/assembly.md",
+    "issues/score.md",
+    "issues/contact.md",
+    "issues/stage.md",
+    "issues/capture.md",
+    "issues/editor.md",
+    "issues/verification.md"
+  ],
+  "patches": [
+    "patches/palm.patch",
+    "patches/acting.patch"
+  ],
+  "reference_diffs": [
+    "patches/import.diff",
+    "patches/motion.diff",
+    "patches/optimize.diff",
+    "patches/web.diff",
+    "patches/bodies.diff",
+    "patches/assembly.diff",
+    "patches/score.diff",
+    "patches/contact.diff",
+    "patches/stage.diff",
+    "patches/capture.diff",
+    "patches/editor.diff",
+    "patches/verification.diff"
+  ],
+  "manifests": [
+    "asset-manifest.json",
+    "feature-inventory.json",
+    "../../scenes/demos/manifest.json"
+  ],
+  "verification": [
+    "regression-matrix.md",
+    "results.json",
+    "external-verification.md"
+  ],
+  "counts": {
+    "ALREADY_PRESENT": 26,
+    "PRESENT_BUT_DIVERGED": 3,
+    "DIRECT_PORT": 11,
+    "EXTRACT_AND_ADAPT": 82,
+    "REIMPLEMENT": 37,
+    "PRESERVE_AS_REFERENCE": 59
+  },
+  "branch": "migration/phase-1-preservation",
+  "entry": "README.md",
+  "capabilities": 218,
+  "requiring_transfer": 130,
+  "fixtures": [
+    "fixtures/baton.json",
+    "fixtures/editor.json",
+    "fixtures/eye-contact.json",
+    "fixtures/handoff.json",
+    "fixtures/news.json",
+    "fixtures/phone-react.json",
+    "fixtures/phone-read.json",
+    "fixtures/point.json",
+    "fixtures/solvers.json",
+    "fixtures/talk.json",
+    "fixtures/walk.json",
+    "fixtures/wave.json"
+  ],
+  "publication": "local drafts only",
+  "retirement": "retirement-checklist.md",
+  "source_repository": "https://github.com/Israel-Laguan/il_teatrino",
+  "destination_repository": "https://github.com/Israel-Laguan/scene-cli",
+  "verification_reports": [
+    "regression-matrix.md",
+    "results.json",
+    "external-verification.md"
+  ],
+  "patch_sha256": {
+    "patches/palm.patch": "0d2f54c5b3679003d581af6f22c82e74ceff50d7d1e7e480602deeb6c4c1dd03",
+    "patches/acting.patch": "46fde5f48b6da2aeaa5987dfc8abc30912c940cf4620202c9facdb6f57eeeffc",
+    "patches/import.diff": "bda0d44c167a6964ffe1c2d1388dc8ec9b8b30520c09806230a3e5efda3d42c2",
+    "patches/motion.diff": "d57d7e3fe2acd51e3a7115b47dc95908cd5f196e9f51c0f67a0f572c17e0faaf",
+    "patches/optimize.diff": "dc604b1d2f8906017a4c0070b865ffd4a1e18f8541058e7b0208a51d456d036d",
+    "patches/web.diff": "9967c92b748669674ee08e66d4a29507b37378ecda03017785f7d7d53f9df21e",
+    "patches/bodies.diff": "146c80105f82a5495aa16a3c04a82fcad0e903c0aada02c9276bbd3190f616fa",
+    "patches/assembly.diff": "f0b367494557fca9ad2ba2f73bc940ea3b98a2d70476ca34e1490923513b648b",
+    "patches/score.diff": "51d1ab592ac654bbd1eecd8e29ea2bdd4cf5952050be52036270b9773115c882",
+    "patches/contact.diff": "847bf5697d7c9fbb99896a4a379bc1b3d3a68bbb85ccb9f99130db2718a02778",
+    "patches/stage.diff": "2e3be3e018dc6637f14b10ea041a6f4ef1944ae18d79d7c8cf98b71031763946",
+    "patches/capture.diff": "75a2aa24e89b05bcf69ebf0c59a75264393dca2bfb0d087cc57fe4793c0f0a42",
+    "patches/editor.diff": "ec588db8b75206483565007bacbee5980cabafb5ce9982bb2b6e9eeecc2a4130",
+    "patches/verification.diff": "c4f7328fe9537c1768a3764d0d62a1c037d2349c597138ae4ffb9fcbe265d6e1"
+  },
+  "blockers": [
+    "Live Jackdaw SDK, editor and MCP comparison",
+    "CMU inputs and redistribution review",
+    "KTX2 regeneration remains unverified. The external conversion check used PNG fallback."
+  ],
+  "publication_allowed": false,
+  "risks": [
+    "GPU readiness timed out once and passed on retry. Monitor cold captures."
+  ],
+  "historical_source": "7444d8590d5e84bf685cde83717161bef22c03e3",
+  "review": {
+    "reviewed_pr_head": "47fe19af076021d0cc98c104833674af17b5141d",
+    "local_palm_revision": "721717e",
+    "scope": "core and model suites on macOS x86_64, locked and offline",
+    "source_before_and_after": {
+      "passed_each": 183,
+      "ignored_each": 1
+    },
+    "destination_before": {
+      "passed": 160,
+      "ignored": 1
+    },
+    "destination_after": {
+      "passed": 188,
+      "ignored": 1
+    },
+    "observed_regressions": [],
+    "observations": [
+      "Both direct patches passed independently through git apply --check and the combined suites passed.",
+      "Patched destination solver JSON matched source bytes.",
+      "Destination formatting and wasm32 checks passed.",
+      "Compared 36 historical paths and reconstructed 12 reference snapshots.",
+      "All ten demo inputs reproduced. The mid-tier archives shared 115 identical avatar payloads."
+    ],
+    "platform_limits": [
+      "Apple Clang lacked a wasm32 backend for meshopt during the original browser build. See regression-matrix.md for the verified alternative.",
+      "The local review did not rerun GPU, Matrix, browser or live editor suites. See results.json and external-verification.md for original coverage."
+    ],
+    "checks": [
+      "verify.py --solvers",
+      "verify_transfers.py PATH_TO_SCENE_CLI"
+    ]
+  }
+}

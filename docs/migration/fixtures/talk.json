@@ -1,0 +1,259 @@
+{
+  "source": "scenes/demos/talk.bsn",
+  "sha256": "cf04e5217c73859dff4503d940168204a661a42527152901af73f38a936d4ec2",
+  "fps": 30,
+  "paths": [
+    "models/rocketbox/v2/Female_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "talk"
+  ],
+  "track_seconds": [
+    [
+      "8.0",
+      "12.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "visemes": [
+        {
+          "startSec": 0.15,
+          "endSec": 0.33,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.33,
+          "endSec": 0.51,
+          "viseme": "aa",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.51,
+          "endSec": 0.69,
+          "viseme": "nn",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.69,
+          "endSec": 0.87,
+          "viseme": "E",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.87,
+          "endSec": 1.05,
+          "viseme": "FF",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.05,
+          "endSec": 1.23,
+          "viseme": "O",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.23,
+          "endSec": 1.41,
+          "viseme": "DD",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.41,
+          "endSec": 1.59,
+          "viseme": "I",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.59,
+          "endSec": 1.77,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.77,
+          "endSec": 1.95,
+          "viseme": "U",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.95,
+          "endSec": 2.13,
+          "viseme": "SS",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.13,
+          "endSec": 2.31,
+          "viseme": "aa",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.31,
+          "endSec": 2.49,
+          "viseme": "RR",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.49,
+          "endSec": 2.67,
+          "viseme": "E",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.67,
+          "endSec": 2.85,
+          "viseme": "TH",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.85,
+          "endSec": 3.03,
+          "viseme": "O",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.03,
+          "endSec": 3.21,
+          "viseme": "CH",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.21,
+          "endSec": 3.39,
+          "viseme": "I",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.39,
+          "endSec": 3.57,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.57,
+          "endSec": 3.75,
+          "viseme": "aa",
+          "weight": 0.9
+        }
+      ],
+      "look": [
+        {
+          "frame": 0,
+          "at": "camera"
+        },
+        {
+          "frame": 62,
+          "at": [
+            0.8,
+            1.3,
+            1.5
+          ],
+          "head": 0.6
+        },
+        {
+          "frame": 78,
+          "at": "camera"
+        }
+      ],
+      "gestures": {
+        "R": [
+          {
+            "frame": 0,
+            "pose": "talk"
+          },
+          {
+            "frame": 50,
+            "pose": "present",
+            "ease": 12
+          },
+          {
+            "frame": 95,
+            "pose": "talk",
+            "ease": 12
+          }
+        ],
+        "L": [
+          {
+            "frame": 0,
+            "pose": "talk"
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "happy": [
+          [
+            15,
+            0
+          ],
+          [
+            30,
+            0.4
+          ],
+          [
+            66,
+            0.4
+          ],
+          [
+            76,
+            0
+          ],
+          [
+            89,
+            0
+          ],
+          [
+            104,
+            0.7
+          ]
+        ],
+        "surprised": [
+          [
+            66,
+            0
+          ],
+          [
+            76,
+            0.4
+          ],
+          [
+            89,
+            0.4
+          ],
+          [
+            104,
+            0
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "Silent talking in close-up",
+    "frames": [
+      8,
+      22,
+      40,
+      58,
+      80,
+      108
+    ],
+    "scene_sha256": "cf04e5217c73859dff4503d940168204a661a42527152901af73f38a936d4ec2",
+    "sheet_sha256": "5edc8dc20cd0a40741b84805027761bf55ac6d22280b47697d533951a8edc705"
+  }
+}

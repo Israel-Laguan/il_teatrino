@@ -1,0 +1,175 @@
+{
+  "source": "scenes/demos/point.bsn",
+  "sha256": "7d2cbdd9f797b78a71fa9491ff414100b0d93f00327a3a827d1e6bb4af50a294",
+  "fps": 30,
+  "paths": [
+    "models/canonical/prop_baton.glb",
+    "models/rocketbox/v2/Female_Child_01.mid.glb",
+    "models/rocketbox/v2/Male_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "idle_breathe",
+    "idle_breathe"
+  ],
+  "track_seconds": [
+    [
+      "0.0",
+      "4.0"
+    ],
+    [
+      "0.0",
+      "4.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": {
+            "eyes": "Actor1"
+          },
+          "head": 0.5
+        },
+        {
+          "frame": 32,
+          "at": {
+            "object": "Sign"
+          },
+          "head": 0.7
+        },
+        {
+          "frame": 88,
+          "at": {
+            "eyes": "Actor1"
+          },
+          "head": 0.5
+        }
+      ],
+      "gestures": {
+        "R": [
+          {
+            "frame": 0,
+            "pose": "open"
+          },
+          {
+            "frame": 38,
+            "pose": "point",
+            "ease": 14
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "happy": [
+          [
+            29,
+            0
+          ],
+          [
+            44,
+            0.6
+          ]
+        ]
+      }
+    },
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": {
+            "eyes": "Actor0"
+          },
+          "head": 0.7
+        },
+        {
+          "frame": 50,
+          "at": {
+            "object": "Sign"
+          },
+          "head": 0.8
+        }
+      ],
+      "gestures": {
+        "R": [
+          {
+            "frame": 0,
+            "pose": "relaxed"
+          }
+        ],
+        "L": [
+          {
+            "frame": 0,
+            "pose": "relaxed"
+          },
+          {
+            "frame": 70,
+            "pose": "open"
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "surprised": [
+          [
+            54,
+            0
+          ],
+          [
+            66,
+            0.55
+          ]
+        ],
+        "happy": [
+          [
+            54,
+            0
+          ],
+          [
+            66,
+            0.4
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "A child follows a pointing hand",
+    "frames": [
+      0,
+      28,
+      40,
+      58,
+      84,
+      116
+    ],
+    "scene_sha256": "7d2cbdd9f797b78a71fa9491ff414100b0d93f00327a3a827d1e6bb4af50a294",
+    "sheet_sha256": "cb6c509a79767bcf30d7f55c586acf64ee70349a31253ef14c7728c6b22ee581"
+  }
+}

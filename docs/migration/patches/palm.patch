@@ -1,0 +1,25 @@
+diff --git a/crates/model/src/rig.rs b/crates/model/src/rig.rs
+index ae2397f..a1bd1dd 100644
+--- a/crates/model/src/rig.rs
++++ b/crates/model/src/rig.rs
+@@ -16,2 +16,4 @@ pub struct RigProfile {
+     pub height_m: Option<f32>,
++    /// From the joint of the hand to the skin of the palm, on a model without finger joints. The older mannequins do not say it.
++    pub palm_depth_m: Option<f32>,
+ }
+@@ -168 +170,15 @@ mod tests {
+ }
++
++#[test]
++fn optional_palm_depth_survives_tags() {
++    use serde_json::json;
++    for depth in [None, Some(0.036_f32)] {
++        let tag = depth.map_or(json!({"rig": {}}), |m| json!({"rig": {"palm_depth_m": m}}));
++        let profile = RigProfile::from_tag(&tag).unwrap();
++        assert_eq!(profile.palm_depth_m, depth);
++        let saved = serde_json::to_value(profile).unwrap();
++        assert_eq!(saved.get("palm_depth_m"), Some(&json!(depth)));
++        let restored = RigProfile::from_tag(&json!({"rig": saved})).unwrap();
++        assert_eq!(restored.palm_depth_m, depth);
++    }
++}

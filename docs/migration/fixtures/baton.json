@@ -1,0 +1,145 @@
+{
+  "source": "scenes/demos/baton.bsn",
+  "sha256": "9c51105a2bf07b5740356b8b3f12e1557c330fd44864318886808559034a2d74",
+  "fps": 30,
+  "paths": [
+    "models/canonical/prop_baton.glb",
+    "models/rocketbox/v2/Male_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "idle_breathe"
+  ],
+  "track_seconds": [
+    [
+      "0.0",
+      "4.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "look": [
+        {
+          "frame": 0,
+          "at": "prop",
+          "head": 0.7
+        },
+        {
+          "frame": 62,
+          "at": "camera",
+          "head": 0.6
+        }
+      ],
+      "grip": {
+        "path": "models/canonical/prop_baton.glb",
+        "half": [
+          0.015,
+          0.015,
+          0.18
+        ],
+        "L": [
+          0,
+          0,
+          0.24
+        ],
+        "R": [
+          0,
+          0,
+          0.08
+        ],
+        "holds": [
+          {
+            "hand": "L",
+            "start": 0
+          },
+          {
+            "hand": "R",
+            "start": 0
+          }
+        ],
+        "carry": [
+          {
+            "frame": 0,
+            "by": "world",
+            "position": [
+              -0.16,
+              1.12,
+              0.42
+            ],
+            "rotation": [
+              0,
+              90,
+              30
+            ]
+          },
+          {
+            "frame": 20,
+            "by": "world",
+            "position": [
+              -0.16,
+              1.12,
+              0.42
+            ],
+            "rotation": [
+              0,
+              90,
+              30
+            ]
+          },
+          {
+            "frame": 60,
+            "by": "world",
+            "position": [
+              -0.16,
+              1.33,
+              0.42
+            ],
+            "rotation": [
+              0,
+              90,
+              15
+            ]
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "determined": [
+          [
+            35,
+            0
+          ],
+          [
+            60,
+            1
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "A baton in both hands",
+    "frames": [
+      0,
+      24,
+      48,
+      72,
+      96,
+      120
+    ],
+    "scene_sha256": "9c51105a2bf07b5740356b8b3f12e1557c330fd44864318886808559034a2d74",
+    "sheet_sha256": "33f82396fc107389004deb1ce691d301b258e8df06f3385ec6ee29e8e63d130d"
+  }
+}

@@ -1,0 +1,229 @@
+{
+  "source": "scenes/demos/walk.bsn",
+  "sha256": "107b86cc2ad4402d53ae3955c18087bd087b20aeeabc024abf4d6b42f3ce1535",
+  "fps": 30,
+  "paths": [
+    "models/rocketbox/v2/Male_Adult_01.mid.glb"
+  ],
+  "clips": [
+    "walk"
+  ],
+  "track_seconds": [
+    [
+      "0.0",
+      "4.0"
+    ]
+  ],
+  "scores": [
+    {
+      "version": 3,
+      "faceLimits": true,
+      "visemes": [
+        {
+          "startSec": 0.6,
+          "endSec": 0.76,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.76,
+          "endSec": 0.92,
+          "viseme": "aa",
+          "weight": 0.9
+        },
+        {
+          "startSec": 0.92,
+          "endSec": 1.08,
+          "viseme": "nn",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.08,
+          "endSec": 1.24,
+          "viseme": "E",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.24,
+          "endSec": 1.4,
+          "viseme": "FF",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.4,
+          "endSec": 1.56,
+          "viseme": "O",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.56,
+          "endSec": 1.72,
+          "viseme": "DD",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.72,
+          "endSec": 1.88,
+          "viseme": "I",
+          "weight": 0.9
+        },
+        {
+          "startSec": 1.88,
+          "endSec": 2.04,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.04,
+          "endSec": 2.2,
+          "viseme": "U",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.2,
+          "endSec": 2.36,
+          "viseme": "SS",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.36,
+          "endSec": 2.52,
+          "viseme": "aa",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.52,
+          "endSec": 2.68,
+          "viseme": "RR",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.68,
+          "endSec": 2.84,
+          "viseme": "E",
+          "weight": 0.9
+        },
+        {
+          "startSec": 2.84,
+          "endSec": 3.0,
+          "viseme": "TH",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.0,
+          "endSec": 3.16,
+          "viseme": "O",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.16,
+          "endSec": 3.32,
+          "viseme": "CH",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.32,
+          "endSec": 3.48,
+          "viseme": "I",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.48,
+          "endSec": 3.64,
+          "viseme": "PP",
+          "weight": 0.9
+        },
+        {
+          "startSec": 3.64,
+          "endSec": 3.8,
+          "viseme": "aa",
+          "weight": 0.9
+        }
+      ],
+      "look": [
+        {
+          "frame": 0,
+          "at": "none"
+        },
+        {
+          "frame": 24,
+          "at": "camera",
+          "head": 0.6
+        },
+        {
+          "frame": 84,
+          "at": "none"
+        },
+        {
+          "frame": 108,
+          "at": "camera"
+        }
+      ],
+      "gestures": {
+        "R": [
+          {
+            "frame": 0,
+            "pose": "relaxed"
+          },
+          {
+            "frame": 30,
+            "pose": "talk"
+          },
+          {
+            "frame": 60,
+            "pose": "present",
+            "ease": 14
+          },
+          {
+            "frame": 100,
+            "pose": "relaxed",
+            "ease": 14
+          }
+        ],
+        "L": [
+          {
+            "frame": 0,
+            "pose": "relaxed"
+          }
+        ]
+      },
+      "tracks": {
+        "autoBlink": [
+          [
+            0,
+            1
+          ]
+        ],
+        "saccade": [
+          [
+            0,
+            1
+          ]
+        ],
+        "happy": [
+          [
+            15,
+            0
+          ],
+          [
+            30,
+            0.45
+          ]
+        ]
+      }
+    }
+  ],
+  "expected": {
+    "title": "Walk and talk",
+    "frames": [
+      0,
+      24,
+      48,
+      72,
+      96,
+      120
+    ],
+    "scene_sha256": "107b86cc2ad4402d53ae3955c18087bd087b20aeeabc024abf4d6b42f3ce1535",
+    "sheet_sha256": "11e9176bde6c848725cd8548c187d9f41f4ba2210aa3699b60b875ebfc1db5b3"
+  }
+}

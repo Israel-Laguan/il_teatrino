@@ -1,0 +1,2459 @@
+diff --git a/Cargo.toml b/Cargo.toml
+new file mode 100644
+index 0000000..097c1fe
+--- /dev/null
++++ b/Cargo.toml
+@@ -0,0 +1,40 @@
++[package]
++name = "il-teatrino"
++version = "1.1.1"
++edition = "2024"
++rust-version = "1.95.0"
++authors = ["Israel Antonio Rosale Laguan <israellaguan@gmail.com>"]
++# `jd extension pack` reads publisher, license and homepage from here.
++license = "MIT OR Apache-2.0"
++repository = "https://github.com/Israel-Laguan/il_teatrino"
++
++# An editor extension is a Bevy library built on jackdaw_extension.
++# jackdaw builds it in .jackdaw/ against the editor's SDK; `cargo check`
++# works standalone.
++
++# Keeps this project out of any cargo workspace it was created inside.
++# Delete to join the surrounding workspace instead.
++[workspace]
++members = ["crates/core", "crates/model"]
++default-members = ["."]
++
++[package.metadata.jackdaw]
++# Display name in the editor's extension list. Defaults to the package name.
++label = "Il Teatrino"
++
++[dependencies]
++bevy = { version = "0.20", default-features = false, features = ["bevy_post_process"] }
++jackdaw_extension = "=0.20.2"
++il_teatrino_core = { package = "core", path = "crates/core" }
++il_teatrino_model = { path = "crates/model" }
++sha2 = "0.11"
++image = { version = "0.25", default-features = false, features = ["png"] }
++serde = { version = "1", features = ["derive"] }
++serde_json = "1"
++blake3 = "1"
++# Names on contact sheets. Bevy brings the font, and the editor has this crate already.
++ab_glyph = "0.2"
++
++# Standalone Cargo builds. jd build manages its own SDK build profile.
++[profile.release]
++strip = "debuginfo"
+diff --git a/LICENSE b/LICENSE
+new file mode 100644
+index 0000000..261eeb9
+--- /dev/null
++++ b/LICENSE
+@@ -0,0 +1,201 @@
++                                 Apache License
++                           Version 2.0, January 2004
++                        http://www.apache.org/licenses/
++
++   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
++
++   1. Definitions.
++
++      "License" shall mean the terms and conditions for use, reproduction,
++      and distribution as defined by Sections 1 through 9 of this document.
++
++      "Licensor" shall mean the copyright owner or entity authorized by
++      the copyright owner that is granting the License.
++
++      "Legal Entity" shall mean the union of the acting entity and all
++      other entities that control, are controlled by, or are under common
++      control with that entity. For the purposes of this definition,
++      "control" means (i) the power, direct or indirect, to cause the
++      direction or management of such entity, whether by contract or
++      otherwise, or (ii) ownership of fifty percent (50%) or more of the
++      outstanding shares, or (iii) beneficial ownership of such entity.
++
++      "You" (or "Your") shall mean an individual or Legal Entity
++      exercising permissions granted by this License.
++
++      "Source" form shall mean the preferred form for making modifications,
++      including but not limited to software source code, documentation
++      source, and configuration files.
++
++      "Object" form shall mean any form resulting from mechanical
++      transformation or translation of a Source form, including but
++      not limited to compiled object code, generated documentation,
++      and conversions to other media types.
++
++      "Work" shall mean the work of authorship, whether in Source or
++      Object form, made available under the License, as indicated by a
++      copyright notice that is included in or attached to the work
++      (an example is provided in the Appendix below).
++
++      "Derivative Works" shall mean any work, whether in Source or Object
++      form, that is based on (or derived from) the Work and for which the
++      editorial revisions, annotations, elaborations, or other modifications
++      represent, as a whole, an original work of authorship. For the purposes
++      of this License, Derivative Works shall not include works that remain
++      separable from, or merely link (or bind by name) to the interfaces of,
++      the Work and Derivative Works thereof.
++
++      "Contribution" shall mean any work of authorship, including
++      the original version of the Work and any modifications or additions
++      to that Work or Derivative Works thereof, that is intentionally
++      submitted to Licensor for inclusion in the Work by the copyright owner
++      or by an individual or Legal Entity authorized to submit on behalf of
++      the copyright owner. For the purposes of this definition, "submitted"
++      means any form of electronic, verbal, or written communication sent
++      to the Licensor or its representatives, including but not limited to
++      communication on electronic mailing lists, source code control systems,
++      and issue tracking systems that are managed by, or on behalf of, the
++      Licensor for the purpose of discussing and improving the Work, but
++      excluding communication that is conspicuously marked or otherwise
++      designated in writing by the copyright owner as "Not a Contribution."
++
++      "Contributor" shall mean Licensor and any individual or Legal Entity
++      on behalf of whom a Contribution has been received by Licensor and
++      subsequently incorporated within the Work.
++
++   2. Grant of Copyright License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      copyright license to reproduce, prepare Derivative Works of,
++      publicly display, publicly perform, sublicense, and distribute the
++      Work and such Derivative Works in Source or Object form.
++
++   3. Grant of Patent License. Subject to the terms and conditions of
++      this License, each Contributor hereby grants to You a perpetual,
++      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++      (except as stated in this section) patent license to make, have made,
++      use, offer to sell, sell, import, and otherwise transfer the Work,
++      where such license applies only to those patent claims licensable
++      by such Contributor that are necessarily infringed by their
++      Contribution(s) alone or by combination of their Contribution(s)
++      with the Work to which such Contribution(s) was submitted. If You
++      institute patent litigation against any entity (including a
++      cross-claim or counterclaim in a lawsuit) alleging that the Work
++      or a Contribution incorporated within the Work constitutes direct
++      or contributory patent infringement, then any patent licenses
++      granted to You under this License for that Work shall terminate
++      as of the date such litigation is filed.
++
++   4. Redistribution. You may reproduce and distribute copies of the
++      Work or Derivative Works thereof in any medium, with or without
++      modifications, and in Source or Object form, provided that You
++      meet the following conditions:
++
++      (a) You must give any other recipients of the Work or
++          Derivative Works a copy of this License; and
++
++      (b) You must cause any modified files to carry prominent notices
++          stating that You changed the files; and
++
++      (c) You must retain, in the Source form of any Derivative Works
++          that You distribute, all copyright, patent, trademark, and
++          attribution notices from the Source form of the Work,
++          excluding those notices that do not pertain to any part of
++          the Derivative Works; and
++
++      (d) If the Work includes a "NOTICE" text file as part of its
++          distribution, then any Derivative Works that You distribute must
++          include a readable copy of the attribution notices contained
++          within such NOTICE file, excluding those notices that do not
++          pertain to any part of the Derivative Works, in at least one
++          of the following places: within a NOTICE text file distributed
++          as part of the Derivative Works; within the Source form or
++          documentation, if provided along with the Derivative Works; or,
++          within a display generated by the Derivative Works, if and
++          wherever such third-party notices normally appear. The contents
++          of the NOTICE file are for informational purposes only and
++          do not modify the License. You may add Your own attribution
++          notices within Derivative Works that You distribute, alongside
++          or as an addendum to the NOTICE text from the Work, provided
++          that such additional attribution notices cannot be construed
++          as modifying the License.
++
++      You may add Your own copyright statement to Your modifications and
++      may provide additional or different license terms and conditions
++      for use, reproduction, or distribution of Your modifications, or
++      for any such Derivative Works as a whole, provided Your use,
++      reproduction, and distribution of the Work otherwise complies with
++      the conditions stated in this License.
++
++   5. Submission of Contributions. Unless You explicitly state otherwise,
++      any Contribution intentionally submitted for inclusion in the Work
++      by You to the Licensor shall be under the terms and conditions of
++      this License, without any additional terms or conditions.
++      Notwithstanding the above, nothing herein shall supersede or modify
++      the terms of any separate license agreement you may have executed
++      with Licensor regarding such Contributions.
++
++   6. Trademarks. This License does not grant permission to use the trade
++      names, trademarks, service marks, or product names of the Licensor,
++      except as required for reasonable and customary use in describing the
++      origin of the Work and reproducing the content of the NOTICE file.
++
++   7. Disclaimer of Warranty. Unless required by applicable law or
++      agreed to in writing, Licensor provides the Work (and each
++      Contributor provides its Contributions) on an "AS IS" BASIS,
++      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
++      implied, including, without limitation, any warranties or conditions
++      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
++      PARTICULAR PURPOSE. You are solely responsible for determining the
++      appropriateness of using or redistributing the Work and assume any
++      risks associated with Your exercise of permissions under this License.
++
++   8. Limitation of Liability. In no event and under no legal theory,
++      whether in tort (including negligence), contract, or otherwise,
++      unless required by applicable law (such as deliberate and grossly
++      negligent acts) or agreed to in writing, shall any Contributor be
++      liable to You for damages, including any direct, indirect, special,
++      incidental, or consequential damages of any character arising as a
++      result of this License or out of the use or inability to use the
++      Work (including but not limited to damages for loss of goodwill,
++      work stoppage, computer failure or malfunction, or any and all
++      other commercial damages or losses), even if such Contributor
++      has been advised of the possibility of such damages.
++
++   9. Accepting Warranty or Additional Liability. While redistributing
++      the Work or Derivative Works thereof, You may choose to offer,
++      and charge a fee for, acceptance of support, warranty, indemnity,
++      or other liability obligations and/or rights consistent with this
++      License. However, in accepting such obligations, You may act only
++      on Your own behalf and on Your sole responsibility, not on behalf
++      of any other Contributor, and only if You agree to indemnify,
++      defend, and hold each Contributor harmless for any liability
++      incurred by, or claims asserted against, such Contributor by reason
++      of your accepting any such warranty or additional liability.
++
++   END OF TERMS AND CONDITIONS
++
++   APPENDIX: How to apply the Apache License to your work.
++
++      To apply the Apache License to your work, attach the following
++      boilerplate notice, with the fields enclosed by brackets "[]"
++      replaced with your own identifying information. (Don't include
++      the brackets!)  The text should be enclosed in the appropriate
++      comment syntax for the file format. We also recommend that a
++      file or class name and description of purpose be included on the
++      same "printed page" as the copyright notice for easier
++      identification within third-party archives.
++
++   Copyright [yyyy] [name of copyright owner]
++
++   Licensed under the Apache License, Version 2.0 (the "License");
++   you may not use this file except in compliance with the License.
++   You may obtain a copy of the License at
++
++       http://www.apache.org/licenses/LICENSE-2.0
++
++   Unless required by applicable law or agreed to in writing, software
++   distributed under the License is distributed on an "AS IS" BASIS,
++   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++   See the License for the specific language governing permissions and
++   limitations under the License.
+diff --git a/tools/Cargo.toml b/tools/Cargo.toml
+new file mode 100644
+index 0000000..b24b249
+--- /dev/null
++++ b/tools/Cargo.toml
+@@ -0,0 +1,92 @@
++[package]
++name = "il-teatrino-tools"
++version = "0.1.0"
++edition = "2024"
++rust-version = "1.95.0"
++publish = false
++
++# Keep the portable checks and offline tools independent of Bevy and Jackdaw.
++[workspace]
++# One lock file, so the browser and the commands use the same image and mesh code.
++members = ["../browser/wasm"]
++
++[profile.browser]
++inherits = "release"
++lto = true
++codegen-units = 1
++
++[lib]
++name = "model_tools"
++path = "model/lib.rs"
++
++[[bin]]
++name = "canonicalize"
++path = "canonicalize/main.rs"
++
++[[bin]]
++name = "inspect"
++path = "inspect/main.rs"
++
++[[bin]]
++name = "optimize"
++path = "optimize/main.rs"
++
++[[bin]]
++name = "rocketbox-profile"
++path = "canonicalize/rocketbox_profile.rs"
++
++[[bin]]
++name = "release"
++path = "release/main.rs"
++
++[[test]]
++name = "canonicalize"
++path = "verification/canonicalize.rs"
++
++[[test]]
++name = "documents"
++path = "verification/documents.rs"
++
++[[test]]
++name = "fixtures"
++path = "verification/fixtures.rs"
++
++[[test]]
++name = "models"
++path = "verification/models.rs"
++
++[[test]]
++name = "optimize"
++path = "verification/optimize.rs"
++
++[dependencies]
++glam = "0.33"
++gltf = { version = "1.4", default-features = false }
++il_teatrino_core = { package = "core", path = "../crates/core" }
++il_teatrino_model = { path = "../crates/model" }
++image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
++ktx2 = "0.5"
++meshopt = "0.6"
++serde_json = { version = "1", features = ["float_roundtrip"] }
++sha2 = "0.11"
++toml = "1"
++
++[dev-dependencies]
++gltf = { version = "1.4", default-features = false, features = ["names", "utils"] }
++tempfile = "3"
++
++[[test]]
++name = "release"
++path = "release/tests.rs"
++
++[[example]]
++name = "exports"
++path = "verification/exports.rs"
++
++[[example]]
++name = "motion"
++path = "verification/motion.rs"
++
++[[example]]
++name = "faces"
++path = "verification/faces.rs"
+diff --git a/tools/canonicalize/anatomy.py b/tools/canonicalize/anatomy.py
+new file mode 100644
+index 0000000..cf2de4f
+--- /dev/null
++++ b/tools/canonicalize/anatomy.py
+@@ -0,0 +1,115 @@
++"""Measure and validate a native Rocketbox skeleton, and fit shared motion to its proportions."""
++import numpy as np
++
++from tools.canonicalize.retarget_to_canonical_v1 import node_mat
++
++FAMILY_LEG_M = dict(female=.8344, male=.8023, female_child=.7001, male_child=.6338)
++# Direct native parents. Elbows, knees and toes cannot be solved through extra joints.
++CHAINS = [('Thigh', 'Calf'), ('Calf', 'Foot'), ('Foot', 'Toe0'), ('Clavicle', 'UpperArm'),
++          ('UpperArm', 'Forearm'), ('Forearm', 'Hand')]
++ANCESTORS = [('Pelvis', 'Spine1'), ('Spine1', 'Spine2'), ('Spine2', 'Neck'), ('Neck', 'Head'),
++             *((a, f'{side} {b}') for side in 'LR' for a, b in [('Pelvis', 'Thigh'), ('Spine2', 'Clavicle')])]
++
++
++class UnsupportedAnatomy(ValueError):
++    """Lists every reason a skeleton cannot be fitted."""
++
++    def __init__(self, problems):
++        super().__init__('Unsupported anatomy: ' + '; '.join(problems))
++        self.problems = problems
++
++
++def hierarchy_problems(doc):
++    nodes = doc['nodes']
++    names = [n.get('name', '') for n in nodes]
++    parent = {names[c]: names[i] for i, n in enumerate(nodes) for c in n.get('children', [])}
++    problems = [f'duplicate joint {n}' for n in sorted({n for n in names if n.startswith('Bip01') and names.count(n) > 1})]
++    direct = [(f'{side} {a}', f'{side} {b}') for side in 'LR' for a, b in CHAINS]
++    required = {f'Bip01 {n}' for pair in direct + ANCESTORS for n in pair}
++    missing = sorted(required - set(names))
++    problems += [f'missing joint {n}' for n in missing]
++
++    def ancestors(name):
++        seen = []
++        while name in parent and name not in seen:
++            seen.append(name)
++            name = parent[name]
++        return [*seen[1:], name]
++
++    for a, b in direct:
++        a, b = f'Bip01 {a}', f'Bip01 {b}'
++        if not {a, b} & set(missing) and parent.get(b) != a:
++            problems.append(f'{b} is not a child of {a}')
++    for a, b in ANCESTORS:
++        a, b = f'Bip01 {a}', f'Bip01 {b}'
++        if not {a, b} & set(missing) and a not in ancestors(b):
++            problems.append(f'{b} does not descend from {a}')
++    return problems
++
++
++def world_positions(doc):
++    out = {}
++
++    def visit(i, parent):
++        node = doc['nodes'][i]
++        world = parent @ node_mat(node)
++        out[node.get('name', '')] = world[:3, 3]
++        for child in node.get('children', []):
++            visit(child, world)
++
++    for root in doc['scenes'][0]['nodes']:
++        visit(root, np.eye(4))
++    return out
++
++
++def measure(doc):
++    """Return hip height above the toes and leg length in metres, or raise UnsupportedAnatomy."""
++    problems = hierarchy_problems(doc)
++    if problems:
++        raise UnsupportedAnatomy(problems)
++    pos = world_positions(doc)
++    p = lambda name: pos['Bip01 ' + name]
++    hip = float(p('Pelvis')[1] - p('L Toe0')[1])
++    leg = float(np.linalg.norm(p('Pelvis') - p('L Foot')))
++    limbs = [float(sum(np.linalg.norm(p(f'{side} {a}') - p(f'{side} {b}')) for a, b in CHAINS[:2])) for side in 'LR']
++    if not np.isfinite([hip, leg, *limbs]).all() or min(hip, leg, *limbs) <= .05:
++        raise UnsupportedAnatomy([f'invalid proportions: hip height {hip} m, leg length {leg} m'])
++    if abs(limbs[0] - limbs[1]) > .02 * max(limbs):
++        problems.append(f'leg lengths differ: {limbs[0]:.4f} m and {limbs[1]:.4f} m')
++    # Standing rest poses measure 1.10 to 1.12. Outside this range the rig is seated, crouched or not upright.
++    if not 1. <= hip / leg <= 1.3:
++        problems.append(f'hip height {hip:.4f} m does not match leg length {leg:.4f} m')
++    if problems:
++        raise UnsupportedAnatomy(problems)
++    return dict(hip_m=hip, leg_m=leg)
++
++
++def detect_family(doc):
++    info = measure(doc)
++    matches = [k for k, v in FAMILY_LEG_M.items() if abs(info['leg_m'] / v - 1) < .005]
++    if len(matches) != 1:
++        raise UnsupportedAnatomy([f"unrecognized leg length {info['leg_m']:.4f} m"])
++    return dict(family=matches[0], **info)
++
++
++def fit_motion(source, values, target):
++    """Give the source skeleton the target's segment lengths and scale pelvis travel by hip height.
++
++    Rotations, fingers, eyes, clavicles and facial tracks are left alone.
++    """
++    ratio = measure(target)['hip_m'] / measure(source)['hip_m']
++    travel = set()
++    for anim in source['animations']:
++        for ch in anim['channels']:
++            if ch['target']['path'] == 'translation':
++                joint = source['nodes'][ch['target']['node']]['name']
++                if joint != 'Bip01 Pelvis':
++                    raise UnsupportedAnatomy([f"{anim['name']} moves {joint}, only pelvis travel can be scaled"])
++                travel.add(anim['samplers'][ch['sampler']]['output'])
++    native = {n['name']: n for n in target['nodes'] if 'name' in n}
++    for node in source['nodes']:
++        if node.get('name') in native:
++            node['translation'] = node_mat(native[node['name']])[:3, 3].tolist()
++    for i in travel:
++        values[i] = values[i] * ratio
++    return ratio
+diff --git a/tools/canonicalize/import_cmu.py b/tools/canonicalize/import_cmu.py
+new file mode 100644
+index 0000000..014a2e7
+--- /dev/null
++++ b/tools/canonicalize/import_cmu.py
+@@ -0,0 +1,135 @@
++"""CMU FBX pilot for the two Rocketbox adult controls. Run after import_rocketbox_motion."""
++import argparse
++import json
++import subprocess
++from pathlib import Path
++
++import numpy as np
++from tools.canonicalize.import_rocketbox_motion import (
++    OUT, CANON_JOINTS, accessor, channel, evaluate, load_asset, pack, preview_scenes,
++    quaternion, write_glb,
++)
++from tools.canonicalize.retarget_to_canonical_v1 import ALIGN_TARGETS, read_accessor, rot_arc
++
++BONES = dict(pelvis='hip', spine='abdomen', chest='chest', neck='neck', head='head')
++for side in 'LR':
++    for role, suffix in zip(('upper_arm', 'forearm', 'hand', 'thigh', 'shin', 'foot'),
++                            ('Shldr', 'ForeArm', 'Hand', 'Thigh', 'Shin', 'Foot')):
++        BONES[f'{role}.{side}'] = side.lower() + suffix
++
++
++def sample(tool, path):
++    lines = subprocess.check_output([tool, path], text=True).splitlines()
++    seconds, intervals = lines[0].split()
++    count = int(intervals)
++    rows = [line.split() for line in lines[1:]]
++    names = [r[0] for r in rows[:len(rows)//(count+2)]]
++    matrices = np.array([r[1:] for r in rows], float).reshape(count+2, len(names), 4, 3)
++    data = {key: matrices[:, names.index(name)] for key, name in BONES.items()}
++    # Rest, calibration sample, then actual performance. Reject unexpected starts.
++    for hand in ('hand.L', 'hand.R'):
++        if np.linalg.norm(data[hand][0, 3]-data[hand][1, 3]) > 2:
++            raise ValueError('Expected CMU calibration frame')
++    times = np.arange(count) * float(seconds) / count
++    rotations = {}
++    for key, values in data.items():
++        rest = values[0, :3]
++        world = values[2:, :3].transpose(0, 2, 1)
++        rotations[key] = world @ rest
++        if key in ALIGN_TARGETS:
++            tip, axis = ALIGN_TARGETS[key]
++            direction = data[tip][0, 3] - values[0, 3]
++            rotations[key] = rotations[key] @ rot_arc(axis, direction)
++        np.testing.assert_allclose(np.linalg.det(rotations[key]), 1, atol=1e-4)
++    hip = data['pelvis'][2:, 3].copy()
++    hip -= hip[0].copy()
++    return times, rotations, hip / data['pelvis'][0, 3, 1], data
++
++
++def sole_heights(avatar, blob, world):
++    # Both performances have at least one support foot. Use actual skinned soles.
++    low = np.inf
++    for node in avatar['nodes']:
++        if 'skin' not in node:
++            continue
++        skin = avatar['skins'][node['skin']]
++        names = [avatar['nodes'][i]['name'] for i in skin['joints']]
++        ibm = read_accessor(avatar, blob, skin['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1)
++        y = (np.stack([world[k] for k in names], axis=1) @ ibm)[:, :, 1, :]
++        for prim in avatar['meshes'][node['mesh']]['primitives']:
++            v,j,w = [read_accessor(avatar, blob, prim['attributes'][k])
++                     for k in ('POSITION','JOINTS_0','WEIGHTS_0')]
++            mask = v[:, 1] < 0.22
++            if not mask.any():
++                continue
++            pos = np.column_stack((v[mask], np.ones(mask.sum())))
++            heights = np.einsum('fnki,nk,ni->fn', y[:, j[mask]], w[mask], pos)
++            low = np.minimum(low, heights.min(axis=1))
++    if not np.isfinite(low).all():
++        raise ValueError('No support vertices')
++    return low
++
++
++def bake(rig, samples):
++    avatar, blob, _ = load_asset(OUT / f'{rig.title()}_Adult_01.mid.canonical.glb')
++    if not avatar.get('animations'):
++        raise ValueError('Run import_rocketbox_motion first to attach the Bevy animation player')
++    template, _, _ = load_asset(OUT / f'{rig}.glb')
++    doc = {k:template[k] for k in ('nodes','scenes','scene')}
++    doc.update(asset=dict(version='2.0', generator='il_teatrino CMU pilot'), accessors=[], animations=[])
++    ids = {n['name']:i for i,n in enumerate(doc['nodes'])}
++    rest = np.array(doc['nodes'][ids['pelvis']]['translation'])
++    arrays, index = [], {}
++    for name, (times, rotations, displacement, source) in samples.items():
++        anim = dict(name=name, channels=[], samplers=[])
++        doc['animations'].append(anim)
++        t = accessor(doc, arrays, times[:, None])
++        for key, parent, _ in CANON_JOINTS:
++            local = rotations[key]
++            if parent:
++                local = rotations[parent].transpose(0,2,1) @ local
++            channel(doc, arrays, anim, t, ids[key], 'rotation', quaternion(local))
++        channel(doc, arrays, anim, t, ids['pelvis'], 'translation', rest + rest[1]*displacement)
++        _, world = evaluate(doc, arrays, anim)
++        arrays[-1][:, 1] -= sole_heights(avatar, blob, world)
++        _, world = evaluate(doc, arrays, anim)
++        floor = abs(sole_heights(avatar, blob, world)).max()
++        assert floor < 1e-5
++        worst = 0.
++        for bone, (tip, _) in ALIGN_TARGETS.items():
++            actual = world[tip][:,:3,3] - world[bone][:,:3,3]
++            expected = source[tip][2:,3] - source[bone][2:,3]
++            def unit(x):
++                return x / np.linalg.norm(x, axis=1, keepdims=True)
++            cosine = np.sum(unit(actual)*unit(expected), axis=1)
++            worst = max(worst, np.degrees(np.arccos(cosine.clip(-1,1))).max())
++        assert worst < 0.1
++        print(rig, name, 'worst limb angle', worst, 'floor error', floor)
++        index[name] = dict(clip=f'models/rocketbox/cmu-{rig}.glb#Animation{len(doc["animations"])-1}',
++                           duration=float(times[-1]))
++    write_glb(OUT / f'cmu-{rig}.glb', doc, pack(doc, arrays, []))
++    return index
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('folder', type=Path)
++    parser.add_argument('sampler', type=Path)
++    args = parser.parse_args()
++    samples = {name:sample(args.sampler.resolve(), args.folder / f'{name[:5]}.fbx')
++               for name in ['02_01_walk','10_01_soccer_kick']}
++    index = {rig:bake(rig, samples) for rig in ['female','male']}
++    (OUT/'cmu.json').write_text(json.dumps(index, indent=2))
++    preview_scenes(index)
++    # Follow the walk and leave space for the delayed kick approach.
++    for name in samples:
++        scene = OUT.parents[1] / f'scenes/rocketbox/{name}.bsn'
++        text = scene.read_text()
++        if name.endswith('walk'):
++            text = text.replace('end_eye: glam::Vec3 { x: 0.0, y: 1.2, z: 4.1 }',
++                                'end_eye: glam::Vec3 { x: 0.0, y: 1.2, z: 7.55 }')
++            text = text.replace('end_target: glam::Vec3 { x: 0.0, y: 0.95, z: 0.0 }',
++                                'end_target: glam::Vec3 { x: 0.0, y: 0.95, z: 3.45 }')
++        else:
++            text = text.replace('x: 0.0, y: 1.2, z: 4.1', 'x: -0.3, y: 1.2, z: 5.9')
++        scene.write_text(text)
+diff --git a/tools/canonicalize/import_rocketbox.py b/tools/canonicalize/import_rocketbox.py
+new file mode 100644
+index 0000000..35c9ebf
+--- /dev/null
++++ b/tools/canonicalize/import_rocketbox.py
+@@ -0,0 +1,244 @@
++"""Prepare rocketbox-threejs avatar GLBs for il_teatrino's canonical pose operators."""
++import argparse
++import ctypes
++from io import BytesIO
++from pathlib import Path
++
++import numpy as np
++from PIL import Image
++
++from tools.canonicalize.anatomy import measure
++from tools.canonicalize.rocketbox_profile import rig_profile
++from tools.canonicalize.retarget_to_canonical_v1 import (
++    ALIGN_TARGETS, CANON_JOINTS, COMP_DTYPE, TYPE_COUNT, load_asset,
++    node_mat, pad4, rot_arc, write_glb,
++)
++
++
++def expand(doc, blob, lib):
++    """Materialize meshopt, interleaved, sparse and implicit-zero data."""
++    views = []
++    for v in doc['bufferViews']:
++        ext = v.get('extensions', {}).get('EXT_meshopt_compression')
++        src = ext or v
++        if src['buffer'] != 0:
++            raise ValueError('Expected embedded GLB data')
++        start = src.get('byteOffset', 0)
++        data = blob[start:start + src['byteLength']]
++        if ext:
++
++            decode = {'ATTRIBUTES': lib.meshopt_decodeVertexBuffer,
++                      'TRIANGLES': lib.meshopt_decodeIndexBuffer}[ext['mode']]
++            decode.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t,
++                               ctypes.c_char_p, ctypes.c_size_t]
++            size = ext['count'] * ext['byteStride']
++            if size != v['byteLength']:
++                raise ValueError('Invalid meshopt view size')
++            buf = ctypes.create_string_buffer(size)
++            if decode(buf, ext['count'], ext['byteStride'], data, len(data)):
++                raise ValueError('meshopt decode failed')
++            filter_name = ext.get('filter', 'NONE')
++            if filter_name != 'NONE':
++                fn, stride = {'EXPONENTIAL': ('Exp', 12), 'QUATERNION': ('Quat', 8)}[filter_name]
++                if ext['mode'] != 'ATTRIBUTES' or ext['byteStride'] != stride:
++                    raise ValueError('Invalid filter stride')
++                apply = getattr(lib, 'meshopt_decodeFilter' + fn)
++                apply.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t]
++                apply.restype = None
++                apply(buf, ext['count'], stride)
++            data = buf.raw
++        views.append(data)
++
++    def read(spec, count, width, component):
++        dtype = np.dtype(COMP_DTYPE[component])
++        if 'bufferView' not in spec:
++            return np.zeros((count, width), dtype)
++        i = spec['bufferView']
++        stride = doc['bufferViews'][i].get('byteStride', dtype.itemsize * width)
++        return np.ndarray((count, width), dtype, views[i], spec.get('byteOffset', 0),
++                          strides=(stride, dtype.itemsize)).copy()
++
++    arrays = []
++    for acc in doc['accessors']:
++        width, component = TYPE_COUNT[acc['type']], acc['componentType']
++        a = read(acc, acc['count'], width, component)
++        if sparse := acc.pop('sparse', None):
++            indices = sparse['indices']
++            ids = read(indices, sparse['count'], 1, indices['componentType'])
++            a[ids[:, 0]] = read(sparse['values'], sparse['count'], width, component)
++        if acc.pop('normalized', False):
++            a = np.maximum(a.astype('f4') / float(np.iinfo(a.dtype).max), -1)
++            acc['componentType'] = 5126
++        arrays.append(a)
++    images = []
++    for img in doc.get('images', []):
++        png = BytesIO()
++        Image.open(BytesIO(views[img['bufferView']])).save(png, 'PNG')
++        images.append(png.getvalue())
++        img['mimeType'] = 'image/png'
++    for tex in doc.get('textures', []):
++        tex['source'] = tex.pop('extensions')['EXT_texture_webp']['source']
++    for key in ('extensionsRequired', 'extensionsUsed'):
++        if set(doc.pop(key, [])) - {'EXT_meshopt_compression', 'EXT_texture_webp', 'KHR_mesh_quantization'}:
++            raise ValueError('Unexpected GLB extension')
++    return arrays, images
++
++
++def pack(doc, arrays, images):
++    out = bytearray()
++    doc['bufferViews'] = []
++
++    def append(data):
++        doc['bufferViews'].append(dict(buffer=0, byteOffset=len(out), byteLength=len(data)))
++        out.extend(pad4(data))
++        return len(doc['bufferViews']) - 1
++
++    for acc, a in zip(doc['accessors'], arrays):
++        acc.pop('byteOffset', None)
++        acc['bufferView'] = append(a.tobytes())
++        for field in ('min', 'max'):
++            if field in acc:
++                acc[field] = getattr(a, field)(axis=0).tolist()
++    for img, data in zip(doc.get('images', []), images):
++        img['bufferView'] = append(data)
++    doc['buffers'] = [dict(byteLength=len(out))]
++    return bytes(out)
++
++
++def world_matrices(doc):
++    result = {}
++
++    def walk(i, parent):
++        if i in result:
++            raise ValueError('Multiple parents')
++        node = doc['nodes'][i]
++        result[i] = parent @ node_mat(node)
++        for child in node.get('children', []):
++            walk(child, result[i])
++
++    for i in doc['scenes'][0]['nodes']:
++        walk(i, np.eye(4))
++    return result
++
++
++def metric_positions(doc, arrays):
++    """Undo per-skin quantization transforms without changing weighted positions."""
++    rest = world_matrices(doc)
++    processed = {}
++    for node in doc['nodes']:
++        if 'mesh' not in node:
++            continue
++        skin = doc['skins'][node['skin']]
++        idx = skin['inverseBindMatrices']
++        ibms = arrays[idx].reshape(-1, 4, 4).transpose(0, 2, 1)
++        transforms = np.stack([rest[j] for j in skin['joints']]) @ ibms
++        scale = transforms[0, 0, 0]
++        origin = transforms[0, :3, 3]
++        unpack = np.diag([scale, scale, scale, 1.])
++        unpack[:3, 3] = origin
++        if scale <= 0 or np.max(abs(transforms - unpack)) > 1e-4:
++            raise ValueError('Expected uniform position quantization per skin')
++        adjusted = (ibms @ np.linalg.inv(unpack)).astype('f4')
++        np.testing.assert_allclose(adjusted @ unpack, ibms, atol=1e-6)
++        arrays[idx] = adjusted.transpose(0, 2, 1).reshape(-1, 16)
++        for prim in doc['meshes'][node['mesh']]['primitives']:
++            for k, attrs in enumerate([prim['attributes'], *prim.get('targets', [])]):
++                if 'POSITION' not in attrs:
++                    continue
++                i = attrs['POSITION']
++                offset = np.zeros(3) if k else origin
++                if i in processed:
++                    if not np.allclose(processed[i], [scale, *offset]):
++                        raise ValueError('Shared accessor with conflicting transforms')
++                    continue
++                processed[i] = [scale, *offset]
++                arrays[i] = (arrays[i] * scale + offset).astype('f4')
++
++
++def add_controls(doc, family=''):
++    """Keep both skins intact. Controls inherit canonical rotations at measured pivots."""
++    measure(doc)
++    nodes = doc['nodes']
++    ids = {n['name']: i for i, n in enumerate(nodes)}
++    source = dict(pelvis='Pelvis', spine='Spine1', chest='Spine2', neck='Neck', head='Head')
++    for side in 'LR':
++        for key, raw in zip(('upper_arm', 'forearm', 'hand', 'thigh', 'shin', 'foot'),
++                            ('UpperArm', 'Forearm', 'Hand', 'Thigh', 'Calf', 'Foot')):
++            source[f'{key}.{side}'] = f'{side} {raw}'
++    joints = {k: ids['Bip01 ' + v] for k, v in source.items()}
++    root = ids['Bip01']
++    original = world_matrices(doc)
++    if doc.get('animations') or not np.allclose(original[root], np.eye(4)):
++        raise ValueError('Expected static Rocketbox avatar with identity root')
++    pos = {k: original[i][:3, 3] for k, i in joints.items()}
++    # Detach the mapped skin joints and clavicles. Unmapped descendants including
++    # the face, fingers and toes still follow their native parent.
++    attachments = dict(zip(joints.values(), joints.keys()))
++    for side in 'LR':
++        attachments[ids[f'Bip01 {side} Clavicle']] = 'chest'
++    for n in nodes:
++        if 'children' in n:
++            children = [i for i in n.pop('children') if i not in attachments]
++            if children:
++                n['children'] = children
++
++    controls, pivots, correction = {}, {}, {}
++    for name, parent, _ in CANON_JOINTS:
++        delta = pos[name] - pos[parent] if parent else pos[name]
++        offset = correction[parent] @ delta if parent else delta
++        pivots[name] = pivots[parent] + offset if parent else offset
++        if name in ALIGN_TARGETS:
++            tip, axis = ALIGN_TARGETS[name]
++            correction[name] = rot_arc(pos[tip] - pos[name], axis)
++        elif name.startswith('hand.'):
++            correction[name] = correction[parent]
++        else:
++            correction[name] = np.eye(3)
++        controls[name] = len(nodes)
++        nodes.append(dict(name=name, translation=offset.tolist(), children=[]))
++        nodes[controls[parent] if parent else root].setdefault('children', []).append(controls[name])
++
++    for i, name in attachments.items():
++        local = original[i].copy()
++        local[:3, 3] -= pos[name]
++        if i == joints[name]:
++            local[:3, :] = correction[name] @ local[:3, :]
++        for field in ('translation', 'rotation', 'scale'):
++            nodes[i].pop(field, None)
++        nodes[i]['matrix'] = local.T.flatten().tolist()
++        nodes[controls[name]]['children'].append(i)
++
++    world = world_matrices(doc)
++    if len(world) != len(nodes):
++        raise ValueError('Disconnected nodes')
++    for name, i in joints.items():
++        np.testing.assert_allclose(world[i][:3, 3], pivots[name], atol=1e-6)
++    for name, (tip, axis) in ALIGN_TARGETS.items():
++        segment = pivots[tip] - pivots[name]
++        np.testing.assert_allclose(segment, axis * np.linalg.norm(pos[tip] - pos[name]), atol=1e-5)
++    doc['scenes'][0].setdefault('extras', {})['il_teatrino'] = dict(
++        schema=1, kind='canonical_humanoid', skeleton='il_teatrino_humanoid_v1',
++        archetype='rocketbox', rest_pose='t_pose', units='meters', facing='+Z',
++        hip_height_m=float(pos['pelvis'][1]), bone_naming='crosswalk', slots=[],
++        sockets={}, head_size_m=0.22, rig=rig_profile(doc, family))
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--decoder', required=True)
++    parser.add_argument('--out', type=Path, required=True)
++    parser.add_argument('avatars', nargs='+', type=Path)
++    args = parser.parse_args()
++    lib = ctypes.CDLL(args.decoder)
++    for path in args.avatars:
++        doc, blob, _ = load_asset(path)
++        arrays, images = expand(doc, blob, lib)
++        metric_positions(doc, arrays)
++        add_controls(doc)
++        output = args.out / (path.stem + '.canonical.glb')
++        write_glb(output, doc, pack(doc, arrays, images))
++        print(output)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/tools/canonicalize/import_rocketbox_motion.py b/tools/canonicalize/import_rocketbox_motion.py
+new file mode 100644
+index 0000000..12ed6bf
+--- /dev/null
++++ b/tools/canonicalize/import_rocketbox_motion.py
+@@ -0,0 +1,232 @@
++"""Bake Rocketbox tracks into shared glTF clips for il_teatrino's 17-control rigs."""
++import argparse
++import ctypes
++import json
++from pathlib import Path
++
++import numpy as np
++from tools.canonicalize.anatomy import fit_motion
++from tools.canonicalize.import_rocketbox import (CANON_JOINTS, expand, load_asset, node_mat,
++                              pack, world_matrices, write_glb)
++from tools.canonicalize.rocketbox_profile import IN_PLACE_CLIPS
++from tools.paths import DEMO_PROJECT
++
++OUT = DEMO_PROJECT / 'assets/models/rocketbox'
++
++
++def rotation(q):
++    x, y, z, w = (q / np.linalg.norm(q, axis=-1, keepdims=True)).T
++    return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
++                     [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
++                     [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]]).transpose(2, 0, 1)
++
++
++def quaternion(r):
++    # Recover the largest quaternion component first, including near half turns.
++    t = np.trace(r, axis1=1, axis2=2)
++    m = np.empty((len(r), 4, 4))
++    m[:, :3, :3] = r + r.transpose(0, 2, 1) + (1-t[:, None, None])*np.eye(3)
++    m[:, 3, 3] = 1+t
++    m[:, 3, :3] = m[:, :3, 3] = r[:, [2, 0, 1], [1, 2, 0]] - r[:, [1, 2, 0], [2, 0, 1]]
++    q = m[np.arange(len(r)), np.diagonal(m, axis1=1, axis2=2).argmax(axis=1)]
++    q /= np.linalg.norm(q, axis=1, keepdims=True)
++    flips = np.sum(q[1:]*q[:-1], axis=1) < 0
++    q[1:] *= np.cumprod(np.where(flips, -1, 1))[:, None]
++    return q.astype('f4')
++
++
++def evaluate(doc, arrays, anim):
++    inputs = {s['input'] for s in anim['samplers']}
++    if len(inputs) != 1:
++        raise ValueError('Expected synchronous Rocketbox tracks')
++    times = arrays[inputs.pop()].ravel()
++    local = np.repeat(np.array([node_mat(n) for n in doc['nodes']])[:, None], len(times), axis=1)
++    for ch in anim['channels']:
++        target = ch['target']
++        values = arrays[anim['samplers'][ch['sampler']]['output']].astype(float)
++        if target['path'] == 'rotation':
++            local[target['node'], :, :3, :3] = rotation(values)
++        elif target['path'] == 'translation':
++            local[target['node'], :, :3, 3] = values
++        else:
++            raise ValueError(target)
++    world = {}
++
++    def visit(i, parent):
++        node = doc['nodes'][i]
++        matrix = parent @ local[i]
++        world[node['name']] = matrix
++        for child in node.get('children', []):
++            visit(child, matrix)
++
++    for root in doc['scenes'][0]['nodes']:
++        visit(root, np.eye(4))
++    return times, world
++
++
++def accessor(doc, arrays, data):
++    data = np.ascontiguousarray(data, dtype='<f4')
++    width = data.shape[1]
++    acc = dict(componentType=5126, count=len(data), type={1:'SCALAR', 3:'VEC3', 4:'VEC4'}[width])
++    if width == 1:
++        acc.update(min=[float(data.min())], max=[float(data.max())])
++    doc['accessors'].append(acc)
++    arrays.append(data)
++    return len(doc['accessors'])-1
++
++
++def channel(doc, arrays, anim, time, i, prop, data):
++    anim['channels'].append(dict(sampler=len(anim['samplers']), target=dict(node=i, path=prop)))
++    anim['samplers'].append(dict(input=time, output=accessor(doc, arrays, data), interpolation='LINEAR'))
++
++
++def bind_player(path, avatar, blob):
++    # Bevy creates AnimationPlayer and AnimatedBy descendants only for animated roots.
++    if avatar.get('animations'):
++        if [a['name'] for a in avatar['animations']] != ['bind']:
++            raise ValueError('Unexpected avatar animation')
++        return
++    anim = dict(name='bind', channels=[], samplers=[])
++    avatar['animations'] = [anim]
++    arrays = []
++    t = accessor(avatar, arrays, np.array([[0], [1]]))
++    channel(avatar, arrays, anim, t, avatar['scenes'][0]['nodes'][0], 'rotation',
++            np.array([[0, 0, 0, 1]]*2))
++    for acc, data in zip(avatar['accessors'][-2:], arrays):
++        acc['bufferView'] = len(avatar['bufferViews'])
++        avatar['bufferViews'].append(dict(buffer=0, byteOffset=len(blob), byteLength=data.nbytes))
++        blob += data.tobytes()
++    avatar['buffers'][0]['byteLength'] = len(blob)
++    write_glb(path, avatar, blob)
++
++
++def bake(folder, decoder, rig, *, output=OUT, fit=None):
++    source, data, _ = load_asset(folder / f'rocketbox-anims-{rig}.glb')
++    values, _ = expand(source, data, decoder)
++    if fit is not None:
++        fit_motion(source, values, fit)
++    path = output / f'{rig.title()}_Adult_01.mid.canonical.glb'
++    avatar, blob, _ = load_asset(path)
++    nodes = [{k:v for k,v in n.items() if k in ('name','translation','rotation','children','matrix')}
++             for n in avatar['nodes']]
++    for n in nodes:
++        if 'matrix' in n:
++            m = node_mat(n)
++            del n['matrix']
++            n.update(translation=m[:3, 3].tolist(), rotation=quaternion(m[None,:3,:3])[0].tolist())
++    doc = dict(asset=dict(version='2.0', copyright='Copyright (c) 2020 Microsoft, MIT'),
++               nodes=nodes, scenes=[dict(nodes=avatar['scenes'][0]['nodes'])], scene=0,
++               accessors=[], animations=[])
++    rest = world_matrices(doc)
++    controls = {name for name, _, _ in CANON_JOINTS}
++    parents = {child:i for i,n in enumerate(nodes) for child in n.get('children', [])}
++    drivers = {}
++    for i,n in enumerate(nodes):
++        if n['name'] in controls:
++            raw = next(j for j in n['children'] if 'Clavicle' not in nodes[j]['name']
++                       and nodes[j]['name'].startswith('Bip01 '))
++            drivers[i] = raw
++    arrays, metadata = [], {}
++    animated = {source['nodes'][c['target']['node']]['name']
++                for a in source['animations'] for c in a['channels']}
++    worst = 0.
++    for src in source['animations']:
++        times, world = evaluate(source, values, src)
++        goal = {i:world[n['name']] for i,n in enumerate(nodes) if n['name'] in world}
++        for i, raw in drivers.items():
++            goal[i] = goal[raw] @ np.linalg.inv(node_mat(nodes[raw]))
++        name = src['name']
++        anim = dict(name=name, channels=[], samplers=[], extras=src.get('extras', {}))
++        metadata[name] = dict(clip=f'models/rocketbox/{rig}.glb#Animation{len(doc["animations"])}',
++                              duration=float(times[-1]))
++        doc['animations'].append(anim)
++        t = accessor(doc, arrays, times[:, None])
++        for i, matrix in goal.items():
++            if i not in drivers and (nodes[i]['name'] not in animated or i in drivers.values()):
++                continue
++            parent = goal[parents[i]]
++            inv = parent[:, :3, :3].transpose(0, 2, 1)
++            local = inv @ matrix[:, :3, :3]
++            offset = (inv @ (matrix[:, :3, 3:] - parent[:, :3, 3:]))[:, :, 0]
++            channel(doc, arrays, anim, t, i, 'rotation', quaternion(local))
++            if i in drivers or 'Clavicle' in nodes[i]['name']:
++                channel(doc, arrays, anim, t, i, 'translation', offset)
++        _, check = evaluate(doc, arrays, anim)
++        for joint in animated:
++            error = np.max(abs(world[joint] - check[joint]))
++            worst = max(worst, error)
++            if not error < 0.0001:
++                raise ValueError((name, joint, error))
++    # Reuse the original samplers for all but the pelvis translation.
++    from copy import deepcopy
++    for key in IN_PLACE_CLIPS:
++        anim = deepcopy(next(a for a in doc['animations'] if a['name'] == key))
++        anim['name'] = key + '_in_place'
++        ch = next(c for c in anim['channels'] if c['target']['path'] == 'translation'
++                  and nodes[c['target']['node']]['name'] == 'pelvis')
++        sampler = anim['samplers'][ch['sampler']]
++        xyz = arrays[sampler['output']].copy()
++        xyz[:, [0, 2]] -= np.linspace(0., 1., len(xyz))[:, None] * (xyz[-1]-xyz[0])[[0, 2]]
++        sampler['output'] = accessor(doc, arrays, xyz)
++        metadata[anim['name']] = dict(clip=f'models/rocketbox/{rig}.glb#Animation{len(doc["animations"])}',
++                                      duration=metadata[key]['duration'])
++        doc['animations'].append(anim)
++    write_glb(output / f'{rig}.glb' , doc, pack(doc, arrays, []))
++    bind_player(path, avatar, blob)
++    print(rig, len(metadata), 'clips, maximum matrix error', worst)
++    return metadata
++
++
++def preview_scenes(index):
++    scenes = OUT.parents[1] / 'scenes/rocketbox'
++    scenes.mkdir(parents=True, exist_ok=True)
++    for name in index['female']:
++        duration = max(index[rig][name]['duration'] for rig in index)
++        parts = []
++        for rig, x in [('female', -0.72), ('male', 0.72)]:
++            title = rig.title()
++            info = index[rig][name]
++            pos = f'glam::Vec3 {{ x: {x}, y: 0.0, z: 0.0 }}'
++            # The cut samples modulo duration. Stop just before wrap on the final frame.
++            end = max(0., info['duration'] - 1e-5)
++            parts.append(f'''#Rocketbox{title}
++jackdaw_scene_types::types::GltfSource {{ path: "models/rocketbox/{title}_Adult_01.mid.canonical.glb", scene_index: 0 }}
++bevy_transform::components::transform::Transform {{ translation: {pos} }}
++bevy_camera::visibility::Visibility::Inherited
++il_teatrino::IlTeatrinoPose {{ preset: "clip", bone_overrides: "" }}
++il_teatrino::stage::IlTeatrinoTrack {{
++ cut: "{name}", start: {pos}, end: {pos},
++ clip: "{info['clip']}", start_sec: 0.0, end_sec: {end:.7f},
++}}''')
++        parts.append('''#Key
++bevy_light::directional_light::DirectionalLight { illuminance: 13000.0 }
++bevy_transform::components::transform::Transform {
++ rotation: glam::Quat { x: -0.35, y: 0.35, z: 0.14, w: 0.85 },
++}''')
++        parts.append(f'''#"RB-{name}"
++il_teatrino::IlTeatrinoCut {{
++ name: "{name}", duration_frames: {round(duration*30)+1}, notes: "Rocketbox paired preview",
++ start_eye: glam::Vec3 {{ x: 0.0, y: 1.2, z: 4.1 }},
++ end_eye: glam::Vec3 {{ x: 0.0, y: 1.2, z: 4.1 }},
++ start_target: glam::Vec3 {{ x: 0.0, y: 0.95, z: 0.0 }},
++ end_target: glam::Vec3 {{ x: 0.0, y: 0.95, z: 0.0 }},
++ start_fov: 36.0, end_fov: 36.0,
++}}''')
++        header = '''// jackdaw 0.20.2 | bevy 0.20
++#SceneRoot
++bevy_transform::components::transform::Transform
++bevy_camera::visibility::Visibility::Visible
++bevy_ecs::hierarchy::Children [
++'''
++        (scenes / f'{name}.bsn').write_text(header + '\n--\n'.join(parts) + '\n]\n')
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('folder', type=Path)
++    parser.add_argument('decoder')
++    args = parser.parse_args()
++    lib = ctypes.CDLL(args.decoder)
++    index = {rig:bake(args.folder, lib, rig) for rig in ('female', 'male')}
++    (OUT / 'clips.json').write_text(json.dumps(index, indent=2))
++    preview_scenes(index)
+diff --git a/tools/canonicalize/retarget_to_canonical_v1.py b/tools/canonicalize/retarget_to_canonical_v1.py
+new file mode 100644
+index 0000000..33e8d5f
+--- /dev/null
++++ b/tools/canonicalize/retarget_to_canonical_v1.py
+@@ -0,0 +1,431 @@
++#!/usr/bin/env python3
++"""Retarget and bake skinned glTF/GLB humanoids (including multi-mesh PBR `.gltf`
++models with external buffers/textures) onto the exact 17-joint `il_teatrino_humanoid_v1`
++canonical skeleton (identity rest rotations, exact IBMs, `extras.il_teatrino` v1 tags).
++"""
++import json
++import math
++import struct
++from pathlib import Path
++import numpy as np
++
++from tools.paths import DEMO_PROJECT, RAGATTA_ROOT as ROOT
++
++OUT_DIR = DEMO_PROJECT / "assets/models/canonical"
++
++CANON_JOINTS = [
++    ("pelvis", None, [0.0, 0.92, 0.0]),
++    ("spine", "pelvis", [0.0, 1.07, 0.0]),
++    ("chest", "spine", [0.0, 1.25, 0.0]),
++    ("neck", "chest", [0.0, 1.44, 0.0]),
++    ("head", "neck", [0.0, 1.54, 0.0]),
++    ("upper_arm.L", "chest", [0.18, 1.40, 0.0]),
++    ("forearm.L", "upper_arm.L", [0.46, 1.40, 0.0]),
++    ("hand.L", "forearm.L", [0.71, 1.40, 0.0]),
++    ("upper_arm.R", "chest", [-0.18, 1.40, 0.0]),
++    ("forearm.R", "upper_arm.R", [-0.46, 1.40, 0.0]),
++    ("hand.R", "forearm.R", [-0.71, 1.40, 0.0]),
++    ("thigh.L", "pelvis", [0.10, 0.90, 0.0]),
++    ("shin.L", "thigh.L", [0.10, 0.48, 0.0]),
++    ("foot.L", "shin.L", [0.10, 0.06, 0.0]),
++    ("thigh.R", "pelvis", [-0.10, 0.90, 0.0]),
++    ("shin.R", "thigh.R", [-0.10, 0.48, 0.0]),
++    ("foot.R", "shin.R", [-0.10, 0.06, 0.0]),
++]
++CANON_INDEX = {n: i for i, (n, _, _) in enumerate(CANON_JOINTS)}
++CANON_POS = {n: np.array(p, dtype=np.float64) for n, _, p in CANON_JOINTS}
++
++ALIGN_TARGETS = {
++    "upper_arm.L": ("forearm.L", np.array([1.0, 0.0, 0.0])),
++    "forearm.L": ("hand.L", np.array([1.0, 0.0, 0.0])),
++    "upper_arm.R": ("forearm.R", np.array([-1.0, 0.0, 0.0])),
++    "forearm.R": ("hand.R", np.array([-1.0, 0.0, 0.0])),
++    "thigh.L": ("shin.L", np.array([0.0, -1.0, 0.0])),
++    "shin.L": ("foot.L", np.array([0.0, -1.0, 0.0])),
++    "thigh.R": ("shin.R", np.array([0.0, -1.0, 0.0])),
++    "shin.R": ("foot.R", np.array([0.0, -1.0, 0.0])),
++}
++
++SUIT_MAP = {
++    "Hips_01": "pelvis",
++    "Spine_02": "spine",
++    "Spine 1_03": "chest",
++    "Chest_04": "chest",
++    "Clavicle_L_026": "chest",
++    "Clavicle_R_045": "chest",
++    "Neck_05": "neck",
++    "Head_06": "head",
++    "Upper_Arm_L_027": "upper_arm.L",
++    "Lower_Arm_L_028": "forearm.L",
++    "Hand_L_029": "hand.L",
++    "Upper_Arm_R_046": "upper_arm.R",
++    "Lower_Arm_R_047": "forearm.R",
++    "Hand_R_048": "hand.R",
++    "Upper_Leg_L_063": "thigh.L",
++    "Lower_Leg_L_064": "shin.L",
++    "Foot_L_065": "foot.L",
++    "Toes_L_066": "foot.L",
++    "Upper_Leg_R_067": "thigh.R",
++    "Lower_Leg_R_068": "shin.R",
++    "Foot_R_069": "foot.R",
++    "Toes_R_070": "foot.R",
++}
++
++COMP_DTYPE = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
++TYPE_COUNT = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
++
++
++def load_asset(path: Path):
++    if path.suffix.lower() == ".glb":
++        data = path.read_bytes()
++        magic, version, _ = struct.unpack_from("<III", data, 0)
++        assert magic == 0x46546C67 and version == 2
++        offset, gltf, bin_blob = 12, None, b""
++        while offset < len(data):
++            clen, ctype = struct.unpack_from("<II", data, offset)
++            chunk = data[offset + 8 : offset + 8 + clen]
++            if ctype == 0x4E4F534A:
++                gltf = json.loads(chunk.decode("utf-8"))
++            elif ctype == 0x004E4942:
++                bin_blob = chunk
++            offset += 8 + clen
++        return gltf, bin_blob, path.parent
++    gltf = json.loads(path.read_text())
++    buf_uri = gltf["buffers"][0]["uri"]
++    bin_blob = (path.parent / buf_uri).read_bytes()
++    return gltf, bin_blob, path.parent
++
++
++def read_accessor(gltf, bin_blob, idx):
++    acc = gltf["accessors"][idx]
++    bv = gltf["bufferViews"][acc["bufferView"]]
++    dt = COMP_DTYPE[acc["componentType"]]
++    ncomp = TYPE_COUNT[acc["type"]]
++    count = acc["count"]
++    byte_off = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
++    item_size = np.dtype(dt).itemsize * ncomp
++    stride = bv.get("byteStride", item_size)
++    if stride == item_size:
++        arr = np.frombuffer(bin_blob, dtype=dt, count=count * ncomp, offset=byte_off).copy()
++        return arr.reshape((count, ncomp)) if ncomp > 1 else arr
++    out = np.empty((count, ncomp), dtype=dt)
++    for i in range(count):
++        out[i] = np.frombuffer(bin_blob, dtype=dt, count=ncomp, offset=byte_off + i * stride)
++    return out if ncomp > 1 else out[:, 0]
++
++
++def node_mat(node):
++    if "matrix" in node:
++        return np.array(node["matrix"], dtype=np.float64).reshape(4, 4).T
++    t = np.array(node.get("translation", [0.0, 0.0, 0.0]), dtype=np.float64)
++    q = np.array(node.get("rotation", [0.0, 0.0, 0.0, 1.0]), dtype=np.float64)
++    s = np.array(node.get("scale", [1.0, 1.0, 1.0]), dtype=np.float64)
++    x, y, z, w = q
++    R = np.array([
++        [1 - 2*(y*y + z*z), 2*(x*y - z*w),     2*(x*z + y*w)],
++        [2*(x*y + z*w),     1 - 2*(x*x + z*z), 2*(y*z - x*w)],
++        [2*(x*z - y*w),     2*(y*z + x*w),     1 - 2*(x*x + y*y)],
++    ])
++    M = np.eye(4, dtype=np.float64)
++    M[:3, :3] = R * s[None, :]
++    M[:3, 3] = t
++    return M
++
++
++def rot_arc(a, b):
++    a = a / (np.linalg.norm(a) + 1e-12)
++    b = b / (np.linalg.norm(b) + 1e-12)
++    d = float(np.clip(np.dot(a, b), -1.0, 1.0))
++    if d > 1.0 - 1e-6:
++        return np.eye(3, dtype=np.float64)
++    if d < -1.0 + 1e-6:
++        ortho = np.array([0.0, 0.0, 1.0]) if abs(a[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
++        v = np.cross(a, ortho)
++        v /= np.linalg.norm(v)
++        return -np.eye(3) + 2.0 * np.outer(v, v)
++    v = np.cross(a, b)
++    vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]], dtype=np.float64)
++    return np.eye(3) + vx + (vx @ vx) / (1.0 + d)
++
++
++def pad4(b: bytes) -> bytes:
++    rem = len(b) % 4
++    return b + (b"\x00" * (4 - rem) if rem else b"")
++
++
++def write_glb(path: Path, gltf: dict, bin_blob: bytes):
++    jb = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
++    while len(jb) % 4 != 0:
++        jb += b" "
++    bb = pad4(bin_blob)
++    total = 12 + 8 + len(jb) + 8 + len(bb)
++    out = (
++        struct.pack("<III", 0x46546C67, 2, total)
++        + struct.pack("<II", len(jb), 0x4E4F534A)
++        + jb
++        + struct.pack("<II", len(bb), 0x004E4942)
++        + bb
++    )
++    path.parent.mkdir(parents=True, exist_ok=True)
++    path.write_bytes(out)
++
++
++def retarget_multi(src_path: Path, out_path: Path, mesh_name: str, bone_map: dict, mesh_indices=None, extras_tag=None):
++    gltf, bin_blob, base_dir = load_asset(src_path)
++    nodes = gltf["nodes"]
++    skin = gltf["skins"][0]
++    if mesh_indices is None:
++        mesh_indices = list(range(len(gltf["meshes"])))
++
++    parent = {}
++    for i, n in enumerate(nodes):
++        for c in n.get("children", []):
++            parent[c] = i
++    world = {}
++
++    def walk(i, pm):
++        wm = pm @ node_mat(nodes[i])
++        world[i] = wm
++        for c in nodes[i].get("children", []):
++            walk(c, wm)
++
++    for r in gltf["scenes"][0]["nodes"]:
++        walk(r, np.eye(4, dtype=np.float64))
++
++    joint_nodes = skin["joints"]
++    j_to_canon = {}
++    src_canon_pos = {}
++    for j_idx, n_idx in enumerate(joint_nodes):
++        cur = n_idx
++        mapped = None
++        while cur is not None:
++            name = nodes[cur].get("name", "")
++            if name in bone_map:
++                mapped = bone_map[name]
++                break
++            cur = parent.get(cur)
++        j_to_canon[j_idx] = mapped or "pelvis"
++        raw_name = nodes[n_idx].get("name", "")
++        if raw_name in bone_map:
++            cname = bone_map[raw_name]
++            if cname not in src_canon_pos:
++                src_canon_pos[cname] = world[n_idx][:3, 3].copy()
++
++    ibms_src = read_accessor(gltf, bin_blob, skin["inverseBindMatrices"]).reshape(-1, 4, 4)
++    skin_mats = np.array([world[n_idx] @ ibms_src[j].T for j, n_idx in enumerate(joint_nodes)], dtype=np.float64)
++
++    # First pass: compute global bounding box across all meshes for consistent scale/origin
++    all_v_min_y, all_v_max_y = float("inf"), float("-inf")
++    left_vec = src_canon_pos["upper_arm.L"] - src_canon_pos["upper_arm.R"]
++    yaw = -math.atan2(left_vec[2], left_vec[0])
++    cy, sy = math.cos(yaw), math.sin(yaw)
++    R_y = np.array([[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]], dtype=np.float64)
++    p_rot = {k: R_y @ v for k, v in src_canon_pos.items()}
++
++    raw_prims = []
++    for mi in range(len(gltf["meshes"])):
++        prim = gltf["meshes"][mi]["primitives"][0]
++        pos_src = read_accessor(gltf, bin_blob, prim["attributes"]["POSITION"]).astype(np.float64)
++        norm_src = read_accessor(gltf, bin_blob, prim["attributes"]["NORMAL"]).astype(np.float64)
++        j0 = read_accessor(gltf, bin_blob, prim["attributes"]["JOINTS_0"]).astype(np.int32)
++        w0 = read_accessor(gltf, bin_blob, prim["attributes"]["WEIGHTS_0"]).astype(np.float64)
++        w0 = w0 / np.maximum(w0.sum(axis=1, keepdims=True), 1e-8)
++        pos_h = np.hstack([pos_src, np.ones((len(pos_src), 1), dtype=np.float64)])
++        V_w = np.zeros_like(pos_src)
++        N_w = np.zeros_like(norm_src)
++        for k in range(4):
++            wk = w0[:, k : k + 1]
++            mk = skin_mats[j0[:, k]]
++            V_w += wk * np.einsum("nij,nj->ni", mk[:, :3, :], pos_h)
++            N_w += wk * np.einsum("nij,nj->ni", mk[:, :3, :3], norm_src)
++        V_r = (R_y @ V_w.T).T
++        N_r = (R_y @ N_w.T).T
++        N_r /= np.maximum(np.linalg.norm(N_r, axis=1, keepdims=True), 1e-8)
++        all_v_min_y = min(all_v_min_y, float(V_r[:, 1].min()))
++        all_v_max_y = max(all_v_max_y, float(V_r[:, 1].max()))
++        if mi in mesh_indices:
++            uv = read_accessor(gltf, bin_blob, prim["attributes"]["TEXCOORD_0"]).astype(np.float32) if "TEXCOORD_0" in prim["attributes"] else None
++            tan = read_accessor(gltf, bin_blob, prim["attributes"]["TANGENT"]).astype(np.float64) if "TANGENT" in prim["attributes"] else None
++            idx = read_accessor(gltf, bin_blob, prim["indices"]).astype(np.uint32)
++            raw_prims.append((V_r, N_r, j0, w0, uv, tan, idx, prim.get("material", 0)))
++
++    scale = 1.72 / max(all_v_max_y - all_v_min_y, 1e-5)
++    pelvis_xz = np.array([p_rot["pelvis"][0], all_v_min_y, p_rot["pelvis"][2]], dtype=np.float64)
++    p_norm = {k: (v - pelvis_xz) * scale for k, v in p_rot.items()}
++
++    # Per-bone T-pose & origin alignment (hands inherit forearm rotation to avoid wrist kink)
++    M_bake, R_align = {}, {}
++    for cname, _, _ in CANON_JOINTS:
++        if cname in ALIGN_TARGETS:
++            child_name, target_dir = ALIGN_TARGETS[cname]
++            R_b = rot_arc(p_norm[child_name] - p_norm[cname], target_dir) if child_name in p_norm else np.eye(3)
++        elif cname == "hand.L":
++            R_b = R_align["forearm.L"]
++        elif cname == "hand.R":
++            R_b = R_align["forearm.R"]
++        else:
++            R_b = np.eye(3)
++        R_align[cname] = R_b
++        M = np.eye(4, dtype=np.float64)
++        M[:3, :3] = R_b
++        M[:3, 3] = CANON_POS[cname] - R_b @ p_norm.get(cname, CANON_POS[cname])
++        M_bake[cname] = M
++
++    # Build canonical IBMs (chunk 0)
++    ibms = np.zeros((len(CANON_JOINTS), 4, 4), dtype=np.float32)
++    for i, (name, _, _) in enumerate(CANON_JOINTS):
++        m = np.eye(4, dtype=np.float32)
++        m[3, :3] = -CANON_POS[name].astype(np.float32)
++        ibms[i] = m
++    chunks = [ibms.tobytes()]
++    accessors = [{"bufferView": 0, "componentType": 5126, "count": len(CANON_JOINTS), "type": "MAT4"}]
++
++    out_prims = []
++    total_verts = 0
++    for V_r, N_r, j0, w0, uv, tan, idx, mat_idx in raw_prims:
++        V_n = (V_r - pelvis_xz) * scale
++        nv = len(V_n)
++        total_verts += nv
++        V_f = np.zeros((nv, 3), dtype=np.float64)
++        N_f = np.zeros((nv, 3), dtype=np.float64)
++        T_f = np.zeros((nv, 3), dtype=np.float64) if tan is not None else None
++        new_j = np.zeros((nv, 4), dtype=np.uint16)
++        new_w = np.zeros((nv, 4), dtype=np.float32)
++        vn_h = np.hstack([V_n, np.ones((nv, 1), dtype=np.float64)])
++        T_r = (R_y @ tan[:, :3].T).T if tan is not None else None
++
++        for i in range(nv):
++            acc_w = {}
++            for k in range(4):
++                wk = float(w0[i, k])
++                if wk <= 1e-6:
++                    continue
++                cn = j_to_canon[int(j0[i, k])]
++                acc_w[cn] = acc_w.get(cn, 0.0) + wk
++            top4 = sorted(acc_w.items(), key=lambda kv: -kv[1])[:4]
++            tot = sum(v for _, v in top4) or 1.0
++            for slot, (cn, wk) in enumerate(top4):
++                wn = wk / tot
++                new_j[i, slot] = CANON_INDEX[cn]
++                new_w[i, slot] = wn
++                V_f[i] += wn * (M_bake[cn][:3, :] @ vn_h[i])
++                N_f[i] += wn * (R_align[cn] @ N_r[i])
++                if T_f is not None:
++                    T_f[i] += wn * (R_align[cn] @ T_r[i])
++        N_f /= np.maximum(np.linalg.norm(N_f, axis=1, keepdims=True), 1e-8)
++
++        vf32, nf32 = V_f.astype(np.float32), N_f.astype(np.float32)
++        attrs = {}
++        for attr_name, arr, ct, ty, mm in [
++            ("POSITION", vf32, 5126, "VEC3", True),
++            ("NORMAL", nf32, 5126, "VEC3", False),
++            ("JOINTS_0", new_j, 5123, "VEC4", False),
++            ("WEIGHTS_0", new_w, 5126, "VEC4", False),
++        ]:
++            bv_idx = len(chunks)
++            chunks.append(arr.tobytes())
++            acc = {"bufferView": bv_idx, "componentType": ct, "count": nv, "type": ty}
++            if mm:
++                acc["min"] = arr.min(axis=0).tolist()
++                acc["max"] = arr.max(axis=0).tolist()
++            attrs[attr_name] = len(accessors)
++            accessors.append(acc)
++
++        if uv is not None:
++            bv_idx = len(chunks)
++            chunks.append(uv.tobytes())
++            attrs["TEXCOORD_0"] = len(accessors)
++            accessors.append({"bufferView": bv_idx, "componentType": 5126, "count": nv, "type": "VEC2"})
++        if T_f is not None:
++            T_f /= np.maximum(np.linalg.norm(T_f, axis=1, keepdims=True), 1e-8)
++            tf32 = np.hstack([T_f, tan[:, 3:4]]).astype(np.float32)
++            bv_idx = len(chunks)
++            chunks.append(tf32.tobytes())
++            attrs["TANGENT"] = len(accessors)
++            accessors.append({"bufferView": bv_idx, "componentType": 5126, "count": nv, "type": "VEC4"})
++
++        bv_idx = len(chunks)
++        chunks.append(idx.astype(np.uint32).tobytes())
++        idx_acc = len(accessors)
++        accessors.append({"bufferView": bv_idx, "componentType": 5125, "count": len(idx), "type": "SCALAR"})
++        out_prims.append({"attributes": attrs, "indices": idx_acc, "material": mat_idx})
++
++    # Embed images
++    images_out = []
++    for img in gltf.get("images", []):
++        if "bufferView" in img:
++            bv = gltf["bufferViews"][img["bufferView"]]
++            raw = bin_blob[bv.get("byteOffset", 0) : bv.get("byteOffset", 0) + bv["byteLength"]]
++            mime = img["mimeType"]
++        else:
++            raw = (base_dir / img["uri"]).read_bytes()
++            mime = "image/jpeg" if img["uri"].lower().endswith((".jpg", ".jpeg")) else "image/png"
++        bv_idx = len(chunks)
++        chunks.append(raw)
++        images_out.append({"bufferView": bv_idx, "mimeType": mime})
++
++    views, off = [], 0
++    for c in chunks:
++        views.append({"buffer": 0, "byteOffset": off, "byteLength": len(c)})
++        off += len(pad4(c))
++    out_blob = b"".join(pad4(c) for c in chunks)
++
++    children_map = {i: [] for i in range(len(CANON_JOINTS))}
++    for i, (_, pname, _) in enumerate(CANON_JOINTS):
++        if pname is not None:
++            children_map[CANON_INDEX[pname]].append(i)
++    out_nodes = []
++    for i, (name, pname, pos) in enumerate(CANON_JOINTS):
++        p_pos = CANON_POS[pname] if pname else np.zeros(3)
++        node = {"name": name, "translation": (np.array(pos) - p_pos).tolist(), "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}
++        if children_map[i]:
++            node["children"] = children_map[i]
++        out_nodes.append(node)
++
++    if extras_tag is None:
++        extras_tag = {
++            "schema": 1, "kind": "canonical_humanoid", "skeleton": "il_teatrino_humanoid_v1",
++            "rest_pose": "t_pose", "units": "meters", "facing": "+Z",
++            "hip_height_m": 0.92, "head_size_m": 0.22, "bone_naming": "crosswalk",
++            "slots": ["top", "bottom"],
++            "sockets": {"hand_r": {"joint": "hand.R", "offset_m": [0.0, 0.0, 0.04], "rot_deg": [0.0, 0.0, 0.0], "offset_mode": "boneLength"}},
++            "body_mask_groups": ["torso", "upper_arms", "lower_arms", "upper_legs", "lower_legs", "feet"],
++        }
++    arm_idx, mesh_idx = len(CANON_JOINTS), len(CANON_JOINTS) + 1
++    out_nodes.append({"name": "Armature", "children": [0, mesh_idx], "extras": {"il_teatrino": extras_tag}})
++    out_nodes.append({"name": mesh_name, "mesh": 0, "skin": 0})
++
++    out_gltf = {
++        "asset": {"version": "2.0", "generator": "il-teatrino retarget_to_canonical_v1.py"},
++        "scene": 0,
++        "scenes": [{"name": "Scene", "nodes": [arm_idx], "extras": {"il_teatrino": extras_tag}}],
++        "nodes": out_nodes,
++        "skins": [{"name": "il_teatrino_humanoid_v1", "inverseBindMatrices": 0, "skeleton": 0, "joints": list(range(len(CANON_JOINTS)))}],
++        "materials": gltf.get("materials", []),
++        "meshes": [{"name": mesh_name, "primitives": out_prims}],
++        "buffers": [{"byteLength": len(out_blob)}],
++        "bufferViews": views,
++        "accessors": accessors,
++    }
++    if images_out:
++        out_gltf["images"] = images_out
++        out_gltf["textures"] = gltf.get("textures", [])
++        if gltf.get("samplers"):
++            out_gltf["samplers"] = gltf["samplers"]
++
++    write_glb(out_path, out_gltf, out_blob)
++    print(f"Wrote {out_path.name}: prims={len(out_prims)}, verts={total_verts}, textures={len(images_out)}")
++
++
++def main():
++    suit_src = ROOT / "input/sketchfab/Business-Man---Low-Polygon-game-character-b6f6740f/scene.gltf"
++    retarget_multi(suit_src, OUT_DIR / "canonical_suit_full.glb", "SuitFull", SUIT_MAP, mesh_indices=[0, 1, 2])
++    retarget_multi(suit_src, OUT_DIR / "canonical_suit_body.glb", "SuitBody", SUIT_MAP, mesh_indices=[1, 2])
++    retarget_multi(
++        suit_src, OUT_DIR / "garment_suit_outfit.glb", "SuitOutfit", SUIT_MAP, mesh_indices=[0],
++        extras_tag={"schema": 1, "kind": "garment", "skeleton": "il_teatrino_humanoid_v1", "slot": "top", "variant": "suit", "hide_body_regions": ["torso", "upper_arms", "upper_legs", "lower_legs"]},
++    )
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/canonicalize/rocketbox.json b/tools/canonicalize/rocketbox.json
+new file mode 100644
+index 0000000..78b91ce
+--- /dev/null
++++ b/tools/canonicalize/rocketbox.json
+@@ -0,0 +1,14 @@
++{
++  "in_place_clips": ["walk", "stroll", "walk_start", "walk_stop"],
++  "full_prefixes": ["AU_", "HB_", "SR_", "_Neutral"],
++  "exclusive_groups": [
++    ["JawOpen", "AU_26_JawDrop", "SR_21_Jaw_Open"],
++    ["TongueOut", "HB_08_TongueOut", "SR_42_Tongue_LongStep1"],
++    ["MouthSmileLeft", "AU_12_L_LipCornerPuller", "SR_34_Mouth_Smile_Left"],
++    ["MouthSmileRight", "AU_12_R_LipCornerPuller", "SR_35_Mouth_Smile_Right"],
++    ["EyeBlinkLeft", "AU_43_L_EyeClosed", "SR_05_Eye_Left_Blink"],
++    ["EyeBlinkRight", "AU_43_R_EyeClosed", "SR_12_Eye_Right_Blink"],
++    ["AU_12_LipCornerPuller", "MouthSmileLeft"],
++    ["AU_12_LipCornerPuller", "MouthSmileRight"]
++  ]
++}
+diff --git a/tools/canonicalize/rocketbox_profile.py b/tools/canonicalize/rocketbox_profile.py
+new file mode 100644
+index 0000000..2b2c6a2
+--- /dev/null
++++ b/tools/canonicalize/rocketbox_profile.py
+@@ -0,0 +1,41 @@
++"""Use the standalone Rust profile tool from the Python conversion pipeline."""
++import argparse
++import json
++from pathlib import Path
++import subprocess
++
++MANIFEST = Path(__file__).resolve().parents[1] / 'Cargo.toml'
++RULES = Path(__file__).with_name('rocketbox.json')
++PROFILE_SOURCES = [Path(__file__), Path(__file__).with_suffix('.rs'), RULES, MANIFEST, MANIFEST.with_name('Cargo.lock')]
++IN_PLACE_CLIPS = json.loads(RULES.read_text())['in_place_clips']
++
++
++def run(*args, document=None):
++    return subprocess.run(
++        ['cargo', 'run', '--quiet', '--locked', '--manifest-path', MANIFEST, '--bin', 'rocketbox-profile', '--', *args],
++        input=json.dumps(document) if document is not None else None,
++        text=True, stdout=subprocess.PIPE, check=True,
++    ).stdout
++
++
++def rig_profile(doc, family=''):
++    return json.loads(run('--profile', family, document=doc))
++
++
++def upgrade(source, out):
++    target = out / source.name
++    if target.exists():
++        raise FileExistsError(target)
++    try:
++        run('--out', out, source)
++    except subprocess.CalledProcessError as error:
++        raise ValueError(f'Could not upgrade {source}') from error
++    return target
++
++
++if __name__ == '__main__':
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument('--out', type=Path, required=True, help='Output directory for GLBs only. Keep external textures alongside them.')
++    parser.add_argument('models', type=Path, nargs='+')
++    args = parser.parse_args()
++    print(run('--out', args.out, *args.models), end='')
+diff --git a/tools/canonicalize/sample_cmu.c b/tools/canonicalize/sample_cmu.c
+new file mode 100644
+index 0000000..4048a2e
+--- /dev/null
++++ b/tools/canonicalize/sample_cmu.c
+@@ -0,0 +1,35 @@
++#include "ufbx.h"
++#include <stdio.h>
++#include <math.h>
++static void sample(ufbx_scene *s) {
++ for(size_t i=0;i<s->nodes.count;i++){
++  ufbx_node *n=s->nodes.data[i];
++  if(!n->bone) continue;
++  ufbx_matrix m=n->node_to_world;
++  printf("%s",n->name.data);
++  for(int k=0;k<12;k++) printf(" %.10g",m.v[k]);
++  puts("");
++ }
++}
++int main(int argc,char **argv){
++ if(argc!=2)return 1;
++ ufbx_load_opts opt={0};
++ opt.target_axes=ufbx_axes_right_handed_y_up;
++ opt.target_unit_meters=1;
++ ufbx_error err;
++ ufbx_scene *s=ufbx_load_file(argv[1],&opt,&err);
++ if(!s || !s->anim_stacks.count)return 2;
++ ufbx_anim *a=s->anim_stacks.data[0]->anim;
++ double duration=a->time_end-a->time_begin;
++ int frames=(int)ceil(duration*30);
++ fprintf(stderr,"%zu bones %.5f seconds %.1f fps\n",s->bones.count,duration,s->settings.frames_per_second);
++ printf("%.10g %d\n",duration,frames);
++ sample(s);
++ for(int f=0;f<=frames;f++){
++  ufbx_scene *v=ufbx_evaluate_scene(s,a,a->time_begin+duration*f/frames,NULL,&err);
++  if(!v)return 3;
++  sample(v);
++  ufbx_free_scene(v);
++ }
++ ufbx_free_scene(s);
++}
+diff --git a/tools/verification/fixtures.rs b/tools/verification/fixtures.rs
+new file mode 100644
+index 0000000..1cf637c
+--- /dev/null
++++ b/tools/verification/fixtures.rs
+@@ -0,0 +1,228 @@
++//! Portable checks using only the repository's two models and the editor's pose definitions.
++#[allow(dead_code, reason = "each test file uses a part of it")]
++mod support;
++
++use glam::{DMat3, DVec3, Mat4, Vec3};
++use gltf::{Gltf, binary::Glb, image::Source};
++use il_teatrino_core::HandProfile;
++use il_teatrino_model::rig::{DIGITS, RigProfile};
++use model_tools::{document::Model, scene::Tree};
++use serde_json::{Value, json};
++use std::collections::{BTreeSet, HashMap};
++use std::fs;
++use std::path::Path;
++use std::process::Command;
++use support::{AVATAR, MANNEQUIN, POSES, model, poses, world_matrices};
++
++const PROFILE_TOOL: &str = env!("CARGO_BIN_EXE_rocketbox-profile");
++
++#[test]
++fn jackdaw_versions() {
++    let settings: toml::Table = toml::from_str(include_str!("../../jackdaw.toml")).unwrap();
++    let lock: toml::Table = toml::from_str(include_str!("../../Cargo.lock")).unwrap();
++    for (package, field) in [("jackdaw_extension", "version"), ("bevy", "bevy")] {
++        let mut found = lock["package"].as_array().unwrap().iter().filter(|p| p["name"].as_str() == Some(package));
++        let version = found.next().expect("missing SDK package")["version"].as_str().unwrap();
++        assert!(found.next().is_none(), "multiple locked versions of {package}");
++        let expected = settings["jackdaw"][field].as_str().unwrap();
++        let actual = if package == "bevy" { version.rsplit_once('.').unwrap().0 } else { version };
++        assert_eq!(actual, expected, "{package} version differs from jackdaw.toml");
++    }
++}
++
++#[test]
++fn mannequin_bind_pose() {
++    let model = Gltf::open(model(MANNEQUIN)).unwrap();
++    let world = world_matrices(&model, "");
++    let mut skins = model.skins();
++    let skin = skins.next().unwrap();
++    assert!(skins.next().is_none());
++    let parents: HashMap<_, _> = model.nodes().flat_map(|n| n.children().map(move |child| (child.index(), n.name()))).collect();
++    let expected = [
++        ("pelvis", None),
++        ("spine", Some("pelvis")),
++        ("chest", Some("spine")),
++        ("neck", Some("chest")),
++        ("head", Some("neck")),
++        ("upper_arm.L", Some("chest")),
++        ("forearm.L", Some("upper_arm.L")),
++        ("hand.L", Some("forearm.L")),
++        ("upper_arm.R", Some("chest")),
++        ("forearm.R", Some("upper_arm.R")),
++        ("hand.R", Some("forearm.R")),
++        ("thigh.L", Some("pelvis")),
++        ("shin.L", Some("thigh.L")),
++        ("foot.L", Some("shin.L")),
++        ("thigh.R", Some("pelvis")),
++        ("shin.R", Some("thigh.R")),
++        ("foot.R", Some("shin.R")),
++    ];
++    let inverses = skin.reader(|_| model.blob.as_deref()).read_inverse_bind_matrices().unwrap();
++    assert_eq!(skin.joints().len(), expected.len());
++    assert_eq!(inverses.len(), expected.len());
++    for ((joint, inverse), (name, parent)) in skin.joints().zip(inverses).zip(expected) {
++        assert_eq!(joint.name(), Some(name));
++        if parent.is_some() {
++            assert_eq!(parents[&joint.index()], parent, "{name}");
++        }
++        let bind = world[name] * Mat4::from_cols_array_2d(&inverse);
++        assert!(bind.abs_diff_eq(Mat4::IDENTITY, 1e-5), "bad inverse bind matrix for {name}");
++    }
++}
++
++#[test]
++fn neck_and_spine_isolation() {
++    let model = Gltf::open(model(AVATAR)).unwrap();
++    let rest = world_matrices(&model, "");
++    for (pose, parts) in [("neck=10,30,-15", ["Hand", "Clavicle"]), ("spine=10,30,-15", ["Thigh", "Foot"])] {
++        let moved = world_matrices(&model, pose);
++        assert!(!moved["Bip01 Head"].abs_diff_eq(rest["Bip01 Head"], 1e-6));
++        for part in parts {
++            for side in ["L", "R"] {
++                let name = format!("Bip01 {side} {part}");
++                assert!(moved[name.as_str()].abs_diff_eq(rest[name.as_str()], 1e-6), "{pose} moved {name}");
++            }
++        }
++    }
++}
++
++#[test]
++fn editor_pose_limb_directions() {
++    let model = Gltf::open(model(AVATAR)).unwrap();
++    for pose in POSES {
++        let spec = poses::canonical_pose_spec(pose).unwrap();
++        assert!(!spec.is_empty());
++        let world = world_matrices(&model, spec);
++        for (side, lateral) in [("L", Vec3::X), ("R", Vec3::NEG_X)] {
++            let pivot = |part| world[format!("Bip01 {side} {part}").as_str()].w_axis.truncate();
++            for (control, start, end, axis) in [
++                ("upper_arm", "UpperArm", "Forearm", lateral),
++                ("forearm", "Forearm", "Hand", lateral),
++                ("thigh", "Thigh", "Calf", Vec3::NEG_Y),
++                ("shin", "Calf", "Foot", Vec3::NEG_Y),
++            ] {
++                let delta = pivot(end) - pivot(start);
++                let target = world[format!("{control}.{side}").as_str()].transform_vector3(axis);
++                assert!(delta.length() > 0. && delta.abs_diff_eq(target * delta.length(), 1e-5), "{pose} {control}.{side}");
++            }
++        }
++    }
++}
++
++#[test]
++fn hand_profiles_match_the_skin() {
++    for (file, measured) in [(AVATAR, true), (MANNEQUIN, false)] {
++        let source = Model::read(&model(file)).unwrap();
++        let worlds = Tree::new(&source.doc).unwrap().rest(&source.doc);
++        let rig = RigProfile::from_tag(&source.doc["scenes"][0]["extras"]["il_teatrino"]).unwrap_or_default();
++        let (points, triangles) = (support::skinned(&source, &worlds), support::triangles(&source));
++        for side in ["L", "R"] {
++            let frame = worlds[support::node(&source.doc, &format!("hand.{side}"))];
++            let joint = |name: &String| (frame.inverse() * worlds[support::node(&source.doc, name)]).as_mat4();
++            let hand = HandProfile::measure(side == "L", DIGITS.map(|d| rig.fingers.get(&format!("{d}.{side}")).map(|names| names.each_ref().map(joint))))
++                .with_palm(rig.palm_depth_m);
++            assert_eq!((hand.measured, hand.digits.iter().all(Option::is_some)), (measured, measured), "{file}");
++            // A straight handle touches the highest skin across the palm.
++            let depth = hand.palm.dot(hand.normal);
++            let up = frame.transform_vector3(hand.normal.as_dvec3());
++            let skin = (-5..=5)
++                .flat_map(|k| {
++                    let start = hand.palm - hand.normal * depth + hand.across * hand.width * k as f32 / 10.;
++                    let start = frame.transform_point3(start.as_dvec3());
++                    triangles.iter().filter_map(|t| hit(start, up, t.map(|i| points[i]))).filter(|d| *d < 0.1).collect::<Vec<_>>()
++                })
++                .fold(0., f64::max);
++            assert!((skin - f64::from(depth)).abs() < 0.002, "{file} {side}: skin at {skin}, palm at {depth}");
++        }
++    }
++}
++
++/// Distance along a ray to a triangle.
++fn hit(start: DVec3, direction: DVec3, [a, b, c]: [DVec3; 3]) -> Option<f64> {
++    let [x, y, z] = DMat3::from_cols(b - a, c - a, -direction).inverse().mul_vec3(start - a).to_array();
++    (x >= 0. && y >= 0. && x + y <= 1. && z > 0.).then_some(z)
++}
++
++#[test]
++fn textures_and_credits() {
++    let path = model(AVATAR);
++    let dir = path.parent().unwrap();
++    for filename in ["CREDITS.md", "LICENSE-ROCKETBOX.md"] {
++        assert!(!fs::read_to_string(dir.join(filename)).unwrap().trim().is_empty(), "{filename}");
++    }
++    let model = Gltf::open(&path).unwrap();
++    let textures: BTreeSet<_> = model
++        .images()
++        .map(|image| match image.source() {
++            Source::Uri { uri, .. } => dir.join(uri),
++            _ => panic!("expected external textures"),
++        })
++        .collect();
++    let files: BTreeSet<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|ext| ext == "ktx2")).collect();
++    assert_eq!(textures.len(), 7);
++    assert_eq!(textures, files);
++    for path in textures {
++        // Reader validates the signature and the byte range of every level.
++        let texture = ktx2::Reader::new(fs::read(&path).unwrap()).unwrap();
++        assert!(texture.levels().len() > 1 && texture.levels().all(|level| !level.data.is_empty()), "invalid mipmaps in {}", path.display());
++    }
++}
++
++#[test]
++fn rocketbox_profile() {
++    let glb = Glb::from_reader(fs::File::open(model(AVATAR)).unwrap()).unwrap();
++    let mut doc: Value = serde_json::from_slice(&glb.json).unwrap();
++    let tag = &mut doc["scenes"][0]["extras"]["il_teatrino"];
++    let family = tag["family"].as_str().unwrap().to_owned();
++    let rig = tag["rig"].take();
++    let generate = |family: &str| -> Value {
++        use std::process::Stdio;
++        let mut child = Command::new(PROFILE_TOOL).args(["--profile", family]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
++        serde_json::to_writer(child.stdin.take().unwrap(), &doc).unwrap();
++        let output = child.wait_with_output().unwrap();
++        assert!(output.status.success());
++        serde_json::from_slice(&output.stdout).unwrap()
++    };
++    assert_eq!(generate(&family), rig);
++    assert_eq!(rig["fingers"].as_object().unwrap().len(), 10);
++    assert_eq!(rig["fingers"]["index.R"], json!(["Bip01 R Finger1", "Bip01 R Finger11", "Bip01 R Finger12"]));
++    assert_eq!(rig["eyes"], json!(["Bip01 LEye", "Bip01 REye"]));
++    let aliases = rig["aliases"].as_object().unwrap();
++    assert_eq!(aliases.len(), 67);
++    for channel in ["JawOpen", "PP"] {
++        assert!(aliases.values().any(|value| value == channel));
++    }
++    assert!(rig["in_place_clips"].as_array().unwrap().contains(&json!("walk")));
++    assert_eq!(generate("")["in_place_clips"], json!([]));
++    assert_eq!(generate("example_child")["height_m"], 1.4);
++}
++
++#[test]
++fn upgrade_only_adds_rig_to_a_copy() {
++    let tmp = tempfile::tempdir().unwrap();
++    let source = tmp.path().join("legacy.glb");
++    let out = tmp.path().join("updated");
++    let target = out.join("legacy.glb");
++    let upgrade = |path: &Path| Command::new(PROFILE_TOOL).arg("--out").arg(&out).arg(path).output().unwrap();
++
++    let mut glb = Glb::from_reader(fs::File::open(model(AVATAR)).unwrap()).unwrap();
++    let expected: Value = serde_json::from_slice(&glb.json).unwrap();
++    let mut legacy = expected.clone();
++    legacy["scenes"][0]["extras"]["il_teatrino"].as_object_mut().unwrap().remove("rig").unwrap();
++    glb.json = serde_json::to_vec(&legacy).unwrap().into();
++    let original = glb.to_vec().unwrap();
++    fs::write(&source, &original).unwrap();
++    let result = upgrade(&source);
++    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
++    assert_eq!(fs::read(&source).unwrap(), original);
++    let updated = Glb::from_reader(fs::File::open(&target).unwrap()).unwrap();
++    assert_eq!(serde_json::from_slice::<Value>(&updated.json).unwrap(), expected);
++    assert_eq!(updated.bin, glb.bin);
++
++    fs::write(&target, b"keep").unwrap();
++    assert!(!upgrade(&source).status.success());
++    assert_eq!(fs::read(target).unwrap(), b"keep");
++    let other = model(MANNEQUIN);
++    assert!(!upgrade(&other).status.success());
++    assert!(!out.join(other.file_name().unwrap()).exists());
++}
+diff --git a/tools/verification/support.rs b/tools/verification/support.rs
+new file mode 100644
+index 0000000..10c17fd
+--- /dev/null
++++ b/tools/verification/support.rs
+@@ -0,0 +1,301 @@
++//! Shared by the portable tests: the shipped models, the editor's poses and rigs to convert.
++#[path = "../../src/canonical/poses.rs"]
++pub mod poses;
++
++use glam::{DMat4, DQuat, DVec3, EulerRot, Mat4, Quat};
++use gltf::{Gltf, Node};
++use il_teatrino_core::CanonicalBone;
++use model_tools::array::{Array, Data};
++use model_tools::document::{Model, index, list, list_mut, remove};
++use model_tools::scene::{Tree, local, set_local};
++use serde_json::{Value, json};
++use std::collections::HashMap;
++use std::path::{Path, PathBuf};
++
++pub const MANNEQUIN: &str = "canonical/midground/il_teatrino_humanoid_v1_mg_lod0.glb";
++pub const AVATAR: &str = "rocketbox/v2/Female_Adult_01.low.glb";
++/// Editor poses that move every limb.
++pub const POSES: [&str; 5] = ["stand_idle", "stand_talk", "seated", "aim_pistol", "write_pad_knee"];
++
++pub fn model(file: &str) -> PathBuf {
++    Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/assets/models").join(file)
++}
++
++/// Named world transforms with a pose applied as the editor applies it.
++pub fn world_matrices<'a>(model: &'a Gltf, spec: &str) -> HashMap<&'a str, Mat4> {
++    fn visit<'a>(node: Node<'a>, parent: Mat4, rotations: &mut HashMap<&str, Quat>, world: &mut HashMap<&'a str, Mat4>) {
++        let mut local = Mat4::from_cols_array_2d(&node.transform().matrix());
++        if let Some(rotation) = node.name().and_then(|name| rotations.remove(name)) {
++            local *= Mat4::from_quat(rotation);
++        }
++        let transform = parent * local;
++        if let Some(name) = node.name() {
++            world.insert(name, transform);
++        }
++        for child in node.children() {
++            visit(child, transform, rotations, world);
++        }
++    }
++
++    let mut rotations: HashMap<_, _> = poses::parse_bone_overrides(spec)
++        .into_iter()
++        .map(|(name, [x, y, z])| (name, Quat::from_euler(EulerRot::XYZ, x.to_radians(), y.to_radians(), z.to_radians())))
++        .collect();
++    assert_eq!(rotations.len(), spec.split_terminator(';').count(), "invalid pose {spec}");
++    let mut world = HashMap::new();
++    for root in model.scenes().next().unwrap().nodes() {
++        visit(root, Mat4::IDENTITY, &mut rotations, &mut world);
++    }
++    assert!(rotations.is_empty(), "unknown controls {rotations:?}");
++    world
++}
++
++pub fn node(doc: &Value, name: &str) -> usize {
++    list(doc, "nodes").iter().position(|n| n["name"] == name).unwrap_or_else(|| panic!("no node {name}"))
++}
++
++/// The matrix each joint of a skin had when its vertices were authored.
++pub fn bind_worlds(model: &Model, skin: &Value) -> Vec<DMat4> {
++    let a = model.array(&skin["inverseBindMatrices"]).unwrap();
++    (0..a.len()).map(|e| DMat4::from_cols_array(&std::array::from_fn(|c| a.get(e, c))).inverse()).collect()
++}
++
++fn keys(model: &mut Model, times: &[f32], width: usize, values: Vec<f32>) -> (usize, usize) {
++    let input = model.push("SCALAR", Array::floats(1, times.to_vec()));
++    model.doc["accessors"][input]["min"] = json!([0.]);
++    let kind = ["SCALAR", "", "VEC3", "VEC4"][width - 1];
++    (input, model.push(kind, Array::floats(width, values)))
++}
++
++/// A clip that turns the listed joints by up to `degrees`, each with its own keys, and carries the pelvis along.
++pub fn add_clip(model: &mut Model, pelvis: &str, joints: &[&str], degrees: f64) {
++    let (mut channels, mut samplers) = (Vec::new(), Vec::new());
++    for (j, name) in joints.iter().enumerate() {
++        let target = node(&model.doc, name);
++        let rest = local(&model.doc["nodes"][target]).to_scale_rotation_translation().1;
++        let times: Vec<f32> = (0..4 + j % 3).map(|k| k as f32 / (3 + j % 3) as f32).collect();
++        let turn = |k: usize| {
++            let angle = (k as f64 * 1.7 + j as f64).sin() * degrees;
++            (rest * DQuat::from_euler(EulerRot::XYZ, angle.to_radians(), 0., angle.to_radians() / 2.)).as_quat().to_array()
++        };
++        let cubic = j == 1;
++        let values = (0..times.len()).flat_map(|k| if cubic { [[0.; 4], turn(k), [0.; 4]].concat() } else { turn(k).to_vec() }).collect();
++        let (input, output) = keys(model, &times, 4, values);
++        channels.push(json!({"sampler": samplers.len(), "target": {"node": target, "path": "rotation"}}));
++        samplers.push(json!({"input": input, "output": output, "interpolation": if cubic { "CUBICSPLINE" } else { "LINEAR" }}));
++    }
++    let target = node(&model.doc, pelvis);
++    let place = local(&model.doc["nodes"][target]).w_axis.truncate();
++    let values = (0..3).flat_map(|k| (place * (1. + 0.05 * f64::from(k))).as_vec3().to_array()).collect();
++    let (input, output) = keys(model, &[0., 0.4, 1.], 3, values);
++    channels.push(json!({"sampler": samplers.len(), "target": {"node": target, "path": "translation"}}));
++    samplers.push(json!({"input": input, "output": output}));
++    // Morph targets keep their own track.
++    let face =
++        list(&model.doc, "nodes").iter().position(|n| index(&n["mesh"]).is_some_and(|m| !list(&model.doc["meshes"][m]["primitives"][0], "targets").is_empty()));
++    if let Some(face) = face {
++        let mesh = index(&model.doc["nodes"][face]["mesh"]).unwrap();
++        let count = list(&model.doc["meshes"][mesh]["primitives"][0], "targets").len();
++        let (input, output) = keys(model, &[0., 1.], 1, (0..count * 2).map(|i| if i == count { 1. } else { 0. }).collect());
++        channels.push(json!({"sampler": samplers.len(), "target": {"node": face, "path": "weights"}}));
++        samplers.push(json!({"input": input, "output": output}));
++    }
++    list_mut(&mut model.doc, "animations").push(json!({"name": "test", "channels": channels, "samplers": samplers}));
++}
++
++/// The shipped avatar as it was before conversion: no controls, no tag, and every joint where its inverse bind matrix puts it.
++pub fn native_rocketbox() -> Model {
++    let mut source = Model::read(&model(AVATAR)).unwrap();
++    remove(&mut source.doc, "animations");
++    remove(&mut source.doc["scenes"][0], "extras");
++    let first = CanonicalBone::CORE_BONES.iter().map(|b| node(&source.doc, b.crosswalk_name())).min().unwrap();
++    assert_eq!(first + 17, list(&source.doc, "nodes").len(), "the controls come last");
++    let mut chains = [
++        ["Bip01", "Bip01 Pelvis"],
++        ["Bip01 Spine", "Bip01 Spine1"],
++        ["Bip01 Spine1", "Bip01 Spine2"],
++        ["Bip01 Spine2", "Bip01 Neck"],
++        ["Bip01 Neck", "Bip01 Head"],
++    ]
++    .map(|pair| pair.map(str::to_owned))
++    .to_vec();
++    for side in ["L", "R"] {
++        let named = |part: &str| if ["Neck", "Pelvis"].contains(&part) { format!("Bip01 {part}") } else { format!("Bip01 {side} {part}") };
++        for pair in [
++            ["Neck", "Clavicle"],
++            ["Clavicle", "UpperArm"],
++            ["UpperArm", "Forearm"],
++            ["Forearm", "Hand"],
++            ["Pelvis", "Thigh"],
++            ["Thigh", "Calf"],
++            ["Calf", "Foot"],
++        ] {
++            chains.push(pair.map(named));
++        }
++    }
++    list_mut(&mut source.doc, "nodes").truncate(first);
++    let root = node(&source.doc, "Bip01");
++    list_mut(&mut source.doc["nodes"][root], "children").retain(|c| index(c).unwrap() < first);
++    let mut worlds = HashMap::from([(root, DMat4::IDENTITY)]);
++    let skin = source.doc["skins"][0].clone();
++    worlds.extend(list(&skin, "joints").iter().filter_map(index).zip(bind_worlds(&source, &skin)));
++    for [parent, child] in chains {
++        let (p, c) = (node(&source.doc, &parent), node(&source.doc, &child));
++        set_local(&mut source.doc["nodes"][c], &(worlds[&p].inverse() * worlds[&c]));
++        list_mut(&mut source.doc["nodes"][p], "children").push(json!(c));
++    }
++    source.prune();
++    source
++}
++
++/// How a file stores the mannequin.
++#[derive(Clone, Copy, PartialEq)]
++pub enum Storage {
++    /// Z up and centimetres everywhere, facing -Y as Blender does.
++    ZUpCentimetres,
++    /// The same data below an armature node that turns and scales it to glTF space.
++    Armature,
++    /// Metres and Y up, facing backwards.
++    Backwards,
++}
++
++const MIXAMO: [(&str, &str); 17] = [
++    ("pelvis", "Hips"),
++    ("spine", "Spine"),
++    ("chest", "Spine2"),
++    ("neck", "Neck"),
++    ("head", "Head"),
++    ("upper_arm.L", "LeftArm"),
++    ("forearm.L", "LeftForeArm"),
++    ("hand.L", "LeftHand"),
++    ("upper_arm.R", "RightArm"),
++    ("forearm.R", "RightForeArm"),
++    ("hand.R", "RightHand"),
++    ("thigh.L", "LeftUpLeg"),
++    ("shin.L", "LeftLeg"),
++    ("foot.L", "LeftFoot"),
++    ("thigh.R", "RightUpLeg"),
++    ("shin.R", "RightLeg"),
++    ("foot.R", "RightFoot"),
++];
++
++pub fn mixamo_name(control: &str) -> String {
++    format!("mixamorig:{}", MIXAMO.iter().find(|m| m.0 == control).unwrap().1)
++}
++
++/// The shipped mannequin with Mixamo names, turned joints, one index finger per hand and other axes and units.
++pub fn mixamo_mannequin(storage: Storage) -> Model {
++    let mut source = Model::read(&model(MANNEQUIN)).unwrap();
++    remove(&mut source.doc["scenes"][0], "extras");
++    source.doc["nodes"].as_array_mut().unwrap().iter_mut().for_each(|n| drop(remove(n, "extras")));
++    let tree = Tree::new(&source.doc).unwrap();
++    let rest = tree.rest(&source.doc);
++    // Blender space: X right, Y back, Z up, in centimetres.
++    let blender = DMat4::from_scale(DVec3::splat(100.)) * DMat4::from_rotation_x(90f64.to_radians());
++    let half_turn = DMat4::from_rotation_y(std::f64::consts::PI);
++    // From the mannequin's metres to the source's world, and to its vertices.
++    let (world, vertex) = match storage {
++        Storage::ZUpCentimetres => (blender, blender),
++        Storage::Armature => (DMat4::IDENTITY, blender),
++        Storage::Backwards => (half_turn, half_turn),
++    };
++    let joints: Vec<_> = list(&source.doc["skins"][0], "joints").iter().filter_map(index).collect();
++    let mut worlds = HashMap::new();
++    for (n, &j) in joints.iter().enumerate() {
++        let turned = DMat4::from_rotation_x(n as f64) * DMat4::from_rotation_z(n as f64 * 0.7);
++        let place = world.transform_point3(rest[j].w_axis.truncate());
++        let scale = if storage == Storage::Armature { 0.01 } else { 1. };
++        worlds.insert(j, DMat4::from_translation(place) * turned * DMat4::from_scale(DVec3::splat(scale)));
++    }
++    let bind = world * vertex.inverse();
++    let inverse = joints.iter().flat_map(|j| (worlds[j].inverse() * bind).as_mat4().to_cols_array()).collect();
++    let inverse = source.push("MAT4", Array::floats(16, inverse));
++    source.doc["skins"][0]["inverseBindMatrices"] = json!(inverse);
++    let turn = glam::DMat3::from_quat(vertex.to_scale_rotation_translation().1);
++    let mut done = std::collections::BTreeSet::new();
++    for (name, a, morph) in model_tools::document::attributes(&source.doc) {
++        if !["POSITION", "NORMAL"].contains(&name.as_str()) || !done.insert(a) {
++            continue;
++        }
++        let Data::F32(values) = &mut source.arrays[a].data else { panic!("expected floats") };
++        for v in values.as_chunks_mut::<3>().0 {
++            let p = DVec3::new(v[0].into(), v[1].into(), v[2].into());
++            let p = match (name.as_str(), morph) {
++                ("NORMAL", _) => turn * p,
++                (_, true) => vertex.transform_vector3(p),
++                _ => vertex.transform_point3(p),
++            };
++            v.copy_from_slice(&p.as_vec3().to_array());
++        }
++    }
++    let root = tree.order.iter().copied().find(|&i| tree.parents[i].is_none()).unwrap();
++    let armature = if storage == Storage::Armature { bind } else { DMat4::IDENTITY };
++    set_local(&mut source.doc["nodes"][root], &armature);
++    source.doc["nodes"][root]["name"] = json!("Armature");
++    for &j in &joints {
++        let parent = tree.parents[j].and_then(|p| worlds.get(&p)).copied().unwrap_or(armature);
++        set_local(&mut source.doc["nodes"][j], &(parent.inverse() * worlds[&j]));
++        let name = source.doc["nodes"][j]["name"].as_str().unwrap().to_owned();
++        source.doc["nodes"][j]["name"] = json!(mixamo_name(&name));
++    }
++    // Mixamo fingers run along local Y, so they need aligned controls.
++    for (side, control, outwards) in [("Left", "hand.L", 1.), ("Right", "hand.R", -1.)] {
++        let mut above = node(&source.doc, &mixamo_name(control));
++        let mut above_world = worlds[&above];
++        let hand = rest[node(&Model::read(&model(MANNEQUIN)).unwrap().doc, control)].w_axis.truncate();
++        for segment in 1..=4 {
++            let place = hand + DVec3::new(outwards * (0.06 + 0.03 * f64::from(segment)), 0., 0.02);
++            let frame = DMat4::from_rotation_z(-outwards * 90f64.to_radians());
++            let scale = if storage == Storage::Armature { 0.01 } else { 1. };
++            let (_, turn, _) = (world * frame).to_scale_rotation_translation();
++            let finger = DMat4::from_scale_rotation_translation(DVec3::splat(scale), turn, world.transform_point3(place));
++            let mut new = json!({"name": format!("mixamorig:{side}HandIndex{segment}")});
++            set_local(&mut new, &(above_world.inverse() * finger));
++            list_mut(&mut source.doc, "nodes").push(new);
++            let i = list(&source.doc, "nodes").len() - 1;
++            list_mut(&mut source.doc["nodes"][above], "children").push(json!(i));
++            (above, above_world) = (i, finger);
++        }
++    }
++    source.prune();
++    source
++}
++
++/// Every skinned vertex in world space.
++pub fn skinned(model: &Model, worlds: &[DMat4]) -> Vec<DVec3> {
++    let mut out = Vec::new();
++    for node in list(&model.doc, "nodes").iter().filter(|n| !n["skin"].is_null()) {
++        let skin = &model.doc["skins"][index(&node["skin"]).unwrap()];
++        let binds = bind_worlds(model, skin);
++        let moves: Vec<_> = list(skin, "joints").iter().filter_map(index).zip(binds).map(|(j, bind)| worlds[j] * bind.inverse()).collect();
++        for p in list(&model.doc["meshes"][index(&node["mesh"]).unwrap()], "primitives") {
++            let [position, joints, weights] = ["POSITION", "JOINTS_0", "WEIGHTS_0"].map(|k| model.array(&p["attributes"][k]).unwrap());
++            out.extend((0..position.len()).map(|v| {
++                let at = DVec3::from_array(std::array::from_fn(|c| position.get(v, c)));
++                let total: f64 = (0..4).map(|c| weights.get(v, c)).sum();
++                (0..4).map(|c| moves[joints.get(v, c) as usize].transform_point3(at) * weights.get(v, c) / total).sum::<DVec3>()
++            }));
++        }
++    }
++    out
++}
++
++/// The corners of every triangle, as indices into `skinned`.
++pub fn triangles(model: &Model) -> Vec<[usize; 3]> {
++    let (mut out, mut first) = (Vec::new(), 0);
++    for node in list(&model.doc, "nodes").iter().filter(|n| !n["skin"].is_null()) {
++        for p in list(&model.doc["meshes"][index(&node["mesh"]).unwrap()], "primitives") {
++            assert!(p["mode"].as_u64().unwrap_or(4) == 4 && !p["indices"].is_null(), "only indexed triangle lists are supported");
++            let corners = model.array(&p["indices"]).unwrap();
++            out.extend((0..corners.len() / 3).map(|t| std::array::from_fn(|c| first + corners.get(t * 3 + c, 0) as usize)));
++            first += model.array(&p["attributes"]["POSITION"]).unwrap().len();
++        }
++    }
++    out
++}
++
++/// Largest distance between matching points.
++pub fn distance(a: &[DVec3], b: &[DVec3]) -> f64 {
++    assert_eq!(a.len(), b.len());
++    a.iter().zip(b).map(|(a, b)| a.distance(*b)).fold(0., f64::max)
++}
+diff --git a/tools/verification/test_anatomy.py b/tools/verification/test_anatomy.py
+new file mode 100644
+index 0000000..e4423c5
+--- /dev/null
++++ b/tools/verification/test_anatomy.py
+@@ -0,0 +1,139 @@
++"""Native skeleton checks and motion fitting. Needs no downloaded assets."""
++from copy import deepcopy
++import unittest
++
++import numpy as np
++
++from tools.canonicalize.anatomy import UnsupportedAnatomy, detect_family, fit_motion, measure
++from tools.canonicalize.import_rocketbox import add_controls, world_matrices
++from tools.canonicalize.import_rocketbox_motion import evaluate
++
++# Hip height and pelvis-to-foot length measured on the four supported families.
++FAMILIES = dict(female=(.9209, .8344), male=(.8927, .8023), female_child=(.7565, .7001), male_child=(.7053, .6338))
++
++
++def skeleton(hip=.9209, leg=.8344):
++    nodes, ids = [], {}
++
++    def add(name, parent, *pos):
++        ids[name] = len(nodes)
++        nodes.append(dict(name='Bip01' + (f' {name}' if name else ''), translation=[float(v) for v in pos]))
++        if parent is not None:
++            nodes[ids[parent]].setdefault('children', []).append(ids[name])
++
++    k = hip / .92
++    add('', None, 0, 0, 0)
++    add('Pelvis', '', 0, hip, 0)
++    for name, parent, y in [('Spine', 'Pelvis', .06), ('Spine1', 'Spine', .1), ('Spine2', 'Spine1', .12), ('Neck', 'Spine2', .2), ('Head', 'Neck', .1)]:
++        add(name, parent, 0, y * k, 0)
++    for x, side in [(1, 'L'), (-1, 'R')]:
++        width = .09 * k
++        drop = np.sqrt(leg**2 - width**2)
++        add(f'{side} Thigh', 'Pelvis', x * width, 0, 0)
++        add(f'{side} Calf', f'{side} Thigh', 0, -drop / 2, 0)
++        add(f'{side} Foot', f'{side} Calf', 0, -drop / 2, 0)
++        add(f'{side} Toe0', f'{side} Foot', 0, drop - hip, .1 * k)
++        add(f'{side} Clavicle', 'Neck', x * .03, -.05 * k, 0)
++        add(f'{side} UpperArm', f'{side} Clavicle', x * .12 * k, 0, 0)
++        add(f'{side} Forearm', f'{side} UpperArm', x * .2 * k, -.1 * k, 0)
++        add(f'{side} Hand', f'{side} Forearm', x * .2 * k, -.1 * k, 0)
++        for digit in range(5):
++            for segment in ['', '1', '2']:
++                parent = f'{side} Hand' if not segment else f"{side} Finger{digit}{'' if segment == '1' else '1'}"
++                add(f'{side} Finger{digit}{segment}', parent, x * .03, 0, digit * .01)
++        add(f'{side}Eye', 'Head', x * .03, .05, .08)
++    return dict(nodes=nodes, scenes=[dict(nodes=[0])], meshes=[], animations=[])
++
++
++def node(doc, name):
++    return next(n for n in doc['nodes'] if n['name'] == 'Bip01 ' + name)
++
++
++class AnatomyTests(unittest.TestCase):
++    def test_supported_families(self):
++        for family, (hip, leg) in FAMILIES.items():
++            info = detect_family(skeleton(hip, leg))
++            self.assertEqual(info['family'], family)
++            self.assertAlmostEqual(info['hip_m'], hip, places=6)
++            self.assertAlmostEqual(info['leg_m'], leg, places=6)
++
++    def test_unsupported_anatomy_names_every_problem(self):
++        doc = skeleton()
++        calf = node(doc, 'L Calf')
++        index = doc['nodes'].index(calf)
++        node(doc, 'L Thigh')['children'].remove(index)
++        node(doc, 'Pelvis')['children'].append(index)
++        node(doc, 'R Hand')['name'] = 'Bip01 R Mitten'
++        with self.assertRaises(UnsupportedAnatomy) as caught:
++            measure(doc)
++        self.assertEqual(caught.exception.problems,
++                         ['missing joint Bip01 R Hand', 'Bip01 L Calf is not a child of Bip01 L Thigh'])
++
++    def test_proportions(self):
++        uneven = skeleton()
++        node(uneven, 'R Foot')['translation'][1] *= 1.2
++        crouched = skeleton()
++        for side in 'LR':
++            node(crouched, f'{side} Toe0')['translation'][1] = .2
++        flat = skeleton()
++        node(flat, 'Pelvis')['translation'][1] = float('nan')
++        for doc, text in [(uneven, 'leg lengths differ'), (crouched, 'does not match leg length'), (flat, 'invalid proportions'),
++                          (skeleton(1.5, 1.36), None)]:
++            with self.subTest(text), self.assertRaisesRegex(UnsupportedAnatomy, text or 'unrecognized leg length'):
++                detect_family(doc)
++
++    def motion(self, doc):
++        ids = {n['name']: i for i, n in enumerate(doc['nodes'])}
++        half = np.sqrt(.5)
++        values = [np.array([[0.], [1.]]), np.array([[0., .92, 0.], [.1, .88, 1.4]]),
++                  np.array([[0, 0, 0, 1.], [half, 0, 0, half]]), np.array([[0, 0, 0, 1.], [0, half, 0, half]])]
++        tracks = [('Pelvis', 'translation', 1), ('L Thigh', 'rotation', 2), ('R Finger11', 'rotation', 3)]
++        doc['animations'] = [dict(name='step', samplers=[dict(input=0, output=o) for _, _, o in tracks],
++                                  channels=[dict(sampler=i, target=dict(node=ids['Bip01 ' + n], path=p)) for i, (n, p, _) in enumerate(tracks)])]
++        return values
++
++    def test_fit_scales_travel_and_keeps_native_controls(self):
++        for family, (hip, leg) in FAMILIES.items():
++            with self.subTest(family):
++                source, target = skeleton(), skeleton(hip, leg)
++                values = self.motion(source)
++                before = deepcopy(values)
++                ratio = fit_motion(source, values, target)
++                self.assertAlmostEqual(ratio, hip / .9209, places=6)
++                np.testing.assert_allclose(values[1], before[1] * ratio)
++                np.testing.assert_array_equal(values[2], before[2])
++                np.testing.assert_array_equal(values[3], before[3])
++                _, world = evaluate(source, values, source['animations'][0])
++                for a, b in [('L Thigh', 'L Calf'), ('R Forearm', 'R Hand'), ('R Finger1', 'R Finger11'), ('L Clavicle', 'L UpperArm')]:
++                    length = np.linalg.norm(world['Bip01 ' + a][:, :3, 3] - world['Bip01 ' + b][:, :3, 3], axis=1)
++                    np.testing.assert_allclose(length, np.linalg.norm(node(target, b)['translation']), atol=1e-9)
++
++    def test_refused_fit_changes_nothing(self):
++        source, target = skeleton(), skeleton()
++        values = self.motion(source)
++        source['animations'][0]['channels'][0]['target']['node'] = source['nodes'].index(node(source, 'Head'))
++        kept, tracks = deepcopy(source), deepcopy(values)
++        with self.assertRaisesRegex(UnsupportedAnatomy, 'step moves Bip01 Head'):
++            fit_motion(source, values, target)
++        self.assertEqual(source, kept)
++        for a, b in zip(values, tracks, strict=True):
++            np.testing.assert_array_equal(a, b)
++
++    def test_controls_keep_native_joints(self):
++        doc = skeleton()
++        doc['animations'] = []
++        names = [n['name'] for n in doc['nodes']]
++        add_controls(doc, 'female')
++        self.assertEqual([n['name'] for n in doc['nodes']][:len(names)], names)
++        self.assertEqual(len(world_matrices(doc)), len(doc['nodes']))
++        rig = doc['scenes'][0]['extras']['il_teatrino']['rig']
++        self.assertEqual(len(rig['fingers']), 10)
++        self.assertEqual(rig['eyes'], ['Bip01 LEye', 'Bip01 REye'])
++        broken = skeleton()
++        node(broken, 'L Toe0')['name'] = 'Bip01 L Boot'
++        with self.assertRaisesRegex(UnsupportedAnatomy, 'missing joint Bip01 L Toe0'):
++            add_controls(broken)
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/tools/verification/test_rocketbox.py b/tools/verification/test_rocketbox.py
+new file mode 100644
+index 0000000..f86a9a8
+--- /dev/null
++++ b/tools/verification/test_rocketbox.py
+@@ -0,0 +1,62 @@
++"""Regression checks on the two converted release models."""
++import unittest
++import numpy as np
++from tools.canonicalize.import_rocketbox import load_asset, world_matrices, ALIGN_TARGETS
++from tools.rendering.render_rocketbox import MODELS, ACTORS, POSES, load_pose, editor_pose
++
++
++def rotate(doc, values):
++    for node in doc['nodes']:
++        if node['name'] not in values:
++            continue
++        matrix = np.eye(4)
++        matrix[:3, 3] = node.pop('translation')
++        for axis, angle in enumerate(np.radians(values[node['name']])):
++            a, b = (axis+1) % 3, (axis+2) % 3
++            rot = np.eye(4)
++            rot[a, a] = rot[b, b] = np.cos(angle)
++            rot[b, a], rot[a, b] = np.sin(angle), -np.sin(angle)
++            matrix = matrix @ rot
++        node['matrix'] = matrix.T.flatten().tolist()
++    return {doc['nodes'][i]['name']: m for i, m in world_matrices(doc).items()}
++
++
++class RocketboxTests(unittest.TestCase):
++    models = [MODELS / f'{actor}_Adult_01.mid.canonical.glb' for actor in ACTORS]
++    presets = (editor_pose, load_pose)
++
++    def test_isolation(self):
++        for model in self.models:
++            for bone, parts in [('neck', ['Hand', 'Clavicle']), ('spine', ['Thigh', 'Foot'])]:
++                doc, _, _ = load_asset(model)
++                rest = rotate(doc, {})
++                moved = rotate(doc, {bone: [10, 30, -15]})
++                self.assertFalse(np.allclose(moved['Bip01 Head'], rest['Bip01 Head']))
++                for part in parts:
++                    for side in 'LR':
++                        name = f'Bip01 {side} {part}'
++                        np.testing.assert_allclose(moved[name], rest[name], atol=1e-6)
++
++    def test_limb_directions(self):
++        for model in self.models:
++            for preset in self.presets:
++                for pose in POSES:
++                    with self.subTest(model=model.name, preset=preset.__name__, pose=pose):
++                        doc, _, _ = load_asset(model)
++                        angles = preset(pose)['legacyEuler']
++                        self.assertTrue(angles)
++                        world = rotate(doc, angles)
++                        self.assertFalse(angles.keys() - world.keys(), 'Unknown control in pose')
++                        names = dict(upper_arm='UpperArm', forearm='Forearm', hand='Hand',
++                                     thigh='Thigh', shin='Calf', foot='Foot')
++                        def pivot(key):
++                            part, side = key.split('.')
++                            return world[f'Bip01 {side} {names[part]}'][:3, 3]
++                        for bone, (child, axis) in ALIGN_TARGETS.items():
++                            delta = pivot(child) - pivot(bone)
++                            target = world[bone][:3, :3] @ axis
++                            np.testing.assert_allclose(delta, target*np.linalg.norm(delta), atol=1e-5)
++
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/tools/verification/test_rocketbox_motion.py b/tools/verification/test_rocketbox_motion.py
+new file mode 100644
+index 0000000..c0b91b9
+--- /dev/null
++++ b/tools/verification/test_rocketbox_motion.py
+@@ -0,0 +1,53 @@
++"""Verify the serialized shared clips, preview scenes and hand skin weights."""
++import json
++import unittest
++import numpy as np
++
++from tools.canonicalize.import_rocketbox_motion import OUT, evaluate, load_asset
++from tools.canonicalize.retarget_to_canonical_v1 import read_accessor
++
++
++class MotionTests(unittest.TestCase):
++    def test_release(self):
++        index = json.loads((OUT / 'clips.json').read_text())
++        for rig in ('female', 'male'):
++            avatar, mesh, _ = load_asset(OUT / f'{rig.title()}_Adult_01.mid.canonical.glb')
++            self.assertEqual(avatar['animations'][0]['name'], 'bind')
++            sampler = avatar['animations'][0]['samplers'][0]
++            np.testing.assert_equal(read_accessor(avatar, mesh, sampler['input']), [0., 1.])
++            np.testing.assert_equal(read_accessor(avatar, mesh, sampler['output']), [[0., 0., 0., 1.]]*2)
++            weighted = set()
++            for node in avatar['nodes']:
++                if 'skin' not in node:
++                    continue
++                joints = avatar['skins'][node['skin']]['joints']
++                for prim in avatar['meshes'][node['mesh']]['primitives']:
++                    ids, weights = (read_accessor(avatar, mesh, prim['attributes'][k])
++                                    for k in ['JOINTS_0', 'WEIGHTS_0'])
++                    weighted.update(avatar['nodes'][joints[i]]['name']
++                                    for i in np.unique(ids[weights > 0]))
++            fingers = {f'Bip01 {s} Finger{d}{j}' for s in 'LR'
++                       for d in range(5) for j in ('', '1', '2')}
++            self.assertTrue(fingers <= weighted)
++            doc, blob, _ = load_asset(OUT / f'{rig}.glb')
++            arrays = [read_accessor(doc, blob, i) for i in range(len(doc['accessors']))]
++            self.assertEqual(len(doc['animations']), 29)
++            for src, dst in zip(avatar['nodes'], doc['nodes'], strict=True):
++                self.assertEqual(src['name'], dst['name'])
++                self.assertEqual(src.get('children'), dst.get('children'))
++            for i, anim in enumerate(doc['animations']):
++                key = anim['name']
++                path = index[rig][key]['clip']
++                self.assertEqual(path, f'models/rocketbox/{rig}.glb#Animation{i}')
++                scene = OUT.parents[1] / f'scenes/rocketbox/{key}.bsn'
++                self.assertIn(f'"{path}"', scene.read_text())
++                targets = {doc['nodes'][c['target']['node']]['name'] for c in anim['channels']}
++                self.assertTrue(fingers <= targets)
++                if key.endswith('_in_place'):
++                    _, world = evaluate(doc, arrays, anim)
++                    pelvis = world['Bip01 Pelvis']
++                    np.testing.assert_allclose(pelvis[0, [0,2], 3], pelvis[-1, [0,2], 3], atol=1e-5)
++
++
++if __name__ == '__main__':
++    unittest.main()
