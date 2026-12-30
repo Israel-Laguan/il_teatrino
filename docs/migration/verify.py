@@ -49,6 +49,20 @@ for unit in handoff["units"]:
     assert (here / unit["package"]).is_file()
     if unit["issue"]:
         assert (here / unit["issue"]).is_file()
+# A scheduler following dependencies may run tasks in parallel, even when the
+# numbered list happens to put the Rocketbox motion adapter before the packer.
+dependencies = {u["unit"]: u["depends_on"] for u in handoff["units"] if u["issue"]}
+assert "motion" in dependencies["optimize"], "rocketbox_pack.py imports import_rocketbox_motion"
+table = {}
+for name, prerequisites in re.findall(r"^\[([^]]+)\]\(issues/[^)]+\) \| ([^|]+) \|",
+                                      (here / "dependency-map.md").read_text(), re.M):
+    assert name not in table, name
+    table[name] = [] if prerequisites == "baseline" else prerequisites.split()
+assert table == dependencies, "dependency-map.md differs from handoff.json"
+for step, unit in enumerate((u for u in handoff["units"] if u["issue"]), 1):
+    expected = " ".join(unit["depends_on"]) or "only the baseline"
+    draft = (here / unit["issue"]).read_text()
+    assert f"• Step {step} • Requires {expected}." in draft, unit["issue"]
 for category in ["fixtures", "issues", "patches", "reference_diffs", "manifests", "verification"]:
     for item in handoff[category]:
         assert (here / item).is_file(), item

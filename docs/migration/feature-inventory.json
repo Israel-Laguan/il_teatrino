@@ -2847,7 +2847,8 @@
     "assets": "GLBs, KTX and meshoptimizer",
     "dependencies": "tools/Cargo.toml and tools/Cargo.lock",
     "requires": [
-      "import"
+      "import",
+      "motion"
     ],
     "portable_rust": true,
     "wasm": "candidate, verify target",
@@ -2879,7 +2880,8 @@
     "assets": "GLBs, KTX and meshoptimizer",
     "dependencies": "tools/Cargo.toml and tools/Cargo.lock",
     "requires": [
-      "import"
+      "import",
+      "motion"
     ],
     "portable_rust": true,
     "wasm": "candidate, verify target",
@@ -2922,7 +2924,8 @@
     "assets": "GLBs, KTX and meshoptimizer",
     "dependencies": "tools/Cargo.toml and tools/Cargo.lock",
     "requires": [
-      "import"
+      "import",
+      "motion"
     ],
     "portable_rust": true,
     "wasm": "candidate, verify target",
@@ -2955,7 +2958,8 @@
     "assets": "GLBs, KTX and meshoptimizer",
     "dependencies": "tools/Cargo.toml and tools/Cargo.lock",
     "requires": [
-      "import"
+      "import",
+      "motion"
     ],
     "portable_rust": false,
     "wasm": "isolate file or process access",
@@ -2991,7 +2995,8 @@
     "assets": "GLBs, KTX and meshoptimizer",
     "dependencies": "tools/Cargo.toml and tools/Cargo.lock",
     "requires": [
-      "import"
+      "import",
+      "motion"
     ],
     "portable_rust": true,
     "wasm": "candidate, verify target",
@@ -3030,7 +3035,8 @@
     "assets": "GLBs, KTX and meshoptimizer",
     "dependencies": "Python 3 and imports: argparse, copy, ctypes, hashlib, json, numpy, pathlib, shutil, subprocess, tempfile, tools.canonicalize, tools.canonicalize.import_rocketbox, tools.canonicalize.import_rocketbox_motion, tools.canonicalize.retarget_to_canonical_v1, zipfile",
     "requires": [
-      "import"
+      "import",
+      "motion"
     ],
     "portable_rust": false,
     "wasm": "no direct port",
@@ -3070,7 +3076,8 @@
     "assets": "GLBs, KTX and meshoptimizer",
     "dependencies": "tools/Cargo.toml and tools/Cargo.lock",
     "requires": [
-      "import"
+      "import",
+      "motion"
     ],
     "portable_rust": true,
     "wasm": "candidate, verify target",

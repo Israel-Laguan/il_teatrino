@@ -1,12 +1,12 @@
 # Port mesh and texture optimization
 
-IT-OPTIMIZE • IT-OPTIMIZE-001 through IT-OPTIMIZE-007 • Step 5 • Requires import.
+IT-OPTIMIZE • IT-OPTIMIZE-001 through IT-OPTIMIZE-007 • Step 5 • Requires import motion.
 
 Il Teatrino `6309cab4e6bf47d47ec596f73392b9c1f7658693` → scene-cli `1668a5e1d1a165e1baa7cbc9a555ffe9bfcd602b`. Preserve this behavior before retirement. The source implementation has no direct path match. Audit overlaps before adding APIs.
 
 ## Existing implementation
 
-Geometry, animation and texture transforms share model_tools. Compare the original with the decoded output before publishing a tier. Keep meshoptimizer and KTX processing outside the scene runtime. The Rocketbox pack needs an external decoder and toktx.
+Geometry, animation and texture transforms share model_tools. Compare the original with the decoded output before publishing a tier. Keep meshoptimizer and KTX processing outside the scene runtime. The packer imports import_rocketbox_motion at startup. Port the [motion adapters](motion.md) before running the packer, including for PNG output. The pack needs an external decoder. Only KTX2 conversion requires toktx.
 
 - [tools/optimize/clips.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/tools/optimize/clips.rs) — Change, fmt, keys, error, joint_error, needed, constant, thin, reduce
 - [tools/optimize/compare.rs](https://github.com/Israel-Laguan/il_teatrino/blob/6309cab4e6bf47d47ec596f73392b9c1f7658693/tools/optimize/compare.rs) — Slot, slots, rank, check

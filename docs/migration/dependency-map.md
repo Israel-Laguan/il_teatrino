@@ -8,7 +8,7 @@ Unit | Depends on | Target | Integration inputs
 [acting](issues/acting.md) | baseline | crates/ragatta-core/src | synthetic shapes and joints
 [import](issues/import.md) | palm | crates/model-tools (new) | GLB pair in tests/assets
 [motion](issues/motion.md) | import | tools/import (new) | Rocketbox and CMU
-[optimize](issues/optimize.md) | import | crates/model-tools/optimize | GLBs, KTX and meshoptimizer
+[optimize](issues/optimize.md) | import motion | crates/model-tools/optimize | GLBs, KTX and meshoptimizer
 [web](issues/web.md) | import optimize | browser (new) | browser test buffers
 [bodies](issues/bodies.md) | palm | tools/generators | generated catalog
 [assembly](issues/assembly.md) | bodies | crates/ragatta-runtime/src/studio/assembly.rs | generated catalog and compatible garments

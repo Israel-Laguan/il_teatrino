@@ -119,7 +119,8 @@
     {
       "unit": "optimize",
       "depends_on": [
-        "import"
+        "import",
+        "motion"
       ],
       "package": "patches/optimize.diff",
       "status": "REFERENCE_DIFF",
