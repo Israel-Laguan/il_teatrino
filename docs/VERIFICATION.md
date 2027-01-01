@@ -517,7 +517,7 @@ Measured on 2026-12-29 with Jackdaw 0.20.2, the published 1.1.0, `main` at `bb93
 - **Spread:** the medians of the rounds stay within 4% for both versions, except for one of nine rounds of 25 people without shadows. It took 248 ms instead of about 99 ms, for an unknown reason. Ragatta stays within 15%, and the small times of threers vary by up to 3 ms.
 - **Not tested:** other graphics cards, larger pictures and CelOutline. The programs of the comparison are in [issue 37](https://github.com/Israel-Laguan/il_teatrino/issues/37).
 
-**The published 1.1.1** was measured on 2027-01-01, on the same computer and in the same way, again in turns with the others. There were three rounds, and eleven for 1.1.0 and 1.1.1 with 25 people. Two runs on battery are left out.
+**The published 1.1.1** was measured on 2027-01-01, on the same computer and in the same way, again in turns with the others. There were three rounds, and eleven for 1.1.0 and 1.1.1 with 25 people. The computer was on battery in the first two runs, one of 1.1.1 and one of 1.1.0, both with 25 people and shadows. The times in the table leave them out, because all others were measured on mains power. The counts of exports below include them.
 
 | | 1.1.0 | 1.1.1 | Ragatta | threers |
 | --- | --- | --- | --- | --- |
@@ -529,8 +529,8 @@ Measured on 2026-12-29 with Jackdaw 0.20.2, the published 1.1.0, `main` at `bb93
 | 100 people, no shadows | 432 ms | 203 ms | 82 ms | 31 ms |
 
 - **1.1.1 is 1.9 to 2.2 times faster than 1.1.0,** like `main` before. It finished all 34 exports, also those with one person.
-- **The same pictures:** all exports of a scene are equal, pixel for pixel, to each other, to those of 1.1.0 and to those of `main` above.
-- **Sometimes an export with 25 people is slow.** 2 of 22 took about 260 ms for each picture, one of them on battery. That is slower than 1.1.0, which had no slow export. The cause is unknown.
+- **The same pictures:** all exports of a scene with 1.1.1 are equal, pixel for pixel, to each other and to those of `main` above. With 25 and 100 people they also equal those of 1.1.0. With one person, 1.1.0 was not run again, and it finished no such export before.
+- **Sometimes an export with 25 people is slow.** 2 of all 22 took about 260 ms for each picture: the one on battery, and one on mains power. That is slower than 1.1.0, which had no slow export. The cause is unknown.
 
 ### Photos that stopped
 
