@@ -1,5 +1,13 @@
 # FAQ
 
+### Is Il Teatrino still developed?
+
+It is mostly complete and in maintenance: bugs are repaired, and it follows new stable Jackdaw versions. New features come from contributors. See [Contributing](../CONTRIBUTING.md).
+
+### Can I contribute code that was made with AI?
+
+Yes, if you have read, understood and tested it. See [Use of AI](../CONTRIBUTING.md#use-of-ai).
+
 ### Which Jackdaw and Bevy versions does this release use?
 
 The project pins Jackdaw 0.20.2 and Bevy 0.20. The exact `sdk_abi` and native target still need to match your editor. See the [compatibility matrix](COMPATIBILITY_MATRIX.md).

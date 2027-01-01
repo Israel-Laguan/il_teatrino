@@ -1,8 +1,14 @@
 # Il Teatrino
 
-**A small stage for directing characters and shots in [Jackdaw](https://github.com/jbuehler23/jackdaw).** Il Teatrino is an experimental Jackdaw extension for composing cuts, posing humanoids and exploring character performance. It grew out of the [Ragatta](https://github.com/Israel-Laguan/ragatta) scene compositor.
+**A small stage for directing characters and shots in [Jackdaw](https://github.com/jbuehler23/jackdaw).** Il Teatrino is a Jackdaw extension for composing cuts, posing humanoids and exploring character performance. It grew out of the [Ragatta](https://github.com/Israel-Laguan/ragatta) scene compositor.
 
-**Migration in progress.** Il Teatrino remains a working reference for [scene-cli](https://github.com/Israel-Laguan/scene-cli). See the [preservation status and test instructions](docs/migration/README.md).
+## Project status
+
+**Mostly complete, and in maintenance.** The planned features are done. From the maintainer, expect repairs and updates for new stable Jackdaw versions, and no large new features.
+
+**Contributions are welcome,** also larger ones, and it is fine to make them with AI. Start with [Contributing](CONTRIBUTING.md) and the [open work](tracker/TASKS.md).
+
+Its scene, acting and model code was also carried over to [scene-cli](https://github.com/Israel-Laguan/scene-cli), which works without an editor. See the [migration documents](docs/migration/README.md).
 
 ## What it does
 
@@ -12,7 +18,7 @@
 - Override [material slots](docs/MATERIAL_SLOTS.md) by placement or cut and capture [depth, semantic IDs and CelOutline](docs/DEPTH_SEMANTIC_PASSES.md).
 - Apply post-processing presets and capture a shot with provenance. Operators can also be called through Jackdaw's MCP interface.
 
-This is a work in progress. Features depend on the rig and scene setup. The repository includes [two test models](docs/PROJECT_MODELS.md#test-models-included-in-git). The full demo scenes and asset packs remain external. The [silent acting guide](docs/SILENT_ACTING.md#limitations) describes important limitations.
+Features depend on the rig and scene setup. The repository includes [two test models](docs/PROJECT_MODELS.md#test-models-included-in-git). The full demo scenes and asset packs remain external. The [silent acting guide](docs/SILENT_ACTING.md#limitations) describes important limitations.
 
 ## Install and load in Jackdaw
 
@@ -110,6 +116,7 @@ For source rigs that need preparation, run the local [canonicalization](tools/ca
 
 ## Documentation
 
+- [Contributing](CONTRIBUTING.md) — what is open, how to send a change, and the use of AI.
 - [Getting started](docs/GETTING_STARTED.md) — first cut, character and capture walkthroughs.
 - [MCP tools](docs/MCP_TOOLS.md) — connect an agent to Jackdaw and call Il Teatrino's filmmaking operators.
 - [Compatibility matrix](docs/COMPATIBILITY_MATRIX.md) — current SDK pins and platform evidence.
@@ -121,3 +128,7 @@ For source rigs that need preparation, run the local [canonicalization](tools/ca
 - [CMU motion import](docs/CMU.md) — convert CMU motion capture for the example avatars.
 
 The guides describe specific development versions and local test paths; they are not a self-contained sample project. Respect the licenses of any models or motion data you add.
+
+## License
+
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE), at your option. Models and motion data have their own licenses, see their credits.

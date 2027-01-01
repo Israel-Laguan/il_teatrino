@@ -1,6 +1,8 @@
 # Il Teatrino migration status
 
-Il Teatrino remains a working reference. The intended successor for both Il Teatrino and Ragatta is [scene-cli](https://github.com/Israel-Laguan/scene-cli). Phase 1 preserves behavior for a later port. No issue has been published, no transfer has landed in the destination and neither legacy project is archived.
+Il Teatrino remains a working reference. The intended successor for both Il Teatrino and Ragatta is [scene-cli](https://github.com/Israel-Laguan/scene-cli). Phase 1 preserved behavior for a later port.
+
+**The port is done.** The [audit in scene-cli](https://github.com/Israel-Laguan/scene-cli/blob/main/docs/migration-audit.md) gives each of the 218 records an outcome. Il Teatrino is not archived: it is in [maintenance](../../CONTRIBUTING.md#project-status) as the extension for Jackdaw. The documents in this folder describe the state before the port.
 
 ## Start here
 
@@ -21,9 +23,9 @@ cargo test --locked --manifest-path tools/Cargo.toml
 cargo test --locked
 ```
 
-## Still pending
+## Pending before the port
 
-The receiving project needs palm metadata, hand and gaze solvers, model conversion, browser tools, generated anatomy, score evaluation, contact integration, scene translation and capture checks. Keep destination playback and validation. The 14 local issue drafts cover those changes and the editor and verification references. Compare existing issues before publishing any draft.
+The receiving project needed palm metadata, hand and gaze solvers, model conversion, browser tools, generated anatomy, score evaluation, contact integration, scene translation and capture checks. The 14 issue drafts in this folder covered those changes and the editor and verification references.
 
 ## Check the pinned Git trees and transfers
 
