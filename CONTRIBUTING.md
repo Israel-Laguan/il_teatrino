@@ -2,6 +2,25 @@
 
 Thank you for your interest in contributing to Il Teatrino! This document outlines how to contribute to the project.
 
+## Project Status
+
+Il Teatrino is mostly complete and in maintenance. The maintainer repairs bugs and follows new stable Jackdaw versions, but plans no large new features. Contributions from everyone are welcome:
+
+- **Small changes,** such as repairs, tests and docs: open a pull request directly.
+- **New features and large changes:** open an issue first, so that you know whether it fits before you do the work. Old scenes have to open and look the same, and old scores have to play the same.
+- **Looking for something to do?** See the [open work](tracker/TASKS.md#open-to-contributors) and the [issues](https://github.com/Israel-Laguan/il_teatrino/issues).
+
+This is a project of one person in their free time, so an answer can take a while.
+
+## Use of AI
+
+You may use AI tools for code, tests, docs, issues and reviews. Parts of this project were made with them too. The same rules apply as for work by hand:
+
+- **You are responsible for what you send.** Read it, understand it, and be able to answer questions about it.
+- **Run the checks yourself.** Only report tests, measurements and platforms that were really run, and say what was not tested.
+- **Keep it small.** Leave out changes that the task does not need.
+- **Respect licenses.** Do not add code, models or motion data that the project may not use.
+
 ## Getting Started
 
 1. **Fork the repository** on GitHub
@@ -138,13 +157,13 @@ Releases are automatically created when a release-relevant change reaches `main`
 
 1. **Atomic commits**: Each commit should represent a single logical change
 2. **Descriptive messages**: Use clear, descriptive commit messages
-3. **Reference issues**: Link to any related issues or discussions
+3. **Reference issues**: Link to any related issues
 4. **Include tests**: Add tests for new functionality or bug fixes
 5. **Update documentation**: Update relevant documentation for your changes
-6. **Follow the checklist**: Complete all items in the PR template
+6. **Follow the checklist**: Go through the list below
 7. **Update the changelog**: Add concise user-visible changes under `[Unreleased]` in `CHANGELOG.md`; release preparation moves them into the dated version section used for GitHub Release notes.
 
-### PR Template Checklist
+### Checklist
 
 - [ ] Code compiles without warnings
 - [ ] All tests pass
@@ -170,12 +189,9 @@ This project follows a simple code of conduct: **Be respectful and collaborative
 
 ## License
 
-By contributing to Il Teatrino, you agree that your contributions will be licensed under the same terms as the project itself: **MIT OR Apache-2.0**.
+By contributing to Il Teatrino, you agree that your contributions will be licensed under the same terms as the project itself: [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE), at the choice of whoever uses it.
 
 ## Contact
 
-For questions or discussions about contributing:
-
-- Open a Discussion on GitHub
-- Open an Issue for bugs or feature requests
-- For security issues, please contact the maintainers privately
+- Open an [issue](https://github.com/Israel-Laguan/il_teatrino/issues) for questions, bugs and feature requests
+- For security problems, open an issue that only asks for a private contact, without the details

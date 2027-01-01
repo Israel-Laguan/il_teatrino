@@ -1,6 +1,6 @@
 # Getting started with Il Teatrino
 
-Il Teatrino is an experimental filmmaking extension for Jackdaw. It can create and preview camera cuts, pose compatible humanoid characters, direct performance tracks, and capture a frame from a cut.
+Il Teatrino is a filmmaking extension for Jackdaw. It can create and preview camera cuts, pose compatible humanoid characters, direct performance tracks, and capture a frame from a cut.
 
 ## 1. Install and check compatibility
 

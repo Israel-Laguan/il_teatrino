@@ -1,6 +1,6 @@
 # Features
 
-What Il Teatrino is for, what it leaves to others, and what is still planned. What it can do today is in the [guides](../README.md#documentation). The goals and acceptance criteria of finished features are in git: `git show 19db29e:tracker/FEATURES.md`.
+What Il Teatrino is for, what it leaves to others, and what is still planned. The project is mostly complete and in [maintenance](../CONTRIBUTING.md#project-status): only Jackdaw updates are planned, and other features are open to contributors. What it can do today is in the [guides](../README.md#documentation). The goals and acceptance criteria of finished features are in git: `git show 19db29e:tracker/FEATURES.md`.
 
 ## Who owns what
 
