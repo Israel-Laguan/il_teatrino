@@ -517,6 +517,21 @@ Measured on 2026-12-29 with Jackdaw 0.20.2, the published 1.1.0, `main` at `bb93
 - **Spread:** the medians of the rounds stay within 4% for both versions, except for one of nine rounds of 25 people without shadows. It took 248 ms instead of about 99 ms, for an unknown reason. Ragatta stays within 15%, and the small times of threers vary by up to 3 ms.
 - **Not tested:** other graphics cards, larger pictures and CelOutline. The programs of the comparison are in [issue 37](https://github.com/Israel-Laguan/il_teatrino/issues/37).
 
+**The published 1.1.1** was measured on 2027-01-01, on the same computer and in the same way, again in turns with the others. There were three rounds, and eleven for 1.1.0 and 1.1.1 with 25 people. Two runs on battery are left out.
+
+| | 1.1.0 | 1.1.1 | Ragatta | threers |
+| --- | --- | --- | --- | --- |
+| 1 person | not measured | 58 ms | 38 ms | 7 ms |
+| 25 people | 200 ms | 99 ms | 64 ms | 20 ms |
+| 100 people | 454 ms | 206 ms | 123 ms | 46 ms |
+| 1 person, no shadows | not measured | 57 ms | 30 ms | 5 ms |
+| 25 people, no shadows | 180 ms | 97 ms | 45 ms | 11 ms |
+| 100 people, no shadows | 432 ms | 203 ms | 82 ms | 31 ms |
+
+- **1.1.1 is 1.9 to 2.2 times faster than 1.1.0,** like `main` before. It finished all 34 exports, also those with one person.
+- **The same pictures:** all exports of a scene are equal, pixel for pixel, to each other, to those of 1.1.0 and to those of `main` above.
+- **Sometimes an export with 25 people is slow.** 2 of 22 took about 260 ms for each picture, one of them on battery. That is slower than 1.1.0, which had no slow export. The cause is unknown.
+
 ### Photos that stopped
 
 Checked on 2026-12-29 on the graphics card above, with 20 photos of a scene at a time, each at another place of the cut. The table has the photos that finished. The others stopped with "scene or material inputs changed", although nothing had changed.
